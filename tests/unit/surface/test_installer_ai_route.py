@@ -31,7 +31,6 @@ run's first event. Your own AI server is a stand-in on a loopback port.
 
 from __future__ import annotations
 
-import io
 import json
 import socket
 import sys
@@ -44,14 +43,14 @@ from unittest.mock import patch
 from stack.live.envelope import RESULT, RUN, Event
 
 from . import test_install_from_file as installer_tests
-from .test_install_from_file import Terminal, install, read_toml, typed
+from .test_install_from_file import install, read_toml, typed
 
 # The installer's stand-ins, shared with its other surface tests: Homebrew,
 # Docker, the checkout, and the terminal with its browser.
 brew = installer_tests.brew
 docker = installer_tests.docker
 checkout = installer_tests.checkout
-terminal = installer_tests.terminal
+browser = installer_tests.browser
 
 REPO = Path(__file__).resolve().parents[3]
 CORE_TOKEN = "core-token-5d1e"
@@ -88,7 +87,7 @@ class HostAPI:
 
 
 @pytest.fixture
-def mac(checkout, terminal, monkeypatch):
+def mac(checkout, browser, monkeypatch):
     """The new Mac: the checkout with the real ai stacklet, the host API's
     stand-in, core's token as core's start leaves it, nothing running."""
     (checkout / "stacklets" / "ai").symlink_to(REPO / "stacklets" / "ai")
@@ -103,9 +102,9 @@ def mac(checkout, terminal, monkeypatch):
     api.close()
 
 
-def answers(monkeypatch, *lines: str) -> None:
+def answers(terminal, *lines: str) -> None:
     """The admin types `lines`: the first answers "Start the installation?"."""
-    monkeypatch.setattr(sys, "stdin", Terminal(["", *lines]))
+    terminal.types("", *lines, tty=True)
 
 
 def ai(checkout) -> dict:
@@ -114,12 +113,11 @@ def ai(checkout) -> dict:
 
 # ── The question ─────────────────────────────────────────────────────────
 
-def test_the_install_asks_the_route_before_core_and_enter_picks_famstacks_omlx(
-        checkout, mac, docker, terminal, capfd, monkeypatch):
+def test_the_install_asks_the_route_before_core_and_enter_picks_famstacks_omlx(checkout, mac, docker, terminal, capfd, monkeypatch):
     asked_before_core = []
     monkeypatch.setattr("stack.form_prompt.choose", lambda title, options, default=None: (
         asked_before_core.append((title, options, list(docker.started))) or default))
-    answers(monkeypatch)
+    answers(terminal)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -132,12 +130,12 @@ def test_the_install_asks_the_route_before_core_and_enter_picks_famstacks_omlx(
     assert ai(checkout)["provider"] == "managed"
 
 
-def test_a_german_stack_asks_in_the_installers_english(checkout, mac, capfd, monkeypatch):
+def test_a_german_stack_asks_in_the_installers_english(checkout, mac, capfd, monkeypatch, browser, terminal):
     """The installer speaks English up to the question; the stack's
     language is for the browser and the bots. The question and the lines
     after it are in the installer's language too."""
     monkeypatch.setattr("stack.installer.detect_language", lambda _tz: "de")
-    answers(monkeypatch, "")
+    answers(terminal, "")
 
     _, printed = typed(capfd, monkeypatch)
 
@@ -150,9 +148,8 @@ def test_a_german_stack_asks_in_the_installers_english(checkout, mac, capfd, mon
 
 # ── Route 1: famstack installs oMLX ──────────────────────────────────────
 
-def test_route_one_starts_the_ais_job_after_core_and_returns(checkout, mac, docker, terminal, capfd,
-                                                            monkeypatch):
-    answers(monkeypatch, "1")
+def test_route_one_starts_the_ais_job_after_core_and_returns(checkout, mac, docker, terminal, capfd, monkeypatch, browser):
+    answers(terminal, "1")
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -162,11 +159,11 @@ def test_route_one_starts_the_ais_job_after_core_and_returns(checkout, mac, dock
                           "stream": True}]
     assert "The AI is set up in the background (20 to 30 minutes)" in printed
     assert "The browser shows how far it is." in printed
-    assert len(terminal) == 1
+    assert len(browser) == 1
 
 
-def test_route_one_writes_famstacks_omlx_with_its_own_key(checkout, mac, capfd, monkeypatch):
-    answers(monkeypatch, "")
+def test_route_one_writes_famstacks_omlx_with_its_own_key(checkout, mac, capfd, monkeypatch, terminal):
+    answers(terminal, "")
 
     typed(capfd, monkeypatch)
 
@@ -179,17 +176,16 @@ def test_route_one_writes_famstacks_omlx_with_its_own_key(checkout, mac, capfd, 
     assert route["openai_key"] == key
 
 
-def test_a_job_that_does_not_start_is_said_and_the_install_still_ends(checkout, mac, terminal, capfd,
-                                                                     monkeypatch):
+def test_a_job_that_does_not_start_is_said_and_the_install_still_ends(checkout, mac, terminal, capfd, monkeypatch, browser):
     mac.reply = Event.now(1, RESULT, {"error": "the ai stacklet is not found"})
-    answers(monkeypatch, "")
+    answers(terminal, "")
 
     code, printed = typed(capfd, monkeypatch)
 
     assert code == 0, printed
     assert "The AI did not start in the background: the ai stacklet is not found" in printed
     assert "set up in the background" not in printed
-    assert len(terminal) == 1
+    assert len(browser) == 1
 
 
 @pytest.fixture
@@ -199,12 +195,11 @@ def omlx_app_open(monkeypatch):
     monkeypatch.setattr(omlx_app, "PROCESS_COMMAND", ("true",))
 
 
-def test_route_one_while_the_omlx_app_runs_says_why_and_asks_again(checkout, mac, capfd,
-                                                                   monkeypatch, omlx_app_open):
+def test_route_one_while_the_omlx_app_runs_says_why_and_asks_again(checkout, mac, capfd, monkeypatch, omlx_app_open, terminal):
     """Given the oMLX app runs, when the admin picks famstack's oMLX, then
     the installer says to quit the app, writes nothing, and asks "Try
     again?"; the next answer, no AI for now, is written."""
-    answers(monkeypatch, "1", "y", "3")
+    answers(terminal, "1", "y", "3")
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -214,9 +209,8 @@ def test_route_one_while_the_omlx_app_runs_says_why_and_asks_again(checkout, mac
     assert mac.asked == []
 
 
-def test_no_to_trying_route_one_again_goes_on_without_an_ai(checkout, mac, capfd, monkeypatch,
-                                                            omlx_app_open):
-    answers(monkeypatch, "1", "n")
+def test_no_to_trying_route_one_again_goes_on_without_an_ai(checkout, mac, capfd, monkeypatch, omlx_app_open, browser, terminal):
+    answers(terminal, "1", "n")
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -237,19 +231,15 @@ def _serve_ai(httpserver):
 
 
 @pytest.fixture
-def key_typed(monkeypatch):
-    """The key the admin types without echo, one per question."""
-    import getpass
-    keys: list[str] = []
-    monkeypatch.setattr(getpass, "getpass", lambda _prompt: keys.pop(0))
-    return keys
+def key_typed(terminal):
+    """The keys the admin types without echo: a test appends them."""
+    return terminal.secrets()
 
 
-def test_route_two_checks_the_server_and_writes_it(checkout, mac, key_typed, httpserver, capfd,
-                                                  monkeypatch):
+def test_route_two_checks_the_server_and_writes_it(checkout, mac, key_typed, httpserver, capfd, monkeypatch, terminal):
     address = _serve_ai(httpserver)
     key_typed.append("sk-simpson")
-    answers(monkeypatch, "2", address)
+    answers(terminal, "2", address)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -262,12 +252,11 @@ def test_route_two_checks_the_server_and_writes_it(checkout, mac, key_typed, htt
     assert mac.asked == []
 
 
-def test_a_server_that_does_not_answer_asks_again(checkout, mac, key_typed, httpserver, capfd,
-                                                 monkeypatch):
+def test_a_server_that_does_not_answer_asks_again(checkout, mac, key_typed, httpserver, capfd, monkeypatch, terminal):
     from .conftest import a_closed_port
     address = _serve_ai(httpserver)
     key_typed.extend(["", ""])
-    answers(monkeypatch, "2", f"http://127.0.0.1:{a_closed_port()}/v1", "y", "2", address)
+    answers(terminal, "2", f"http://127.0.0.1:{a_closed_port()}/v1", "y", "2", address)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -276,10 +265,10 @@ def test_a_server_that_does_not_answer_asks_again(checkout, mac, key_typed, http
     assert ai(checkout)["openai_url"] == address
 
 
-def test_no_to_trying_again_goes_on_without_a_server(checkout, mac, key_typed, capfd, monkeypatch):
+def test_no_to_trying_again_goes_on_without_a_server(checkout, mac, key_typed, capfd, monkeypatch, browser, terminal):
     from .conftest import a_closed_port
     key_typed.append("")
-    answers(monkeypatch, "2", f"http://127.0.0.1:{a_closed_port()}/v1", "n")
+    answers(terminal, "2", f"http://127.0.0.1:{a_closed_port()}/v1", "n")
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -291,8 +280,8 @@ def test_no_to_trying_again_goes_on_without_a_server(checkout, mac, key_typed, c
 
 # ── Route 3: no AI for now ───────────────────────────────────────────────
 
-def test_route_three_says_what_waits_and_writes_no_ai(checkout, mac, capfd, monkeypatch):
-    answers(monkeypatch, "3")
+def test_route_three_says_what_waits_and_writes_no_ai(checkout, mac, capfd, monkeypatch, terminal):
+    answers(terminal, "3")
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -305,11 +294,11 @@ def test_route_three_says_what_waits_and_writes_no_ai(checkout, mac, capfd, monk
 
 # ── Nothing asked ────────────────────────────────────────────────────────
 
-def test_a_route_set_before_is_not_asked_again(checkout, mac, capfd, monkeypatch):
-    answers(monkeypatch, "3")
+def test_a_route_set_before_is_not_asked_again(checkout, mac, capfd, monkeypatch, terminal):
+    answers(terminal, "3")
     typed(capfd, monkeypatch, "install")
 
-    monkeypatch.setattr(sys, "stdin", Terminal())   # Enter for the start, nothing more
+    terminal.types("", tty=True)   # Enter for the start, nothing more
     code, printed = typed(capfd, monkeypatch, "install")
 
     assert code == 0, printed
@@ -331,34 +320,22 @@ def test_without_a_terminal_nothing_is_asked(checkout, mac, capfd, monkeypatch):
 
 # ── Ctrl-C and terminals ─────────────────────────────────────────────────
 
-class Interrupted(Terminal):
-    """A terminal where the admin presses Ctrl-C at the AI's question."""
-
-    def readline(self, *args):
-        if not self.lines:
-            raise KeyboardInterrupt
-        return super().readline(*args)
-
-    read = readline
-
-
-def test_ctrl_c_at_the_question_writes_no_route_and_starts_nothing(checkout, mac, docker, terminal, capfd,
-                                                                  monkeypatch):
-    monkeypatch.setattr(sys, "stdin", Interrupted([""]))
+def test_ctrl_c_at_the_question_writes_no_route_and_starts_nothing(checkout, mac, docker, terminal, capfd, monkeypatch, browser):
+    terminal.interrupts("", tty=True)
 
     typed(capfd, monkeypatch)
 
     assert ai(checkout)["provider"] == ""
     assert docker.started == []
     assert mac.asked == []
-    assert terminal == []
+    assert browser == []
 
 
-def test_ctrl_c_at_the_question_says_how_to_go_on(checkout, mac, capfd, monkeypatch):
+def test_ctrl_c_at_the_question_says_how_to_go_on(checkout, mac, capfd, monkeypatch, terminal):
     """stack.toml and the admin password are written before the question,
     so the install says it stopped and how to go on, never that nothing
     changed."""
-    monkeypatch.setattr(sys, "stdin", Interrupted([""]))
+    terminal.interrupts("", tty=True)
 
     _, printed = typed(capfd, monkeypatch)
 
@@ -366,14 +343,13 @@ def test_ctrl_c_at_the_question_says_how_to_go_on(checkout, mac, capfd, monkeypa
     assert "Run ./stack again to go on with the install." in printed
 
 
-def test_an_install_stopped_at_the_question_goes_on_with_the_next_run(checkout, mac, docker, terminal,
-                                                                       capfd, monkeypatch):
+def test_an_install_stopped_at_the_question_goes_on_with_the_next_run(checkout, mac, docker, terminal, capfd, monkeypatch, browser):
     """Given `./stack` stopped at the AI's question, when `./stack` runs
     again, then it asks the question again and starts core; it never
     shows the status of an instance that was never installed."""
-    monkeypatch.setattr(sys, "stdin", Interrupted([""]))
+    terminal.interrupts("", tty=True)
     typed(capfd, monkeypatch)
-    answers(monkeypatch, "3")
+    answers(terminal, "3")
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -381,21 +357,20 @@ def test_an_install_stopped_at_the_question_goes_on_with_the_next_run(checkout, 
     assert "How should famstack's AI run?" in printed
     assert ai(checkout)["provider"] == "none"
     assert docker.started == ["core"]
-    assert terminal == [installer_tests.dashboard_here(checkout)]
+    assert browser == [installer_tests.dashboard_here(checkout)]
 
 
-def test_an_instance_with_a_family_is_no_unfinished_install(checkout, mac, docker, status, capfd,
-                                                            monkeypatch):
+def test_an_instance_with_a_family_is_no_unfinished_install(checkout, mac, docker, status, capfd, monkeypatch, terminal):
     """Given core was never set up but the instance has a family (a family
     set after a stop, a partial restore, core destroyed or failed after the
     family was set), when `./stack` runs again, then it shows the status:
     only an instance without a family is an unfinished install."""
-    monkeypatch.setattr(sys, "stdin", Interrupted([""]))
+    terminal.interrupts("", tty=True)
     typed(capfd, monkeypatch)
-    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    terminal.closes()
     code, printed = typed(capfd, monkeypatch, "family", "set", "--from", "simpsons.toml")
     assert code == 0, printed
-    monkeypatch.setattr(sys, "stdin", Terminal([]))
+    terminal.types(tty=True)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -405,19 +380,18 @@ def test_an_instance_with_a_family_is_no_unfinished_install(checkout, mac, docke
     assert docker.started == []
 
 
-def test_a_stop_after_the_route_goes_on_without_asking_it_again(checkout, mac, docker, terminal, capfd,
-                                                                monkeypatch):
+def test_a_stop_after_the_route_goes_on_without_asking_it_again(checkout, mac, docker, terminal, capfd, monkeypatch, browser):
     """Given `./stack` stopped after the AI's route was written, while core
     started, when `./stack` runs again, then it asks no route, keeps
     `[ai]` and starts core."""
     def stopped_at_core(*_args, **_kwargs):
         raise KeyboardInterrupt
     with patch("stack.docker.compose_up", side_effect=stopped_at_core):
-        answers(monkeypatch, "3")
+        answers(terminal, "3")
         _, printed = typed(capfd, monkeypatch)
     assert "Run ./stack again to go on with the install." in printed
     assert ai(checkout)["provider"] == "none"
-    monkeypatch.setattr(sys, "stdin", Terminal([""]))
+    terminal.types("", tty=True)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -425,18 +399,17 @@ def test_a_stop_after_the_route_goes_on_without_asking_it_again(checkout, mac, d
     assert "How should famstack's AI run?" not in printed
     assert ai(checkout)["provider"] == "none"
     assert docker.started == ["core"]
-    assert terminal == [installer_tests.dashboard_here(checkout)]
+    assert browser == [installer_tests.dashboard_here(checkout)]
 
 
-def test_an_install_whose_core_did_not_start_goes_on_with_the_next_run(checkout, mac, docker, terminal,
-                                                                       capfd, monkeypatch):
+def test_an_install_whose_core_did_not_start_goes_on_with_the_next_run(checkout, mac, docker, terminal, capfd, monkeypatch):
     """Given core did not start during the install, when `./stack` runs
     again, then it asks no route again and starts core."""
     with patch("stack.docker.compose_up", return_value=(1, "the image did not pull")):
-        answers(monkeypatch, "3")
+        answers(terminal, "3")
         code, printed = typed(capfd, monkeypatch)
     assert code != 0, printed
-    monkeypatch.setattr(sys, "stdin", Terminal([""]))
+    terminal.types("", tty=True)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -453,11 +426,10 @@ def status(monkeypatch):
     monkeypatch.setattr("stack.stack.Stack._docker_version", lambda _self: "27.3.1")
 
 
-def test_a_finished_install_shows_the_status_and_asks_nothing(checkout, mac, docker, status, capfd,
-                                                             monkeypatch):
-    answers(monkeypatch, "3")
+def test_a_finished_install_shows_the_status_and_asks_nothing(checkout, mac, docker, status, capfd, monkeypatch, terminal):
+    answers(terminal, "3")
     typed(capfd, monkeypatch)
-    monkeypatch.setattr(sys, "stdin", Terminal([]))
+    terminal.types(tty=True)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -467,14 +439,13 @@ def test_a_finished_install_shows_the_status_and_asks_nothing(checkout, mac, doc
     assert docker.started == ["core"]
 
 
-def test_an_instance_installed_before_the_question_existed_is_no_unfinished_install(
-        checkout, mac, docker, status, capfd, monkeypatch):
+def test_an_instance_installed_before_the_question_existed_is_no_unfinished_install(checkout, mac, docker, status, capfd, monkeypatch, terminal):
     """An instance an update brought here: core set up long ago, `[ai]`
     without a route. `./stack` shows its status and asks nothing."""
     (checkout / "stack.toml").write_text(f'[core]\nlanguage = "en"\ndata_dir = "{checkout / "data"}"\n\n'
                                          '[messages]\nserver_name = ""\n\n[ai]\nprovider = ""\n')
     (checkout / ".stack" / "core.setup-done").touch()
-    monkeypatch.setattr(sys, "stdin", Terminal([]))
+    terminal.types(tty=True)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -488,12 +459,12 @@ def test_an_instance_installed_before_the_question_existed_is_no_unfinished_inst
     '[ai]\nprovider = "managed"\nopenai_url = "http://localhost:42060/v1"\nopenai_key = "k-1"\n',
     '[ai]\nprovider = "external"\nopenai_url = "http://192.168.1.20:8000/v1"\nopenai_key = "k-2"\n',
 ])
-def test_a_route_set_before_is_neither_asked_nor_changed(checkout, mac, capfd, monkeypatch, route):
+def test_a_route_set_before_is_neither_asked_nor_changed(checkout, mac, capfd, monkeypatch, route, terminal):
     (checkout / "stack.toml").write_text(f'[core]\nlanguage = "en"\ndata_dir = "{checkout / "data"}"\n\n'
                                          f'[messages]\nserver_name = ""\n\n{route}')
     (checkout / ".stack" / "ai.setup-done").touch()
     before = ai(checkout)
-    monkeypatch.setattr(sys, "stdin", Terminal())
+    terminal.types("", tty=True)
 
     code, printed = typed(capfd, monkeypatch, "install")
 
@@ -506,11 +477,10 @@ def test_a_route_set_before_is_neither_asked_nor_changed(checkout, mac, capfd, m
 # ── Route 2: what the admin types is data ────────────────────────────────
 
 @pytest.mark.parametrize("key", ["-sk-dash", "--model"])
-def test_a_key_that_looks_like_an_option_is_the_key(checkout, mac, key_typed, httpserver, capfd,
-                                                   monkeypatch, key):
+def test_a_key_that_looks_like_an_option_is_the_key(checkout, mac, key_typed, httpserver, capfd, monkeypatch, key, terminal):
     address = _serve_ai(httpserver)
     key_typed.append(key)
-    answers(monkeypatch, "2", address)
+    answers(terminal, "2", address)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -518,13 +488,12 @@ def test_a_key_that_looks_like_an_option_is_the_key(checkout, mac, key_typed, ht
     assert ai(checkout)["openai_key"] == key
 
 
-def test_the_key_dash_alone_is_refused_and_asked_again(checkout, mac, key_typed, httpserver, capfd,
-                                                       monkeypatch):
+def test_the_key_dash_alone_is_refused_and_asked_again(checkout, mac, key_typed, httpserver, capfd, monkeypatch, terminal):
     """The switch reads `--key=-` as "the key comes on stdin", so "-" alone
     cannot be a key."""
     address = _serve_ai(httpserver)
     key_typed.extend(["-", "sk-simpson"])
-    answers(monkeypatch, "2", address)
+    answers(terminal, "2", address)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -534,11 +503,10 @@ def test_the_key_dash_alone_is_refused_and_asked_again(checkout, mac, key_typed,
 
 
 @pytest.mark.parametrize("address", ["managed", "-x", "--key", "not an address"])
-def test_an_address_that_is_no_address_is_refused_and_asked_again(checkout, mac, key_typed, httpserver,
-                                                                 capfd, monkeypatch, address):
+def test_an_address_that_is_no_address_is_refused_and_asked_again(checkout, mac, key_typed, httpserver, capfd, monkeypatch, address, terminal):
     good = _serve_ai(httpserver)
     key_typed.append("")
-    answers(monkeypatch, "2", address, good)
+    answers(terminal, "2", address, good)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -547,12 +515,12 @@ def test_an_address_that_is_no_address_is_refused_and_asked_again(checkout, mac,
     assert ai(checkout)["openai_url"] == good
 
 
-def test_a_switch_that_exits_does_not_end_the_install(checkout, mac, key_typed, capfd, monkeypatch):
+def test_a_switch_that_exits_does_not_end_the_install(checkout, mac, key_typed, capfd, monkeypatch, terminal):
     def exits(self, *args, **kwargs):
         raise SystemExit(2)
     monkeypatch.setattr("stack.stack.Stack.run_cli_command", exits)
     key_typed.append("")
-    answers(monkeypatch, "2", "http://192.168.1.20:8000/v1", "n")
+    answers(terminal, "2", "http://192.168.1.20:8000/v1", "n")
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -561,8 +529,7 @@ def test_a_switch_that_exits_does_not_end_the_install(checkout, mac, key_typed, 
     assert ai(checkout)["provider"] == ""
 
 
-def test_the_key_is_never_on_a_command_line_on_screen_or_in_a_file(checkout, mac, key_typed, httpserver,
-                                                                   capfd, monkeypatch):
+def test_the_key_is_never_on_a_command_line_on_screen_or_in_a_file(checkout, mac, key_typed, httpserver, capfd, monkeypatch, terminal):
     secret = "sk-simpson-7f3q"
     address = _serve_ai(httpserver)
     key_typed.append(secret)
@@ -573,7 +540,7 @@ def test_the_key_is_never_on_a_command_line_on_screen_or_in_a_file(checkout, mac
         argv_seen.append(list(sys.argv))
         return real(self, *args, **kwargs)
     monkeypatch.setattr("stack.stack.Stack.run_cli_command", watched)
-    answers(monkeypatch, "2", address)
+    answers(terminal, "2", address)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -594,11 +561,10 @@ def _serve_models(httpserver, models):
     return httpserver.url_for("/v1")
 
 
-def test_several_models_are_offered_and_enter_takes_the_first(checkout, mac, key_typed, httpserver, capfd,
-                                                            monkeypatch):
+def test_several_models_are_offered_and_enter_takes_the_first(checkout, mac, key_typed, httpserver, capfd, monkeypatch, terminal):
     address = _serve_models(httpserver, ["llama-3-8b", "mistral-7b"])
     key_typed.append("")
-    answers(monkeypatch, "2", address, "")
+    answers(terminal, "2", address, "")
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -608,24 +574,23 @@ def test_several_models_are_offered_and_enter_takes_the_first(checkout, mac, key
     assert ai(checkout)["default"] == "llama-3-8b"
 
 
-def test_a_model_picked_by_its_number_is_written(checkout, mac, key_typed, httpserver, capfd, monkeypatch):
+def test_a_model_picked_by_its_number_is_written(checkout, mac, key_typed, httpserver, capfd, monkeypatch, terminal):
     address = _serve_models(httpserver, ["llama-3-8b", "mistral-7b"])
     key_typed.append("")
-    answers(monkeypatch, "2", address, "2")
+    answers(terminal, "2", address, "2")
 
     typed(capfd, monkeypatch)
 
     assert ai(checkout)["default"] == "mistral-7b"
 
 
-def test_a_server_that_lists_the_recommended_model_asks_no_model(checkout, mac, key_typed, httpserver,
-                                                               capfd, monkeypatch):
+def test_a_server_that_lists_the_recommended_model_asks_no_model(checkout, mac, key_typed, httpserver, capfd, monkeypatch, terminal):
     """The install wrote the profile's model as `[ai] default`; the switch
     takes it when the server lists it, so there is nothing to choose."""
     recommended = recommended_model(checkout)
     address = _serve_models(httpserver, ["llama-3-8b", recommended])
     key_typed.append("")
-    answers(monkeypatch, "2", address)
+    answers(terminal, "2", address)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -641,13 +606,13 @@ def recommended_model(checkout) -> str:
 
 # ── A second ./stack after an install that stopped ───────────────────────
 
-def test_a_second_run_starts_the_ai_that_was_never_set_up(checkout, mac, capfd, monkeypatch):
+def test_a_second_run_starts_the_ai_that_was_never_set_up(checkout, mac, capfd, monkeypatch, terminal):
     mac.reply = Event.now(1, RESULT, {"error": "the host API is not running"})
-    answers(monkeypatch, "1")
+    answers(terminal, "1")
     typed(capfd, monkeypatch, "install")
     mac.reply = Event.now(2, RUN, {"stacklet": "ai", "action": "up"})
 
-    monkeypatch.setattr(sys, "stdin", Terminal())
+    terminal.types("", tty=True)
     code, printed = typed(capfd, monkeypatch, "install")
 
     assert code == 0, printed
@@ -656,23 +621,23 @@ def test_a_second_run_starts_the_ai_that_was_never_set_up(checkout, mac, capfd, 
     assert "The AI is set up in the background" in printed
 
 
-def test_a_second_run_leaves_an_ai_that_is_set_up_alone(checkout, mac, capfd, monkeypatch):
-    answers(monkeypatch, "1")
+def test_a_second_run_leaves_an_ai_that_is_set_up_alone(checkout, mac, capfd, monkeypatch, terminal):
+    answers(terminal, "1")
     typed(capfd, monkeypatch, "install")
     (checkout / ".stack" / "ai.setup-done").touch()
 
-    monkeypatch.setattr(sys, "stdin", Terminal())
+    terminal.types("", tty=True)
     typed(capfd, monkeypatch, "install")
 
     assert len(mac.asked) == 1
 
 
-def test_a_second_run_leaves_a_run_that_goes_on_alone(checkout, mac, capfd, monkeypatch):
+def test_a_second_run_leaves_a_run_that_goes_on_alone(checkout, mac, capfd, monkeypatch, terminal):
     from stack import runs
-    answers(monkeypatch, "1")
+    answers(terminal, "1")
     typed(capfd, monkeypatch, "install")
 
-    monkeypatch.setattr(sys, "stdin", Terminal())
+    terminal.types("", tty=True)
     with runs.claim(checkout, ["ai"]):
         typed(capfd, monkeypatch, "install")
 
@@ -681,8 +646,7 @@ def test_a_second_run_leaves_a_run_that_goes_on_alone(checkout, mac, capfd, monk
 
 # ── Another instance ─────────────────────────────────────────────────────
 
-def test_another_instance_shows_its_status_and_never_the_installer(checkout, tmp_path, mac, docker, status,
-                                                                  capfd, monkeypatch):
+def test_another_instance_shows_its_status_and_never_the_installer(checkout, tmp_path, mac, docker, status, capfd, monkeypatch, terminal):
     """Given STACK_DIR names another instance whose core was never set up,
     when `./stack` runs in a terminal, then it shows that instance's
     status: the installer works on the checkout's own instance only."""
@@ -691,7 +655,7 @@ def test_another_instance_shows_its_status_and_never_the_installer(checkout, tmp
     (other / "stack.toml").write_text(f'[core]\nlanguage = "en"\ndata_dir = "{other / "data"}"\n\n'
                                       '[messages]\nserver_name = ""\n')
     monkeypatch.setenv("STACK_DIR", str(other))
-    monkeypatch.setattr(sys, "stdin", Terminal([]))
+    terminal.types(tty=True)
 
     code, printed = typed(capfd, monkeypatch)
 

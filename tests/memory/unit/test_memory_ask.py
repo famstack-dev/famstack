@@ -17,10 +17,9 @@ the only external boundary it has.
 
 from __future__ import annotations
 
+from tests.terminal import Terminal
 import asyncio
-import io
 import json
-import sys
 import textwrap
 from pathlib import Path
 
@@ -226,7 +225,7 @@ class TestAnswerCommand:
 
     def test_prints_what_the_model_answered(self, monkeypatch, capsys):
         llm = _StubLLM("Am 12. Juni 2026 [1].")
-        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(self.PAYLOAD)))
+        Terminal(monkeypatch).pipes(json.dumps(self.PAYLOAD))
 
         code = asyncio.run(_answer_command().run(llm, []))
 
@@ -235,7 +234,7 @@ class TestAnswerCommand:
 
     def test_the_prompt_numbers_the_evidence_for_citations(self, monkeypatch):
         llm = _StubLLM("x")
-        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(self.PAYLOAD)))
+        Terminal(monkeypatch).pipes(json.dumps(self.PAYLOAD))
 
         asyncio.run(_answer_command().run(llm, []))
         prompt = llm.prompts[0]
@@ -246,6 +245,6 @@ class TestAnswerCommand:
 
     def test_an_empty_answer_is_a_failure(self, monkeypatch):
         llm = _StubLLM("  ")
-        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(self.PAYLOAD)))
+        Terminal(monkeypatch).pipes(json.dumps(self.PAYLOAD))
 
         assert asyncio.run(_answer_command().run(llm, [])) == 1

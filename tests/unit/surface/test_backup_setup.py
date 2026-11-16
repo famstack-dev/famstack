@@ -230,10 +230,9 @@ def test_a_configured_backup_is_ready_and_unchanged(backup, stack_cli):
 
 # ── In a terminal ────────────────────────────────────────────────────────
 
-def test_in_a_terminal_the_passphrase_is_read_without_echo(stack_cli, mac, monkeypatch):
-    import getpass
+def test_in_a_terminal_the_passphrase_is_read_without_echo(stack_cli, mac, terminal):
     mac.encrypted(True)
-    monkeypatch.setattr(getpass, "getpass", lambda _prompt: PASSPHRASE)
+    terminal.secrets(PASSPHRASE)
 
     ran = stack_cli("configure", "backup", stdin="\n22:15\n", terminal=True)
 

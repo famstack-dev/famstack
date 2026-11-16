@@ -22,7 +22,7 @@ command is the framework's, and no stacklet is needed to keep the family.
 
 from __future__ import annotations
 
-import io
+from tests.terminal import Terminal
 import json
 import re
 import shutil
@@ -87,7 +87,7 @@ def instance(tmp_path, monkeypatch):
 def stack(capfd, monkeypatch, *argv: str, stdin: str = "") -> tuple[int, str, str]:
     """Run `stack <argv>` as the shell does: (exit code, stdout, stderr)."""
     monkeypatch.setattr(sys, "argv", ["stack", *argv])
-    monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
+    Terminal(monkeypatch).pipes(stdin)
     try:
         cli.main()
         code = 0

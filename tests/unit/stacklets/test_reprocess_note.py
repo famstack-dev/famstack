@@ -9,7 +9,7 @@ chat as the only stand-ins.
 
 from __future__ import annotations
 
-import io
+from tests.terminal import Terminal
 import json
 import sys
 from pathlib import Path
@@ -100,7 +100,7 @@ async def _propose(monkeypatch, capsys, note: tuple[str, str], answer: dict, *, 
     card, sidecar = note
     request = {"path": PATH, "text": card, "sidecar": sidecar, "msg": msg, "by": by,
                **(history or {})}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(request)))
+    Terminal(monkeypatch).pipes(json.dumps(request))
     code = await reprocess_note.run(_Paperless(), model, [])
     out = capsys.readouterr().out
     return code, (json.loads(out) if out.strip() else {}), model

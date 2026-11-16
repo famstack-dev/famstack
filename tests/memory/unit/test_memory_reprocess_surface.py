@@ -18,11 +18,11 @@ command in an interpreter of its own.
 
 from __future__ import annotations
 
+from tests.terminal import Terminal
 import asyncio
 import contextlib
 import io
 import json
-import sys
 
 import pytest
 from werkzeug.wrappers import Response
@@ -143,7 +143,7 @@ def stack_that_reads_the_chat(stack, httpserver, monkeypatch, tmp_path):
         def docker_exec(path, command, *argv, input_text=None):
             assert (path, command) == ("/stacklets/docs/bot/cli_entrypoint.py", "reprocess-note")
             out = io.StringIO()
-            monkeypatch.setattr(sys, "stdin", io.StringIO(input_text or ""))
+            Terminal(monkeypatch).pipes(input_text or "")
             with contextlib.redirect_stdout(out):
                 code = asyncio.run(_reprocess_note_here(httpserver, list(argv)))
             if code != 0:

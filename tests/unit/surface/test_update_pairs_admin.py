@@ -20,7 +20,7 @@ Homer's phone opens it after the command ended.
 
 from __future__ import annotations
 
-import io
+from tests.terminal import Terminal
 import json
 import itertools
 import re
@@ -90,7 +90,7 @@ class Checkout:
 
     def stack(self, *argv: str, terminal: bool = False) -> tuple[int, str]:
         self.monkeypatch.setattr(sys, "argv", ["stack", *argv])
-        self.monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+        Terminal(self.monkeypatch).closes()
         self.monkeypatch.setattr(sys.stdout, "isatty", lambda: terminal)
         try:
             cli.main()

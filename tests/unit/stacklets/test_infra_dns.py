@@ -14,8 +14,8 @@ start hook the way the framework calls it.
 
 from __future__ import annotations
 
+from tests.terminal import Terminal
 import importlib.util
-import io
 import sys
 from pathlib import Path
 
@@ -45,7 +45,7 @@ def stack(tmp_path):
 
 def _dns_token(stck: Stack, stdin: str, monkeypatch) -> dict:
     """`stack infra dns-token` with the token piped in, as a script would."""
-    monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
+    Terminal(monkeypatch).pipes(stdin)
     result = stck.run_cli_command("infra", "dns-token")
     assert result is not None
     return result

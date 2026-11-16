@@ -16,6 +16,7 @@ given stands in for the Mac's player, so no test makes a sound.
 
 from __future__ import annotations
 
+from tests.terminal import Terminal
 import base64
 import json
 import os
@@ -166,7 +167,7 @@ def test_with_speech_off_the_first_start_offers_no_voice_demo(
 
     asked = []
     monkeypatch.setattr(prompt, "confirm", lambda q, **_: asked.append(q) or True)
-    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    Terminal(monkeypatch).types(tty=True)
     monkeypatch.setattr(backend, "ensure_backend", lambda *_a, **_k: {"error": "stood in"})
     ctx = build_hook_ctx("ai", step_fn=lambda _msg: None, stack=speech_off)
 

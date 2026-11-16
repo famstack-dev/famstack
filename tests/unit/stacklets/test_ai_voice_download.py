@@ -97,7 +97,7 @@ def _answer(terminal, monkeypatch, answer: str) -> None:
     The shared `terminal` feeds the answer; a question is asked only when
     standard input says it is a terminal."""
     terminal.types(answer)
-    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    terminal.attended()
 
 
 def _commands(calls: Path) -> list[str]:

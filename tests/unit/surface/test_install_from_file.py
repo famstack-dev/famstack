@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import atexit
 import functools
-import io
 import os
 import re
 import shutil
@@ -168,7 +167,7 @@ def brew(tmp_path_factory, monkeypatch, docker):
 
 
 @pytest.fixture
-def checkout(tmp_path, monkeypatch, docker, brew):
+def checkout(tmp_path, monkeypatch, docker, brew, terminal):
     """A checkout nobody has installed yet, with a stand-in core."""
     core = tmp_path / "stacklets" / "core"
     core.mkdir(parents=True)
@@ -188,7 +187,6 @@ def checkout(tmp_path, monkeypatch, docker, brew):
 def install(capfd, monkeypatch, *argv: str) -> tuple[int, str]:
     """Run `stack install <argv>` without a terminal: (exit code, everything printed)."""
     monkeypatch.setattr(sys, "argv", ["stack", "install", *argv])
-    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     try:
         cli.main()
         code = 0
@@ -277,8 +275,7 @@ def test_a_16_gb_mac_is_installed_without_speech(checkout, mac_with, capfd, monk
     assert ai["default"] == "mlx-community/Qwen3.5-9B-MLX-4bit"
 
 
-def test_a_small_macs_install_writes_the_speech_switch_not_a_speaker(checkout, mac_with, capfd,
-                                                                    monkeypatch):
+def test_a_small_macs_install_writes_the_speech_switch_not_a_speaker(checkout, mac_with, capfd, monkeypatch):
     """Given a fresh install on a 16 GB Mac, `[ai] speech = false` is the
     switch it stores, and `[ai] voice` stays unwritten: in `stack.toml`
     `voice` is a speaker's name (`[ai.voices.<lang>] voice`), so the switch
@@ -306,8 +303,7 @@ def test_the_stored_choice_says_how_to_turn_speech_on(checkout, mac_with, capfd,
     (24, "mlx-community/Qwen3.5-9B-MLX-4bit"),
     (32, "unsloth/Qwen3.6-35B-A3B-UD-MLX-4bit"),
 ])
-def test_a_mac_with_24_gb_or_more_stores_no_speech_choice(checkout, mac_with, capfd, monkeypatch,
-                                                          memory_gb, model):
+def test_a_mac_with_24_gb_or_more_stores_no_speech_choice(checkout, mac_with, capfd, monkeypatch, memory_gb, model):
     """Nothing is written for speech: a missing choice means speech on."""
     mac_with(memory_gb)
 
@@ -396,8 +392,7 @@ def tools_server_on_the_mac(checkout, tmp_path, monkeypatch, httpserver):
     mac.close()
 
 
-def test_the_install_ends_with_the_qr_code_for_the_admins_phone(tools_server_on_the_mac, capfd,
-                                                                  monkeypatch):
+def test_the_install_ends_with_the_qr_code_for_the_admins_phone(tools_server_on_the_mac, capfd, monkeypatch):
     """Given `--family <file> --yes` and no terminal, when the install has
     finished, then it ends with "Pair your phone: scan this code with its
     camera", the QR code and its address for Homer, the family's first
@@ -429,25 +424,6 @@ def test_an_install_whose_tools_server_does_not_answer_still_succeeds(checkout, 
 
 # ── Typed in a terminal ──────────────────────────────────────────────────
 
-class Terminal(io.StringIO):
-    """A terminal where the admin types `lines`, one per question; a
-    question past them fails the test."""
-
-    def __init__(self, lines=("",)):
-        super().__init__()
-        self.lines = list(lines)
-
-    def isatty(self) -> bool:
-        return True
-
-    def readline(self, *args):
-        if not self.lines:
-            raise AssertionError("the install asked a question nobody answers")
-        return self.lines.pop(0) + "\n"
-
-    read = readline
-
-
 class Opened:
     """What the browser was asked to open: the arguments of each `open`
     the stand-in on `PATH` got, as a list that compares with one."""
@@ -466,7 +442,7 @@ class Opened:
 
 
 @pytest.fixture
-def terminal(checkout, monkeypatch, brew):
+def browser(checkout, monkeypatch, brew, terminal):
     """`./stack` in a terminal: what the browser was asked to open, and the
     folder the `famstack` command goes to."""
     bin_dir = checkout / "brew-bin"
@@ -477,7 +453,7 @@ def terminal(checkout, monkeypatch, brew):
     monkeypatch.setattr("stack.installer.REPO_ROOT", checkout)
     # Enter to start, then "No AI for now" and yes: these tests are about
     # core and the browser; the AI's routes are in test_installer_ai_route.py.
-    monkeypatch.setattr(sys, "stdin", Terminal(["", "3", "y"]))
+    terminal.types("", "3", "y", tty=True)
     return Opened(log)
 
 
@@ -499,12 +475,12 @@ def dashboard_here(checkout) -> str:
     return f"http://127.0.0.1:42002/dashboard?key={key}"
 
 
-def test_in_a_terminal_it_starts_core_and_opens_the_dashboard(checkout, terminal, docker, capfd, monkeypatch):
+def test_in_a_terminal_it_starts_core_and_opens_the_dashboard(checkout, browser, docker, capfd, monkeypatch):
     code, printed = typed(capfd, monkeypatch)
 
     assert code == 0, printed
     assert docker.started == ["core"]
-    assert terminal == [dashboard_here(checkout)]
+    assert browser == [dashboard_here(checkout)]
     assert dashboard_here(checkout) in printed
     cfg = read_toml(checkout / "stack.toml")
     assert cfg["core"]["timezone"]
@@ -512,11 +488,11 @@ def test_in_a_terminal_it_starts_core_and_opens_the_dashboard(checkout, terminal
     assert read_toml(checkout / ".stack" / "secrets.toml")["global__ADMIN_PASSWORD"]
 
 
-def test_in_a_terminal_it_says_what_it_does_and_asks_before_it_starts(checkout, terminal, docker, capfd,
-                                                                     monkeypatch):
+def test_in_a_terminal_it_says_what_it_does_and_asks_before_it_starts(
+        checkout, browser, terminal, docker, capfd, monkeypatch):
     """The question holds the welcome on screen. No starts nothing and
     writes nothing."""
-    monkeypatch.setattr(sys, "stdin", Terminal(["n"]))
+    terminal.types("n", tty=True)
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -525,11 +501,11 @@ def test_in_a_terminal_it_says_what_it_does_and_asks_before_it_starts(checkout, 
     assert "Start the installation?" in printed
     assert "Nothing was changed" in printed
     assert docker.started == []
-    assert terminal == []
+    assert browser == []
     assert written(checkout) == []
 
 
-def test_the_family_is_left_to_the_browser(checkout, terminal, capfd, monkeypatch):
+def test_the_family_is_left_to_the_browser(checkout, browser, capfd, monkeypatch):
     """Nobody is named in the terminal, and the chat's permanent name waits
     for the family: the first run writes both."""
     typed(capfd, monkeypatch, "install")
@@ -540,15 +516,15 @@ def test_the_family_is_left_to_the_browser(checkout, terminal, capfd, monkeypatc
     assert not (checkout / "users.toml").exists()
 
 
-def test_run_again_before_the_first_run_it_opens_the_dashboard_again(checkout, terminal, capfd, monkeypatch):
+def test_run_again_before_the_first_run_it_opens_the_dashboard_again(checkout, terminal, capfd, monkeypatch, browser):
     typed(capfd, monkeypatch, "install")
     secrets = (checkout / ".stack" / "secrets.toml").read_bytes()
 
-    monkeypatch.setattr(sys, "stdin", Terminal())
+    terminal.types("", tty=True)
     code, _ = typed(capfd, monkeypatch, "install")
 
     assert code == 0
-    assert terminal == [dashboard_here(checkout)] * 2
+    assert browser == [dashboard_here(checkout)] * 2
     assert (checkout / ".stack" / "secrets.toml").read_bytes() == secrets
 
 
@@ -579,11 +555,11 @@ def test_without_its_dashboard_answering_the_install_gives_no_address(checkout, 
     assert "/dashboard\n" not in printed and ":42000/dashboard" not in printed
 
 
-def test_in_a_terminal_the_browser_waits_for_the_dashboard(checkout, terminal, capfd, monkeypatch):
+def test_in_a_terminal_the_browser_waits_for_the_dashboard(checkout, browser, capfd, monkeypatch):
     dashboard_silent(checkout)
 
     code, printed = typed(capfd, monkeypatch)
 
     assert code == 1
-    assert terminal == []
+    assert browser == []
     assert "dashboard does not answer" in printed

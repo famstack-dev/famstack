@@ -12,7 +12,6 @@ like `./stack`'s, with no terminal unless a test gives it one.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
@@ -70,9 +69,9 @@ def _kettle(root: Path, on_configure: str) -> None:
 
 
 @pytest.fixture
-def no_terminal(monkeypatch):
+def no_terminal(terminal):
     """Nobody at a terminal: an agent, a script, a screen's host call."""
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    terminal.unattended()
 
 
 @pytest.fixture
@@ -212,11 +211,9 @@ def test_in_a_terminal_up_asks_each_field_and_explains_a_refusal(
     """Given a terminal and no answers, when `stack up kettle` runs, then
     it shows the form's words, asks each field, says why an answer is
     refused and asks again; the secret is read without echo."""
-    import getpass
     terminal.types("lots", "2")
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
-    hidden = iter(["abc", SECRET])
-    monkeypatch.setattr(getpass, "getpass", lambda _prompt: next(hidden))
+    terminal.attended()
+    terminal.secrets("abc", SECRET)
     stack = make_stack(kettle)
 
     result = stack.up("kettle")

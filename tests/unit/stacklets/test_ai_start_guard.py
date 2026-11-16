@@ -266,7 +266,7 @@ class TestAnInstalledStackletKeepsItsEngine:
 
     def test_it_starts_without_asking(self, terminal, monkeypatch, capsys):
         terminal.types("y")
-        monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+        terminal.attended()
         ctx = FakeCtx(**REMOTE)
 
         on_start.run(ctx)
@@ -275,9 +275,9 @@ class TestAnInstalledStackletKeepsItsEngine:
         assert ctx.shell_calls == []
         assert sys.stdin.tell() == 0, "the typed answer was read, so a question was asked"
 
-    def test_it_starts_without_a_terminal(self, monkeypatch):
+    def test_it_starts_without_a_terminal(self, terminal, monkeypatch):
         """An agent or a script restarting the stacklet is not stopped."""
-        monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+        terminal.unattended()
         ctx = FakeCtx(**REMOTE)
 
         on_start.run(ctx)
