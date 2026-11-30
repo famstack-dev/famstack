@@ -45,6 +45,10 @@ What does a held message carry?
 What does the state file guard?
     - An add is idempotent by event id. It is saved before `add` returns,
       because the drain may stop right after the handler.
+    - A save that fails (a full disk) keeps the state in memory, and the
+      next add and every minute-loop pass try the save again. A restart
+      while the save still fails loses what was held since the last save
+      that worked.
     - A closed group is kept in the state as one group (`closed`) until it
       is filed, also while its filing fails. A later message of the same
       person starts a new group, because a group is one go of one person.
@@ -58,7 +62,9 @@ What does the state file guard?
     - A room the bot has left is not tried, and its groups stay in the
       state. They file once the bot is back in the room.
     - Only the sender of a message can edit its words in the state.
-    - A state file that is not JSON is logged and the state starts empty.
+    - A state file that cannot be read is moved to `<name>.broken` (or
+      `.broken.<n>`) before anything is saved, and the state starts empty.
+      A missing file starts empty without a word.
 
 What does it not do?
     It does not decide which messages are held. The archivist hands over
@@ -159,6 +165,8 @@ class TopicCollector:
         self._sign_first = sign_first
         self._lift_sign = lift_sign
         self._lock = asyncio.Lock()
+        # The state whose save failed (newer than the file), else None.
+        self._unsaved: dict | None = None
 
     def holds(self, room_id: str, event_id: str) -> bool:
         """Whether `event_id` is a message of `room_id` that waits to be filed."""
@@ -231,11 +239,16 @@ class TopicCollector:
             skip = set(behind)
             for room_id in [r for r in state if r not in skip and self._present(r)]:
                 await self._close(state, room_id, now_ms=now_ms)
+            if self._unsaved is not None:
+                self._save(state)
 
-    async def loop(self) -> None:
-        """Run once a minute on the clock, for the rooms the drain caught up on."""
+    async def loop(self, *, pause_s: float = LOOP_S) -> None:
+        """Run once a minute on the clock, for the rooms the drain caught up on.
+
+        A failed step (a full disk, a filing that raised) is logged and the
+        loop goes on, because a loop that stopped would file no group again."""
         while True:
-            await asyncio.sleep(LOOP_S)
+            await asyncio.sleep(pause_s)
             try:
                 await self.run(int(time.time() * 1000), behind=self._behind())
             except Exception as e:
@@ -314,27 +327,45 @@ class TopicCollector:
     # ── The state file ──────────────────────────────────────────────────
 
     def _state(self) -> dict:
+        """The state of every room: the one a failed save kept in memory, else
+        the file's, else empty when there is no file.
+
+        A file that cannot be read, is not UTF-8 JSON or holds no object is
+        moved aside (`_move_aside`) and the state starts empty. When that
+        move fails, the OSError is raised, so nothing is saved over the file."""
+        if self._unsaved is not None:
+            return self._unsaved
         try:
             data = json.loads(self.state_path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError(f"the top level is a {type(data).__name__}, not an object")
         except FileNotFoundError:
             return {}
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning("[archivist] topic groups: {} is unreadable, starting empty: {}",
-                           self.state_path, e)
-            return {}
-        if not isinstance(data, dict):
+        except (OSError, ValueError) as e:  # ValueError covers bad JSON and bad UTF-8
+            # Never saved over: a lost filed id lets a deleted card come back.
+            broken = _move_aside(self.state_path)
+            logger.warning("[archivist] topic groups: {} is unreadable ({}), moved it to {} "
+                           "and starting empty", self.state_path, e, broken)
             return {}
         return {room_id: {**_empty_room(), **room} for room_id, room in data.items()
                 if isinstance(room, dict)}
 
     def _save(self, state: dict) -> None:
+        """Write `state`; on failure keep it in memory (`_state` reads it there)."""
         try:
             self.state_path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.state_path.with_suffix(".tmp")
             tmp.write_text(json.dumps(state, indent=1), encoding="utf-8")
             tmp.replace(self.state_path)
         except OSError as e:
-            logger.warning("[archivist] topic groups: could not save {}: {}", self.state_path, e)
+            if self._unsaved is None:  # once per run of failures, not every minute
+                logger.error("[archivist] topic groups: could not save {}, holding the "
+                             "messages in memory until a save works: {}", self.state_path, e)
+            self._unsaved = state
+            return
+        if self._unsaved is not None:
+            logger.info("[archivist] topic groups: saved {} again", self.state_path)
+        self._unsaved = None
 
 
 # ── What a held message records ─────────────────────────────────────────
@@ -416,6 +447,19 @@ def _too_little(messages: list[dict]) -> bool:
     words = sum(len(m.get("body", "").split()) for m in messages
                 if not is_close_marker(m.get("body", "")))
     return words < MIN_WORDS
+
+
+def _move_aside(path: Path) -> Path:
+    """Rename an unreadable state file to `<name>.broken`, or `.broken.<n>`
+    when an older one is there, and return the new path. An older broken
+    file is never overwritten, because each may hold messages to recover."""
+    broken = path.with_name(path.name + ".broken")
+    number = 1
+    while broken.exists():
+        broken = path.with_name(f"{path.name}.broken.{number}")
+        number += 1
+    path.rename(broken)
+    return broken
 
 
 def _next_wait(wait: dict | None, now_ms: int) -> dict:
