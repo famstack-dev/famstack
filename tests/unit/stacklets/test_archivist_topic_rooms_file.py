@@ -32,7 +32,9 @@ from types import SimpleNamespace
 import pytest
 
 from stack.bot import voice
+from stack.cards.audience import readable
 from stack.frontmatter import parse
+from stack.lists import read_list
 from stack.memory import MemoryAPI
 from stack.web.content import SourceContent
 from stacklets.docs.bot.archivist import ArchivistBot
@@ -317,19 +319,31 @@ async def test_a_restarted_archivist_files_a_renamed_room_into_the_topics_folder
     assert files_in(memory, r"^family/camper-van-2027/") == []
 
 
-async def test_a_capture_in_a_personal_topic_room_touches_no_list(archivist, memory):
+async def test_a_to_do_in_a_personal_topic_room_lands_on_the_topics_list_in_the_owners_folder(
+        archivist, memory):
     """Given Marge alone in "Topic: Quilt for Lisa", when she sends a voice
-    message with a to-do, then the note is filed and no list is written: a
-    personal topic has none."""
+    message with a to-do, then the note is filed, and the to-do is on the
+    topic's list in her own folder, linked to the note; the list is titled
+    after the topic and is read by Marge alone, and the family's folder
+    holds no list of it.
+
+    A personal topic is Marge's alone, so its to-dos are too: a private
+    to-do on the family's list would show it to everyone. The model is
+    canned (`Model`): whatever the message says, its one to-do is the
+    storm straps, so the test checks where the to-do goes, not its words."""
     room = _join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
-    spoken = _event("$voice", MARGE, "buy batting for the quilt",
+    spoken = _event("$voice", MARGE, "still to do: sew on the label",
                     content={voice.TRANSCRIPT_KEY: {"id": "t2"}})
 
     await archivist._on_text(room, spoken)
 
-    assert files_in(memory, r"^marge/quilt-for-lisa/notes/.*\.md$")
-    assert archivist.model.asked_for_items == [True]  # a to-do was extracted
-    assert files_in(memory, r"/lists/") == []
+    [note] = files_in(memory, r"^marge/quilt-for-lisa/notes/.*\.md$")
+    assert files_in(memory, r"/lists/") == ["marge/lists/quilt-for-lisa.md"]
+    todos = read_list(memory.text("marge/lists/quilt-for-lisa.md"), path="marge/lists/quilt-for-lisa.md")
+    assert (todos.title, todos.topics) == ("Quilt for Lisa", ["quilt-for-lisa"])
+    assert [(i.text, i.sources) for i in todos.items] == [("Buy storm straps for the awning", (note,))]
+    assert readable("marge/lists/quilt-for-lisa.md", frozenset({"marge"}))
+    assert not readable("marge/lists/quilt-for-lisa.md", frozenset({"homer"}))
 
 
 async def test_a_bot_posting_into_a_shared_topic_room_files_into_the_topics_folder(archivist, memory):

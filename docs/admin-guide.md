@@ -1097,7 +1097,7 @@ Each `./stack up memory` adds a file for every account in `users.toml` that has 
 - The title is optional. Without it, the topic keeps its title.
 - The command moves the topic's folder, its list and the list's archive in one commit. Every card of the bucket that had the old id gets the new id.
 - The topic room continues to work. The archivist files into the new folder, and the agent knows the room's topic.
-- `--bucket homer` renames a topic of Homer's own. Its list and the list's archive are in the family's lists, and they move with it. If the family has its own topic with the same id, the list stays with the family's topic. `--dry-run` shows the change and writes nothing.
+- `--bucket homer` renames a topic of Homer's own. Its list and the list's archive are in Homer's own lists (`homer/lists/`), and they move with it. A list of the family's with the same id stays with the family. `--dry-run` shows the change and writes nothing.
 - The command lists the links into the old folder that people wrote by hand. Correct these links yourself, because the command does not change text that people wrote.
 
 | | |

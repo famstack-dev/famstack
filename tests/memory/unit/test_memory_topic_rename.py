@@ -28,16 +28,16 @@ ARCHIVE = "family/lists/archive/nahprojekte/2026-09.md"
 FABRIC = "family/notes/2026/10/stoff.md"
 HOMERS = "homer/nahprojekte/notes/2026/10/knopf.md"
 SHOP = "family/correspondents/stoffladen.md"
-# Homer's own workshop topic. Its list lives in the shared bucket, where
-# the archivist starts every topic's list.
+# Homer's own workshop topic. Its list lives in his own folder, where
+# the archivist starts a personal topic's list.
 SAW = "homer/werkstatt/notes/2026/10/saege.md"
-# Homer's and Marge's own button topics, one id in two buckets, and the
-# one list the archivist keeps for both in the shared bucket.
+# Homer's and Marge's own button topics, one id in two buckets, and a
+# list of the family's of that id whose items link their notes.
 HOMERS_BUTTON = "homer/knopf/notes/2026/10/hemd.md"
 MARGES_BUTTON = "marge/knopf/notes/2026/10/mantel.md"
 BUTTON_LIST = "family/lists/knopf.md"
-SHOP_LIST = "family/lists/werkstatt.md"
-SHOP_ARCHIVE = "family/lists/archive/werkstatt/2026-09.md"
+SHOP_LIST = "homer/lists/werkstatt.md"
+SHOP_ARCHIVE = "homer/lists/archive/werkstatt/2026-09.md"
 EDUCATION = "family/education/notes/2026/10/zeugnis.md"
 PHOTOS = "family/fotos/sommer.md"
 
@@ -73,7 +73,7 @@ FILES = {
                   "- [ ] Mantel [Mantelknopf](../../marge/knopf/notes/2026/10/mantel.md)\n"),
     SHOP_LIST: ("---\ntype: list\ncard_id: list-werkstatt\ntitle: Werkstatt\ntopics:\n"
                 "  - werkstatt\n---\n\n# Werkstatt\n\n"
-                "- [ ] Sägeblatt [Neue Säge](../../homer/werkstatt/notes/2026/10/saege.md)\n"),
+                "- [ ] Sägeblatt [Neue Säge](../werkstatt/notes/2026/10/saege.md)\n"),
     SHOP_ARCHIVE: ("---\ntype: list\nkind: archive\ncard_id: list-werkstatt-2026-09\n"
                    "title: Werkstatt\n---\n\n- [x] Leim ✅ 2026-09-03\n"),
     # A folder named like an ontology topic, and one that is no topic at all.
@@ -254,30 +254,28 @@ def test_the_old_folder_is_not_left_empty_in_the_curator_s_clone(memory, admin):
     assert not (memory.vault / OLD).exists()
 
 
-# ── A personal topic's list, in the shared bucket ───────────────────────
+# ── A personal topic's list, in its owner's folder ──────────────────────
 
-def test_a_personal_topic_takes_its_list_from_the_shared_bucket_along(memory, admin):
-    """Given Homer's workshop topic, its list and archive in the family's
-    lists, when the admin renames it in Homer's bucket, then the list and
-    the archive move with it, the list carries the new id and links the
-    note at its new path, and nothing else of the family's changes."""
+def test_a_personal_topic_takes_its_list_in_its_owners_folder_along(memory, admin):
+    """Given Homer's workshop topic, its list and archive in his own lists,
+    when the admin renames it in Homer's bucket, then the list and the
+    archive move with it in his folder, the list carries the new id and
+    links the note at its new path, and nothing of the family's changes."""
     answer = _renames(admin, "werkstatt", "hobbykeller", "--bucket", "homer")
 
     assert answer["committed"] is True
-    moved_list, moved_note = "family/lists/hobbykeller.md", "homer/hobbykeller/notes/2026/10/saege.md"
+    moved_list, moved_note = "homer/lists/hobbykeller.md", "homer/hobbykeller/notes/2026/10/saege.md"
     assert (memory.text(SHOP_LIST), memory.text(SHOP_ARCHIVE)) == ("", "")
-    assert memory.text("family/lists/archive/hobbykeller/2026-09.md") == FILES[SHOP_ARCHIVE]
+    assert memory.text("homer/lists/archive/hobbykeller/2026-09.md") == FILES[SHOP_ARCHIVE]
     lst = read_list(memory.page(moved_list), path=moved_list)
     assert lst.topics == ["hobbykeller"]
     assert lst.items[0].links[0].target == moved_note
-    family = [p for p in memory.forgejo.changed() if p.startswith("family/")]
-    assert set(family) <= {SHOP_LIST, SHOP_ARCHIVE, moved_list,
-                           "family/lists/archive/hobbykeller/2026-09.md"}
+    assert [p for p in memory.forgejo.changed() if p.startswith("family/")] == []
 
 
-@pytest.mark.parametrize("taken", ["family/lists/hobbykeller.md",
-                                   "family/lists/archive/hobbykeller/2026-08.md"])
-def test_a_personal_topic_is_not_renamed_onto_a_list_the_family_has(memory, admin, taken):
+@pytest.mark.parametrize("taken", ["homer/lists/hobbykeller.md",
+                                   "homer/lists/archive/hobbykeller/2026-08.md"])
+def test_a_personal_topic_is_not_renamed_onto_a_list_its_owner_has(memory, admin, taken):
     memory.edited_in_forgejo({taken: (
         "---\ntype: list\ncard_id: list-hobbykeller\ntitle: Hobbykeller\n---\n\n- [ ] Farbe\n")})
     before = memory.forgejo.head()
@@ -286,15 +284,36 @@ def test_a_personal_topic_is_not_renamed_onto_a_list_the_family_has(memory, admi
     assert memory.forgejo.head() == before
 
 
-def test_a_list_the_family_s_topic_of_the_same_id_has_stays_with_it(memory, admin):
-    """Given the family's sewing topic and Homer's of the same id, when the
-    admin renames Homer's, then their one list stays the family's topic's,
-    and the admin is told."""
+@pytest.mark.parametrize(("bucket", "old", "new", "taken"), [
+    ("homer", "werkstatt", "camping", "family/lists/camping.md"),
+    ("family", "nahprojekte", "naehprojekte", "homer/lists/naehprojekte.md"),
+], ids=["personal-onto-the-family-s-list", "shared-onto-a-person-s-list"])
+def test_a_topic_is_not_renamed_onto_a_list_name_another_folder_has(memory, admin, bucket, old,
+                                                                     new, taken):
+    """Given a list of the new name in another folder, when the admin renames
+    a topic onto that name, then the rename is refused and nothing is written.
+
+    A list's name is unique over every folder: "add to the camping list"
+    names a list by its name alone, and two of one name could put a
+    person's private to-do on the family's list."""
+    memory.edited_in_forgejo({taken: (
+        f"---\ntype: list\ncard_id: list-{new}\ntitle: {new}\n---\n\n- [ ] Eins\n")})
+    before = memory.forgejo.head()
+
+    assert "error" in _renames(admin, old, new, "--bucket", bucket)
+    assert memory.forgejo.head() == before
+
+
+def test_a_personal_rename_leaves_the_family_s_list_of_the_same_id_alone(memory, admin):
+    """Given the family's sewing topic with its list and Homer's own topic of
+    the same id, when the admin renames Homer's, then the family's list is
+    as it was: it is the family's topic's, never Homer's."""
     answer = _renames(admin, "nahprojekte", "naehprojekte", "--bucket", "homer")
 
-    assert answer["list_kept"] == LIST
+    assert answer["committed"] is True
+    assert "list_kept" not in answer
     assert memory.page(LIST) == FILES[LIST]
-    assert admin.was_told(LIST)
+    assert memory.text("homer/lists/naehprojekte.md") == ""
 
 
 # ── A capture between the rename's read and its commit ──────────────────
@@ -343,16 +362,16 @@ def test_a_topic_renamed_back_is_its_own_id_again(memory, admin):
     assert memory.text(f"{OLD}/notes/2026/10/knopf.md")
 
 
-# ── A list two people's topics share ─────────────────────────────────────
+# ── A family's list that links a person's notes ──────────────────────────
 
-def test_a_list_another_person_s_topic_shares_stays_and_follows_the_moved_notes(memory, admin):
-    """Given Homer's and Marge's own button topics and their one list in the
-    family's lists, when the admin renames Homer's, then the list stays
-    under its id with Marge's item as it was, Homer's item links his note
-    at its new path, and no list item is named as a link left by hand."""
+def test_a_family_list_of_the_same_id_stays_and_follows_the_moved_notes(memory, admin):
+    """Given Homer's and Marge's own button topics and a family list of that
+    id linking both notes, when the admin renames Homer's, then the list
+    stays under its id with Marge's item as it was, Homer's item links his
+    note at its new path, and no list item is named as a link left by hand."""
     answer = _renames(admin, "knopf", "knoepfe", "--bucket", "homer")
 
-    assert answer["list_kept"] == BUTTON_LIST
+    assert answer["committed"] is True
     lst = read_list(memory.page(BUTTON_LIST), path=BUTTON_LIST)
     assert lst.topics == ["knopf"]
     assert [i.links[0].target for i in lst.items] == [
