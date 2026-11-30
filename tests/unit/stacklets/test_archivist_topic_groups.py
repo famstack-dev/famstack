@@ -1,6 +1,6 @@
 """How a topic room files what a person sends in one go, with the route on.
 
-With `topic_entries = true` in the archivist's settings, a topic room keeps
+With `!config entries grouped` in a room, a topic room keeps
 what a person sends, in the order the drain hands it over, and files it as
 one note when the group closes: at a message "--", or `topic_window_minutes`
 after the person's last message. The note's sources are all the messages of
@@ -199,16 +199,24 @@ def build(memory, tmp_path, *, session: str = "session", window: int | None = 30
     services = ArchivistServices(paperless=None, classifier=model, url_extractor=web,
                                  text_extractor=TextExtractor(), mirror=mirror,
                                  vault=vault, pipeline=None, search=None, capture=capture)
-    settings = {} if window is None else {"topic_entries": True, "topic_window_minutes": window}
+    settings = {} if window is None else {"topic_window_minutes": window}
     bot = ArchivistBot(homeserver="http://h", user_id=BOT, password="x",
                        session_dir=tmp_path / session, services=services, **settings)
     bot._client = matrix or Matrix()
+    # The rooms' `!config`, as the server holds it: with a window every room has
+    # `entries grouped`, unless a test sets `bot.room_configs[room_id]`.
+    bot.room_configs = {}
+    bot.get_room_config = lambda room_id: _room_config(bot, room_id, grouped=window is not None)
     chat = Chat()
     bot._send, bot._react, bot._set_typing = chat.send, chat.react, _nothing
     bot.web, bot.model = web, model
     bot._download_media = chat.media
     bot._rooms.welcome_if_needed = _nothing
     return bot, chat
+
+
+async def _room_config(bot, room_id: str, *, grouped: bool) -> dict:
+    return bot.room_configs.get(room_id, {"entries": "grouped"} if grouped else {})
 
 
 @pytest.fixture
@@ -258,7 +266,7 @@ async def marge_sends_photos_and_lines(bot, room) -> int:
 
 async def test_with_the_route_off_a_topic_room_files_each_message_as_before(
         memory, tmp_path, bots):
-    """Given `topic_entries` unset, when Marge sends two short lines and
+    """Given `entries` unset, when Marge sends two short lines and
     "--" in her topic room and then pastes a long text, then the lines file
     nothing and the paste is a note at once: the room files as it did."""
     bot, _ = build(memory, tmp_path, window=None)
@@ -718,8 +726,8 @@ async def test_a_broken_state_file_starts_empty(memory, tmp_path, bots):
 
 
 async def test_turning_the_route_off_files_an_open_group_once(memory, tmp_path, bots):
-    """Given Marge's two open lines, when the route is turned off and the
-    archivist restarts, then the next minute files them as one note, and
+    """Given Marge's two open lines, when the room is set to `entries single`
+    and the archivist restarts, then the next minute files them as one note, and
     the minute after files nothing."""
     on, _ = build(memory, tmp_path)
     bots.append(on)
@@ -729,6 +737,7 @@ async def test_turning_the_route_off_files_an_open_group_once(memory, tmp_path, 
 
     off, _ = build(memory, tmp_path, window=None, matrix=on._client)
     bots.append(off)
+    off.room_configs[QUILT] = {"entries": "single"}
     await off._topics.run(T0 + 2 * MINUTE)
     [path] = files_in(memory, QUILT_NOTES)
     assert ids_of(memory, path) == ["$l1", "$l2"]
@@ -886,7 +895,7 @@ async def test_the_same_link_in_two_groups_is_one_bookmark_and_two_notes(archivi
 
 async def test_with_the_route_off_a_link_in_a_topic_room_is_a_bookmark_at_once(
         memory, tmp_path, bots):
-    """Given `topic_entries` unset, when Marge sends a link in her topic
+    """Given `entries` unset, when Marge sends a link in her topic
     room, then it is the topic's bookmark at once, with its notice."""
     bot, chat = build(memory, tmp_path, window=None)
     bots.append(bot)

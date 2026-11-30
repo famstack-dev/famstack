@@ -220,8 +220,8 @@ en:
     Every capture in this room is tagged `{slug}` automatically, so the wiki's **{display}** page accumulates everything in one place.
 
     Drop something to try it out!
-  welcome_topic_entries: |
-    ✍️ **One entry at a time:** what you send in one go becomes one entry. I file it after {minutes} minutes of quiet. Send `--` (two dashes) to file it now.
+  welcome_entries_command: |
+    ✍️ **One entry from several messages:** send `!config entries grouped` and what you send in one go becomes one entry.
   topic_notice_filed: "Filed: **{title}** · {counts}"
   topic_notice_open: "[Open in {topic} ›]({link})"
   topic_notice_hint: "Reply in this thread to correct or add."
@@ -282,6 +282,10 @@ en:
   show_no_text: "**{title}**: no text content available.\n\n  {link}"
   show_untitled: "Untitled"
   show_truncated: "[... truncated]"
+
+  # `!config entries`: the two meanings of the topic room option
+  entries_single: "file each message of a topic room at once"
+  entries_grouped: "file what one person sends in one go as one entry, after a pause or at `--`"
 
   # `!config language`
   language_household: "the household language ({name})"
@@ -488,8 +492,8 @@ de:
     Jeder Eintrag in diesem Raum wird automatisch mit `{slug}` getaggt, damit die **{display}**-Wiki-Seite alles an einem Ort sammelt.
 
     Wirf was rein zum Ausprobieren!
-  welcome_topic_entries: |
-    ✍️ **Ein Eintrag auf einmal:** Was du in einem Rutsch schickst, wird ein Eintrag. Ich lege ihn nach {minutes} Minuten Ruhe ab. Mit `--` (zwei Bindestriche) lege ich ihn sofort ab.
+  welcome_entries_command: |
+    ✍️ **Ein Eintrag aus mehreren Nachrichten:** Sende `!config entries grouped`, dann wird, was du in einem Rutsch schickst, ein Eintrag.
   topic_notice_filed: "Abgelegt: **{title}** · {counts}"
   topic_notice_open: "[In {topic} öffnen ›]({link})"
   topic_notice_hint: "Antworte in diesem Thread, um zu korrigieren oder zu ergänzen."
@@ -549,6 +553,9 @@ de:
   show_untitled: "Ohne Titel"
   show_truncated: "[... gekürzt]"
 
+  # `!config entries`: die zwei Bedeutungen der Option für Topic-Räume
+  entries_single: "jede Nachricht eines Topic-Raums sofort ablegen"
+  entries_grouped: "was eine Person in einem Rutsch schickt, als einen Eintrag ablegen, nach einer Pause oder bei `--`"
   language_household: "die Sprache eurer Familie ({name})"
   language_source: "die Sprache, in der der Inhalt geschrieben ist"
   # The `!config language` view names the languages in German.

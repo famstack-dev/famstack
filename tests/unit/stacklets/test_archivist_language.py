@@ -160,6 +160,15 @@ class TestSettingTheLanguage:
         assert "source:" in overview and "en: Englisch" in overview
 
     @pytest.mark.asyncio
+    async def test_the_overview_lists_entries_with_both_values(self, bot):
+        """`!config` lists the topic room option `entries`, `single` first
+        because it is the default, each value with its meaning."""
+        await _say(bot, "!config")
+        overview = bot.sent[-1]
+        assert "**entries**: single" in overview
+        assert "▸ single:" in overview and "· grouped:" in overview
+
+    @pytest.mark.asyncio
     async def test_an_unknown_language_changes_nothing(self, bot):
         await _say(bot, "!config language klingon")
         assert "language" not in await bot.get_room_config(ROOM)

@@ -1,15 +1,15 @@
 """topic_collector: what a person sends in one go in a topic room, held until it is one note.
 
     collector = TopicCollector(state_path, file_group=captures.capture_group,
-                               window_minutes=30, enabled=True)
+                               window_minutes=30, enabled=room_groups)   # async: room_id -> bool
     held = topic_waits.held_message(event, content, kind="text")
     await collector.add(room_id, held)                             # a line, a photo, "--"
     await collector.edit(room_id, "$line", "the new words", sender="@marge:simpson")
     await collector.run(now_ms)                                    # the minute loop's step
 
 What is it?
-    With the route on (`topic_entries`), a topic room does not file each
-    message on its own. The collector keeps the messages of each person in
+    A topic room with `!config entries grouped` does not file each message
+    on its own. The collector keeps the messages of each person in
     a state file, in the order the drain hands them over. A group closes
     when its person sends "--" (`is_close_marker`), or when the window
     (`topic_window_minutes`) has passed since the person's last message.
@@ -75,7 +75,7 @@ What does it not do?
     photo, voice message, file or link is let go without filing ("ok",
     "👍").
 
-With the route turned off, `run` files every group that is still open.
+With the room turned back to `single`, `run` files every group that is still open.
 It ignores the window, because no new message can close the group.
 
 Debt: one lock covers the whole collector, and the minute loop holds it
@@ -83,6 +83,10 @@ while it files the groups of every room. A message that the drain hands
 over meanwhile waits for the lock. When it waits longer than the bot's
 handler timeout (1800 s), the message is lost. Trigger: filings that
 hold the lock that long, or many busy topic rooms.
+
+Debt: the room's `entries` option is read from the server inside that lock,
+each minute for every room that has a waiting message. Trigger: a slow
+Synapse delays the drain.
 """
 
 from __future__ import annotations
@@ -120,6 +124,13 @@ SignFirst = Callable[[str, dict], Awaitable["str | None"]]
 # filing, so the sign does not stay on a message nothing will come of.
 LiftSign = Callable[[str, "str | None"], Awaitable[None]]
 
+# Whether a room groups its messages, asked with the room's id.
+Enabled = Callable[[str], Awaitable[bool]]
+
+
+async def _always(_room_id: str) -> bool:
+    return True
+
 
 class TopicCollector:
     """Holds a topic room's open messages and files each group once it closes.
@@ -133,11 +144,15 @@ class TopicCollector:
     """
 
     def __init__(self, state_path: Path, *, file_group: FileGroup, window_minutes: int,
-                 enabled: bool = True, behind: Callable[[], Iterable[str]] = lambda: (),
+                 enabled: Enabled = _always, behind: Callable[[], Iterable[str]] = lambda: (),
                  present: Callable[[str], bool] = lambda _room_id: True,
                  sign_first: SignFirst | None = None, lift_sign: LiftSign | None = None):
         """`file_group(room_id, messages)` files one closed group and returns
         whether it is done (filed, on file already, or nothing to file).
+        `enabled(room_id)` says whether the room groups its messages
+        (`!config entries grouped`); read for a room only while it has a
+        waiting message, because it asks the server. A room that is not on
+        files what waits at the next step.
         `behind()` names the rooms the drain has not caught up on yet.
         `present(room_id)` says whether the bot is still in the room.
         `sign_first(room_id, message)` shows that a group is being collected: it
@@ -146,7 +161,7 @@ class TopicCollector:
         filed (`file_group` reads it there). `lift_sign(room_id, sign)` removes
         the sign of a group that is let go without filing."""
         self.state_path = Path(state_path)
-        self.enabled = enabled
+        self._enabled = enabled
         self._window_ms = max(0, window_minutes) * MINUTE_MS
         self._file_group = file_group
         self._behind = behind
@@ -161,6 +176,13 @@ class TopicCollector:
         """Whether `event_id` is a message of `room_id` that waits to be filed."""
         room = self._state().get(room_id) or {}
         return any(m["event_id"] == event_id for m in waiting(room))
+
+    def has_waiting(self, room_id: str) -> bool:
+        """Whether `room_id` has a message that waits to be filed.
+
+        The archivist hands such a room its "--" also after the room is turned
+        back to `single`. The marker belongs to the waiting group."""
+        return bool(waiting(self._state().get(room_id) or {}))
 
     async def add(self, room_id: str, message: dict) -> None:
         """Hold one message, then file the groups it closed.
@@ -178,18 +200,19 @@ class TopicCollector:
             room["messages"].append(message)
             room["newest_ts"] = max(room.get("newest_ts", 0), int(message["ts"]))
             self._save(state)
-            if await self._starts_waiting_group(room, message):
+            enabled = await self._enabled(room_id)
+            if await self._starts_waiting_group(room, message, enabled):
                 message["sign"] = await self._sign_first(room_id, message)
                 self._save(state)
-            await self._close(state, room_id, now_ms=room["newest_ts"])
+            await self._close(state, room_id, now_ms=room["newest_ts"], enabled=enabled)
 
-    async def _starts_waiting_group(self, room: dict, message: dict) -> bool:
+    async def _starts_waiting_group(self, room: dict, message: dict, enabled: bool) -> bool:
         """Whether `message` is the first of a group that waits for its window.
 
         Not when there is no window (each message closes its own group at
         once), not for a close marker, and not for a message that joins a
         group that is open already."""
-        if not (self._sign_first and self.enabled and self._window_ms):
+        if not (self._sign_first and enabled and self._window_ms):
             return False
         if is_close_marker(message.get("body", "")):
             return False
@@ -227,7 +250,8 @@ class TopicCollector:
             state = self._state()
             skip = set(behind)
             for room_id in [r for r in state if r not in skip and self._present(r)]:
-                await self._close(state, room_id, now_ms=now_ms)
+                enabled = await self._enabled(room_id) if state[room_id]["messages"] else True
+                await self._close(state, room_id, now_ms=now_ms, enabled=enabled)
             if self._unsaved is not None:
                 self._save(state)
 
@@ -245,10 +269,11 @@ class TopicCollector:
 
     # ── Closing groups ──────────────────────────────────────────────────
 
-    async def _close(self, state: dict, room_id: str, *, now_ms: int) -> None:
-        """Set the room's closed groups aside, then file them, oldest first."""
+    async def _close(self, state: dict, room_id: str, *, now_ms: int, enabled: bool) -> None:
+        """Set the room's closed groups aside, then file them, oldest first.
+        A room that is not `enabled` closes every open group."""
         room = state[room_id]
-        self._set_aside(room, now_ms)
+        self._set_aside(room, now_ms, enabled)
         self._save(state)
         waiting = []
         for group in room["closed"]:
@@ -259,7 +284,7 @@ class TopicCollector:
             room["back_off"] = {}
         self._save(state)
 
-    def _set_aside(self, room: dict, now_ms: int) -> None:
+    def _set_aside(self, room: dict, now_ms: int, enabled: bool) -> None:
         """Move each group that closed from the open messages to `closed`.
 
         A closed group stays one group until it is filed, because it is one
@@ -271,7 +296,7 @@ class TopicCollector:
                                 window_s=self._window_ms / 1000)
         still_open: list[str] = []
         for group in groups:
-            if not self._is_closed(group, now_ms):
+            if not self._is_closed(group, now_ms, enabled):
                 still_open.extend(group.event_ids)
                 continue
             ids = list(group.event_ids)
@@ -283,9 +308,10 @@ class TopicCollector:
             })
         room["messages"] = [m for m in room["messages"] if m["event_id"] in still_open]
 
-    def _is_closed(self, group: MessageGroup, now_ms: int) -> bool:
+    @staticmethod
+    def _is_closed(group: MessageGroup, now_ms: int, enabled: bool) -> bool:
         closed_by_marker = group.ended_by not in group.event_ids
-        return not self.enabled or closed_by_marker or group.closes_at_ms <= now_ms
+        return not enabled or closed_by_marker or group.closes_at_ms <= now_ms
 
     async def _settle(self, room: dict, room_id: str, group: dict, now_ms: int) -> bool:
         """File one closed group; True when it may leave the state.

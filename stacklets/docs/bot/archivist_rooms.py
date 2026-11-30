@@ -509,11 +509,11 @@ class ArchivistRooms:
 
 
     def _entries_paragraph(self) -> str:
-        """What a topic room says about one-go entries, or "" when it files
-        each message on its own (the route is off, or the window is 0)."""
-        if not self._bot.topic_entries or self._bot.topic_window_minutes <= 0:
+        """What a topic room says about one-go entries: the command that turns
+        them on, or "" when the window is 0 and each message is a note."""
+        if self._bot.topic_window_minutes <= 0:
             return ""
-        return "\n" + self._bot.t("welcome_topic_entries", minutes=self._bot.topic_window_minutes)
+        return "\n" + self._bot.t("welcome_entries_command")
 
     async def _bot_has_posted_in(self, room_id: str) -> bool:
         """True when the bot's own messages already exist in the room.

@@ -44,12 +44,10 @@ mirror_org = "family"
 # Notes (pasted text) always keep the body regardless.
 capture_keep_body = false
 
-# Topic rooms file what a person sends in one go as one note: photos,
-# lines, voice messages and links, closed by a message "--" or after
-# `topic_window_minutes` without a new message from that person. Each
-# link is also the topic's bookmark, and the note lists it to read. Off,
-# each message is filed as before. With a window of 0, each message is
-# its own note. Questions, mentions and commands are never grouped.
-# Turning it off files a group that is still open once.
-topic_entries = false
+# A topic room with `!config entries grouped` files what a person sends in
+# one go as one note: photos, lines, voice messages and links, closed by a
+# message "--" or after `topic_window_minutes` without a new message from
+# that person. Each link is also the topic's bookmark, and the note lists it
+# to read. With a window of 0, each message is its own note. Questions,
+# mentions and commands are never grouped.
 topic_window_minutes = 30

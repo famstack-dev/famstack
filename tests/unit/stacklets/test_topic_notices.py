@@ -1,6 +1,6 @@
 """What a topic room shows while famstack collects and when it has filed.
 
-With `topic_entries` on, the archivist reacts 👀 on the first message of a
+With `!config entries grouped`, the archivist reacts 👀 on the first message of a
 person's group, says nothing while the group is open, and at filing removes
 the 👀 and posts one notice: the title, the counts, a link to the topic page
 at the entry and the hint to reply in its thread. Its envelope lists the
@@ -238,17 +238,15 @@ def welcome(bot, room) -> str:
     return bot._rooms.welcome_text_for(room, bot._room_context(room))
 
 
-def test_the_topic_welcome_explains_the_entry_and_the_marker(memory, tmp_path, bots):
-    """Given `topic_entries` on, then the welcome says what a person sends in
-    one go becomes one entry, filed after 30 minutes of quiet, and that
-    "--" files it now; in German too. With the route off it says none of it."""
-    bot, room, _ = archivist_in_quilt(memory, tmp_path, bots)
-    text = welcome(bot, room)
-    assert "one entry" in text and "30 minutes" in text and "`--`" in text
+def test_the_topic_welcome_names_the_command_that_turns_entries_on(memory, tmp_path, bots):
+    """Given a topic room, then the welcome names `!config entries grouped`, in
+    German too, whatever the room's setting. With a window of 0 it says nothing."""
+    bot, room, _ = archivist_in_quilt(memory, tmp_path, bots, window=None)
+    assert "`!config entries grouped`" in welcome(bot, room)
 
     bot.language = "de"
     german = welcome(bot, room)
-    assert "30 Minuten" in german and "`--`" in german and "Eintrag" in german
+    assert "`!config entries grouped`" in german and "Eintrag" in german
 
-    off, off_room, _ = archivist_in_quilt(memory, tmp_path, bots, window=None)
-    assert "`--`" not in welcome(off, off_room)
+    none, none_room, _ = archivist_in_quilt(memory, tmp_path, bots, window=0)
+    assert "!config entries" not in welcome(none, none_room)

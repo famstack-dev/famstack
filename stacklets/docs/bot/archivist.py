@@ -72,7 +72,7 @@ from .archivist_services import ArchivistServices, build_services
 from .archivist_scan import ArchivistScan
 from .archivist_search import ArchivistSearch
 from .archivist_sources import ArchivistSources
-from .archivist_texts import HELP_COMMANDS, SCAN_BEGIN, SCAN_END, language_option, t
+from .archivist_texts import HELP_COMMANDS, SCAN_BEGIN, SCAN_END, entries_option, language_option, t
 from .text_utils import (
     attachment_caption as _attachment_caption,
     clean_filename as _clean_filename,
@@ -132,6 +132,9 @@ class ArchivistBot(MicroBot):
         self.CONFIG_OPTIONS = {
             **MicroBot.CONFIG_OPTIONS,
             "language": language_option(self.language),
+            # `!config entries`: whether a topic room files what a person sends
+            # in one go as one note. Other rooms ignore it.
+            "entries": entries_option(),
         }
         # The memories room is the family's own. The archivist posts the
         # diary's cards there once a day and takes corrections in their
@@ -209,9 +212,9 @@ class ArchivistBot(MicroBot):
         # lives in Forgejo. The bot joins the org's Owners team so
         # admins can browse the repo from their dashboard.
         self.mirror_org = settings.get("mirror_org", "family")
-        # A topic room files what a person sends in one go as one note
-        # (`topic_collector`), closed by "--" or after the window.
-        self.topic_entries = bool(settings.get("topic_entries", False))
+        # A topic room with `!config entries grouped` files what a person sends
+        # in one go as one note (`topic_collector`), closed by "--" or after this
+        # window. The window is the admin's value for every room.
         self.topic_window_minutes = int(settings.get("topic_window_minutes", 30))
         # Slug for the institutional bucket inside the vault (default
         # "family"). Sourced from stack.toml [core] shared_bucket and
@@ -268,12 +271,12 @@ class ArchivistBot(MicroBot):
             self, rooms=self._rooms, captures=self._captures,
             services=lambda: self._services,
         )
-        # Built with the route off too, because the minute loop files the
-        # groups that were open when the route was turned off.
+        # Built for every room, because the minute loop files the groups that
+        # were open when a room was turned back to `single`.
         self._topics = TopicCollector(
             Path(self._session_dir) / "topic-groups.json",
             file_group=self._captures.capture_group,
-            window_minutes=self.topic_window_minutes, enabled=self.topic_entries,
+            window_minutes=self.topic_window_minutes, enabled=self._room_groups,
             behind=lambda: self._due.due(),
             present=lambda room_id: self._rooms.room_by_id(room_id) is not None,
             sign_first=self._captures.sign_collecting, lift_sign=self._captures.lift_sign,
@@ -821,7 +824,7 @@ class ArchivistBot(MicroBot):
 
     # ── Topic rooms: a person's group of messages ─────────────────────
     #
-    # With `topic_entries` on, a topic room hands what a person sends to
+    # With `!config entries grouped` in a room, a topic room hands what a person sends to
     # the topic collector, which files each group as one note. A link joins
     # the group too: it is filed as the topic's bookmark when the group
     # closes, and the note lists it. A question, a command, a mention, a
@@ -858,10 +861,25 @@ class ArchivistBot(MicroBot):
         return True
 
     async def _holds_topics(self, room, event, ctx) -> bool:
-        """Whether the route is on and the room is a topic room."""
-        if not self.topic_entries or self._rooms.is_documents_room(ctx):
+        """Whether the room groups its messages (or still has a group that
+        waits, so its "--" closes that group) and is a topic room."""
+        if self._rooms.is_documents_room(ctx):
+            return False
+        if not (self.room_option(ctx, "entries") == "grouped"
+                or self._topics.has_waiting(room.room_id)):
             return False
         return await self._rooms.topic_binding(room, event.sender) is not None
+
+    async def _room_groups(self, room_id: str) -> bool:
+        """Whether `room_id` has `!config entries grouped`; read fresh from the
+        server, for the collector's rooms that hold a waiting message.
+
+        A room only holds a message after `entries` was set, so a config
+        without the key means the read failed (`get_room_config` answers {}).
+        The room then stays grouped: the window closes its group, and a
+        failed read does not file a half-written entry."""
+        config = await self.get_room_config(room_id)
+        return config.get("entries", "grouped") == "grouped"
 
     async def _keep_text(self, room, event, query: str, ctx, *, transcribed: bool) -> None:
         """Keep a paste or a voice memo as a note.
