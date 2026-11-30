@@ -230,7 +230,9 @@ For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue 
 - Send a message `--` to file the note now.
 - Without `--`, the note is filed 30 minutes after your last message. The admin can change the 30 minutes (`topic_window_minutes`).
 - Each person's messages are their own note, also when two people write at the same time.
-- A link, a question that ends in "?", a message that names the archivist and a message in a thread are not part of a note. The archivist answers them at once, as before.
+- A link is part of the note. The archivist also keeps the link as a bookmark of the topic, with the words you sent with it. The note lists the link under "To read".
+- Links with only a few words ("and this one") are kept as bookmarks only, without a note.
+- A question that ends in "?", a message that names the archivist and a message in a thread are not part of a note. The archivist answers them at once, as before.
 - A few words alone ("ok", "thanks") are not filed.
 - To change a line before the note is filed, edit the message. The note gets the new words.
 

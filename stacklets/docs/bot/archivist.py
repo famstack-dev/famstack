@@ -76,12 +76,12 @@ from .archivist_texts import HELP_COMMANDS, SCAN_BEGIN, SCAN_END, language_optio
 from .text_utils import (
     attachment_caption as _attachment_caption,
     clean_filename as _clean_filename,
-    first_url as _first_url,
     is_just_url as _is_just_url,
     looks_like_paste,
     split_scan_command as _split_scan_command,
 )
 from .diary_room import DEFAULT_JOB_AT, DiaryRoom
+from .group_links import link_of
 from .topic_collector import TopicCollector, held_message, replaced_words
 
 
@@ -758,7 +758,7 @@ class ArchivistBot(MicroBot):
             # it's a bookmark capture for the sender's bucket.
             await self._route_link(room, event, query, None, ctx, is_documents=is_documents)
 
-        elif not mentioned and (embedded_url := _first_url(query)) is not None:
+        elif not mentioned and (link := link_of(query)) is not None:
             # Chat-shaped message with a URL embedded ("Interesting
             # facts: <url>", "look at this gear list <url>"). The URL
             # is the payload; the surrounding text is framing the user
@@ -766,10 +766,7 @@ class ArchivistBot(MicroBot):
             # the classifier's title and summary reflect what the user
             # actually said about it. @-mentioned messages still flow
             # to search -- there a URL is conversational, not a drop.
-            hint = query.replace(embedded_url, "", 1).strip(
-                " \t\n\r:.,;!?—-",
-            )
-            await self._route_link(room, event, embedded_url, hint or None, ctx,
+            await self._route_link(room, event, link.url, link.hint, ctx,
                                    is_documents=is_documents)
 
         elif mentioned or is_documents:
@@ -823,9 +820,11 @@ class ArchivistBot(MicroBot):
     # ── Topic rooms: a person's group of messages ─────────────────────
     #
     # With `topic_entries` on, a topic room hands what a person sends to
-    # the topic collector, which files each group as one note. A link, a
-    # question, a command, a mention, a thread message and anything during
-    # an open scan keep the route they have without it.
+    # the topic collector, which files each group as one note. A link joins
+    # the group too: it is filed as the topic's bookmark when the group
+    # closes, and the note lists it. A question, a command, a mention, a
+    # thread message and anything during an open scan keep the route they
+    # have without it.
 
     async def _hold_text(self, room, event, query: str, ctx) -> bool:
         """Hand a text of a topic room to the collector; True when taken.
@@ -838,8 +837,7 @@ class ArchivistBot(MicroBot):
         if (edit := replaced_words(content)) is not None:
             await self._topics.edit(room.room_id, *edit, sender=event.sender)
             return True
-        if (_is_just_url(query) or _first_url(query) is not None
-                or query.rstrip().endswith("?")
+        if (query.rstrip().endswith("?")
                 or self.get_thread_root(event) is not None
                 or self._scan.is_open_in(event.sender, room.room_id)):
             return False

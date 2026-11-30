@@ -41,6 +41,7 @@ from stack.cards.sources import Source
 from stack.filing.capture import Capture, Origin, original_of
 
 from .extractors import SourceContent
+from .group_links import without_links
 from .pipeline import ImageAttachment
 
 __all__ = ["GroupNote", "Part", "note_of"]
@@ -81,7 +82,8 @@ class GroupNote:
     text and caption, in order. `images` are the photos and page pictures.
     `sources` are one original per message. `spoken` says a voice message
     is among them, `words` holds the person's own words only (no file
-    text), for the to-dos and the clean version.
+    text, and no link a text message carries, which is filed as a
+    bookmark of its own), for the to-dos and the clean version.
 
         GroupNote(content=SourceContent(text="blue squares"), images=[], sources=[...],
                   spoken=False, words="blue squares")
@@ -115,8 +117,8 @@ def note_of(parts: list[Part], *, person: str, account: str,
         content = _read(part, read_binary, images)
         if content is None:
             return None
-        if part.kind in ("text", "voice") and content.text.strip():
-            own.append(content.text.strip())
+        if part.kind in ("text", "voice") and (words := _own_words(part, content.text)):
+            own.append(words)
         texts.extend(t for t in (content.text.strip(), part.caption.strip()) if t)
         sources.append(_original(part, content, person=person, account=account))
     return GroupNote(
@@ -126,6 +128,15 @@ def note_of(parts: list[Part], *, person: str, account: str,
 
 
 # ── One message ─────────────────────────────────────────────────────────
+
+
+def _own_words(part: Part, text: str) -> str:
+    """The words a text or voice message adds to the person's own words.
+
+    A typed link is left out: it is filed as the topic's bookmark, and a
+    link among the own words would count the whole note as copied text,
+    with no to-dos (`in_own_words`)."""
+    return without_links(text) if part.kind == "text" else text.strip()
 
 
 def _read(part: Part, read_binary: ReadBinary,

@@ -45,10 +45,11 @@ mirror_org = "family"
 capture_keep_body = false
 
 # Topic rooms file what a person sends in one go as one note: photos,
-# lines and voice messages, closed by a message "--" or after
-# `topic_window_minutes` without a new message from that person. Off,
+# lines, voice messages and links, closed by a message "--" or after
+# `topic_window_minutes` without a new message from that person. Each
+# link is also the topic's bookmark, and the note lists it to read. Off,
 # each message is filed as before. With a window of 0, each message is
-# its own note. Links, questions, mentions and commands are never
-# grouped. Turning it off files a group that is still open once.
+# its own note. Questions, mentions and commands are never grouped.
+# Turning it off files a group that is still open once.
 topic_entries = false
 topic_window_minutes = 30

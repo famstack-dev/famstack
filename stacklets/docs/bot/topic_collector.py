@@ -56,10 +56,11 @@ What does the state file guard?
 
 What does it not do?
     It does not decide which messages are held. The archivist hands over
-    only what its route lets through: no mention, question, link, thread or
-    command. It does not file: `file_group` does. A group of
-    fewer than `MIN_WORDS` words and no photo, voice message or file is
-    let go without filing ("ok", "👍").
+    only what its route lets through: no mention, question, thread or
+    command. A link joins the group like a line. It does not file:
+    `file_group` does. A group of fewer than `MIN_WORDS` words and no
+    photo, voice message, file or link is let go without filing ("ok",
+    "👍").
 
 With the route turned off, `run` files every group that is still open.
 It ignores the window, because no new message can close the group.
@@ -84,6 +85,7 @@ from loguru import logger
 
 from stack.message_groups import MessageGroup, group_messages, is_close_marker
 
+from .group_links import links_of
 from .text_utils import strip_reply_fallback
 
 __all__ = ["TopicCollector", "held_message", "replaced_words"]
@@ -359,8 +361,8 @@ def _waiting(room: dict) -> list[dict]:
 
 
 def _too_little(messages: list[dict]) -> bool:
-    """A group of only a few words and no photo, voice message or file."""
-    if any(m["kind"] != "text" for m in messages):
+    """A group of only a few words and no photo, voice message, file or link."""
+    if any(m["kind"] != "text" for m in messages) or links_of(messages):
         return False
     words = sum(len(m.get("body", "").split()) for m in messages
                 if not is_close_marker(m.get("body", "")))

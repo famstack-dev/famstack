@@ -9,6 +9,8 @@ bot framework."""
 
 import re
 
+from stack.cards.to_read import first_url as _first_url
+
 # Regex to detect a message that is just a URL (no other text)
 URL_PATTERN = re.compile(r'^https?://[^\s/]+\.[^\s/]+(/\S*)?$')
 
@@ -255,25 +257,16 @@ def is_just_url(text: str) -> bool:
     return bool(URL_PATTERN.match(text))
 
 
-# Permissive URL pattern for finding a link embedded in chat-shaped
-# prose. Excludes trailing sentence punctuation (`.` `,` `;` `:` `!`
-# `?` `)` `>`) so `https://example.com/x.` stops before the period;
-# permissive enough to keep query strings and fragments. Mirror of
-# the pattern `extractors._URL_IN_TEXT_RE` uses for pasted bodies --
-# the two stay in lockstep so capture and routing agree on what
-# counts as a URL.
-_URL_IN_TEXT_RE = re.compile(
-    r"https?://[^\s<>\"'\]]+[^\s<>\"'\]\.,;:!?\)]+", re.IGNORECASE,
-)
-
-
 def first_url(text: str) -> str | None:
     """First URL found in the text, or None.
 
     Used by the archivist's capture-room routing: a chat message like
     "Interesting facts: <url>" should still file the URL as a bookmark
     even though `is_just_url` rejects it. The surrounding text is
-    framing the user wrote for themselves; the URL is the payload.
+    framing the user wrote for themselves; the URL is the payload. The
+    pattern is the one a note's "To read" list uses
+    (`stack.cards.to_read`), so routing and the card agree on what
+    counts as a URL.
 
     >>> first_url("Interesting facts: https://example.com")
     'https://example.com'
@@ -288,5 +281,4 @@ def first_url(text: str) -> str | None:
     >>> first_url("") is None
     True
     """
-    match = _URL_IN_TEXT_RE.search(text)
-    return match.group(0) if match else None
+    return _first_url(text)

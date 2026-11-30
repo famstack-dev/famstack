@@ -12,7 +12,8 @@ These tests hand the archivist's handlers (`_on_text`, `_on_file`,
 minute step with a given time (`_topics.run(now_ms)`), as the diary's tests
 run its job. They read what Forgejo then holds. The stand-ins are those of
 the topic room tests: the classifier, the web, the room's Matrix client and
-the bot's chat port. The chat port here also keeps what the bot sent.
+the bot's chat port. The chat port here also keeps what the bot sent and
+the reactions it set; the web here counts the pages it fetched.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from nio import RoomMessagesResponse, RoomMessageText
 from stack.bot import voice
 from stack.cards.sources import sources_of as read_sources
 from stack.memory import MemoryAPI
+from stack.web.content import SourceContent
 from stacklets.docs.bot.archivist import ArchivistBot
 from stacklets.docs.bot.archivist_services import ArchivistServices
 from stacklets.docs.bot.capture_pipeline import CapturePipeline
@@ -34,7 +36,7 @@ from stacklets.docs.bot.git_mirror import GitMirror
 from stacklets.docs.bot.vault_context import VaultContext
 from tests.memory.unit.instance import running_memory
 from tests.unit.stacklets.test_archivist_topic_rooms_file import (
-    ALONE, BOT, CAMPER, HOMER, MARGE, PEOPLE, PNG, QUILT, TOGETHER, Matrix, Model, Web, _room,
+    ALONE, BOT, CAMPER, HOMER, MARGE, PEOPLE, PNG, QUILT, TOGETHER, Matrix, Model, _room,
     card, files_in,
 )
 
@@ -42,6 +44,7 @@ T0 = 1_700_000_000_000
 MINUTE = 60_000
 DAY = 24 * 60 * MINUTE
 QUILT_NOTES = r"^marge/quilt-for-lisa/notes/.*\.md$"
+QUILT_BOOKMARKS = r"^marge/quilt-for-lisa/bookmarks/.*\.md$"
 
 BLUE = "Lisa wants the blue squares in the middle"
 BORDER = "and a yellow border around all of it"
@@ -120,15 +123,43 @@ class Timeline(Matrix):
         return None
 
 
+class Pages:
+    """The web: a page of its own for each link, and the links fetched."""
+
+    def __init__(self):
+        self.fetched: list[str] = []
+
+    async def fetch(self, url):
+        self.fetched.append(url)
+        page = SourceContent(text=f"A page about {url.rsplit('/', 1)[-1]}.", mime="text/html",
+                             title_hint=url.rsplit("/", 1)[-1], source_uri=url)
+        return SimpleNamespace(content=page, url=url, verdict=SimpleNamespace(name="ok", ok=True),
+                               ok=True)
+
+
+class Reader(Model):
+    """The classifier, which also keeps the words sent with each link."""
+
+    def __init__(self):
+        super().__init__()
+        self.hints: list[str | None] = []
+
+    async def classify_capture(self, *, text, user_hint=None, **kwargs):
+        self.hints.append(user_hint)
+        return await super().classify_capture(text=text, **kwargs)
+
+
 class Chat:
     """The bot's chat port: what it sent, and the media it can download.
 
-    `notices` are the replies the bot posted. `downloads` counts media
+    `notices` are the replies the bot posted, `reactions` the events it
+    reacted to. `downloads` counts media
     downloads; `media_fails` makes them fail. `send_fails` makes the next
     send raise once, as a bot that stops right after its write."""
 
     def __init__(self):
         self.notices: list[tuple[str, str | None]] = []
+        self.reactions: list[str] = []
         self.downloads = 0
         self.media_fails = False
         self.send_fails = False
@@ -138,6 +169,9 @@ class Chat:
             self.send_fails = False
             raise RuntimeError("the bot stopped")
         self.notices.append((room_id, reply_to))
+
+    async def react(self, _room_id, event_id, *_):
+        self.reactions.append(event_id)
 
     async def media(self, _url):
         self.downloads += 1
@@ -157,12 +191,12 @@ def build(memory, tmp_path, *, session: str = "session", window: int | None = 30
     vault = VaultContext(language="en", shared_bucket="family")
     mirror = GitMirror(data_dir=tmp_path / f"{session}-mirror", vault=vault,
                        memory=MemoryAPI.from_container(memory.environ))
-    model = Model()
+    model, web = Reader(), Pages()
     capture = CapturePipeline(
-        url_extractor=Web(), text_extractor=TextExtractor(), classifier=model, mirror=mirror,
+        url_extractor=web, text_extractor=TextExtractor(), classifier=model, mirror=mirror,
         paperless=None, bot_name="archivist-bot", classify_max_chars=10000,
         capture_keep_body=False, vault=vault)
-    services = ArchivistServices(paperless=None, classifier=model, url_extractor=Web(),
+    services = ArchivistServices(paperless=None, classifier=model, url_extractor=web,
                                  text_extractor=TextExtractor(), mirror=mirror,
                                  vault=vault, pipeline=None, search=None, capture=capture)
     settings = {} if window is None else {"topic_entries": True, "topic_window_minutes": window}
@@ -170,7 +204,8 @@ def build(memory, tmp_path, *, session: str = "session", window: int | None = 30
                        session_dir=tmp_path / session, services=services, **settings)
     bot._client = matrix or Matrix()
     chat = Chat()
-    bot._send, bot._react, bot._set_typing = chat.send, _nothing, _nothing
+    bot._send, bot._react, bot._set_typing = chat.send, chat.react, _nothing
+    bot.web, bot.model = web, model
     bot._download_media = chat.media
     bot._rooms.welcome_if_needed = _nothing
     return bot, chat
@@ -707,19 +742,13 @@ async def test_turning_the_route_off_files_an_open_group_once(memory, tmp_path, 
 # ── 14: the resting state ────────────────────────────────────────────────
 
 
-async def test_a_quiet_room_files_nothing_and_a_link_files_as_before(archivist, memory):
+async def test_a_quiet_room_files_nothing(archivist, memory):
     """Given the route on, when nothing is sent and the minute loop runs,
-    then nothing is filed; when Marge sends a link, then it is a bookmark
-    at once, as before."""
+    then nothing is filed."""
     join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
     await archivist._topics.run(T0)
     assert files_in(memory, QUILT_NOTES) == []
-
-    room = archivist._client.rooms[QUILT]
-    await archivist._on_text(room, said("$link", MARGE, "https://quilts.example/scraps", T0))
-
-    assert files_in(memory, r"^marge/quilt-for-lisa/bookmarks/.*\.md$")
-    assert not archivist._topics.holds(QUILT, "$link")
+    assert files_in(memory, QUILT_BOOKMARKS) == []
 
 
 async def test_a_voice_message_joins_the_group_as_its_transcript(archivist, memory):
@@ -738,3 +767,146 @@ async def test_a_voice_message_joins_the_group_as_its_transcript(archivist, memo
     first, second = sources_of(memory, path)
     assert (first["id"], first["kind"]) == ("$v1", "voice")
     assert second["id"] == "$l1"
+
+
+# ── 15: a link in a group ────────────────────────────────────────────────
+
+BINDING = "https://quilts.example/binding-corners"
+CORNERS = "https://quilts.example/mitred-corners"
+
+
+def to_read(text: str) -> list[str]:
+    """The links a note lists under its "To read" heading, in order."""
+    lines = text.split("\n")
+    if "## To read" not in lines:
+        return []
+    listed = []
+    for line in lines[lines.index("## To read") + 1:]:
+        if line.startswith("## "):
+            break
+        listed.extend(word.strip("<>()[]") for word in line.split() if "://" in word)
+    return listed
+
+
+def bookmark_of(memory, url: str) -> list[str]:
+    """The paths of the topic's bookmarks of `url`."""
+    return [p for p in files_in(memory, QUILT_BOOKMARKS) if card(memory, p).get("source") == url
+            or url in memory.text(p)]
+
+
+async def test_a_link_in_a_group_is_a_bookmark_and_the_note_lists_it_to_read(
+        archivist, memory):
+    """Given Marge sends 2 photos, a line and a line with a link, then "--",
+    then the link is the topic's bookmark, fetched once, with the words sent
+    with it as its hint, and the note of all four messages lists it under
+    "To read". The link gets no 👀 and no notice of its own: the group's one
+    notice answers its first message."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await archivist._on_file(room, photo("$p1", MARGE, T0))
+    await archivist._on_file(room, photo("$p2", MARGE, T0 + MINUTE))
+    await archivist._on_text(room, said("$l1", MARGE, BLUE, T0 + 2 * MINUTE))
+    await archivist._on_text(room, said("$link", MARGE, f"Binding corners video: {BINDING}",
+                                        T0 + 3 * MINUTE))
+    assert files_in(memory, QUILT_BOOKMARKS) == []
+
+    await archivist._on_text(room, said("$end", MARGE, "--", T0 + 4 * MINUTE))
+
+    [bookmark] = files_in(memory, QUILT_BOOKMARKS)
+    assert BINDING in memory.text(bookmark)
+    assert archivist.web.fetched == [BINDING]
+    assert "Binding corners video" in archivist.model.hints
+    [note] = files_in(memory, QUILT_NOTES)
+    assert ids_of(memory, note) == ["$p1", "$p2", "$l1", "$link"]
+    assert to_read(memory.text(note)) == [BINDING]
+    assert archivist.chat.notices == [(QUILT, "$p1")]
+    assert "$link" not in archivist.chat.reactions
+
+
+async def test_a_group_of_only_links_files_each_bookmark_with_its_notice_and_no_note(
+        archivist, memory):
+    """Given Marge sends a bare link and "and this one" with another link,
+    under 4 words besides the links, then nothing is filed before the group
+    closes, and at its close each link is a bookmark with the notice a link
+    outside a group gets, and no note is filed."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await archivist._on_text(room, said("$a", MARGE, BINDING, T0))
+    await archivist._on_text(room, said("$b", MARGE, f"and this one {CORNERS}", T0 + MINUTE))
+    assert files_in(memory, QUILT_BOOKMARKS) == []
+    await archivist._topics.run(T0 + 31 * MINUTE)
+
+    assert len(files_in(memory, QUILT_BOOKMARKS)) == 2
+    assert sorted(archivist.web.fetched) == sorted([BINDING, CORNERS])
+    assert files_in(memory, QUILT_NOTES) == []
+    assert archivist.chat.notices == [(QUILT, "$a"), (QUILT, "$b")]
+    assert not archivist._topics.holds(QUILT, "$a")
+
+
+async def test_a_group_filed_again_after_its_bookmark_keeps_one_bookmark_and_one_note(
+        archivist, memory):
+    """Given a group of a photo, a line and a link whose photo cannot be
+    downloaded after the bookmark was filed, when the minute loop tries
+    again after its back-off, then the bookmark is the same one card (its
+    link is its identity) and the note is on file once."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    archivist.chat.media_fails = True
+    await archivist._on_file(room, photo("$p1", MARGE, T0))
+    await archivist._on_text(room, said("$l1", MARGE, BLUE, T0 + MINUTE))
+    await archivist._on_text(room, said("$link", MARGE, BINDING, T0 + 2 * MINUTE))
+    await archivist._on_text(room, said("$end", MARGE, "--", T0 + 3 * MINUTE))
+    [bookmark] = files_in(memory, QUILT_BOOKMARKS)
+    assert files_in(memory, QUILT_NOTES) == [] and archivist._topics.holds(QUILT, "$p1")
+
+    archivist.chat.media_fails = False
+    await archivist._topics.run(T0 + 120 * MINUTE)
+
+    assert files_in(memory, QUILT_BOOKMARKS) == [bookmark]
+    [note] = files_in(memory, QUILT_NOTES)
+    assert ids_of(memory, note) == ["$p1", "$l1", "$link"]
+    assert to_read(memory.text(note)) == [BINDING]
+    assert archivist.chat.notices == [(QUILT, "$p1")]
+
+
+async def test_the_same_link_in_two_groups_is_one_bookmark_and_two_notes(archivist, memory):
+    """Given Marge sends the same link with a line in two groups, then the
+    topic has one bookmark of it and two notes, each listing it: a note's
+    identity is its first message, never the link."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await archivist._on_text(room, said("$l1", MARGE, BLUE, T0))
+    await archivist._on_text(room, said("$k1", MARGE, BINDING, T0 + MINUTE))
+    await archivist._on_text(room, said("$e1", MARGE, "--", T0 + 2 * MINUTE))
+    await archivist._on_text(room, said("$l2", MARGE, BORDER, T0 + 3 * MINUTE))
+    await archivist._on_text(room, said("$k2", MARGE, BINDING, T0 + 4 * MINUTE))
+    await archivist._on_text(room, said("$e2", MARGE, "--", T0 + 5 * MINUTE))
+
+    assert len(files_in(memory, QUILT_BOOKMARKS)) == 1
+    notes = files_in(memory, QUILT_NOTES)
+    assert sorted(ids_of(memory, p) for p in notes) == [["$l1", "$k1"], ["$l2", "$k2"]]
+    assert all(to_read(memory.text(p)) == [BINDING] for p in notes)
+
+
+async def test_with_the_route_off_a_link_in_a_topic_room_is_a_bookmark_at_once(
+        memory, tmp_path, bots):
+    """Given `topic_entries` unset, when Marge sends a link in her topic
+    room, then it is the topic's bookmark at once, with its notice."""
+    bot, chat = build(memory, tmp_path, window=None)
+    bots.append(bot)
+    room = join(bot, QUILT, "Topic: Quilt for Lisa", ALONE)
+
+    await bot._on_text(room, said("$link", MARGE, f"Binding corners video: {BINDING}", T0))
+
+    assert len(files_in(memory, QUILT_BOOKMARKS)) == 1
+    assert chat.notices == [(QUILT, "$link")]
+    assert not bot._topics.holds(QUILT, "$link")
+
+
+async def test_with_the_route_on_a_link_outside_a_topic_room_is_a_bookmark_at_once(
+        archivist, memory):
+    """Given the route on, when Marge sends a link in a room that is not a
+    topic room, then it is a bookmark at once, with its notice, as before."""
+    room = join(archivist, "!marge:simpson", "Marge", ALONE)
+
+    await archivist._on_text(room, said("$link", MARGE, BINDING, T0))
+
+    assert files_in(memory, r"/bookmarks/.*\.md$")
+    assert archivist.chat.notices == [("!marge:simpson", "$link")]
+    assert not archivist._topics.holds("!marge:simpson", "$link")

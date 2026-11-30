@@ -25,6 +25,13 @@ A card names people, so every reply that shows one mentions nobody
 No Paperless write, no entity reconciliation: a capture shares the
 memory's vocabulary with the documents but not their pipeline. The
 sender is the person a capture belongs to ("you pasted it, it's yours").
+
+Debt: a group of a topic room that is filed again fetches and classifies
+each of its links again, and a group of only links posts its notices
+again after a stop between two of them, because nothing remembers which
+bookmarks of a group are filed. Trigger: a group that stays in back-off
+for a day, or a second report of a repeated notice. The fix is to
+remember which bookmarks of a group are filed.
 """
 
 from __future__ import annotations
@@ -44,10 +51,12 @@ from stack.matrix.html import matrix_html
 
 from .capture_pipeline import CaptureOutcome
 from .email_correction import EMAIL_PROVENANCE_SLUGS
+from .group_links import Link, links_of, only_links
 from .group_note import Part
-from .notifier import MatrixNotifier
+from .notifier import MatrixNotifier, SilentNotifier
 from .reasons import why
 from .reply_presenter import render_capture_correction_reply, render_capture_reply, with_unknown_people
+from .topic_collector import MIN_WORDS
 
 from typing import TYPE_CHECKING
 
@@ -315,25 +324,41 @@ class ArchivistCaptures:
         """File one person's group of messages in a topic room as one note.
 
         `messages` are the collector's records (`topic_collector.held_message`),
-        in order. Uploads are downloaded and archived now, when the group
-        closed. The notice answers the first message, as a single capture's
-        answers its message. Returns whether the group is done: filed, or
-        on file already. A download that fails, or a filing that wrote
-        nothing, returns False and posts nothing, so the collector tries
-        again later. A notice that cannot be sent raises.
+        in order. Each link among them is filed first as the topic's
+        bookmark, in silence: the group's one notice answers for it, and
+        the note lists it to read. Uploads are downloaded and archived
+        then. The notice answers the first message, as a single capture's
+        answers its message. A group of only links and a few framing
+        words (`group_links.only_links`) files its bookmarks with the
+        notice each link outside a group gets, and no note.
+
+        Returns whether the group is done: filed, or on file already. A
+        download that fails, or a filing that wrote nothing, returns False
+        and posts nothing, so the collector tries again later; a bookmark
+        filed before that is found on file then, because its link is its
+        identity. A notice that cannot be sent raises.
         """
         room = self._rooms.room_by_id(room_id)
         if room is None:
             return False
         sender = messages[0]["sender"]
+        ctx = await self._bot._message_context(room)
+        links = links_of(messages)
+        if only_links(messages, MIN_WORDS):
+            for link in links:
+                await self.capture_url(room_id, link.url, sender, link.event_id, ctx=ctx,
+                                       capture_id=link.event_id, user_hint=link.hint)
+            return True
+        binding = await self._rooms.topic_binding(room, sender)
+        for link in links:
+            if not await self._bookmark_in_group(room, link, sender, ctx, binding):
+                return False
         parts: list[Part] = []
         for message in messages:
             part = await self._part_of(room_id, message)
             if part is None:
                 return False
             parts.append(part)
-        ctx = await self._bot._message_context(room)
-        binding = await self._rooms.topic_binding(room, sender)
         outcome = await self._services().capture.capture_group(
             parts=parts, sender_mxid=sender,
             seed_topics=binding.seed_topics if binding else None,
@@ -345,6 +370,27 @@ class ArchivistCaptures:
                            messages[0]["event_id"], room_id, outcome.status)
             return False
         await self.reply(room_id, outcome, messages[0]["event_id"])
+        return True
+
+    async def _bookmark_in_group(self, room, link: Link, sender: str, ctx: RoomContext,
+                                 binding) -> bool:
+        """File one link of a group as the topic's bookmark, posting nothing.
+
+        True when the bookmark is filed or on file already. Its capture id
+        is the message's event id and its hint the words sent with the
+        link, as for a link outside a group."""
+        outcome = await self._services().capture.capture_url(
+            url=link.url, sender_mxid=sender, notifier=SilentNotifier(),
+            capture_id=link.event_id, channel="chat",
+            seed_topics=binding.seed_topics if binding else None,
+            bucket=binding.bucket if binding else None,
+            user_hint=link.hint,
+            write_in=self._rooms.write_in(ctx), read_in=self._rooms.scope_bucket(room),
+        )
+        if outcome.status in ("extract_failed", "no_mirror", *NOT_WRITTEN):
+            logger.warning("[archivist] link {} of a topic group in {} not filed: {}",
+                           link.event_id, room.room_id, outcome.status)
+            return False
         return True
 
     async def _part_of(self, room_id: str, m: dict) -> Part | None:
