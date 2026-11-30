@@ -162,7 +162,7 @@ You can correct the filing in the thread. The archivist answers with one line th
 
 Write a caption with the upload ("this is for the tax file") and the archivist takes it into account when filing.
 
-For multi-page documents, type `(` to open a scan session, send the pages one by one, then `)` to close it. The pages become one document.
+For multi-page documents, type `(` to open a scan session, send the pages one by one, then `)` to close it. The pages become one document. A text line that you send during the scan in the Documents Room is a search, as outside a scan. In a [capture room](#save-anything-capture-rooms), a text line or a voice memo that you send during the scan becomes a note of its own. The archivist then replies that the scan is still open.
 
 Useful in the Documents Room:
 
@@ -189,7 +189,7 @@ What you can drop there:
 
 - **A link.** Becomes a bookmark with a summary. Write something around it ("gift idea for Lisa: https://...") and your words shape the summary. The archivist reads pages on the internet only. A link to a device at home, such as the router's page, becomes a bookmark without the page.
 - **Pasted text.** In a room with only you and the archivist, a paragraph or more becomes a note on its own: summarized, tagged, kept. With other people in the room, people write long messages to each other, so the archivist keeps nothing on its own: react 📌 to a message to keep it. Short messages are never kept on their own, so you can still talk in the room.
-- **Any message, with 📌.** React 📌 to a message, yours or someone else's, and the archivist keeps it as a note or a bookmark, filed under the name of whoever wrote it.
+- **Any message, with 📌.** React 📌 to a message, yours or someone else's, and the archivist keeps it as a note or a bookmark, filed under the name of whoever wrote it. A message that is kept already is not kept twice: 📌 shows its note as it is, with your changes.
 - **A PDF.** Becomes a note with the full text preserved, so you can search for any phrase in it later. The UNO rules sheet, the toy manual, the school newsletter.
 - **A photo or image.** Becomes a note with the picture, your caption and a description of the picture. famstack writes the description.
 - **A `.md` or `.txt` file.** Becomes a note with the content kept word for word.
@@ -197,7 +197,7 @@ What you can drop there:
 
 Everything you capture is filed under your own name in the family archive: Homer's pastes land in Homer's notes and bookmarks, Marge's in hers. The bot replies with what it filed and where.
 
-**The title in the reply is a link.** Tap it to open the page of what was filed, on any phone or computer at home. The page shows the facts, the full text and the history: who filed it, who changed it and when. The link stays the same, so it still opens the page months later.
+**The title in the reply is a link.** Tap it to open the page of what was filed, on any phone or computer at home. The page shows the facts, the full text and the history: who filed it, who changed it and when. Under a filing, the history says what was sent and where, for example "a photo, in Marge's chat". Under a correction, it shows the words of the correction. The link stays the same, so it still opens the page months later.
 
 **In your family's language.** The archivist writes titles, summaries and facts in your family's language, whatever language the link, photo or document is in: a Spanish hotel bill from the holiday gets a German summary in a German family. Names, amounts and technical terms stay as they are. The original stays untouched. A room can choose differently with `!config language`:
 
@@ -248,6 +248,9 @@ More you can say:
 - "Stacky, what's on the supermarket list?" shows what is still open.
 - "Stacky, we're back from camping, reset the packing list." Start a list you use again and again (packing, the weekly chores) as a checklist: its ticks stay until you reset it.
 - "Stacky, Bart has the dentist on 5 November" puts it on the family's calendar list. If you have none yet, Stacky starts one called Dates. Say the time in the same sentence ("at 10:30") and it goes at the start of the entry. It keeps its entries in date order, the next one on top, and each one leaves the day after its date, ticked or not. Its page in the wiki still shows the last seven days, greyed out, below what is ahead. An entry needs its date, so Stacky asks for one if you leave it out.
+- "Stacky, put my dentist on 2 December at 9, just for me" puts it on your own calendar, not the family's. Say "just for me", "only mine" or "private". Without those words, a date goes on the family's calendar. A date that is already on the family's calendar stays there.
+
+  Only you see a date on your own calendar. It shows on your page and in Up next, together with the family's dates. Stacky also names it when you ask in your own chat what is on. Nobody else sees it, and Stacky does not show it in a room that you share with other people.
 - "Stacky, we don't need the hardware store list any more" deletes it. If it still has open items, Stacky names them and asks first. What was bought stays in the archive, so a list started again under the same name still knows where things go.
 
 **Letters and notes put their to-dos on lists too.** When a letter in the **Documents Room** asks you to do something ("sign the permission slip by 23 October"), the archivist puts it on the list of the letter's topic, with the day and a link back to the letter. A short note in your own words, pinned with 📌 in a [topic room](#topic-rooms) ("we should take out the trash by Friday"), does the same. Long pasted text and links never turn into to-dos: someone else's tips are not your chores. Tick these off with Stacky like anything else. A letter's dates (the parents' evening, the dentist, the school play) go on the family's calendar list the same way, with the child it names and a link back to the letter. If you have no calendar list yet, the archivist starts one called Dates.
@@ -288,7 +291,9 @@ When a mailbox is first connected, the admin can pull in existing mail from a ch
 
 Send a voice message in any capture room. The archivist transcribes it locally (nothing leaves the Mac), cleans up the transcript, echoes it back so you can check it, and files it as a note.
 
-Several thoughts in a row? Type `(`, send your voice memos, type `)`. The batch becomes one combined note instead of five fragments.
+With speech off, the archivist answers a voice memo once: it cannot read voice messages now, and nothing is filed. Your admin turns speech on.
+
+Each voice memo becomes a note of its own. Several voice memos are several notes, also between `(` and `)`. The scan (`(` ... `)`) combines only photos into one document.
 
 Driving home and something crosses your mind: hold the mic button, talk, done. The thought is captured, transcribed and findable. Never miss a thought.
 
@@ -328,13 +333,24 @@ Plain words work as search ("Duff Insurance", "vaccination Bart"). Questions get
 
 If the first pass isn't enough, it tells you it's looking deeper and reads the actual documents. Search is young (this is version 0.1 of it) but it's already the fastest way to settle "when did we..." questions at the dinner table.
 
+### What does Stacky read in a room?
+
+Stacky answers only from what every person in the room may read. Your own notes, your page and your own lists are for you alone.
+
+- In your own chat with Stacky, it reads your own notes and everything the family shares.
+- In a room with other people, it reads only what the family shares.
+- In a room where Stacky cannot tell who is in it, it answers without the family's memory.
+- A reminder from Stacky does not read the memory. It runs later, when nobody is in the room.
+
 ---
 
 ## The family wiki
 
 > Needs the `memory` stacklet.
 
-Everything the archivist files becomes more than a pile of documents: the memory stacklet renders it as a wiki of your family life. A home page, a page per family member, topic pages, a page per correspondent (the insurance company, the school, the doctor's office).
+Everything the archivist files becomes more than a pile of documents: the memory stacklet renders it as a wiki of your family life. A home page, topic pages, a page per correspondent (the insurance company, the school, the doctor's office).
+
+The wiki shows what the family shares. Every paired device sees the same wiki, because it cannot tell who reads it. Your own notes and your private topics are not in the wiki. Find them on the memory pages, which show each person only what is theirs and what the family shares. A link in the chat to a person or to a person's own topic opens the memory pages too. Under the heading of a memory page, a chip for each type of card shows how many cards of that type the page has, for example "Notes 12". Tap a chip to open these cards.
 
 Open it at `http://<mac-ip>:42070` (or `memory.<your-domain>` if the admin set up a domain). It opens on a phone or computer that is paired with famstack, the same as the dashboard. A filed item shows on its pages within seconds. The written summaries of the home page and the family members' pages are updated once a night.
 
@@ -342,7 +358,6 @@ The menu on the left is sorted by what you look for, not by how the files are st
 
 - **Recent**: the topics where something was filed in the last four weeks.
 - **Diary**: the family diary, month by month.
-- **People**: a page per family member.
 - **Topics**: everything filed about a subject, grouped by area of life (money and work, health, home, the car, …). A topic appears once something is filed under it, with the number of entries next to it.
 - **Documents**: every document by type, by year and by sender.
 - **Notes & links**: every note and saved link, newest first.

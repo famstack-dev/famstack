@@ -91,7 +91,9 @@ from stack.lists import list_path
 from stack.ontology import Ontology
 from stack.tags import tag_words
 
-from .lib import TOPIC_CARDS, get_ontology
+from stack.topics import TOPIC_CARDS
+
+from .lib import get_ontology
 
 # How fast a card ages, in days until its weight halves. None: never.
 HALF_LIFE_DAYS: dict[str, float | None] = {
@@ -148,10 +150,16 @@ class Change:
     trailers: dict[str, str] = field(default_factory=dict, hash=False, compare=False)
 
     @property
+    def kind(self) -> str:
+        """What the change was, in one plain word (`stack.cards.commits.kind_of`):
+        "filed", "replied", "edited"."""
+        return kind_of(self.subject, self.trailers)
+
+    @property
     def machine(self) -> bool:
         """Whether no person made the change: a bot's, the admin's, or a
         bot's rebuild in a person's name (`stack.cards.commits.is_machine`)."""
-        return is_machine(self.who, self.committer, kind_of(self.subject, self.trailers))
+        return is_machine(self.who, self.committer, self.kind)
 
 
 @dataclass
@@ -479,7 +487,7 @@ def load_graph(vault: Path, *, views: Path | None = None,
     """
     vault = Path(vault)
     changes = git_changes(vault)
-    ontology = get_ontology(vault)
+    ontology = get_ontology(vault, shared_bucket)
     compiled = _views(Path(views)) if views is not None else {}
     cards = []
     for path in sorted(vault.rglob("*.md")):
@@ -651,13 +659,23 @@ def links_of(card: Card) -> list[tuple[str, str]]:
 def media_of(card: Card) -> set[str]:
     """The files of the media archive `card` embeds or links, as paths inside
     the archive (`2026/10/x.png`)."""
+    return media_in(card.text, card.path)
+
+
+def media_in(text: str, path: str) -> set[str]:
+    """The files of the media archive the card `text` at `path` embeds or
+    links, as paths inside the archive.
+
+        >>> media_in("![[/media/2026/10/x.png]]", "family/notes/n.md")
+        {'2026/10/x.png'}
+    """
     found = set()
-    for link in _EMBED.findall(card.text) + _FILE_LINK.findall(card.text):
+    for link in _EMBED.findall(text) + _FILE_LINK.findall(text):
         link = link.strip()
-        path = link.lstrip("/") if link.startswith("/") else \
-            posixpath.normpath(posixpath.join(posixpath.dirname(card.path), link))
-        if path.startswith(_MEDIA) and ".." not in path.split("/"):
-            found.add(path.removeprefix(_MEDIA))
+        target = link.lstrip("/") if link.startswith("/") else \
+            posixpath.normpath(posixpath.join(posixpath.dirname(path), link))
+        if target.startswith(_MEDIA) and ".." not in target.split("/"):
+            found.add(target.removeprefix(_MEDIA))
     return found
 
 

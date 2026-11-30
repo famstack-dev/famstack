@@ -60,15 +60,12 @@ from stack.stack import AI_MANAGED
 
 
 # ── Config from environment ──────────────────────────────────────────────
-# All injected via docker-compose env_file from core's .env
-
-# Paperless — container-to-container on stack network
-PAPERLESS_URL = os.environ.get("PAPERLESS_URL", "")
-PAPERLESS_TOKEN = os.environ.get("PAPERLESS_TOKEN", "")
-
-# Immich — container-to-container on stack network
-IMMICH_URL = os.environ.get("IMMICH_URL", "")
-IMMICH_API_KEY = os.environ.get("IMMICH_API_KEY", "")
+# The values of core's .env that core's compose file lists for this server.
+# The service tokens are not among them: documents' and photos' first runs
+# write them while this server runs the setup page, and a value read at
+# start would need a recreate of the server, which leaves the page without
+# an answer. A search reads its token from the host API (`_core_value`),
+# and its service's address when it runs.
 
 # ── Link resolver — public bases for the /<prefix>/ persistent links ──────
 # These are the URLs a *browser* uses, not the container-internal ones above.
@@ -254,6 +251,13 @@ async def _resolved(kind: str, rest: list[str], request: Request) -> Response | 
             return _card_at(path)
         return None
 
+    def readable_id(path: str) -> str | None:
+        # The memory pages take a card id, never a path: a card without
+        # one, or none at `path`, is not found.
+        if audience is None or readable(path, audience, shared_bucket=LINK_SHARED_BUCKET):
+            return card_id_at(path, root=BRAIN_DIR) or None
+        return None
+
     url = await asyncio.to_thread(
         build_redirect, kind, rest, docs_base=DOCS_PUBLIC_URL, wiki_base=WIKI_PUBLIC_URL,
         shared_bucket=LINK_SHARED_BUCKET,
@@ -261,6 +265,7 @@ async def _resolved(kind: str, rest: list[str], request: Request) -> Response | 
         find_document=lambda n: readable_at(find_document(n, root=BRAIN_DIR)),
         find_list=lambda slug: readable_at(find_list(slug, root=BRAIN_DIR, audience=audience,
                                                      shared_bucket=LINK_SHARED_BUCKET)),
+        find_card_id=readable_id,
     )
     return RedirectResponse(url, status_code=302) if url else None
 
@@ -448,6 +453,28 @@ async def stack_list():
     return client.call({"cmd": "list"}, timeout=STACK_API_TIMEOUT_SECS)
 
 
+async def _core_value(key: str) -> str | None:
+    """The value `key` has in core's env now, from the host API (`stack
+    env core`): "" when core's env has none, None when the host API does
+    not answer.
+
+    Used for the service tokens a first run writes after this server
+    started (see "Config from environment"). The two cases differ for
+    the family: no token means the service is not installed, no answer
+    means the search may work again in a moment.
+    """
+    answer = await asyncio.to_thread(client.call, {"cmd": "env", "stacklet": "core"},
+                                     timeout=STACK_API_TIMEOUT_SECS)
+    if "env" not in answer:
+        return None
+    return str(answer["env"].get(key, ""))
+
+
+# A search whose token could not be read: the service is installed, so the
+# family is told to try again, not to install it.
+NO_TOKEN_NOW = "Cannot reach the stack to read the {service} token right now. Try again in a moment."
+
+
 # ── Document search (Paperless-ngx) ──────────────────────────────────────
 # Paperless provides full-text search across OCR'd documents. The family
 # can ask "find the car insurance" and the LLM searches the archive.
@@ -456,15 +483,19 @@ async def stack_list():
          description="Search through all scanned and uploaded documents (receipts, letters, contracts, etc.) using full-text search powered by OCR.")
 async def search_documents(query: str, limit: int = 5):
     """Search the family document archive for matching documents."""
-    if not PAPERLESS_URL or not PAPERLESS_TOKEN:
+    paperless_url = os.environ.get("PAPERLESS_URL", "")
+    token = await _core_value("PAPERLESS_TOKEN")
+    if paperless_url and token is None:
+        return _error(NO_TOKEN_NOW.format(service="Paperless"))
+    if not paperless_url or not token:
         return _error("Documents service is not configured — install docs first")
 
     try:
         async with httpx.AsyncClient() as client:
             resp = await client.get(
-                f"{PAPERLESS_URL}/api/documents/",
+                f"{paperless_url}/api/documents/",
                 params={"query": query, "page_size": limit},
-                headers={"Authorization": f"Token {PAPERLESS_TOKEN}"},
+                headers={"Authorization": f"Token {token}"},
                 timeout=15,
             )
     except httpx.ConnectError:
@@ -502,16 +533,20 @@ async def search_documents(query: str, limit: int = 5):
          description="Search the family photo library using natural language. Understands people, places, objects, and scenes.")
 async def search_photos(query: str, limit: int = 10):
     """Search family photos using natural language descriptions."""
-    if not IMMICH_URL or not IMMICH_API_KEY:
+    immich_url = os.environ.get("IMMICH_URL", "")
+    key = await _core_value("IMMICH_API_KEY")
+    if immich_url and key is None:
+        return _error(NO_TOKEN_NOW.format(service="Immich"))
+    if not immich_url or not key:
         return _error("Photos service is not configured — install photos first")
 
     try:
         async with httpx.AsyncClient() as client:
             # Immich smart search uses CLIP embeddings for natural language
             resp = await client.post(
-                f"{IMMICH_URL}/api/search/smart",
+                f"{immich_url}/api/search/smart",
                 json={"query": query, "page": 1, "size": limit},
-                headers={"x-api-key": IMMICH_API_KEY},
+                headers={"x-api-key": key},
                 timeout=15,
             )
     except httpx.ConnectError:
@@ -662,7 +697,8 @@ async def card_text(card_id: str, request: Request):
 async def card_page(ref: str, request: Request):
     return _answer(await memory_home.open_card(ref, _reads(request), await memory_home.card_looking(request),
                                                now=_now(), language=_language(request),
-                                               paperless=DOCS_PUBLIC_URL, never_set_up=_memory_never_set_up))
+                                               paperless=DOCS_PUBLIC_URL, never_set_up=_memory_never_set_up,
+                                               ai_plan=_ai_route_plan))
 
 
 # ── The memory's pages (`/memory`, on the network) ───────────────────────
@@ -674,7 +710,7 @@ async def card_page(ref: str, request: Request):
 
 memory_home.routes(app, reads=lambda request: _reads(request), language=lambda request: _language(request),
                    never_set_up=lambda: _memory_never_set_up(), answer=lambda answer: _answer(answer),
-                   today=lambda: _now().date())
+                   today=lambda: _now().date(), ai_plan=lambda: _ai_route_plan())
 
 
 def _reads(request: Request) -> memory_ui.Reads:
@@ -709,7 +745,12 @@ def _html(body: str, status: int = 200) -> Response:
 
 
 def _now() -> datetime:
-    """Now, in the instance's time zone, which decides what "today" is."""
+    """Now, in the instance's time zone, which decides what "today" is.
+    `app.state.clock`, when set, is the source of the time: a test fixes
+    the page's "today" there, so a run that crosses midnight cannot change it."""
+    clock = getattr(app.state, "clock", None)
+    if clock:
+        return clock()
     zone = _zone()
     return datetime.now(zone) if zone else datetime.now().astimezone()
 
@@ -761,10 +802,8 @@ async def _activity(request: Request, listing: dict | None = None) -> dict:
     limit = dashboard_page.limit_of(query.get("limit"), activity_widget.LIMIT, activity_widget.MOST)
     history = await _reads(request).history(limit)
     no_memory = history is None and _never_set_up(listing or await _listing(), "memory")
-    zone = _zone()
     return activity_widget.view(
-        history, now=datetime.now(zone) if zone else datetime.now().astimezone(),
-        language=_language(request),
+        history, now=_now(), language=_language(request),
         href=dashboard_page.card_link(LINK_PREFIX),
         base=DASHBOARD_PREFIX, limit=limit, size=query.get("size", ""),
         no_memory=no_memory)
@@ -942,13 +981,19 @@ async def _nothing(value):
     return value
 
 
-async def _ai_plan() -> dict | None:
+async def _ai_plan(timeout: float = STACK_API_TIMEOUT_SECS) -> dict | None:
     """`stack ai recommended show` through the host API: the settings
     recommended for this Mac and the AI server `[ai]` names; None when it
-    did not answer."""
-    plan = await asyncio.to_thread(client.call, {"cmd": "ai_recommended"},
-                                   timeout=STACK_API_TIMEOUT_SECS)
+    did not answer within `timeout` seconds."""
+    plan = await asyncio.to_thread(client.call, {"cmd": "ai_recommended"}, timeout=timeout)
     return plan if "models" in plan else None
+
+
+async def _ai_route_plan() -> dict | None:
+    """`_ai_plan` for a memory page's ✦, which waits only
+    `memory_ui.ai_route.READ_SECS`: the host call gives up as soon as the
+    page does, so a hanging host API holds no thread for 30 s."""
+    return await _ai_plan(timeout=memory_ui.ai_route.READ_SECS)
 
 
 async def _ai_answer() -> dict | None:

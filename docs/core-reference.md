@@ -31,8 +31,13 @@ Every card has a page at `/card/<card_id>`. Core renders each page from the
 
 - the card's type, title and facts line;
 - its outside link and its text;
+- the messages a diary entry or a note was filed from, in the order sent, below the text: a text, a photo, photos in a row, a file, a later reply;
+- for a note that the AI wrote: ✦ beside the date, a line that says so, and how to correct it in the room it came from. The mark and the line name the AI as the topic page does. The page reads `[ai] provider` through the host API and waits at most 2 seconds. Without an answer in that time, the page names "AI";
 - its people and tags;
-- its history, read from the card's versions at `/card/<card_id>/history` only when the history is opened.
+- its history, read from the card's versions at `/card/<card_id>/history` only when the history is opened. Under a
+  filing, a second line says what was sent and where ("a photo, in Homer's chat", "a PDF, by email"). Under a
+  correction, a second line quotes the correction, cut to about 120 characters. Both come from the source that the
+  change added to the card's sidecar, and only from a source that the card still shows.
 
 The page shows no links between cards. It has no control to change a card.
 
@@ -72,18 +77,24 @@ The memory's pages are read only. Each address shows one page:
 | `/memory` | The page of the person that the device is paired to: what comes up, their lists, topics, bookmarks and documents, and what changed. A household device gets the family's page. The Mac's address gets the admin's page. |
 | `/memory/family` | The family's page, for every device |
 | `/memory/person/<id>` | One person |
-| `/memory/topic/<card_id>` | One topic |
+| `/memory/topic/<card_id>` | One topic: its head, two chips that open its bookmarks and documents, a rail with its lists and what changed in the last two weeks (beside the sections from 1100 px, after the chips on a phone), its newest 10 notes in full on the first part (each with the AI mark when the AI wrote its text, its messages folded under "show the original messages") and its other cards. Older notes are rows. A topic of mostly bookmarks or documents opens on that list. The AI mark names the AI that `[ai] provider` selects: "famstack's AI" for `managed`, "your family's AI server" for `external`, and "AI" for all other values. |
 | `/memory/sender/<card_id>` | One sender |
 | `/memory/documents`, `/memory/documents/<kind>` | The documents, by kind |
 | `/memory/kind/<type>` | The cards of one card type, newest first |
-| `/memory/kind/document` | A redirect to `/memory/documents` |
+| `/memory/kind/<type>/<id>` | The cards of one card type that the page of the person `<id>` counts. The type chips on `/memory` and `/memory/person/<id>` open it. |
+| `/memory/kind/document` | A redirect to `/memory/documents`. `/memory/kind/document/<id>` is not redirected. |
 | `/memory/senders` | Every sender, with the number of its documents |
 | `/memory/search?q=<words>` | The search results |
 | `/memory/preview/<card id>` | A card link's preview, as JSON |
 
 **Long lists.** The sender, documents and kind pages show 40 cards at a time. "Older" and "Newer" link to the other
 parts of the list. Each part has its own address, for example `/memory/kind/note?part=2`. Because of this, Back works.
-A part outside the list is "not found".
+A part outside the list is "not found". On a topic that the device can read, a part after the last part says that the topic has no more entries.
+
+**The type chips.** `/memory`, `/memory/person/<id>` and `/memory/family` show one chip for each card type, with the
+number of the page's cards of that type. A chip opens these cards. On the page of a person, it opens
+`/memory/kind/<type>/<id>`, also for the documents. On the family's page, it opens `/memory/kind/<type>`, and the
+documents chip opens `/memory/documents`.
 
 **The menu.** The menu of every memory page has the group "Everything". It lists the senders and each card type that
 the device has cards of, with its count. A card type that the device has no card of is not in the menu.
@@ -641,6 +652,8 @@ The same file a second time writes nothing. `changed` lists the files that a run
 
 `stack.toml` is one file, committed to the repo. The user edits it directly.
 
+A `stack.toml` that does not parse stops every command. The command names the file, the line and the parser's message. It starts and changes nothing, because a file read as empty would point the stack at the default data folder. A missing `stack.toml` is not an error.
+
 ```toml
 [core]
 name          = "famstack"            # product name: CLI branding and
@@ -726,6 +739,7 @@ the rendered `.env`.
 | `secrets.toml` | Auto-generated credentials (passwords, API tokens). |
 | `*.setup-done` | Marker files. They gate the once-only hooks (`on_install`, `on_install_success`). |
 | `*.up` | A stacklet without containers that is up, and the commit it started from. See [States](stack-reference.md#states). |
+| `snapshot-pending/<id>/MANIFEST.json` | The record of a restart whose snapshot failed. It says what the stacklet ran before the stop. While it is there, `stack up <id>` refuses the stacklet. A whole snapshot, `stack restart <id>` without `--with-snapshot`, `stack destroy <id>` or `stack rollback` deletes it. See [What is in `.snapshots/`?](#what-is-in-snapshots) |
 
 There is no `enabled` file. The state of a stacklet is derived from its Docker containers and the filesystem. See
 [States](stack-reference.md#states).
@@ -733,7 +747,63 @@ There is no `enabled` file. The state of a stacklet is derived from its Docker c
 The record of which migrations ran is not here. It is with the data, in `<data_dir>/<id>/.migrations.json`, because
 then it travels with a backup. See [Migrations](stack-reference.md#migrations).
 
-`stack uninstall` deletes `.stack/` entirely.
+`stack uninstall` deletes `.stack/`, except `secrets.toml` when the data stays. The secrets hold the passwords of the
+databases in the data folder. See [stack uninstall](stack-reference.md#stack-uninstall).
+
+---
+
+## What is in `.snapshots/`?
+
+`.snapshots/` is in the data folder (`<data_dir>/.snapshots/`). It holds the snapshots of the stacklets' state and the
+state that a rollback replaced. Its name starts with a dot, because a stacklet's id never does. Thus no part of the
+stack reads it as a stacklet's data folder. The stack tells Time Machine to skip it when it makes the folder.
+
+| Entry | What it is | Who writes it | Who deletes it |
+|---|---|---|---|
+| `<time>/` | A snapshot, named for its time in UTC (`2026-11-24T2114Z`, then `-2` in the same minute). | `stack snapshot create`, and `stack restart --with-snapshot` before it applies a release | `stack snapshot remove <time>`, and the restart, which keeps the newest 3 |
+| `<time>/MANIFEST.json` | The record of the snapshot: the release, the commit, and for each stacklet whether it was up, its commit, its migrations and its images. | the snapshot, as its last file | with the snapshot |
+| `<time>/stack/` | `stack.toml`, `users.toml` and `.stack/` at the time of the snapshot. | the snapshot | with the snapshot |
+| `<time>/<id>/` | The stacklet's data folder, without its `[[backup.archive]]` sources. | the snapshot | with the snapshot |
+| `replaced/<time>/` | The state that a rollback moved aside: one entry for each stacklet (`docs`, then `docs.2` on a rerun). | `stack rollback` | `stack snapshot remove replaced/<time>` |
+| `replaced/<time>/ROLLBACK.json` | The record of the rollback: its snapshot, its stacklets and each step that is done. | `stack rollback` | with its folder |
+| `.taking-<time>/` | A snapshot that is still written, or that a stop halfway left. | the snapshot | the snapshot when it fails, or `stack snapshot remove` |
+| `.removing-<time>/` | A folder that a removal renamed and did not finish. | `stack snapshot remove`, the restart | `stack snapshot remove` |
+
+The manifest has this form:
+
+```json
+{
+  "kind": "snapshot", "name": "2026-11-24T2114Z",
+  "version": "0.4.0-rc.1", "commit": "f5834a67", "applies": "0.4.0-rc.2",
+  "stacklets": {
+    "docs": {"up": true, "commit": "f5834a67", "migrations": ["0001_move_tags"],
+             "images": {"stack-docs-redis": {"name": "docker.io/valkey/valkey:8.1-alpine",
+                                             "id": "sha256:8a1d…",
+                                             "digest": "valkey/valkey@sha256:9971…"}}}
+  }
+}
+```
+
+A folder is a snapshot only when it holds `MANIFEST.json`. The snapshot writes the manifest last, and then renames its
+`.taking-` folder. Thus `stack snapshot list` and `stack rollback` never take half a snapshot for a whole one.
+
+`stack snapshot remove` takes only the names that `stack snapshot list` prints. It refuses a path, `..` and a link. It
+refuses the snapshot and the replaced state of a rollback that has not ended, because the next `stack rollback`
+finishes from them. A record that cannot be read keeps every snapshot, because the stack cannot tell which one it
+needs.
+
+A rollback holds the run locks of its stacklets from its question until the checkout is on the snapshot's release,
+with the action `rollback`. Meanwhile `stack snapshot remove` refuses every snapshot and replaced state, because the
+lock does not name the snapshot. After the checkout, the rollback's record keeps its snapshot and its replaced state
+until it ends.
+
+`stack snapshot remove` holds the locks of the entry's stacklets from its plan to its delete. Thus a rollback that
+starts during the remove's question is refused. Under
+its locks, the rollback checks again that its snapshot is whole. It does this before it stops anything.
+
+Every delete in `.snapshots/` goes through one function (`stack.snapshot.store.discard`). It deletes only a folder
+directly in `.snapshots/` or in `replaced/`, with a snapshot's name or a `.taking-` or `.removing-` name. It follows
+no link.
 
 ---
 

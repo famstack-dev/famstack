@@ -107,7 +107,9 @@ by another id opens the card's page at its id, in one redirect. These links are 
 - `/go/docs/<paperless_id>`, when a document card has that number;
 - `/go/list/<slug>`.
 
-Topic and person links open the wiki.
+A shared topic's link opens the wiki. A person's link (`/go/person/<slug>`) opens their memory page. A link to a
+person's own topic (`/go/topic/<member>/<slug>`) opens the topic's memory page, and its `todo` link opens the list
+named after it. The wiki holds only what the family shares, because every paired device reads the same wiki.
 
 **Lists.** A list's name with `*`, `?` or `[` in it names no list. A list's page shows these things:
 
@@ -166,7 +168,7 @@ through the memory's cards API. Opening a link writes nothing.
 The lookups scan the frontmatter of a copy of the vault, with no index that can go stale. For an id that no card
 carries, they answer None and do not guess. Each reader runs them over the copy that it reads from:
 
-- Core's tools server uses the wiki's copy. Thus a `/go/` link names a card that is there, and 404 otherwise.
+- Core's tools server uses the brain, the copy that the wiki's input is made from. Thus a `/go/` link names a card that is there, and 404 otherwise.
 - The archivist uses its own mount, before it applies a correction to a capture. While that copy has not caught up, it
   falls back to the path that the filing message recorded.
 
@@ -217,6 +219,7 @@ The archivist writes every record's tags through this rule. It slugs a tag that 
 |---|---|
 | `memory/0005` | Brought the files written before to the same shape. It left a tag that it cannot read as it is, and named it. |
 | `memory/0010` | Brought the diary cards, which had held the topic's label. It signed them again where the compile still owned them, and left a person's card unsigned. |
+| `memory/0013` | Took a person's private topic id off every card outside that person's bucket. Earlier runs of 0005, 0010 and 0011 read the topics of every bucket, and these migrations now read the topics of the card's place. A tag that a person added by hand stays, and the migration names the card. |
 
 The label that a reader sees comes from the ontology in the instance's language. The card browser shows it.
 `stack memory find`, memory search and the wiki find a topic by its id and by its label in every language.
@@ -240,28 +243,45 @@ A note is its card and its sidecar (ADR-018, `stack.cards.sources`). The format 
 [memory-format.md](memory-format.md#a-notes-sources).
 
 **What the sidecar records.** The sidecar's `made.code_commit` is `STACK_COMMIT`. Its template hashes are
-`prompt_template`, `correction_template` and `conversation_template`. Each hashes a prompt's skeleton, with a fixed
+`prompt_template` and `conversation_template` (`correction_template` on cards rebuilt before the card conversation).
+Each hashes a prompt's skeleton, with a fixed
 placeholder for every value that varies per call. Thus a hash changes with a template's wording, never with the day or
 the note.
 
-**How a note is rebuilt.** Some notes are in their writer's own words. When such a note has corrections or edits, it is
-rebuilt in two calls (ADR-018 §7). Corrections are replies or `--msg`. Edits are a person's edits of its clean version.
+**How a card is corrected.** A note with corrections or edits is rebuilt in one call, the card conversation
+(`stack.filing.correction.conversation`, ADR-018 §7). Corrections are replies or `--msg`. Edits are a person's edits of its clean version.
+A document's correction in the chat uses the same conversation. The conversation holds these messages:
 
-The capture prompt then reads the rebuilt text as the note, for the title, tags and persons. The first call depends on
-what the note has:
+1. what was sent: a note's words, or a document's text;
+2. the card as filed, as the model's own answer: its title, tags, persons and date, and a note's clean version;
+3. one message for each correction or edit, in time order;
+4. the request to answer only what the events change.
 
-| The note has | The first call |
+The model answers only the keys that change. The code applies them with one guard for tags and people
+(`stack.filing.correction.changes`):
+
+| Field | After the correction |
 |---|---|
-| Corrections only | The correction prompt (`note_correction`) writes the note from the original's words and every correction. |
-| Also an edit by hand | The card conversation (`card_conversation`), see below. |
+| title, date | The model's answer. |
+| tags | The model's additions. A tag goes only when the correction names it by one of its names. |
+| persons | The model's additions and explicit removals, when the correction names a person or its writer ("only me", "Bart too"). Otherwise unchanged. |
 
-The card conversation holds these messages:
+`me`, `mine` and their German forms name the writer. A whole list of people in the answer only adds. A person that
+the person files do not hold is not added, and the reply names that person. An answer that is not a JSON object
+changes nothing. The reply then says that the answer could not be read.
 
-1. the original's words;
-2. the clean version before the first correction or edit, as the model's own answer;
-3. one message for each correction or edit, in time order.
+A note's rebuilt text is asked whole every time. The model writes the note as if it was right the first time. The
+text is checked by the first filing's rule, without the values that an event replaced
+(`stack.filing.clean_words.kept_rebuilt`). An answer without a text keeps the text that the card shows, with the
+edits of people.
 
-The rebuilt text is checked by the first filing's rule, less what an event replaced (`clean_words.kept_rebuilt`).
+A note in a topic with a list also gets the list in the request. The model then answers `action_items`: the to-dos
+that the events add. An item is kept only when a correction holds one of its words with four letters or more. The
+reason is that a wrong item on a list is worse than a missing item.
+
+The list's merge adds the items of a record once. It adds an item only when the list does not hold it, open or done.
+On a refile it adds none when the list already holds items from that record. A correction never removes an item
+from the list. `stack memory reprocess` asks for no to-dos, because `--apply` writes only the card.
 
 **How a note is written.** These surfaces write the card and the sidecar in one commit. They write through
 [the curator](#the-memory-has-one-writer-the-curator), the memory's one writer:
@@ -522,7 +542,7 @@ The schemas are checked in two places:
 The `urn:famstack:vault` resource holds three formats:
 
 - `person_id`: the declared people;
-- `topic_id`: the ontology and the topic cards' folders;
+- `topic_id`: the ontology and the folders of the topic cards that the readers of the card may read. A card in the shared folder gets the shared topic cards. A card in a person's folder also gets that person's topic cards (`stack.filing.vocabulary`);
 - `tag`: a topic id, or a keyword checked as `format: keyword` by `stack.tags.is_tag`.
 
 A test holds the host's reader to the verdict of `jsonschema`.
@@ -568,7 +588,8 @@ no model call (`stacklets/memory/overview/`). These are the views:
 
 - `me`, `family`, `person/<id>`;
 - `topic/<card_id>`, `sender/<card_id>`;
-- `documents`, `documents/<kind>`, `kind/<type>`, `senders`;
+- `documents`, `documents/<kind>`, `kind/<type>`, `kind/<type>/<person>` (the cards of that type that the person's
+  page counts), `senders`;
 - `everything` (the menu's counts).
 
 Each view gives only the sections that its page shows. These are the sections:
@@ -625,17 +646,38 @@ The check is the admin's. It reads every card and writes nothing. A vault that m
 
 ### What does the model read?
 
-The sources are `memory.note_card.note_sources`, in this order:
+A correction in the chat and `stack memory reprocess` build the sources in one place,
+`stack.filing.refile.refile_sources`, in this order:
 
 1. The sources that the card and its sidecar keep. An older note's sources are read the way migration `memory/0008`
    converts them.
-2. Each reply in its message's thread that the card does not hold yet. The bot runner reads them as the archivist. The
-   room is the one of its rooms that has the original's event. The thread is its `m.thread` relations. Bot accounts are
-   left out.
-3. `--msg`, as a `note` source.
+2. Each reply in the thread of each of the note's messages that the card does not hold yet. The bot runner reads them
+   as the archivist. The room is the one of its rooms that has the message's event. The thread is its `m.thread`
+   relations. Bot accounts are left out.
+3. The reply in the chat, or `--msg` as a `note` source.
 
-Sources are only appended: the chat replaces no quote. The model is given exactly this list. The preview returns it in
-`sources`, each record with its `quote`. Thus a surface that shows a card's sources shows what the model read.
+A source is added unless the note holds a source with its id. The words are not compared, because two replies with
+the same words are two messages. Sources are only appended: the chat replaces no quote. The model is given exactly
+this list. The preview returns it in `sources`, each record with its `quote`. Thus a surface that shows a card's
+sources shows what the model read.
+
+**Every original.** The model reads the words of every original, in order, and sees every photo. Thus a note of a
+photo, a voice message and a line is rebuilt from all three.
+
+**The form comes from the card.** A card whose text is a `> [!summary]` callout stays a summary. Any other card is a
+clean version, also an empty one, and is rebuilt as a clean version of any length.
+
+**The people.** A correction whose answer names nobody keeps the people that the card is about.
+
+### How does a correction in the chat refile a note?
+
+The archivist reads the card, its sidecar and the card's history once, with their versions, before it asks the model.
+It writes the rebuilt card and sidecar in one commit on those versions. When either file changed since (a person's
+edit while the model answers, a second correction at the same time), the curator refuses the commit. The reply then
+gets the failed mark, and nothing of the change is lost.
+
+When the history cannot be read (any failure but "no such card"), nothing is written, because the refile would drop a
+person's edits. The reply gets the failed mark with the reason.
 
 ### What does the preview do?
 
@@ -673,7 +715,8 @@ A refile keeps what people did to the note (ADR-018 §7).
 
 **The card's history.** The card's history has one reader, the curator's card store (`CardStore.history`, through
 `stack.cards.history.card_versions`). The host asks for it with `GET /cards/<card_id>/versions`. The archivist in the
-bot runner asks with `GitMirror.card_history`.
+bot runner asks with `GitMirror.card_history`, which answers None for a card that the curator does not know (404) and
+raises for any other failure.
 
 The history follows the card across moves by its `card_id`. A move is a person's rename or move in Forgejo or a clone.
 The archivist keeps a note at the path that it filed it under.
@@ -773,8 +816,32 @@ The API is on the curator, and through core's door at `http://127.0.0.1:42002/ca
 | `GET /files/<path>` | a file and the version to write it on |
 | `GET /tree/<dir>` | every file under a directory, likewise |
 | `GET /paths[/<dir>]` | the paths alone, of a directory or of the whole memory |
+| `GET /filed-from/<id>/<dir>` | the note filed from the message `<id>`, under the directory `<dir>` at any depth; 404 when none was |
 | `GET /pending` | the commits Forgejo does not have yet, and how the last cycle went |
 | `GET /cards/<card_id>/versions` | the card's history, followed across its moves |
+
+### How is a capture found again?
+
+A capture is found by the messages it was filed from, never by its words or its link. The filing asks the curator
+(`GET /filed-from/<id>/<dir>`, `MemoryAPI.filed_from`), because the curator's clone has every write as soon as it
+is made. The archivist's own copy can lag a write by minutes.
+
+- A note answers when one of its sources of role `original` has the id. A reply's id finds nothing, because a reply
+  corrects a card. It is not what the card was filed from.
+- A note without a sidecar answers when its frontmatter is `type: note` with this `capture_id`.
+- Only notes under `<dir>` count. The filing asks under `<entity>/notes`, the folder the capture files into: `marge`
+  for a capture in her own room, `homer/camping` for a personal topic.
+
+A note's first filing asks this before the model:
+
+- When a card holds the message already, nothing is written. A restart, a replay or a pin right after a filing does
+  this. The room is told about the card as it is: its path, `card_id`, people and tags. A hand edit of the card stays.
+- Else the note is written at the first free name of its path: `<name>.md`, `<name>-2.md`, `<name>-3.md`. A name is
+  free only when its sidecar is free too. The write has an empty base, so a file that appeared meanwhile makes the
+  curator refuse it. The filing then asks again before it tries the next name.
+
+A correction reaches its card by its path. A bookmark keeps the hash of its link as its identity, so a link pasted
+again updates its entry. An email keeps its thread.
 
 ### What does a write hold?
 

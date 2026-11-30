@@ -229,12 +229,6 @@ class ArchivistBot(MicroBot):
         # extracted body alongside the digest. Notes (pasted text)
         # always keep the body regardless.
         self.capture_keep_body = bool(settings.get("capture_keep_body", False))
-        # Top N capture tags fed into the capture prompt as a vocabulary
-        # hint. 50 covers the long tail of a year-old vault; smaller
-        # values would risk losing useful niche tags.
-        self.capture_tag_prompt_size = int(
-            settings.get("capture_tag_prompt_size", 50),
-        )
 
     def _build_collaborators(self) -> None:
         """Build one collaborator per topic, siblings handed in explicitly."""
@@ -372,6 +366,27 @@ class ArchivistBot(MicroBot):
         if self._diary.is_room(self._room_context(room)):
             return self.get_thread_root(event) is not None
         return True
+
+    async def _on_voice_unheard(self, room, event) -> None:
+        """Speech is off: say once that a voice message is not read.
+
+        The archivist is the one bot that takes captures, and the
+        framework's hook is silent for every other bot, so the room gets
+        one answer. Without it a person thinks the memo was filed. It
+        answers where it would capture: not for a bot, not in the
+        memories room (a diary card's thread is not a capture), not in
+        another bot's thread, and as the room mode allows.
+        """
+        if self.is_bot_user(event.sender):
+            return
+        if self._diary.is_room(self._room_context(room)):
+            return
+        if not await self._thread_is_ours(room.room_id, event):
+            return
+        ctx = await self._message_context(room)
+        if not self._should_react(ctx, mentioned=False):
+            return
+        await self._answer(room.room_id, self.t("voice_speech_off"), event.event_id)
 
 
 
@@ -710,6 +725,12 @@ class ArchivistBot(MicroBot):
         # route, only to decide whether the message was handed to us
         # deliberately.
         transcribed = voice.was_transcribed(event.source.get("content", {}))
+        # With a scan open in this room, the person is handing things to
+        # us: a line or a voice message between `(` and `)` is kept as a
+        # note of its own, never dropped as chat, and the reply says the
+        # scan waits. Search, links and mentions come first, as outside
+        # a scan, so in the Documents Room a line stays a search.
+        scanning = self._scan.is_open_in(event.sender, room.room_id)
         if _is_just_url(query):
             # URL semantics don't change with mention — a URL in the
             # docs room means "ingest into Paperless"; anywhere else
@@ -738,10 +759,12 @@ class ArchivistBot(MicroBot):
             # exactly the kind of thing recall is for.
             await self._search.search(room.room_id, query, event.event_id, sender=event.sender)
 
-        elif transcribed or (
+        elif scanning or transcribed or (
             self._looks_like_paste(query) and self._rooms.count_humans(room) < 2
         ):
             await self._keep_text(room, event, query, ctx, transcribed=transcribed)
+            if scanning:
+                await self._scan.say_still_open(room.room_id, event.event_id)
 
         elif self.get_thread_root(event) is not None:
             # A message in one of our threads (`_thread_is_ours` let it

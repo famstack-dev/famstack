@@ -148,7 +148,7 @@ WORDS = {
         "said_date": "Date as said in the recording",
         "medium": {"voice": "Voice", "image": "Photo", "video": "Video", "text": "Text",
                    "file": "File"},
-        # A diary entry's sections (`entry.py`).
+        # A diary entry's sections (`entry/`).
         "for": "For {name}", "and": "and",
         "holds": {"text": ("text", "{n} texts"), "voice": ("a voice message", "{n} voice messages"),
                   "photo": ("a photo", "{n} photos"), "video": ("a video", "{n} videos"),
@@ -158,6 +158,22 @@ WORDS = {
         "previous_photo": "Previous photo", "next_photo": "Next photo",
         "play_video": "Play the video", "open_file": "Open",
         "not_kept": "Not in the memory's files",
+        # A note the AI wrote (`entry/made.py`).
+        # ✦ and the key name the AI `[ai] provider` routes to (`ai_route`): the
+        # stack's own ("managed"), the family's own server, or any ("").
+        "ai_hint": {"managed": "Summarised by famstack's AI", "external": "Summarised by your family's AI server",
+                    "": "Summarised by AI"},
+        "ai_key": {route: (f"The title and the text are {who}, written once at filing from "
+                           "1 message. The message is below, as sent.",
+                           f"The title and the text are {who}, written once at filing from "
+                           "{n} messages. The messages are below, as sent.")
+                   for route, who in (("managed", "famstack's AI's"), ("external", "your family's AI server's"),
+                                      ("", "an AI's"))},
+        "something_wrong": "Something wrong?",
+        "correct_line": "Reply in the thread of its notice in the room, for example: {example}. "
+                        "famstack files the entry again.",
+        "correct_example": "\u201c{start} \u2026 was wrong, it was \u2026\u201d",
+        "correct_example_plain": "\u201cthe second line was wrong, it was \u2026\u201d",
         "list_kinds": {"todo": "To-do list", "checklist": "Checklist", "calendar": "Calendar list",
                        "archive": "Archive"},
         # A list's page (`lists.py`).
@@ -173,6 +189,16 @@ WORDS = {
                 "transcribed": "wrote down what was said", "declared": "wrote it",
                 "moved": "moved it", "listed": "put its items on a list",
                 "migrated": "brought it up to date", "seeded": "set it up"},
+        # The quieter line under a filing and a correction (`history_lines.py`).
+        "history_said": {
+            "quote": "“{said}”", "sent": "{what}, {where}",
+            "what": {"text": ("a message", "{n} messages"), "voice": ("a voice message", "{n} voice messages"),
+                     "image": ("a photo", "{n} photos"), "video": ("a video", "{n} videos"),
+                     "link": ("a link", "{n} links"), "pdf": ("a PDF", "{n} PDFs"),
+                     "file": ("a file", "{n} files")},
+            "where": {"own_chat": "in {name}'s chat", "chat": "in a chat", "email": "by email",
+                      "cli": "from the command line", "agent": "through the agent",
+                      "cards": "on the memory pages", "paperless": "from Paperless"}},
     },
     "de": {
         "dashboard": "‹ Übersicht",
@@ -220,6 +246,19 @@ WORDS = {
         "previous_photo": "Vorheriges Foto", "next_photo": "Nächstes Foto",
         "play_video": "Video abspielen", "open_file": "Öffnen",
         "not_kept": "Nicht in den Dateien des Gedächtnisses",
+        "ai_hint": {"managed": "Zusammengefasst von der KI von famstack",
+                    "external": "Zusammengefasst vom KI-Server deiner Familie", "": "Zusammengefasst von einer KI"},
+        "ai_key": {route: (f"Der Titel und der Text stammen {who}, einmal beim Ablegen aus "
+                           "1 Nachricht geschrieben. Die Nachricht steht darunter, wie gesendet.",
+                           f"Der Titel und der Text stammen {who}, einmal beim Ablegen aus "
+                           "{n} Nachrichten geschrieben. Die Nachrichten stehen darunter, wie gesendet.")
+                   for route, who in (("managed", "von der KI von famstack"),
+                                      ("external", "vom KI-Server deiner Familie"), ("", "von einer KI"))},
+        "something_wrong": "Stimmt etwas nicht?",
+        "correct_line": "Antworte im Thread der Meldung im Raum, zum Beispiel: {example}. "
+                        "famstack legt den Eintrag neu ab.",
+        "correct_example": "\u201e{start} \u2026 war falsch, es war \u2026\u201c",
+        "correct_example_plain": "\u201edie zweite Zeile war falsch, es war \u2026\u201c",
         "list_kinds": {"todo": "To-do-Liste", "checklist": "Checkliste", "calendar": "Terminliste",
                        "archive": "Archiv"},
         "ticked_by": "abgehakt von {name}",
@@ -234,5 +273,15 @@ WORDS = {
                 "transcribed": "hat aufgeschrieben, was gesagt wurde", "declared": "hat es angelegt",
                 "moved": "hat es verschoben", "listed": "hat die Punkte auf eine Liste gesetzt",
                 "migrated": "hat es auf den neuen Stand gebracht", "seeded": "hat es angelegt"},
+        "history_said": {
+            "quote": "„{said}“", "sent": "{what}, {where}",
+            "what": {"text": ("eine Nachricht", "{n} Nachrichten"),
+                     "voice": ("eine Sprachnachricht", "{n} Sprachnachrichten"),
+                     "image": ("ein Foto", "{n} Fotos"), "video": ("ein Video", "{n} Videos"),
+                     "link": ("ein Link", "{n} Links"), "pdf": ("ein PDF", "{n} PDFs"),
+                     "file": ("eine Datei", "{n} Dateien")},
+            "where": {"own_chat": "im Chat von {name}", "chat": "in einem Chat", "email": "per E-Mail",
+                      "cli": "über die Kommandozeile", "agent": "über den Agenten",
+                      "cards": "auf den Seiten des Gedächtnisses", "paperless": "aus Paperless"}},
     },
 }
