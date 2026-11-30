@@ -2,7 +2,8 @@
 
     collector = TopicCollector(state_path, file_group=captures.capture_group,
                                window_minutes=30, enabled=True)
-    await collector.add(room_id, held_message(event, content))   # a line, a photo, "--"
+    held = topic_waits.held_message(event, content, kind="text")
+    await collector.add(room_id, held)                             # a line, a photo, "--"
     await collector.edit(room_id, "$line", "the new words", sender="@marge:simpson")
     await collector.run(now_ms)                                    # the minute loop's step
 
@@ -37,7 +38,7 @@ Why does the window run on event times?
     is caught up is closed by the clock.
 
 What does a held message carry?
-    The record `held_message` makes, and `sign`: the id of the reaction
+    The record `topic_waits.held_message` makes, and `sign`: the id of the reaction
     that `sign_first` set on the group's first message. It is kept in the
     state file, so that a restart can still remove it (`lift_sign`, in
     `_settle`, when the group is done).
@@ -57,8 +58,8 @@ What does the state file guard?
       then finds the card on file (its first event id) and writes nothing.
     - The ids of filed messages are kept for a while (`FILED_KEPT`),
       because a replay of a filed message must not come back as a group.
-    - A failed filing waits (`BACK_OFF_MINUTES`, doubled up to
-      `BACK_OFF_MAX_MINUTES`) before the next try.
+    - A failed filing waits (`topic_waits.BACK_OFF_MINUTES`, doubled up to
+      `topic_waits.BACK_OFF_MAX_MINUTES`) before the next try.
     - A room the bot has left is not tried, and its groups stay in the
       state. They file once the bot is back in the room.
     - Only the sender of a message can edit its words in the state.
@@ -70,7 +71,7 @@ What does it not do?
     It does not decide which messages are held. The archivist hands over
     only what its route lets through: no mention, question, thread or
     command. A link joins the group like a line. It does not file:
-    `file_group` does. A group of fewer than `MIN_WORDS` words and no
+    `file_group` does. A group of fewer than `MIN_WORDS` words (`group_links`) and no
     photo, voice message, file or link is let go without filing ("ok",
     "👍").
 
@@ -97,19 +98,9 @@ from loguru import logger
 
 from stack.message_groups import MessageGroup, group_messages, is_close_marker
 
-from .group_links import links_of
-from .text_utils import strip_reply_fallback
+from .topic_waits import MINUTE_MS, next_wait, too_little, waiting
 
-__all__ = ["TopicCollector", "held_message", "replaced_words"]
-
-# Fewer words than this, and no photo, voice message or file, is chat
-# ("ok", "👍", "see you later"), not something to keep.
-MIN_WORDS = 4
-
-# The first wait after a failed filing, and the longest. A filing fails
-# when the memory or the model is down, which takes minutes to hours.
-BACK_OFF_MINUTES = 5
-BACK_OFF_MAX_MINUTES = 60
+__all__ = ["TopicCollector", "replaced_words"]
 
 # How many filed event ids each room remembers, so a replay of a filed
 # message is not held again. The drain replays recent events only.
@@ -117,8 +108,6 @@ FILED_KEPT = 500
 
 # The minute loop's pause, in seconds.
 LOOP_S = 60
-
-MINUTE_MS = 60_000
 
 FileGroup = Callable[[str, list[dict]], Awaitable[bool]]
 
@@ -171,14 +160,14 @@ class TopicCollector:
     def holds(self, room_id: str, event_id: str) -> bool:
         """Whether `event_id` is a message of `room_id` that waits to be filed."""
         room = self._state().get(room_id) or {}
-        return any(m["event_id"] == event_id for m in _waiting(room))
+        return any(m["event_id"] == event_id for m in waiting(room))
 
     async def add(self, room_id: str, message: dict) -> None:
         """Hold one message, then file the groups it closed.
 
         A message already held or already filed is ignored. The state is
         saved before the groups are filed, because a stop during the
-        filing must lose nothing. `message` is what `held_message` returns."""
+        filing must lose nothing. `message` is what `topic_waits.held_message` returns."""
         async with self._lock:
             state = self._state()
             room = state.setdefault(room_id, _empty_room())
@@ -219,7 +208,7 @@ class TopicCollector:
         nothing."""
         async with self._lock:
             state = self._state()
-            for message in _waiting(state.get(room_id) or {}):
+            for message in waiting(state.get(room_id) or {}):
                 if message["event_id"] == event_id and message["sender"] == sender:
                     message["body"] = body
                     self._save(state)
@@ -309,14 +298,14 @@ class TopicCollector:
         wait = room["back_off"].get(first)
         if wait and now_ms < wait["next_try_ms"]:
             return False
-        if not _too_little(messages):
+        if not too_little(messages):
             try:
                 done = await self._file_group(room_id, messages)
             except Exception as e:
                 logger.warning("[archivist] topic groups: filing {} failed: {}", first, e)
                 done = False
             if not done:
-                room["back_off"][first] = _next_wait(wait, now_ms)
+                room["back_off"][first] = next_wait(wait, now_ms)
                 return False
         if self._lift_sign:
             await self._lift_sign(room_id, messages[0].get("sign"))
@@ -371,31 +360,6 @@ class TopicCollector:
 # ── What a held message records ─────────────────────────────────────────
 
 
-def held_message(event, content: dict, *, kind: str, caption: str = "") -> dict:
-    """The record the collector keeps of one Matrix message.
-
-    `kind` is `text`, `voice`, `image` or `file`. The body is the words
-    without a reply's quoted fallback, so a quote reply "--" is a marker.
-    An upload keeps its address, type and name, because it is downloaded
-    only when its group is filed. The collector adds `sign` to the first
-    message of a group that waits for its window (see the header).
-
-        held_message(event, {"msgtype": "m.text", "body": "> <@marge> hi\\n\\n--"}, kind="text")
-        # {"event_id": "$end", "sender": "@marge:simpson", "ts": ..., "kind": "text", "body": "--"}
-    """
-    record = {
-        "event_id": event.event_id, "sender": event.sender,
-        "ts": int(getattr(event, "server_timestamp", 0) or 0), "kind": kind,
-        "body": strip_reply_fallback(getattr(event, "body", "") or "").strip(),
-        "caption": caption,
-    }
-    if kind in ("image", "file"):
-        record.update(url=content.get("url", ""),
-                      mime=(content.get("info") or {}).get("mimetype", ""),
-                      filename=content.get("filename") or content.get("body") or "upload")
-    return record
-
-
 def replaced_words(content: dict) -> tuple[str, str] | None:
     """`(target event id, new words)` of an edit (`m.replace`), else None.
 
@@ -434,21 +398,6 @@ def _empty_room() -> dict:
     return {"messages": [], "closed": [], "newest_ts": 0, "back_off": {}, "filed": []}
 
 
-def _waiting(room: dict) -> list[dict]:
-    """A room's messages that wait to be filed: the open ones and the closed groups'."""
-    return [*room.get("messages", []),
-            *(m for group in room.get("closed", []) for m in group["messages"])]
-
-
-def _too_little(messages: list[dict]) -> bool:
-    """A group of only a few words and no photo, voice message, file or link."""
-    if any(m["kind"] != "text" for m in messages) or links_of(messages):
-        return False
-    words = sum(len(m.get("body", "").split()) for m in messages
-                if not is_close_marker(m.get("body", "")))
-    return words < MIN_WORDS
-
-
 def _move_aside(path: Path) -> Path:
     """Rename an unreadable state file to `<name>.broken`, or `.broken.<n>`
     when an older one is there, and return the new path. An older broken
@@ -460,10 +409,3 @@ def _move_aside(path: Path) -> Path:
         number += 1
     path.rename(broken)
     return broken
-
-
-def _next_wait(wait: dict | None, now_ms: int) -> dict:
-    """The next back-off after a failed try: doubled, at most the maximum."""
-    minutes = min(BACK_OFF_MAX_MINUTES, (wait or {}).get("minutes", BACK_OFF_MINUTES // 2) * 2)
-    minutes = max(minutes, BACK_OFF_MINUTES)
-    return {"minutes": minutes, "next_try_ms": now_ms + minutes * MINUTE_MS}

@@ -1,6 +1,6 @@
 """The links in a topic room's group, and when a group is only links.
 
-A group is the collector's records in order (`topic_collector.held_message`).
+A group is the collector's records in order (`topic_waits.held_message`).
 """
 
 from __future__ import annotations

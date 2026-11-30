@@ -33,6 +33,10 @@ from dataclasses import dataclass
 from stack.cards.to_read import URL_IN_TEXT, first_url
 from stack.message_groups import is_close_marker
 
+# Fewer words than this, and no photo, voice message, file or link, is chat
+# ("ok", "👍", "see you later"), not something to keep.
+MIN_WORDS = 4
+
 # The characters left around the hint once the link is cut out of a line,
 # such as the colon of "Video: <url>".
 _FRAMING = " \t\n\r:.,;!?\u2014-"
@@ -66,7 +70,7 @@ def link_of(text: str) -> Link | None:
 def links_of(messages: list[dict]) -> list[Link]:
     """The links of a group's text messages, one per message, in order.
 
-    `messages` are the collector's records (`topic_collector.held_message`)."""
+    `messages` are the collector's records (`topic_waits.held_message`)."""
     found = []
     for message in messages:
         if message["kind"] != "text":

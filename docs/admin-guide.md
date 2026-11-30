@@ -1088,6 +1088,15 @@ Each `./stack up memory` adds a file for every account in `users.toml` that has 
 
 **The family diary.** Everything posted in the Memories room becomes a diary entry. What one person sends in one go is one entry: a pause of 5 minutes, or a message "--", starts the next. A reply in an entry's thread adds to it. An entry already on a card keeps its messages; a later run never regroups it. A go that has not ended when the curator runs (no pause of 5 minutes yet, no "--") is filed on the next run. Each night the curator transcribes the new recordings, has the AI read each entry (a title, a summary, the people, topics from the ontology, facts), writes one card per entry to the vault under `family/diary/entries/`, and rebuilds the diary pages in the wiki from those cards. At 07:30 local time the archivist posts each new card as a quiet notice in the thread under its memory; the first time, one notice in the room says how to correct a card, and after two weeks without a new memory one notice invites the next, once per quiet stretch (`diary_job_at` in the archivist's `bot.toml` sets the time; it catches up after a night the Mac slept through). A family member corrects a card by replying in its thread, typed or spoken; the correction is committed to the vault under their name, and a corrected or hand-edited card is never overwritten by a later run. The archivist says nothing else in the Memories room. The user guide has the family's side: [The Memories room](user-guide.md#the-memories-room).
 
+**Notes of several messages in a topic room.** The archivist can file what one person sends in one go in a topic room as one note. Two settings in the archivist's `bot.toml` control it:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `topic_entries` | `false` | Turns the notes of several messages on. When it is off, each message is filed on its own. When you turn it off, a group that is still open is filed once. |
+| `topic_window_minutes` | `30` | The pause after a person's last message that closes the group. A message "--" closes it earlier. With `0`, each message is its own note. |
+
+Run `./stack restart core` after you change a setting. The user guide has the family's side.
+
 **Renaming a topic.** The archivist names a topic after its room. For example, the room "Thema: Nähprojekte" makes the folder `nahprojekte`. To give the topic another id and title, run:
 
 ```bash

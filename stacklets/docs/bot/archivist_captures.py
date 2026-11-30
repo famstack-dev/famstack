@@ -51,12 +51,11 @@ from stack.matrix.html import matrix_html
 
 from .capture_pipeline import CaptureOutcome
 from .email_correction import EMAIL_PROVENANCE_SLUGS
-from .group_links import Link, links_of, only_links
+from .group_links import MIN_WORDS, Link, links_of, only_links
 from .group_note import Part
 from .notifier import MatrixNotifier, SilentNotifier
 from .reasons import why
 from .reply_presenter import render_capture_correction_reply, render_capture_reply, with_unknown_people
-from .topic_collector import MIN_WORDS
 from .topic_notices import counts_of, event_ids_of, filed_notice, posted_for
 
 from typing import TYPE_CHECKING
@@ -328,7 +327,7 @@ class ArchivistCaptures:
     async def capture_group(self, room_id: str, messages: list[dict]) -> bool:
         """File one person's group of messages in a topic room as one note.
 
-        `messages` are the collector's records (`topic_collector.held_message`),
+        `messages` are the collector's records (`topic_waits.held_message`),
         in order. Each link among them is filed first as the topic's
         bookmark, in silence: the group's one notice answers for it, and
         the note lists it to read. Uploads are downloaded and archived

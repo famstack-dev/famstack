@@ -245,8 +245,11 @@ def _check(memory: Mapping[str, File], *, bucket: str, shared: str, old: str, ne
                           "under an id of their own")
     # A list in the shared bucket alone is a topic of the shared bucket:
     # nothing says which person's it would be.
-    if not (_has_folder(memory, bucket, old)
-            or bucket == shared and list_path(old, bucket=shared) in memory):
+    # has_folder: the topic has its card in the bucket, or a record filed into its folder.
+    folder = f"{bucket}/{old}/"
+    has_folder = (topic_card_path(bucket, old) in memory
+                  or any(p.startswith(f"{folder}{kind}/") for p in memory for kind in CAPTURE_FOLDERS))
+    if not (has_folder or bucket == shared and list_path(old, bucket=shared) in memory):
         raise Refusal(f"{bucket} has no topic {old!r}: no topic card {bucket}/{old}/{TOPIC_CARD}, "
                       f"nothing filed in {bucket}/{old}/"
                       + (f" and no list {list_path(old, bucket=shared)}" if bucket == shared else ""))
@@ -254,13 +257,6 @@ def _check(memory: Mapping[str, File], *, bucket: str, shared: str, old: str, ne
         raise Refusal(f"{new!r} is taken: a folder {bucket}/{new}/, the list "
                       f"{list_path(new, bucket=bucket)} or its archive, or a list "
                       f"*/{LISTS_DIR}/{new}.md in another folder is there already")
-
-
-def _has_folder(memory: Mapping[str, File], bucket: str, topic: str) -> bool:
-    """Whether `topic` has its folder in `bucket`: its card, or a record filed into it."""
-    folder = f"{bucket}/{topic}/"
-    return topic_card_path(bucket, topic) in memory \
-        or any(p.startswith(f"{folder}{kind}/") for p in memory for kind in CAPTURE_FOLDERS)
 
 
 def _held(memory: Mapping[str, File], bucket: str, topic: str) -> bool:

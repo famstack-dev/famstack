@@ -82,7 +82,8 @@ from .text_utils import (
 )
 from .diary_room import DEFAULT_JOB_AT, DiaryRoom
 from .group_links import link_of
-from .topic_collector import TopicCollector, held_message, replaced_words
+from .topic_collector import TopicCollector, replaced_words
+from .topic_waits import held_message
 
 
 # ── ArchivistBot ─────────────────────────────────────────────────────────────

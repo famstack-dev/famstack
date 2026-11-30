@@ -57,7 +57,7 @@ class Counts:
 
 
 def counts_of(messages: list[dict], *, todos: int) -> Counts:
-    """The counts of a group's held messages (`topic_collector.held_message`).
+    """The counts of a group's held messages (`topic_waits.held_message`).
 
     Texts and voice messages are messages; an upload is a photo or a file.
     `todos` is what the classifier found, which this module does not read.
