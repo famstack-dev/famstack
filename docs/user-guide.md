@@ -221,6 +221,19 @@ The room becomes the filing system. Plan the picnic in chat, drop the gear list,
 
 Questions asked inside a topic room automatically search just that topic. Ask "Archivist, what did Lenny suggest?" in the picnic room and the answer comes from the picnic material, not from your tax documents.
 
+### How do I file several messages as one note?
+
+Your admin can turn on notes of several messages for topic rooms (`topic_entries = true` in the archivist's `bot.toml`, then `./stack restart core`). Then the archivist keeps what you send in one go as one note.
+
+For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue squares in the middle", then "and a yellow border". The archivist files one note with the two photos and the two lines.
+
+- Send a message `--` to file the note now.
+- Without `--`, the note is filed 30 minutes after your last message. The admin can change the 30 minutes (`topic_window_minutes`).
+- Each person's messages are their own note, also when two people write at the same time.
+- A link, a question that ends in "?", a message that names the archivist and a message in a thread are not part of a note. The archivist answers them at once, as before.
+- A few words alone ("ok", "thanks") are not filed.
+- To change a line before the note is filed, edit the message. The note gets the new words.
+
 ---
 
 ## Lists

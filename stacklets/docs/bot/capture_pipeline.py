@@ -44,6 +44,7 @@ from loguru import logger
 
 from .document_pipeline import utc_now_isoformat
 from .extractors import SourceContent, email_to_source
+from .group_note import Part, note_of
 from .matching import build_capture_event
 from .capture_reading import CaptureReader
 from .notifier import Notifier
@@ -367,6 +368,39 @@ class CapturePipeline:
             user_hint=caption or None, caption=caption,
             clean_words=is_cleanable(source.text),
             source_kind="voice" if transcribed else "text", sent_at=sent_at,
+        )
+
+    async def capture_group(
+        self, *, parts: "list[Part]", sender_mxid: str,
+        seed_topics: list[str] | None = None,
+        bucket: str | None = None,
+        write_in: str | None = None,
+        read_in: str | None = None,
+    ) -> CaptureOutcome:
+        """File a person's group of messages as one note (`group_note`).
+
+        The note's id is its first message's event id, so a group filed
+        again is found on file and nothing is written. Each message is one
+        of its sources. Only the person's own words (texts and transcripts)
+        count for the to-dos and the clean version, as in `capture_text`.
+        An upload that cannot be read files nothing: `extract_failed`.
+        """
+        note = note_of(parts, person=_localpart(sender_mxid), account=sender_mxid,
+                       read_binary=self._source_from_binary)
+        if note is None:
+            return CaptureOutcome(status="extract_failed", failure_reason="binary")
+        return await self._publish(
+            source=note.content, kind="note", sender_mxid=sender_mxid,
+            display_link="(voice message)" if note.spoken else "(pasted text)",
+            images=note.images or None, actor=sender_mxid,
+            capture_id=parts[0].event_id, channel="chat", seed_topics=seed_topics,
+            bucket=bucket, transcribed=note.spoken, write_in=write_in, read_in=read_in,
+            extract_action_items=bool(note.words) and in_own_words(note.words, spoken=note.spoken),
+            # A clean version only of words alone: a photo or a file is
+            # described by the summary, which a clean version drops.
+            clean_words=(note.content.text == note.words and not note.images
+                         and bool(note.words) and is_cleanable(note.words)),
+            sources=note.sources,
         )
 
     async def capture_email(
@@ -911,9 +945,9 @@ class CapturePipeline:
         was made from, ``sources``, and how. A new note's one source is its
         original (`stack.filing.capture.original_of`): ``source_kind`` says what it is,
         ``sent_at`` when it was sent, ``media_hash`` the hash of its bytes.
-        Only a caller that builds a note of several messages (a test, until
-        the chat files one) passes ``sources``; a refile of a note does not
-        come here (`stack.filing.refile`).
+        Only a note of several messages (`capture_group`) passes
+        ``sources``; a refile of a note does not come here
+        (`stack.filing.refile`).
 
         ``clean_words`` marks a note in its writer's own words, filed as a
         clean version of them (`clean_words`). Only a caller holding the

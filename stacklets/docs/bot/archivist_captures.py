@@ -33,6 +33,8 @@ import asyncio
 from typing import Callable
 from urllib.parse import urlsplit
 
+from loguru import logger
+
 from stack import media
 from stack.bot import CHECK, CROSS, EYES, RoomContext
 from stack.cards.sources import time_of_ms
@@ -42,6 +44,7 @@ from stack.matrix.html import matrix_html
 
 from .capture_pipeline import CaptureOutcome
 from .email_correction import EMAIL_PROVENANCE_SLUGS
+from .group_note import Part
 from .notifier import MatrixNotifier
 from .reasons import why
 from .reply_presenter import render_capture_correction_reply, render_capture_reply, with_unknown_people
@@ -307,6 +310,61 @@ class ArchivistCaptures:
         )
         await self.reply(room_id, outcome, reply_to)
 
+
+    async def capture_group(self, room_id: str, messages: list[dict]) -> bool:
+        """File one person's group of messages in a topic room as one note.
+
+        `messages` are the collector's records (`topic_collector.held_message`),
+        in order. Uploads are downloaded and archived now, when the group
+        closed. The notice answers the first message, as a single capture's
+        answers its message. Returns whether the group is done: filed, or
+        on file already. A download that fails, or a filing that wrote
+        nothing, returns False and posts nothing, so the collector tries
+        again later. A notice that cannot be sent raises.
+        """
+        room = self._rooms.room_by_id(room_id)
+        if room is None:
+            return False
+        sender = messages[0]["sender"]
+        parts: list[Part] = []
+        for message in messages:
+            part = await self._part_of(room_id, message)
+            if part is None:
+                return False
+            parts.append(part)
+        ctx = await self._bot._message_context(room)
+        binding = await self._rooms.topic_binding(room, sender)
+        outcome = await self._services().capture.capture_group(
+            parts=parts, sender_mxid=sender,
+            seed_topics=binding.seed_topics if binding else None,
+            bucket=binding.bucket if binding else None,
+            write_in=self._rooms.write_in(ctx), read_in=self._rooms.scope_bucket(room),
+        )
+        if outcome.status in ("extract_failed", "no_mirror", *NOT_WRITTEN):
+            logger.warning("[archivist] topic group {} in {} not filed: {}",
+                           messages[0]["event_id"], room_id, outcome.status)
+            return False
+        await self.reply(room_id, outcome, messages[0]["event_id"])
+        return True
+
+    async def _part_of(self, room_id: str, m: dict) -> Part | None:
+        """One held message as a part of its note; None when its upload
+        cannot be downloaded."""
+        sent_at = time_of_ms(int(m["ts"]))
+        if m["kind"] not in ("image", "file"):
+            return Part(m["event_id"], m["kind"], text=m.get("body", ""), sent_at=sent_at,
+                        caption=m.get("caption", ""))
+        data = await self._bot._download_media(m["url"])
+        if not data:
+            return None
+        mime = m.get("mime") or guess_mime(m["filename"], "m." + m["kind"])
+        kept = await asyncio.to_thread(
+            self._keep_original, file_data=data, mime=mime, filename=m["filename"],
+            event_id=m["event_id"], room_id=room_id, sender_mxid=m["sender"],
+            ts_ms=int(m["ts"]))
+        return Part(m["event_id"], "image" if mime.startswith("image/") else "file",
+                    sent_at=sent_at, caption=m.get("caption", ""), file_data=data, mime=mime,
+                    filename=m["filename"], source_uri=m["url"], kept_media=kept)
 
     async def reply(
         self, room_id: str, o: CaptureOutcome, reply_to: str | None,

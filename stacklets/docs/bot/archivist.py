@@ -82,6 +82,7 @@ from .text_utils import (
     split_scan_command as _split_scan_command,
 )
 from .diary_room import DEFAULT_JOB_AT, DiaryRoom
+from .topic_collector import TopicCollector, held_message, replaced_words
 
 
 # ── ArchivistBot ─────────────────────────────────────────────────────────────
@@ -141,6 +142,7 @@ class ArchivistBot(MicroBot):
             state_path=Path(self._session_dir) / "diary-room.json",
         )
         self._diary_task: asyncio.Task | None = None
+        self._topics_task: asyncio.Task | None = None
         self._read_settings(settings)
         self._build_collaborators()
         self._paperless_version: str = ""
@@ -206,6 +208,10 @@ class ArchivistBot(MicroBot):
         # lives in Forgejo. The bot joins the org's Owners team so
         # admins can browse the repo from their dashboard.
         self.mirror_org = settings.get("mirror_org", "family")
+        # A topic room files what a person sends in one go as one note
+        # (`topic_collector`), closed by "--" or after the window.
+        self.topic_entries = bool(settings.get("topic_entries", False))
+        self.topic_window_minutes = int(settings.get("topic_window_minutes", 30))
         # Slug for the institutional bucket inside the vault (default
         # "family"). Sourced from stack.toml [core] shared_bucket and
         # rendered into the env as SHARED_BUCKET. Documents land at
@@ -261,6 +267,15 @@ class ArchivistBot(MicroBot):
             self, rooms=self._rooms, captures=self._captures,
             services=lambda: self._services,
         )
+        # Built with the route off too, because the minute loop files the
+        # groups that were open when the route was turned off.
+        self._topics = TopicCollector(
+            Path(self._session_dir) / "topic-groups.json",
+            file_group=self._captures.capture_group,
+            window_minutes=self.topic_window_minutes, enabled=self.topic_entries,
+            behind=lambda: self._due.due(),
+            present=lambda room_id: self._rooms.room_by_id(room_id) is not None,
+        )
 
     def t(self, key: str, **kwargs) -> str:
         return t(self.language, key, **kwargs)
@@ -300,6 +315,8 @@ class ArchivistBot(MicroBot):
         # first-sync hook runs once per install, not once per start.
         if self._diary_task is None:
             self._diary_task = asyncio.create_task(self._diary.loop())
+        if self._topics_task is None:
+            self._topics_task = asyncio.create_task(self._topics.loop())
         # The framework's start() owns the session loop and closes the
         # http session (via _aclose) on shutdown.
         await super().start()
@@ -516,6 +533,8 @@ class ArchivistBot(MicroBot):
         # that conversation, not for us. Same gate as `_on_text`.
         if not mentioned and not await self._thread_is_ours(room.room_id, event):
             return
+        if not mentioned and await self._hold_upload(room, event, content, ctx):
+            return
         await self._file_upload(room, event, content, ctx)
 
     def _upload_content(self, event) -> dict | None:
@@ -720,6 +739,8 @@ class ArchivistBot(MicroBot):
 
     async def _route_content(self, room, event, query: str, ctx, *, mentioned: bool) -> None:
         """File a link, search, keep a text, or say there is no filing here."""
+        if not mentioned and await self._hold_text(room, event, query, ctx):
+            return
         is_documents = self._rooms.is_documents_room(ctx)
         # Whether these words were spoken rather than typed. Never used to
         # route, only to decide whether the message was handed to us
@@ -799,6 +820,49 @@ class ArchivistBot(MicroBot):
                 user_hint=hint,
             )
 
+    # ── Topic rooms: a person's group of messages ─────────────────────
+    #
+    # With `topic_entries` on, a topic room hands what a person sends to
+    # the topic collector, which files each group as one note. A link, a
+    # question, a command, a mention, a thread message and anything during
+    # an open scan keep the route they have without it.
+
+    async def _hold_text(self, room, event, query: str, ctx) -> bool:
+        """Hand a text of a topic room to the collector; True when taken.
+
+        An edit (`m.replace`) is taken whole: it changes a waiting message
+        of the same sender, or nothing."""
+        if not await self._holds_topics(room, event, ctx):
+            return False
+        content = event.source.get("content", {})
+        if (edit := replaced_words(content)) is not None:
+            await self._topics.edit(room.room_id, *edit, sender=event.sender)
+            return True
+        if (_is_just_url(query) or _first_url(query) is not None
+                or query.rstrip().endswith("?")
+                or self.get_thread_root(event) is not None
+                or self._scan.is_open_in(event.sender, room.room_id)):
+            return False
+        kind = "voice" if voice.was_transcribed(content) else "text"
+        await self._topics.add(room.room_id, held_message(event, content, kind=kind))
+        return True
+
+    async def _hold_upload(self, room, event, content: dict, ctx) -> bool:
+        """Hand a photo or a file of a topic room to the collector, before
+        any download; True when taken. A page of an open scan is not."""
+        if self._scan.is_open(event.sender) or not await self._holds_topics(room, event, ctx):
+            return False
+        kind = "image" if content.get("msgtype") == "m.image" else "file"
+        await self._topics.add(room.room_id, held_message(
+            event, content, kind=kind, caption=_attachment_caption(content)))
+        return True
+
+    async def _holds_topics(self, room, event, ctx) -> bool:
+        """Whether the route is on and the room is a topic room."""
+        if not self.topic_entries or self._rooms.is_documents_room(ctx):
+            return False
+        return await self._rooms.topic_binding(room, event.sender) is not None
+
     async def _keep_text(self, room, event, query: str, ctx, *, transcribed: bool) -> None:
         """Keep a paste or a voice memo as a note.
 
@@ -857,6 +921,10 @@ class ArchivistBot(MicroBot):
             return
         target_id = getattr(event, "reacts_to", None)
         if not target_id:
+            return
+        # A message the topic collector holds is filed with its group: a
+        # 📌 or 🔁 on it would file it a second time, on its own.
+        if self._topics.holds(room.room_id, target_id):
             return
         try:
             resp = await self.client.room_get_event(room.room_id, target_id)
