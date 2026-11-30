@@ -275,6 +275,7 @@ class ArchivistBot(MicroBot):
             window_minutes=self.topic_window_minutes, enabled=self.topic_entries,
             behind=lambda: self._due.due(),
             present=lambda room_id: self._rooms.room_by_id(room_id) is not None,
+            sign_first=self._captures.sign_collecting, lift_sign=self._captures.lift_sign,
         )
 
     def t(self, key: str, **kwargs) -> str:

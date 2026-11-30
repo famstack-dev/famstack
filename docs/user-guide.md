@@ -229,6 +229,9 @@ For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue 
 
 - Send a message `--` to file the note now.
 - Without `--`, the note is filed 30 minutes after your last message. The admin can change the 30 minutes (`topic_window_minutes`).
+- While the archivist collects, it puts 👀 on your first message and says nothing else.
+- When the note is filed, the 👀 goes away. One message says what was filed: the title, how many messages, photos, files, links and to-dos, and a link to the note on the topic page. Reply in its thread to correct or add.
+- The topic room's welcome message (and `help`) explains this.
 - Each person's messages are their own note, also when two people write at the same time.
 - A link is part of the note. The archivist also keeps the link as a bookmark of the topic, with the words you sent with it. The note lists the link under "To read".
 - Links with only a few words ("and this one") are kept as bookmarks only, without a note.

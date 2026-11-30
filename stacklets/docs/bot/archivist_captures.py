@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import Callable
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from loguru import logger
 
@@ -46,7 +46,7 @@ from stack import media
 from stack.bot import CHECK, CROSS, EYES, RoomContext
 from stack.cards.sources import time_of_ms
 from stack.filing.vocabulary import RoomView
-from stack.links import go_card, public
+from stack.links import go_card, go_topic, public
 from stack.matrix.html import matrix_html
 
 from .capture_pipeline import CaptureOutcome
@@ -57,6 +57,7 @@ from .notifier import MatrixNotifier, SilentNotifier
 from .reasons import why
 from .reply_presenter import render_capture_correction_reply, render_capture_reply, with_unknown_people
 from .topic_collector import MIN_WORDS
+from .topic_notices import counts_of, event_ids_of, filed_notice, posted_for
 
 from typing import TYPE_CHECKING
 
@@ -70,6 +71,10 @@ __all__ = ["NO_MENTIONS", "ArchivistCaptures", "card_type", "guess_mime", "shown
 # 1.7). Without it Element notifies each person whose display name the
 # text contains, and a capture's card names the people it is about.
 NO_MENTIONS = {"m.mentions": {}}
+
+# How many of the bot's latest messages a room is searched for the notice
+# of a filed group. A notice that is older than this was posted long ago.
+NOTICE_LOOKBACK = 50
 
 # Capture statuses that mean the memory wrote nothing: the answer says
 # so and why, and never shows the card as the classifier made it,
@@ -369,8 +374,76 @@ class ArchivistCaptures:
             logger.warning("[archivist] topic group {} in {} not filed: {}",
                            messages[0]["event_id"], room_id, outcome.status)
             return False
-        await self.reply(room_id, outcome, messages[0]["event_id"])
+        await self._announce_group(room, outcome, messages, binding)
         return True
+
+    async def sign_collecting(self, room_id: str, message: dict) -> str | None:
+        """Show that a group is being collected: 👀 on its first message.
+
+        Returns the reaction's id, which the collector keeps with the
+        message. The bot's own memory of a 👀 (`_eyes_reactions`) is not used
+        here, because it does not survive a restart and the id does."""
+        sign = await self._bot._react(room_id, message["event_id"], EYES)
+        self._bot._eyes_reactions.pop((room_id, message["event_id"]), None)
+        return sign
+
+    async def lift_sign(self, room_id: str, sign: str | None) -> None:
+        """Remove the 👀 that `sign_collecting` set."""
+        await self._bot._unreact(room_id, sign)
+
+    async def _announce_group(self, room, outcome: CaptureOutcome, messages: list[dict],
+                              binding) -> None:
+        """Mark a filed group with ✅ and post the one filed notice. The
+        collector lifts the 👀 when this returns.
+
+        The notice answers the group's first message and carries the
+        filing's envelope with the id of every message of the entry. When
+        the room holds a notice with those ids already, because a stop came
+        between the filing and the notice, none is posted again."""
+        room_id, first = room.room_id, messages[0]["event_id"]
+        if outcome.status == "empty":
+            return
+        await self._bot._react(room_id, first, CHECK)
+        ids = event_ids_of(messages)
+        if await self._notice_posted(room_id, ids):
+            return
+        classification = outcome.classification
+        data = (outcome.envelope or {}).get("data") or {}
+        counts = counts_of(messages, todos=len(classification.get("action_items") or []))
+        body, html = filed_notice(
+            self._bot.t, title=classification.get("title") or "", counts=counts,
+            topic=binding.display_name if binding else "",
+            link=self._entry_link(binding, data.get("card_id", "")))
+        view = RoomView.between(self._services().vault, outcome.vault_path or "",
+                                language=self._services().vault.language,
+                                room=self._rooms.scope_bucket(room))
+        metadata = {**NO_MENTIONS}
+        if outcome.envelope:
+            envelope = view.event(outcome.envelope)
+            metadata["dev.famstack.event"] = {
+                **envelope, "data": {**(envelope.get("data") or {}), "event_ids": ids}}
+        await self._bot._answer(room_id, body, first, metadata=metadata, html=html)
+
+    def _entry_link(self, binding, card_id: str) -> str:
+        """The topic page at the entry, or "" with no home address or no topic."""
+        if not binding:
+            return ""
+        link = public(go_topic(binding.bucket), self._bot.link_base_url)
+        return f"{link}#{quote(card_id, safe='')}" if link and card_id else link
+
+    async def _notice_posted(self, room_id: str, event_ids: list[str]) -> bool:
+        """Whether the room holds the notice of an entry with these messages.
+
+        One page of the bot's own messages, filtered by the homeserver. A
+        read that fails answers False: a second notice is better than none."""
+        try:
+            resp = await self._bot._client.room_messages(
+                room_id, limit=NOTICE_LOOKBACK,
+                message_filter={"senders": [self._bot.user_id], "types": ["m.room.message"]})
+        except Exception as e:
+            logger.warning("[archivist] notice lookup failed for {}: {}", room_id, e)
+            return False
+        return posted_for(getattr(resp, "chunk", None) or [], event_ids)
 
     async def _bookmark_in_group(self, room, link: Link, sender: str, ctx: RoomContext,
                                  binding) -> bool:

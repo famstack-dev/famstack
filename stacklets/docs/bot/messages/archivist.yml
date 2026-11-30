@@ -220,6 +220,21 @@ en:
     Every capture in this room is tagged `{slug}` automatically, so the wiki's **{display}** page accumulates everything in one place.
 
     Drop something to try it out!
+  welcome_topic_entries: |
+    ✍️ **One entry at a time:** what you send in one go becomes one entry. I file it after {minutes} minutes of quiet. Send `--` (two dashes) to file it now.
+  topic_notice_filed: "Filed: **{title}** · {counts}"
+  topic_notice_open: "[Open in {topic} ›]({link})"
+  topic_notice_hint: "Reply in this thread to correct or add."
+  topic_count_messages_one: "{n} message"
+  topic_count_messages_other: "{n} messages"
+  topic_count_photos_one: "{n} photo"
+  topic_count_photos_other: "{n} photos"
+  topic_count_files_one: "{n} file"
+  topic_count_files_other: "{n} files"
+  topic_count_links_one: "{n} link"
+  topic_count_links_other: "{n} links"
+  topic_count_todos_one: "{n} to-do"
+  topic_count_todos_other: "{n} to-dos"
   welcome_personal: |
     📝 **Hi! I'm Archivist.** This is your personal capture surface.
 
@@ -473,6 +488,21 @@ de:
     Jeder Eintrag in diesem Raum wird automatisch mit `{slug}` getaggt, damit die **{display}**-Wiki-Seite alles an einem Ort sammelt.
 
     Wirf was rein zum Ausprobieren!
+  welcome_topic_entries: |
+    ✍️ **Ein Eintrag auf einmal:** Was du in einem Rutsch schickst, wird ein Eintrag. Ich lege ihn nach {minutes} Minuten Ruhe ab. Mit `--` (zwei Bindestriche) lege ich ihn sofort ab.
+  topic_notice_filed: "Abgelegt: **{title}** · {counts}"
+  topic_notice_open: "[In {topic} öffnen ›]({link})"
+  topic_notice_hint: "Antworte in diesem Thread, um zu korrigieren oder zu ergänzen."
+  topic_count_messages_one: "{n} Nachricht"
+  topic_count_messages_other: "{n} Nachrichten"
+  topic_count_photos_one: "{n} Foto"
+  topic_count_photos_other: "{n} Fotos"
+  topic_count_files_one: "{n} Datei"
+  topic_count_files_other: "{n} Dateien"
+  topic_count_links_one: "{n} Link"
+  topic_count_links_other: "{n} Links"
+  topic_count_todos_one: "{n} To-do"
+  topic_count_todos_other: "{n} To-dos"
   welcome_personal: |
     📝 **Hallo! Ich bin Archivist.** Das ist deine persönliche Capture-Fläche.
 

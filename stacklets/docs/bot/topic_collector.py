@@ -36,6 +36,12 @@ Why does the window run on event times?
     (`DueRooms.due`), because its backlog is not read yet. Only a room that
     is caught up is closed by the clock.
 
+What does a held message carry?
+    The record `held_message` makes, and `sign`: the id of the reaction
+    that `sign_first` set on the group's first message. It is kept in the
+    state file, so that a restart can still remove it (`lift_sign`, in
+    `_settle`, when the group is done).
+
 What does the state file guard?
     - An add is idempotent by event id. It is saved before `add` returns,
       because the drain may stop right after the handler.
@@ -110,6 +116,15 @@ MINUTE_MS = 60_000
 
 FileGroup = Callable[[str, list[dict]], Awaitable[bool]]
 
+# Called with the room and the record of a message that starts a group
+# that waits for its window. Returns the id of the sign it set on the
+# message, or None.
+SignFirst = Callable[[str, dict], Awaitable["str | None"]]
+
+# Called with the room and the sign's id when a group is let go without
+# filing, so the sign does not stay on a message nothing will come of.
+LiftSign = Callable[[str, "str | None"], Awaitable[None]]
+
 
 class TopicCollector:
     """Holds a topic room's open messages and files each group once it closes.
@@ -124,17 +139,25 @@ class TopicCollector:
 
     def __init__(self, state_path: Path, *, file_group: FileGroup, window_minutes: int,
                  enabled: bool = True, behind: Callable[[], Iterable[str]] = lambda: (),
-                 present: Callable[[str], bool] = lambda _room_id: True):
+                 present: Callable[[str], bool] = lambda _room_id: True,
+                 sign_first: SignFirst | None = None, lift_sign: LiftSign | None = None):
         """`file_group(room_id, messages)` files one closed group and returns
         whether it is done (filed, on file already, or nothing to file).
         `behind()` names the rooms the drain has not caught up on yet.
-        `present(room_id)` says whether the bot is still in the room."""
+        `present(room_id)` says whether the bot is still in the room.
+        `sign_first(room_id, message)` shows that a group is being collected: it
+        runs for the first message of each group that waits for its window,
+        and its answer is kept on the message as `sign` until the group is
+        filed (`file_group` reads it there). `lift_sign(room_id, sign)` removes
+        the sign of a group that is let go without filing."""
         self.state_path = Path(state_path)
         self.enabled = enabled
         self._window_ms = max(0, window_minutes) * MINUTE_MS
         self._file_group = file_group
         self._behind = behind
         self._present = present
+        self._sign_first = sign_first
+        self._lift_sign = lift_sign
         self._lock = asyncio.Lock()
 
     def holds(self, room_id: str, event_id: str) -> bool:
@@ -158,7 +181,26 @@ class TopicCollector:
             room["messages"].append(message)
             room["newest_ts"] = max(room.get("newest_ts", 0), int(message["ts"]))
             self._save(state)
+            if await self._starts_waiting_group(room, message):
+                message["sign"] = await self._sign_first(room_id, message)
+                self._save(state)
             await self._close(state, room_id, now_ms=room["newest_ts"])
+
+    async def _starts_waiting_group(self, room: dict, message: dict) -> bool:
+        """Whether `message` is the first of a group that waits for its window.
+
+        Not when there is no window (each message closes its own group at
+        once), not for a close marker, and not for a message that joins a
+        group that is open already."""
+        if not (self._sign_first and self.enabled and self._window_ms):
+            return False
+        if is_close_marker(message.get("body", "")):
+            return False
+        for group in group_messages([_Held.of(m) for m in room["messages"]],
+                                    window_s=self._window_ms / 1000):
+            if message["event_id"] in group.event_ids:
+                return group.event_ids[0] == message["event_id"]
+        return False
 
     async def edit(self, room_id: str, event_id: str, body: str, *, sender: str) -> bool:
         """Replace the words of a waiting message. True when it was replaced.
@@ -244,7 +286,11 @@ class TopicCollector:
         return not self.enabled or closed_by_marker or group.closes_at_ms <= now_ms
 
     async def _settle(self, room: dict, room_id: str, group: dict, now_ms: int) -> bool:
-        """File one closed group; True when it may leave the state."""
+        """File one closed group; True when it may leave the state.
+
+        The sign of the group's first message is lifted here, in the one
+        place where a group is done: filed, a links-only group, or too
+        little to file. A failed filing keeps the sign for the retry."""
         messages = group["messages"]
         first = messages[0]["event_id"]
         wait = room["back_off"].get(first)
@@ -259,6 +305,8 @@ class TopicCollector:
             if not done:
                 room["back_off"][first] = _next_wait(wait, now_ms)
                 return False
+        if self._lift_sign:
+            await self._lift_sign(room_id, messages[0].get("sign"))
         room["back_off"].pop(first, None)
         room["filed"] = (room["filed"] + group["ids"])[-FILED_KEPT:]
         return True
@@ -298,7 +346,8 @@ def held_message(event, content: dict, *, kind: str, caption: str = "") -> dict:
     `kind` is `text`, `voice`, `image` or `file`. The body is the words
     without a reply's quoted fallback, so a quote reply "--" is a marker.
     An upload keeps its address, type and name, because it is downloaded
-    only when its group is filed.
+    only when its group is filed. The collector adds `sign` to the first
+    message of a group that waits for its window (see the header).
 
         held_message(event, {"msgtype": "m.text", "body": "> <@marge> hi\\n\\n--"}, kind="text")
         # {"event_id": "$end", "sender": "@marge:simpson", "ts": ..., "kind": "text", "body": "--"}
