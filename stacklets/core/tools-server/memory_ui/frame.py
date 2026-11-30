@@ -117,6 +117,8 @@ ICONS = {
     "person": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     "correspondent": '<path d="M4 21V5l8-2v18M12 9l8 2v10M2 21h20"/>'
                      '<path d="M7 8h2M7 12h2M7 16h2M15 14h2M15 17h2"/>',
+    # The link to a card's own page, at the foot of an entry.
+    "card": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/>',
     "topic": '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
     # A diary entry's sections (`entry/`): photos, a reply, back to all photos.
     "photos": '<rect x="7" y="7" width="14" height="12" rx="2"/><path d="M3 15V5a2 2 0 0 1 2-2h10"/>'

@@ -70,7 +70,7 @@ from memory_ui.card_types import Head, Outside, Part, head_of
 from memory_ui.due_days import due_days
 from memory_ui.entry import draw, narrative, sections_of
 from memory_ui.entry.made import ai_hint, correction, key_line, mark
-from memory_ui.addresses import history_address, media_address, memory_page, memory_search, text_address
+from memory_ui.addresses import diary_month, history_address, media_address, memory_page, memory_search, text_address
 from memory_ui.file_notes import FileNote, file_of
 from memory_ui.frame import Frame, icon
 from memory_ui.lists import body as list_body
@@ -124,7 +124,7 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
         _full_text(card, found, w),
         _chips(w["people"], _people(card, names)),
         _chips(w["tags"], _tags(card)),
-        _wiki(card, w),
+        _diary_line(card, w) if card.get("type") == "diary" else _wiki(card, w),
         _history(card, w),
         _details(card, found, w),
         "</article>"])
@@ -345,6 +345,19 @@ def _tags(card: Mapping) -> list[Part]:
     return [Part(f"#{label}", memory_page("topic", topic) if (topic := topics.get(t))
                  else memory_search(label))
             for t in tags for label in [str(labels.get(t, t))]]
+
+
+def _diary_line(card: Mapping, w: dict) -> str:
+    """"In the diary: November 2026 ›", the card's entry on its month page;
+    "" for a card with no date, which has no month."""
+    day = str((card.get("meta") or {}).get("date") or "")[:10]
+    try:
+        month = date.fromisoformat(day)
+    except ValueError:
+        return ""
+    name = f'{w["months"][month.month - 1]} {month.year}'
+    return (f'<p class="diary-line"><a class="internal" href="{escape(diary_month(day[:7], str(card.get("id") or "")))}">'
+            f'{escape(w["in_diary"].format(month=name))}</a></p>')
 
 
 def _wiki(card: Mapping, w: dict) -> str:

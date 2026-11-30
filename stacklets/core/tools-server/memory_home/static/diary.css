@@ -1,0 +1,43 @@
+/* The family diary's month page: the months to step through, the days and the empty diary. */
+.diary { --diary: var(--t-diary, #F07D45); }
+.diary .family-head { margin: 0; }
+.diary .months { margin: 1.1rem 0 0; padding: 0.7rem 0 0.2rem; border-top: 1px solid var(--fs-border-light); }
+.diary .steps { display: flex; justify-content: space-between; gap: 0.5rem; }
+.diary .steps a, .diary .steps span { display: inline-flex; align-items: center; min-height: var(--tap); font-weight: 600; text-decoration: none; }
+.diary .steps span { color: var(--fs-border); font-weight: 500; }
+.diary .strip { display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.2rem 0 0.5rem; scrollbar-width: thin; }
+.diary .strip a, .diary .strip span { flex: 0 0 auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 3.4rem; min-height: var(--tap); padding: 0.2rem 0.5rem; border: 1px solid var(--fs-border-light);
+  border-radius: 10px; text-decoration: none; color: var(--dark); font-size: 0.85rem; line-height: 1.15; }
+.diary .strip small { font: 400 0.7rem var(--codeFont); color: var(--gray); }
+.diary .strip span { color: var(--fs-border); border-style: dashed; }
+.diary .strip [aria-current="page"] { border-color: var(--diary); background: color-mix(in srgb, var(--diary) 10%, var(--fs-paper)); font-weight: 600; }
+.diary .years { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; align-items: center; margin: 0; font-size: 0.85rem; color: var(--gray); }
+.diary .years a { display: inline-flex; align-items: center; min-height: var(--tap); }
+.diary .years a[aria-current="page"] { color: var(--dark); font-weight: 600; text-decoration: none; }
+
+.diary .day { margin: 2rem 0 0.2rem; font-size: 1.3rem; scroll-margin-top: 120px; }
+.diary .days .empty-text { margin: 1.5rem 0 0; color: var(--gray); }
+
+.diary .start ul { padding-left: 1.2rem; }
+.diary .start li { margin: 0.3rem 0; }
+.diary .start .btn { display: inline-flex; align-items: center; gap: 0.45rem; min-height: var(--tap); padding: 0 1.1rem;
+  border-radius: 999px; background: var(--diary); color: #fff; font-weight: 600; text-decoration: none; }
+
+/* An entry read in full on its month. The frame (.entry, .entry-head, .entry-title) is entry.css's, which the topic page loads too. */
+.diary .entries { display: grid; gap: 1.6rem; margin-top: 0.8rem; }
+.diary .entry { scroll-margin-top: 120px; }
+.diary .entry:target { outline: 2px solid var(--diary); outline-offset: 6px; border-radius: 6px; }
+.diary .entry-for { color: var(--gray); }
+.diary .entry-you { font: 600 0.7rem var(--codeFont); letter-spacing: 0.04em; padding: 0.1rem 0.45rem; border-radius: 999px;
+  background: var(--diary); color: #fff; }
+.diary .unsure { margin: 0.6rem 0; padding: 0.6rem 0.8rem; border: 1px dashed var(--diary); border-radius: 8px; font-size: 0.9rem; }
+.diary .gist { margin: 0.6rem 0; }
+.diary .quote-label { margin: 0.8rem 0 0.2rem; font: 600 0.72rem var(--codeFont); letter-spacing: 0.06em; text-transform: uppercase; color: var(--gray); }
+.diary .quote { margin: 0.3rem 0; padding-left: 0.8rem; border-left: 3px solid var(--diary); }
+.diary .transcript { margin: 0.8rem 0; }
+.diary .transcript summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.diary .quiet { color: var(--gray); }
+.diary .reply { margin: 0.8rem 0 0; padding-left: 0.8rem; border-left: 2px solid var(--fs-border-light); }
+.diary .reply .rw { margin: 0 0 0.2rem; font-weight: 600; font-size: 0.9rem; }
+.diary .filelink { display: inline-flex; align-items: center; gap: 0.4rem; min-height: var(--tap); }

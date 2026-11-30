@@ -238,13 +238,13 @@ def test_a_model_without_a_prompt_template_gets_no_mark_and_no_key(tools):
 
 
 def test_each_foot_folds_the_messages_and_opens_the_entry(tools):
-    """Criterion 3: "show the original messages" opens the messages in place, "Open the entry ›"
-    links the card's page."""
+    """Criterion 3: "show the original messages" opens the messages in place, "Card" links the
+    card's page."""
     page = marge(tools, QUILT)
     plan = entry(page, "plan")
 
     assert plan.texts("show-messages") == ["show the original messages"]
-    assert [href for text, href in plan.links("entry-foot") if text == "Open the entry ›"] == ["/card/note-plan"]
+    assert [href for text, href in plan.links("entry-foot") if text == "Card"] == ["/card/note-plan"]
     assert plan.texts("words") == ["Stitch in the ditch first."], "the message as sent, folded in the entry"
     assert entry(page, "fabric").texts("show-messages") == ["show the original messages"]
 

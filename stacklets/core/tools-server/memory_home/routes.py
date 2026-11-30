@@ -2,8 +2,8 @@
 
 The web server adds them once, with what every page needs from it:
 
-    memory_home.routes(app, reads=_reads, language=_language,
-                       never_set_up=_memory_never_set_up, answer=_answer, today=lambda: _now().date())
+    memory_home.routes(app, reads=_reads, language=_language, never_set_up=_memory_never_set_up,
+                       answer=_answer, today=lambda: _now().date(), chat_server=_chat_server)
 
     GET /memory                       "My memory" (`pages.open_mine`)
     GET /memory/family                the family's page
@@ -14,6 +14,8 @@ The web server adds them once, with what every page needs from it:
     GET /memory/kind/<type>           every card of one kind (`note`, `diary`)
     GET /memory/kind/<type>/<id>      the cards of one kind a person's page counts (its type chip)
         ?part=2                       a part of the long list of cards of each page above
+    GET /memory/diary                 the family diary's newest month with an entry
+    GET /memory/diary/<year>/<month>  one month of it (`/memory/diary/2026/11`)
     GET /memory/senders               every sender, with its documents
     GET /memory/search?q=<words>      the search (`pages.open_search`)
     GET /memory/search/results?q=     its results alone, for the search's layer
@@ -40,7 +42,7 @@ from fastapi.responses import JSONResponse, Response
 
 import devices
 from access import MEMORY_PREFIX
-from memory_home.graph_pages import (open_documents, open_kind, open_person, open_sender, open_senders,
+from memory_home.graph_pages import (ChatServer, open_diary, open_documents, open_kind, open_person, open_sender, open_senders,
                                      open_topic)
 from memory_home.looking import Looking
 from memory_home.pages import open_family, open_mine, open_preview, open_search, open_search_results
@@ -53,7 +55,8 @@ __all__ = ["routes"]
 
 def routes(app: FastAPI, *, reads: Callable[[Request], Reads], language: Callable[[Request], str],
            never_set_up: Callable[[], Awaitable[bool]], answer: Callable[[Answer], Response],
-           today: Callable[[], date], ai_plan: Callable[[], Awaitable[dict | None]]) -> None:
+           today: Callable[[], date], ai_plan: Callable[[], Awaitable[dict | None]],
+           chat_server: ChatServer) -> None:
     """Add the memory's pages to `app`. `reads` gives the memory's reads
     for a request's audience (the audience from `devices.who`, never from
     the request), `language` the page's language, `never_set_up` whether
@@ -61,7 +64,8 @@ def routes(app: FastAPI, *, reads: Callable[[Request], Reads], language: Callabl
     into the response, and `today` is the instance's day, which the
     search's rows and a preview's facts are told from. `ai_plan` reads
     `stack ai recommended show` for a topic's page, which names the AI
-    the stack uses beside ✦."""
+    the stack uses beside ✦. `chat_server` reads the chat's server name, which an
+    empty diary's button into the Memories room needs."""
 
     @app.get(f"{MEMORY_PREFIX}/static/{{name}}", include_in_schema=False)
     async def memory_asset(name: str):
@@ -95,6 +99,17 @@ def routes(app: FastAPI, *, reads: Callable[[Request], Reads], language: Callabl
     async def persons_kind(ref: str, person: str, request: Request, part: str = "1"):
         return answer(await open_kind(ref, reads(request), await _looking(request), language=language(request),
                                       never_set_up=never_set_up, part=_part(part), person=person))
+
+    @app.get(f"{MEMORY_PREFIX}/diary", include_in_schema=False)
+    async def diary_newest(request: Request):
+        return answer(await open_diary("", reads(request), await _looking(request), language=language(request),
+                                       never_set_up=never_set_up, chat_server=chat_server))
+
+    @app.get(f"{MEMORY_PREFIX}/diary/{{year}}/{{month}}", include_in_schema=False)
+    async def diary_month(year: str, month: str, request: Request):
+        return answer(await open_diary(f"{year}-{month}", reads(request), await _looking(request),
+                                       language=language(request), never_set_up=never_set_up,
+                                       chat_server=chat_server))
 
     @app.get(f"{MEMORY_PREFIX}/search", include_in_schema=False)
     async def search_memory(request: Request, q: str = ""):

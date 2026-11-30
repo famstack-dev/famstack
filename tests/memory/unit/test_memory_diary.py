@@ -1025,6 +1025,18 @@ class TestPersonalMessagesPostWhole:
         assert "Full transcript" not in page
         assert "— for Bart" in page
 
+    def test_a_long_note_to_its_own_sender_is_distilled_like_any_other(self):
+        """An addressee equal to the sender is a misread, so the note has none."""
+        body = " ".join(f"wort{i}" for i in range(150))
+        page = render_month([Entry(
+            on=date(2026, 9, 14), confidence="spoken", basis="b",
+            kind="voice", sender="marge", body=body, addressee="Marge",
+            gist="A note Marge keeps.", event_ids=["$ev1"])],
+            room_id="!r:x")
+
+        assert "A note Marge keeps." in page
+        assert "Full transcript" in page
+
 
 class TestHomeLink:
     """The pointer the diary hands to pages that link to it.

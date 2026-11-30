@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from memory_ui.addresses import memory_page, memory_search
+from memory_ui.addresses import diary_month, memory_page, memory_search
 
 __all__ = ["home", "family", "person", "topic", "sender", "documents", "kind", "senders", "search",
            "search_results", "preview", "asset", "in_part"]
@@ -83,6 +83,11 @@ def kind(card_type: str, *, person: str = "") -> str:
     if person:
         return f"{memory_page('kind', card_type)}/{quote(person, safe='')}"
     return documents() if card_type == "document" else memory_page("kind", card_type)
+
+
+def diary(month: str = "") -> str:
+    """The family diary's page of `month` (`2026-11`), or its newest month's."""
+    return diary_month(month)
 
 
 def in_part(address: str, part: int) -> str:

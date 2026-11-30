@@ -76,8 +76,14 @@ from stack.stack import AI_MANAGED
 # no-op. (The mismatch between the memory stacklet id and its `wiki.` route is
 # pre-existing — noted, not fixed here.)
 DOCS_PUBLIC_URL = os.environ.get("PAPERLESS_PUBLIC_URL", "")
-WIKI_PUBLIC_URL = os.environ.get("MEMORY_PUBLIC_URL", "").replace(
-    "://memory.", "://wiki.", 1)
+
+
+def _wiki_public_url() -> str:
+    """The wiki's address for a browser, read from the environment at each
+    request, so a test sets it the way an instance does."""
+    return os.environ.get("MEMORY_PUBLIC_URL", "").replace("://memory.", "://wiki.", 1)
+
+
 LINK_SHARED_BUCKET = os.environ.get("SHARED_BUCKET", "family")
 # The one knob: the path namespace persistent links live under (home.tld/go/…).
 LINK_PREFIX = os.environ.get("LINK_PREFIX", "go").strip("/")
@@ -259,7 +265,7 @@ async def _resolved(kind: str, rest: list[str], request: Request) -> Response | 
         return None
 
     url = await asyncio.to_thread(
-        build_redirect, kind, rest, docs_base=DOCS_PUBLIC_URL, wiki_base=WIKI_PUBLIC_URL,
+        build_redirect, kind, rest, docs_base=DOCS_PUBLIC_URL, wiki_base=_wiki_public_url(),
         shared_bucket=LINK_SHARED_BUCKET,
         find_card=lambda kind, cid: readable_at(find_card(kind, cid, root=BRAIN_DIR)),
         find_document=lambda n: readable_at(find_document(n, root=BRAIN_DIR)),
@@ -710,7 +716,8 @@ async def card_page(ref: str, request: Request):
 
 memory_home.routes(app, reads=lambda request: _reads(request), language=lambda request: _language(request),
                    never_set_up=lambda: _memory_never_set_up(), answer=lambda answer: _answer(answer),
-                   today=lambda: _now().date(), ai_plan=lambda: _ai_route_plan())
+                   today=lambda: _now().date(), ai_plan=lambda: _ai_route_plan(),
+                   chat_server=lambda: _chat_server())
 
 
 def _reads(request: Request) -> memory_ui.Reads:
@@ -855,6 +862,11 @@ async def _chat_and_letters(listing: dict | None,
     history = (await _reads(request).history(FIRST_LETTER_WITHIN)
                if not _never_set_up(listing, "docs") and listing else None)
     return chat, history
+
+
+async def _chat_server() -> str:
+    """The chat's server name (`[messages] server_name`), "" when the host does not answer."""
+    return ((await _family()) or {}).get("chat_server", "")
 
 
 async def _family() -> dict | None:

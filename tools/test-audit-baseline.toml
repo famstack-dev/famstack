@@ -123,7 +123,7 @@
 "tests/unit/surface/test_join_a_device.py" = 2
 "tests/unit/surface/test_join_notice.py" = 4
 "tests/unit/surface/test_memory_card_page.py" = 1
-"tests/unit/surface/test_memory_links.py" = 8
+"tests/unit/surface/test_memory_links.py" = 7
 "tests/unit/surface/test_memory_list_page.py" = 2
 "tests/unit/surface/test_memory_pages.py" = 1
 "tests/unit/surface/test_omlx_key.py" = 1

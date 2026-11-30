@@ -19,6 +19,8 @@ Where each link lands:
     /go/diary/<entry id>        the card's page        /card/<card id>
     /go/docs/<n>                the document's card,   /card/<card id>
                                 else Paperless         <docs>/documents/<n>/details
+    /go/topic/diary             the diary's month      /memory/diary
+                                page (the newest month)
     /go/topic/camping[/todo]    the wiki               <wiki>/family/camping/about
     /go/topic/homer/gravel      the topic's memory     /memory/topic/<card id>
                                 page
@@ -58,10 +60,16 @@ from __future__ import annotations
 
 from typing import Callable
 
-from memory_ui.addresses import card_address as address, memory_page, paperless_page
+from memory_ui.addresses import card_address as address, diary_month, memory_page, paperless_page
 from stack.cards import CARD_ID_FIELDS
 from stack.lists import LISTS_DIR
 from stack.vault import TOPIC_CARD
+
+# The Memories room's "Open the diary" link, posted into chat before the
+# diary had pages of its own. The name stays the link's, so those messages
+# still open; only a lone name is the diary, so the wiki's `family/diary`
+# folder and its todo leaf resolve as any shared topic does.
+DIARY_TOPIC = "diary"
 
 __all__ = ["resolve_topic_target", "build_redirect"]
 
@@ -153,6 +161,8 @@ def build_redirect(
         return _person_page(rest)
     if kind != "topic":
         return None
+    if rest == [DIARY_TOPIC]:
+        return diary_month()
     scope, _ = _split_leaf(rest)
     if len(scope) == 2 and scope[0] != shared_bucket:
         return _own_topic_page(rest, find_card_id)
