@@ -87,17 +87,6 @@ class Web:
                                ok=True)
 
 
-class Tags:
-    def top(self, n):
-        return []
-
-    def record(self, tags, when):
-        pass
-
-    def save(self):
-        pass
-
-
 class Matrix:
     """The Matrix client: the rooms it knows, the binding events posted to them,
     and the events a reaction can point at."""
@@ -154,10 +143,10 @@ def build_archivist(memory, tmp_path, matrix: Matrix, name: str = "archivist") -
     model = Model()
     capture = CapturePipeline(
         url_extractor=Web(), text_extractor=TextExtractor(), classifier=model, mirror=mirror,
-        capture_tags=Tags(), paperless=None, bot_name="archivist-bot", classify_max_chars=10000,
-        capture_keep_body=False, capture_tag_prompt_size=50, vault=vault)
+        paperless=None, bot_name="archivist-bot", classify_max_chars=10000,
+        capture_keep_body=False, vault=vault)
     services = ArchivistServices(paperless=None, classifier=model, url_extractor=Web(),
-                                 text_extractor=TextExtractor(), capture_tags=Tags(), mirror=mirror,
+                                 text_extractor=TextExtractor(), mirror=mirror,
                                  vault=vault, pipeline=None, search=None, capture=capture)
     bot = ArchivistBot(homeserver="http://h", user_id=BOT, password="x",
                        session_dir=tmp_path / f"{name}-session", services=services)
