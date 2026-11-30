@@ -79,7 +79,7 @@ from memory_ui.text import to_html
 from memory_ui.words import created, words
 from stack.card_render import render
 from stack.cards import ARCHIVE
-from stack.cards.sources import SOURCES_HEADING
+from stack.cards.sources import SOURCES_HEADING, TO_READ_HEADING
 
 __all__ = ["page", "description_of", "notice", "full_text"]
 
@@ -293,6 +293,9 @@ def _rendered(card: Mapping, names: Mapping[str, str], language: str, *,
         text = text.split(f"\n{SOURCES_HEADING}\n", 1)[0]
     if card.get("type") == "diary" or narrative_only:
         text = narrative(text)
+    # The note keeps "## To read" on disk (`stack.cards.to_read` reads that
+    # heading), so it is translated here, for the page only.
+    text = text.replace(f"\n{TO_READ_HEADING}\n", f"\n## {words(language)['to_read']}\n")
     return render(fields, text, names=names, language=language).body
 
 
