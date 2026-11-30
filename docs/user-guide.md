@@ -383,7 +383,8 @@ A few habits help:
 - **Send a memory in one go.** Photos, voice messages and a few lines that you send within minutes of each other are one memory. A pause of 5 minutes starts the next one. To start the next one sooner, send a message with only "--".
 - **Write under your photos, not in reply to them.** A line you send after your photos is part of the memory. A reply to your own photo shows as a reply that you added.
 - **Say the date.** Start a recording with "Today is the third of March", or write "on Halloween" under your photos, and famstack files the memory on that day, even if your phone uploads it a week later. Without a date, the day a photo was taken counts, if the photo still carries it. Otherwise the day you sent it counts.
-- **Say who it is for.** Start with "Hi Bart, ..." and famstack files the memory as a message to Bart. The diary shows it whole, as a letter.
+- **Say who it is for.** Start with "Hi Bart, ..." and famstack files the memory as a message to Bart. The diary shows it whole, as a letter, and marks it **FOR YOU** on that person's phone.
+- **Read it all on one page.** Each month shows every memory in full. A voice note has its player first. A long one shows a short summary marked ✦, the quotes in the speaker's words and the full transcript, folded. Each memory links to the Memories room and to its card.
 - **Reply to add to a memory.** The diary keeps your reply, or a caption under a photo, with the memory.
 
 The archivist does not reply to anything you post there.
@@ -411,7 +412,7 @@ famstack saves your correction in the family's archive under your name, and the 
 
 ### The family diary
 
-Open it from the note's link, or from the family wiki's home page (**Family Diary**). You read it month by month: a short opening for each month, then every memory under its day, with its title, who recorded it, a short summary, the words as they were said, the photos, and the recordings to play. For a long recording you see a few lines worth keeping, and the full transcript is one click away. A message spoken to one person appears whole.
+Open it from the note's link, or from **Diary** in the menu of the memory pages. The menu lists **Diary** after **The family**. A diary entry's page has a line "In the diary: November 2026". Select it to go back to that month. You read it month by month: a short opening for each month, then every memory under its day, with its title, who recorded it, a short summary, the words as they were said, the photos, and the recordings to play. For a long recording you see a few lines worth keeping, and the full transcript is one click away. A message spoken to one person appears whole.
 
 Transcription and reading run on your household's own AI, so nothing leaves your home. Your memories are just yours.
 

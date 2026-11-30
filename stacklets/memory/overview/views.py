@@ -40,11 +40,13 @@ from math import ceil
 
 from ..graph import Card, Graph
 from .items import item, listed
+from .diary_view import diary_view
 from .scope import (KINDS, Person, document_kind, entries, in_topic, is_about, own_folder, person_of,
                     sender_of, sent_by, topic_of)
 from .sections import (ListCard, changed, documents, lists_of, open_lists, people, senders, topics,
                        up_next)
 from .tally import counts, links
+from .timeline import is_month
 from .topic_view import topic_view
 
 __all__ = ["NoSuchPage", "overview"]
@@ -250,6 +252,16 @@ def _senders(graph: Graph, about: str, audience: frozenset[str] | None, today: d
     return {"senders": senders(graph, docs), "counts": counts(docs)}
 
 
+def _diary(graph: Graph, about: str, audience: frozenset[str] | None, today: date) -> dict:
+    """The family diary: one month (`diary/2026-11`, the newest with an entry
+    for `diary`), its entries in full, and the counts of every month. A name
+    that is no month is no page; a month with no entry is one."""
+    if about and not is_month(about):
+        raise NoSuchPage(f"no diary month {about!r}")
+    cards = [c for c in entries(graph) if c.type == "diary"]
+    return diary_view(cards, about)
+
+
 def _everything(graph: Graph, about: str, audience: frozenset[str] | None, today: date) -> dict:
     """The menu's "Everything": each kind of card the audience has cards
     of, in the order of `KINDS`, with its count, and how many senders
@@ -284,7 +296,7 @@ def _part(cards: list[Card], part: int) -> dict:
 # The pages of a few of many things, and the pages with a long list of
 # cards, whose list comes in parts.
 _VIEWS: dict[str, Callable[[Graph, str, frozenset[str] | None, date], dict]] = {
-    "me": _me, "family": _family, "senders": _senders, "everything": _everything,
+    "me": _me, "family": _family, "senders": _senders, "everything": _everything, "diary": _diary,
 }
 _LISTS: dict[str, Callable[[Graph, str, frozenset[str] | None, date, int], dict]] = {
     "person": _person, "topic": _topic, "sender": _sender, "documents": _documents, "kind": _kind,

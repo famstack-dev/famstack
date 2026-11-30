@@ -101,7 +101,7 @@ WORDS = {
         "topic_no_more": "No more entries",
         "topic_no_more_why": "This topic has no more entries. Its first part shows the newest.",
         "topic_back": "Back to the topic ›",
-        "entry_show": "show the original messages", "entry_open": "Open the entry ›",
+        "entry_show": "show the original messages", "entry_card": "Card",
         "entry_later": ("↩ 1 message added after this text", "↩ {n} messages added after this text"),
         "chip_bookmarks": ("1 bookmark", "{n} bookmarks"), "chip_documents": ("1 document", "{n} documents"),
         "in_topic": "In this topic", "all_n": "All {n} ›",
@@ -123,6 +123,35 @@ WORDS = {
         "no_match": "Nothing in the memory matches \"{q}\".",
         "ask_words": "Type a word to search the memory.",
         "groups": {"person": "People", "topic": "Topics", "correspondent": "Senders"},
+        # The family diary's month page (`diary/`). `start_intro` names the room as `{room}`.
+        "diary": {
+            "kicker": "Family diary", "nav": "Months", "years": "Years",
+            "no_earlier": "No earlier month", "no_later": "No later month",
+            "entries": ("1 entry", "{n} entries"), "so_far": "so far", "recorded_by": "recorded by",
+            "no_entries": "No entries", "and": "and", "month_empty": "Nothing was recorded this month.",
+            "empty_title": "Nothing recorded yet",
+            "empty_lead": "Your memories, kept to read back month by month. Every entry leads back to the recording.",
+            "room": "Memories",
+            "start_intro": ("This diary is written from {room}, the room in your family chat. Whatever you send "
+                            "there becomes an entry here: a voice message, a photo, a video, or a few lines of writing."),
+            "start_hints": ("Record a voice message. It is written out here in full, and the recording stays one tap away.",
+                            "Start with the date (\"Today is the third of March\"), and the entry goes on that day. "
+                            "Without one, the day a photo was taken counts, else the day you sent it.",
+                            "Reply to a message to add to that memory later.",
+                            "Each morning a card appears in the thread under your message. Reply to it to fix a name, "
+                            "a date or a fact."),
+            "start_end": "There is no wrong way to use it. Press record.",
+            "open_room": "Open the Memories room",
+            # One entry, read in full.
+            "for": "for {name}", "for_you": "FOR YOU", "recorded_on": "recorded on {day}",
+            "kinds": {"voice": "Voice note", "dialogue": "Conversation", "text": "Written note",
+                      "image": "Photo", "video": "Video", "file": "File"},
+            "unsure_lead": "We could not tell the day.",
+            "unsure_fix": "Reply to its morning card in the Memories room with the day, and it moves.",
+            "in_words": "In {name}'s words", "in_their_words": "In their words", "transcript": "Full transcript",
+            "unwritten": "This recording could not be written out. Listen to it above.",
+            "replied": "{name} replied", "file_itself": "The file itself", "card": "Card",
+        },
     },
     "de": {
         "my_memory": "Mein Gedächtnis", "your_memory": "Dein Gedächtnis", "hello": "Hallo, {name}",
@@ -174,7 +203,7 @@ WORDS = {
         "topic_no_more": "Keine weiteren Einträge",
         "topic_no_more_why": "Dieses Thema hat keine weiteren Einträge. Sein erster Teil zeigt die neuesten.",
         "topic_back": "Zurück zum Thema ›",
-        "entry_show": "Originalnachrichten anzeigen", "entry_open": "Eintrag öffnen ›",
+        "entry_show": "Originalnachrichten anzeigen", "entry_card": "Karte",
         "entry_later": ("↩ 1 Nachricht nach diesem Text ergänzt", "↩ {n} Nachrichten nach diesem Text ergänzt"),
         "chip_bookmarks": ("1 Lesezeichen", "{n} Lesezeichen"), "chip_documents": ("1 Dokument", "{n} Dokumente"),
         "in_topic": "In diesem Thema", "all_n": "Alle {n} ›",
@@ -196,5 +225,35 @@ WORDS = {
         "no_match": "Nichts im Gedächtnis passt zu „{q}“.",
         "ask_words": "Gib ein Wort ein, um das Gedächtnis zu durchsuchen.",
         "groups": {"person": "Personen", "topic": "Themen", "correspondent": "Absender"},
+        "diary": {
+            "kicker": "Familientagebuch", "nav": "Monate", "years": "Jahre",
+            "no_earlier": "Kein früherer Monat", "no_later": "Kein späterer Monat",
+            "entries": ("1 Eintrag", "{n} Einträge"), "so_far": "bisher", "recorded_by": "aufgenommen von",
+            "no_entries": "Keine Einträge", "and": "und", "month_empty": "In diesem Monat wurde nichts aufgenommen.",
+            "empty_title": "Noch nichts aufgenommen",
+            "empty_lead": "Eure Erinnerungen, Monat für Monat zum Nachlesen. Jeder Eintrag führt zurück zur Aufnahme.",
+            "room": "Memories",
+            "start_intro": ("Dieses Tagebuch entsteht aus {room}, dem Raum in eurem Familienchat. Alles, was ihr dort "
+                            "sendet, wird hier zu einem Eintrag: eine Sprachnachricht, ein Foto, ein Video oder ein paar "
+                            "Zeilen Text."),
+            "start_hints": ("Nehmt eine Sprachnachricht auf. Sie wird hier vollständig ausgeschrieben, und die Aufnahme "
+                            "bleibt einen Fingertipp entfernt.",
+                            "Beginnt mit dem Datum (\"Heute ist der dritte März\"), dann wird der Eintrag auf diesen Tag "
+                            "datiert. Ohne Datum zählt der Aufnahmetag eines Fotos, sonst der Tag, an dem ihr gesendet habt.",
+                            "Antwortet auf eine Nachricht, um später etwas zu ergänzen.",
+                            "Jeden Morgen erscheint im Thread unter eurer Nachricht eine Karte. Antwortet darauf, um einen "
+                            "Namen, ein Datum oder eine Angabe zu korrigieren."),
+            "start_end": "Es gibt kein falsches Vorgehen. Drückt auf Aufnahme.",
+            "open_room": "Den Memories-Raum öffnen",
+            # Ein Eintrag, ganz gelesen.
+            "for": "für {name}", "for_you": "FÜR DICH", "recorded_on": "aufgenommen am {day}",
+            "kinds": {"voice": "Sprachnachricht", "dialogue": "Gespräch", "text": "Textnotiz",
+                      "image": "Foto", "video": "Video", "file": "Datei"},
+            "unsure_lead": "Wir konnten den Tag nicht bestimmen.",
+            "unsure_fix": "Antwortet auf die Morgenkarte im Memories-Raum mit dem Tag, dann wandert der Eintrag.",
+            "in_words": "In Worten von {name}", "in_their_words": "In ihren Worten", "transcript": "Vollständiges Transkript",
+            "unwritten": "Diese Aufnahme konnte nicht ausgeschrieben werden. Hört sie oben an.",
+            "replied": "{name} hat geantwortet", "file_itself": "Die Datei selbst", "card": "Karte",
+        },
     },
 }

@@ -31,18 +31,32 @@ from .texts import (and_list, counted, day_heading, kind_label, month_name, mont
 DIARY_DIR = "diary"
 
 
-def _distills(entry: Entry) -> bool:
+def distills(entry: Entry) -> bool:
     """Whether the renderer shows the distilled view for this entry.
 
     Requires a gist and a long body. Without a gist the full text is
     the only faithful rendering. Short entries are already the right
-    amount of detail. A message addressed to one person never
-    distills, whatever its length: it is a personal message, and the
-    diary posts it whole, framed by the addressee in its heading.
+    amount of detail. A message addressed to one person (not its own
+    sender, which is a misread) never distills, whatever its length:
+    it is a personal message, and the diary posts it whole, framed by
+    the addressee in its heading.
     """
     return (bool(entry.gist)
-            and not (entry.addressee or "").strip()
+            and not addressee_of(entry)
             and len(entry.body.split()) >= DISTILL_MIN_WORDS)
+
+
+def addressee_of(entry: Entry) -> str:
+    """Whom the entry is for, as the message names them ("Bart", "kids"); "" for none.
+
+    A message whose addressee resolves to its own sender is a misread, not a
+    dedication, so it has none. The wiki's pages and the diary's month answer
+    both decide it here.
+
+        addressee_of(entry)   # 'Bart' for a note Lisa sent to Bart; '' when she "sent it to Lisa"
+    """
+    to = (entry.addressee or "").strip()
+    return to if to and to.lower() != entry.sender.lower() else ""
 
 
 def _permalink(room_id: str, event_id: str) -> str:
@@ -61,9 +75,9 @@ def _entry_block(entry: Entry, *, room_id: str,
     # An addressee is rendered as the message names them ("Bart", "kids"),
     # not title-cased, so a group reads as a group. A message whose
     # addressee resolves to its own sender is a misread, not a dedication.
-    to = (entry.addressee or "").strip()
-    addressed = bool(to) and to.lower() != entry.sender.lower()
-    lines = (_heading(entry, to if addressed else "") + _when_unknown(entry)
+    to = addressee_of(entry)
+    addressed = bool(to)
+    lines = (_heading(entry, to) + _when_unknown(entry)
              + _words(entry, addressed=addressed) + _replies(entry)
              + _files(entry, media or {}) + _link_to_room(entry, room_id))
     return "\n".join(lines).rstrip()
@@ -107,7 +121,7 @@ def _words(entry: Entry, *, addressed: bool) -> list[str]:
     if entry.gist and not addressed:
         lines += [entry.gist, ""]
 
-    if entry.body.strip() and _distills(entry):
+    if entry.body.strip() and distills(entry):
         # The distilled view for long recordings: the summary above,
         # verified quotes, and the full transcript in a folded block.
         # verify_moments() guarantees each quote is an exact excerpt.

@@ -1,4 +1,4 @@
-"""The memory's graph pages: one person, one topic, one sender, the documents, one kind, the senders.
+"""The memory's graph pages: one person, one topic, one sender, the documents, one kind, the diary, the senders.
 
 Each page is the memory's overview of what its address names, for the
 device's audience, drawn by its page module:
@@ -9,6 +9,7 @@ device's audience, drawn by its page module:
     /memory/documents[/<kind>]   open_documents documents_page.sheet
     /memory/kind/<type>          open_kind      kind_page.sheet
     /memory/kind/<type>/<id>     open_kind      the same, narrowed to one person's cards
+    /memory/diary[/<y>/<m>]      open_diary     diary.sheet, one month of the family diary
     ...?part=2                   the part of the page's long list of cards
     /memory/senders              open_senders   senders_page.sheet
 
@@ -33,9 +34,12 @@ The I/O edge of these pages; the pages themselves are pure.
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Awaitable, Callable
+from datetime import tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from memory_home import addresses, documents_page, kind_page, person_page, sender_page, senders_page, topic_page
+from memory_home import addresses, diary, documents_page, kind_page, person_page, sender_page, senders_page, topic_page
 from memory_home.frame import document
 from memory_home.items import Context
 from memory_home.looking import Looking, device_person
@@ -44,11 +48,15 @@ from memory_home.notices import NeverSetUp, no_answer, not_found
 from memory_home.topic import entries as topic_entries
 from memory_home.topic import states as topic_states
 from memory_ui import ai_route
+from memory_ui import entry
 from memory_ui.ai_route import AiPlan
 from memory_ui.pages import Answer
 from memory_ui.reads import Reads
 
-__all__ = ["open_person", "open_topic", "open_sender", "open_documents", "open_kind", "open_senders"]
+# The chat's server name, as the host knows it ("" when it does not answer).
+ChatServer = Callable[[], Awaitable[str]]
+
+__all__ = ["open_person", "open_topic", "open_sender", "open_documents", "open_kind", "open_diary", "open_senders"]
 
 # A graph page's drawing: the overview's answer, the context and the
 # person's own topics in, (the tab's title, the sheet) out.
@@ -128,6 +136,47 @@ async def open_kind(card_type: str, reads: Reads, looking: Looking, *, language:
                        reads, looking, language=language, never_set_up=never_set_up, part=part)
 
 
+async def open_diary(month: str, reads: Reads, looking: Looking, *, language: str, never_set_up: NeverSetUp,
+                     chat_server: ChatServer) -> Answer:
+    """`/memory/diary` (the newest month with an entry) and
+    `/memory/diary/<year>/<month>` (`month` as `2026-11`): one month of the
+    family diary, each entry in full. A name that is no month is "not found"; a month without an
+    entry is its page with no entry. An empty diary is its getting-started
+    text, whose button needs the chat's server name. So does an entry's link into the room."""
+    server: list[str] = []
+
+    async def read_server(answer: dict) -> None:
+        """The server name, for at most `ai_route.READ_SECS`: a slow host then costs the page its
+        button or its links into the room, not seconds. Skipped for a month with no entry."""
+        if answer.get("months") and not answer.get("entries"):
+            return
+        try:
+            server.append(await asyncio.wait_for(chat_server(), ai_route.READ_SECS))
+        except Exception:  # a timeout or a failed read: the page has no button
+            pass
+
+    kept: dict = {}
+    return await _open(f"diary/{month}" if month else "diary", addresses.diary(month),
+                       lambda answer, context, mine: diary.sheet(
+                           answer, context, chat_server=server[0] if server else "", media=kept, zone=_zone()),
+                       reads, looking, language=language, never_set_up=never_set_up,
+                       records=(_diary_media, kept), assets=("entry.css", "diary.css", "diary.js"), after=read_server)
+
+
+def _diary_media(answer: dict) -> list[str]:
+    """The media store paths of the files of the month's entries, for the page to read their records."""
+    return [path for item in answer.get("entries") or []
+            for path in entry.media_paths({"type": "diary", "sources": item.get("sources") or []})]
+
+
+def _zone() -> tzinfo | None:
+    """The instance's time zone (`TIMEZONE`), which decides the time of day an entry shows; None when unset."""
+    try:
+        return ZoneInfo(os.environ.get("TIMEZONE", ""))
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+
+
 async def open_senders(reads: Reads, looking: Looking, *, language: str,
                        never_set_up: NeverSetUp) -> Answer:
     """`/memory/senders`: every sender with how many documents it sent."""
@@ -142,7 +191,8 @@ async def _open(view: str, here: str, draw: Draw, reads: Reads, looking: Looking
                 never_set_up: NeverSetUp, part: int = 1,
                 records: tuple[Callable[[dict], list[str]], dict] | None = None,
                 refused: Callable[[str, bool], tuple[str, str]] | None = None,
-                assets: tuple[str, ...] = (), beside: Awaitable[None] | None = None) -> Answer:
+                assets: tuple[str, ...] = (), beside: Awaitable[None] | None = None,
+                after: Callable[[dict], Awaitable[None]] | None = None) -> Answer:
     """A graph page: the memory's overview `view` for the device's
     audience, part `part` of its list, drawn by `draw`, at the address
     `here`, the first part's, which the menu marks on every part. A 404
@@ -154,7 +204,9 @@ async def _open(view: str, here: str, draw: Draw, reads: Reads, looking: Looking
     names, and the dict their records go into before `draw` runs. `assets`
     are the page's own styles and scripts (`frame.document`). `beside` is a
     page's own read, run with the memory's reads and done before `draw`
-    (a topic's AI route)."""
+    (a topic's AI route). `after` is a read that depends on the answer: it
+    runs once the answer is known, before `draw`, so a page asks for
+    more only when its answer needs it (an empty diary's chat server)."""
     (status, answer), names, menu, _ = await asyncio.gather(reads.overview(view, part), reads.names(),
                                                             menu_of(reads, looking), beside or _done())
     person = device_person(looking, names)
@@ -171,6 +223,8 @@ async def _open(view: str, here: str, draw: Draw, reads: Reads, looking: Looking
         return await no_answer(looking, language=language, never_set_up=never_set_up)
     me = (answer.get("person") or {}).get("id", "")
     context = Context.of(answer, names, language=language, me=me, looker=person[0] if person else "")
+    if after:
+        await after(answer)
     if records:
         paths = records[0](answer)
         records[1].update(zip(paths, await asyncio.gather(*(reads.kept(p) for p in paths))))

@@ -380,9 +380,7 @@ def test_without_the_memory_a_document_link_opens_in_paperless(without_memory, m
 
 def test_a_shared_topic_link_keeps_landing_in_the_wiki(tools, monkeypatch):
     """Resting state: the pages compiled from the family's cards stay in the wiki."""
-    server = tools_server("server")
-
-    monkeypatch.setattr(server, "WIKI_PUBLIC_URL", "http://192.168.1.20:42070")
+    monkeypatch.setenv("MEMORY_PUBLIC_URL", "http://192.168.1.20:42070")
     assert lands(tools, "/go/topic/camping") == "http://192.168.1.20:42070/family/camping/about"
     assert lands(tools, "/go/topic/family/camping") == "http://192.168.1.20:42070/family/camping/about"
 
