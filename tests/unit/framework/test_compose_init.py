@@ -26,11 +26,9 @@ _OWN_INIT = {
     "stack-memory-wiki": "Dockerfile entrypoint is tini",
 }
 
-# Services with a third-party PID 1 that is not checked yet. Adding
-# `init: true` to one of them is always safe.
+# Services whose PID 1 starts no child processes.
 _NO_ORPHANS = {
     "stack-infra-caddy": "PID 1 is Caddy, which starts no child processes",
-    "stack-agent": "PID 1 is the nanobot gateway; not assessed",
 }
 
 
@@ -49,6 +47,12 @@ def test_built_services_are_found():
     # Guard the guard: the three services named by the fix must be seen.
     names = {key.split(":")[1] for key in _built_services()}
     assert {"stack-memory-curator", "stack-core-bot-runner", "stack-core-tools"} <= names
+
+
+def test_exemptions_name_built_services():
+    # An entry for a renamed or removed service would exempt nothing.
+    names = {key.split(":")[1] for key in _built_services()}
+    assert (_OWN_INIT.keys() | _NO_ORPHANS.keys()) <= names
 
 
 def test_built_services_run_with_an_init():
