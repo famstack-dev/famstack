@@ -28,9 +28,9 @@ from stack.frontmatter import FrontmatterError
 from ..bot.diary.card import parse, to_entry
 from ..bot.diary.entries import Entry
 from ..bot.diary.pages import month_key, year_key
-from ..graph import Graph
+from ..graph import Card, Graph
 
-__all__ = ["BoxKind", "DIARY_MONTH", "diary_entries", "diary_by_month"]
+__all__ = ["BoxKind", "DIARY_MONTH", "diary_entries", "diary_by_month", "whole_family_reads"]
 
 # An audience of two people no folder belongs to: only the shared folder
 # and the top level are read by it, which is what "the whole family may read" means.
@@ -58,6 +58,11 @@ class BoxKind:
     group: Callable[[Graph], dict[str, list[Entry]]]
 
 
+def whole_family_reads(card: Card) -> bool:
+    """Whether every person of the family may read `card`: it is in no person's own folder."""
+    return readable(card.path, _EVERYONE)
+
+
 def diary_entries(graph: Graph) -> list[Entry]:
     """The diary entries the whole family may read, as the compile read them back.
 
@@ -65,7 +70,7 @@ def diary_entries(graph: Graph) -> list[Entry]:
     """
     found = []
     for card in graph.cards.values():
-        if card.type != "diary" or not readable(card.path, _EVERYONE):
+        if card.type != "diary" or not whole_family_reads(card):
             continue
         try:
             found.append(to_entry(parse(card.text, json.dumps(card.sidecar or {}))))

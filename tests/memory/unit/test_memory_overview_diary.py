@@ -16,9 +16,13 @@ from datetime import date, datetime
 
 import pytest
 
+from stacklets.memory.aibox.kinds import diary_entries
+from stacklets.memory.aibox.store import BoxStore, state_dir
+from stacklets.memory.aibox.turns import Kept, fingerprint
 from stacklets.memory.bot.diary.card import Card, files
 from stacklets.memory.bot.diary.entries import DISTILL_MIN_WORDS, Entry
 from stacklets.memory.bot.diary.sources import sources_of_parts
+from stacklets.memory.graph import load_graph
 from stacklets.memory.overview.timeline import timeline
 from tests.memory.unit.diary_cards import with_parts
 from tests.memory.unit.instance import RunningMemory, running_memory
@@ -92,6 +96,7 @@ def diary(tmp_path_factory) -> Iterator[RunningMemory]:
     with pytest.MonkeyPatch.context() as clock, \
             running_memory(tmp_path_factory.mktemp("diary"), _seed(), seeded_at=SEEDED) as memory:
         clock.setenv("STACK_TODAY", TODAY)
+        clock.setenv("AIBOX_STATE_DIR", str(tmp_path_factory.mktemp("aibox")))
         yield memory
 
 
@@ -296,3 +301,73 @@ def test_an_addressee_equal_to_the_sender_is_no_addressee(tmp_path):
         entries = {e["id"]: e for e in overview(memory, "diary/2026-11")["entries"]}
 
     assert (entries["diary-self"]["addressee"], entries["diary-bart"]["addressee"]) == ("", "Bart")
+
+
+# ── The month's AI box ────────────────────────────────────────────────────
+
+def _keep(memory: RunningMemory, text: str, month: str = "2026-11", *, written: str = "2026-11-29", leave_out: int = 0) -> None:
+    """Keep `text` for `month` the way the writer does, from the entries the whole family may
+    read, the newest `leave_out` of them not in the conversation."""
+    entries = [e for e in diary_entries(load_graph(memory.vault)) if f"{e.on:%Y-%m}" == month]
+    shown = entries[:len(entries) - leave_out]
+    _keep_entries(month, Kept(text, written, [fingerprint(e) for e in shown]))
+
+
+def _keep_entries(month: str, kept: Kept) -> None:
+    store = BoxStore(state_dir() / "boxes.json").load()
+    store.put("diary-month", month, kept)
+    store.save()
+
+
+@pytest.fixture(autouse=True)
+def _box_of(diary):
+    """The month's box is read from the store file a test keeps; each test starts without one."""
+    (state_dir() / "boxes.json").unlink(missing_ok=True)
+
+
+def test_a_month_with_a_kept_text_answers_it_with_its_day_and_no_newer_entry(diary):
+    """Given November's text written on 29 November from all its entries, when `diary/2026-11`
+    is asked, then `box` carries the text, its day and 0 newer."""
+    _keep(diary, "Lisa's recital was the month.")
+
+    assert overview(diary, "diary/2026-11")["box"] == {
+        "text": "Lisa's recital was the month.", "written": "2026-11-29", "newer": 0}
+
+
+def test_entries_after_the_text_are_counted_as_newer(diary):
+    """Given 2 readable entries the text does not know, then `newer` is 2."""
+    _keep(diary, "Lisa's recital was the month.", leave_out=2)
+
+    assert overview(diary, "diary/2026-11")["box"]["newer"] == 2
+
+
+@pytest.mark.parametrize("who", ["marge", "bart", "homer"])
+def test_an_entry_only_one_person_may_read_is_counted_for_no_one(diary, who):
+    """Given Homer's own entry after the text, then `newer` is 0 for Marge, for Bart and for Homer:
+    the text is the whole family's."""
+    _keep(diary, "Lisa's recital was the month.")
+
+    assert overview(diary, "diary/2026-11", who)["box"]["newer"] == 0
+
+
+def test_no_kept_text_is_no_box(diary):
+    assert overview(diary, "diary/2026-11")["box"] is None
+
+
+def test_a_month_with_fewer_than_three_readable_entries_is_no_box_even_with_a_kept_text(diary):
+    """October holds 1 entry the family may read."""
+    _keep_entries("2026-10", Kept("Halloween.", "2026-11-01", []))
+
+    assert overview(diary, "diary/2026-10")["box"] is None
+
+
+def test_asking_for_a_month_writes_nothing(diary):
+    """Given no kept text and then a kept one, when the month is asked, then the store file
+    is not made and a kept one is not changed."""
+    overview(diary, "diary/2026-11")
+    assert not (state_dir() / "boxes.json").exists()
+
+    _keep(diary, "Lisa's recital was the month.", leave_out=1)
+    before = (state_dir() / "boxes.json").read_bytes()
+    overview(diary, "diary/2026-11")
+    assert (state_dir() / "boxes.json").read_bytes() == before

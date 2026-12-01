@@ -616,7 +616,8 @@ not read. A list gives its title and how many items are open, not its items.
 | `diary/<month>` | The month's `entries` in full, oldest day first, a day's entries in the order sent. A month with no entry answers its name and no entries. A name that is no month is `404`. |
 
 The diary's answer also holds `months`, the entries of every month by year (newest year first), and `recorded_by`,
-the senders of the month in the order they first appear. A diary card in another person's own folder is in no entry
+the senders of the month in the order they first appear. It holds `box` too: the month's AI text with the day it was
+written and `newer`, the count of entries the whole family may read that came in or changed since, or `null`. A diary card in another person's own folder is in no entry
 and no count.
 
 ---

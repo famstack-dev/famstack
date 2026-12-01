@@ -4,6 +4,7 @@
 
     written = await aibox.write_due([aibox.DIARY_MONTH], graph, model, store, still_quiet)
     shown = aibox.kept(aibox.DIARY_MONTH, "2026-11", graph, store)
+    shown = aibox.kept_of(aibox.DIARY_MONTH, month_entries, store)   # from entries already read
     # Shown(text="Bart turned eleven, ...", written="2026-11-26", newer=2), or None
 
 A box is a short text famstack's AI writes about what a page shows, for
@@ -40,6 +41,7 @@ from stack.ai.language import LANGUAGES, language_code
 from stack.people.names import known_names
 
 from ..bot import call_costs
+from ..bot.diary.entries import Entry
 from ..bot.diary.pages import month_digest
 from ..graph import Graph
 from .kinds import DIARY_MONTH, BoxKind
@@ -47,7 +49,7 @@ from .store import BoxStore, wiki_paragraph
 from .turns import (Append, Fresh, Kept, appended_messages, fingerprint, fresh_messages,
                     plan, prose)
 
-__all__ = ["BoxKind", "BoxStore", "DIARY_MONTH", "Shown", "kept", "write_due"]
+__all__ = ["BoxKind", "BoxStore", "DIARY_MONTH", "Shown", "kept", "kept_of", "write_due"]
 
 # A text of a few sentences; the cap stops a model that loops.
 _MAX_TOKENS = 600
@@ -67,12 +69,18 @@ class Shown:
 
 
 def kept(kind: BoxKind, key: str, graph: Graph, store: BoxStore) -> Shown | None:
+    """The box `key` of `kind` as `kept_of` answers it, reading the entries from `graph`."""
+    return kept_of(kind, key, kind.group(graph).get(key, []), store)
+
+
+def kept_of(kind: BoxKind, key: str, entries: list[Entry], store: BoxStore) -> Shown | None:
     """The box `key` of `kind`, or None when there is none to show.
 
-    None: no text kept, or fewer entries than the kind's `least` now.
+    `entries` are the ones of the box the whole family may read, which the
+    caller has read already. None: no text kept, or fewer entries than the
+    kind's `least` now.
     """
     box = store.get(kind.name, key)
-    entries = kind.group(graph).get(key, [])
     if box is None or not box.text or len(entries) < kind.least:
         return None
     return Shown(box.text, box.written, sum(1 for e in entries if fingerprint(e) not in set(box.entries)))
