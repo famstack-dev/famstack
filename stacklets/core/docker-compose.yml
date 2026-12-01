@@ -28,6 +28,8 @@ services:
   stack-core-bot-runner:
     build: ./bot-runner
     container_name: stack-core-bot-runner
+    # PID 1 is famstack's own program; an init reaps the orphans it inherits.
+    init: true
     labels:
       - "com.centurylinklabs.watchtower.enable=false"
       - "stack.commit=${STACK_COMMIT:-unknown}"
@@ -70,6 +72,8 @@ services:
   stack-core-tools:
     build: ./tools-server
     container_name: stack-core-tools
+    # PID 1 is famstack's own program; an init reaps the orphans it inherits.
+    init: true
     labels:
       - "com.centurylinklabs.watchtower.enable=false"
       - "stack.commit=${STACK_COMMIT:-unknown}"

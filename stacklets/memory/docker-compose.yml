@@ -69,6 +69,8 @@ services:
   # bot-runner's, the env is memory's own. See `bot/curator.py`.
   stack-memory-curator:
     container_name: stack-memory-curator
+    # PID 1 is famstack's own program; an init reaps the orphans it inherits.
+    init: true
     build:
       context: .
       dockerfile: curator.Dockerfile
