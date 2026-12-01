@@ -125,7 +125,8 @@ def test_a_second_tap_closes_the_tip_a_first_tap_opened(tmp_path):
       const open = new Set(); let blurred = 0, onClick;
       const stamp = {classList: {toggle: c => open.has(c) ? open.delete(c) : open.add(c), contains: c => open.has(c)},
                      addEventListener: (_, f) => { onClick = f; }, blur: () => { blurred++; }};
-      globalThis.document = {querySelectorAll: () => [stamp]};
+      globalThis.window = {matchMedia: () => ({matches: false, addEventListener: () => {}})};
+      globalThis.document = {querySelectorAll: q => q === ".view-newer" ? [stamp] : []};
       require(process.argv[2]);
       onClick(); const first = [open.has("open"), blurred];
       onClick(); console.log(JSON.stringify([first, [open.has("open"), blurred]]));
@@ -134,3 +135,106 @@ def test_a_second_tap_closes_the_tip_a_first_tap_opened(tmp_path):
     ran = subprocess.run(["node", str(script), str(shipped)], capture_output=True, text=True, timeout=20)
 
     assert json.loads(ran.stdout) == [[True, 0], [False, 1]], ran
+
+
+# ── Show all: a long text is capped on a phone ────────────────────────────────
+
+def test_the_box_ships_a_hidden_button_with_its_two_words_and_the_whole_text():
+    """Without script the whole text shows: the button is hidden and no clamp class is in the markup."""
+    html = drawn(BOX, route="managed")
+
+    assert re.search(r'<button type="button" class="view-more" hidden aria-expanded="false" aria-controls="month-box-text"'
+                     r' data-more="Show all" data-less="Show less">Show all</button>', html)
+    assert 'id="month-box-text"' in html and "clamped" not in html
+
+
+def test_the_german_household_reads_alles_zeigen_and_weniger_zeigen():
+    html = drawn(BOX, language="de", route="managed")
+    assert 'data-more="Alles zeigen" data-less="Weniger zeigen">Alles zeigen</button>' in html
+
+
+def test_a_box_without_a_text_has_no_button():
+    assert drawn(None) .count("view-more") == 0
+    assert "view-more" not in aibox.box(text=" ", label="x", stamp="y", more=("a", "b"))
+    assert "view-more" not in aibox.box(text="t", label="x", stamp="y")
+
+
+def test_the_label_and_the_stamp_are_unchanged_by_the_button():
+    html = drawn({**BOX, "newer": 2}, route="managed")
+    assert "✦ The month in short" in html and "+2 newer entries" in html
+
+
+def run_show_all(tmp_path, *, phone: bool, overflows: bool, later: str = "") -> dict:
+    """Runs the shipped script in node on stand-ins of the box, its text, its button and the window;
+    returns what a reader sees at the start, after two taps, and after `later` (JS that changes the
+    stand-ins, then calls `resize(width)` or `fontsLoaded()`)."""
+    script = tmp_path / "more.js"
+    script.write_text("""
+      const set = () => { const s = new Set(); return {s, add: c => s.add(c), remove: c => s.delete(c),
+                          toggle: (c, force) => (force === undefined ? !s.has(c) : force) ? s.add(c) : s.delete(c), contains: c => s.has(c)}; };
+      let [phone, overflows] = JSON.parse(process.argv[3]);
+      const text = {classList: set(), get scrollHeight() { return this.classList.s.has("clamped") && overflows ? 200 : 100; },
+                    get clientHeight() { return 100; }};
+      const attrs = {}; let onClick, onResize, onFonts;
+      const button = {hidden: true, textContent: "Show all", dataset: {more: "Show all", less: "Show less"},
+                      setAttribute: (k, v) => { attrs[k] = v; }, addEventListener: (_, f) => { onClick = f; }};
+      const box = {querySelector: q => q === ".sum" ? text : button};
+      const media = {get matches() { return phone; }, addEventListener: () => {}};
+      globalThis.window = {innerWidth: 360, matchMedia: () => media, addEventListener: (_, f) => { onResize = f; }};
+      globalThis.document = {querySelectorAll: q => q === ".view" ? [box] : [], fonts: {ready: {then: f => { onFonts = f; }}}};
+      const resize = width => { window.innerWidth = width; onResize(); };
+      const fontsLoaded = () => onFonts();
+      require(process.argv[2]);
+      const seen = () => ({clamped: text.classList.s.has("clamped"), hidden: button.hidden, label: button.textContent, expanded: attrs["aria-expanded"]});
+      const out = {start: seen()};
+      if (onClick) { onClick(); out.open = seen(); onClick(); out.closed = seen(); }
+      """ + later + """
+      console.log(JSON.stringify(out));
+    """)
+    shipped = Path(tools_server("memory_home.static_files").STATIC_DIR) / "aibox.js"
+    ran = subprocess.run(["node", str(script), str(shipped), json.dumps([phone, overflows])], capture_output=True, text=True, timeout=20)
+    return json.loads(ran.stdout)
+
+
+def test_a_long_text_on_a_phone_is_capped_and_a_tap_opens_and_closes_it(tmp_path):
+    seen = run_show_all(tmp_path, phone=True, overflows=True)
+
+    assert seen["start"] == {"clamped": True, "hidden": False, "label": "Show all", "expanded": "false"}
+    assert seen["open"] == {"clamped": False, "hidden": False, "label": "Show less", "expanded": "true"}
+    assert seen["closed"] == seen["start"]
+
+
+def test_a_text_that_fits_on_a_phone_shows_no_button(tmp_path):
+    seen = run_show_all(tmp_path, phone=True, overflows=False)
+    assert seen["start"]["hidden"] is True and seen["start"]["clamped"] is False
+
+
+def test_a_wide_viewport_hides_nothing(tmp_path):
+    seen = run_show_all(tmp_path, phone=False, overflows=True)
+    assert seen["start"]["hidden"] is True and seen["start"]["clamped"] is False
+
+
+def test_the_fallback_font_overflowed_but_the_loaded_font_fits_so_the_button_goes(tmp_path):
+    """Case A: clamped and "Show all" at the start; when the font loads the text fits in 6 lines."""
+    seen = run_show_all(tmp_path, phone=True, overflows=True, later="overflows = false; fontsLoaded(); out.fonts = seen();")
+
+    assert seen["start"]["hidden"] is False
+    assert seen["fonts"]["hidden"] is True and seen["fonts"]["clamped"] is False
+
+
+def test_a_text_that_grows_past_six_lines_after_the_font_loads_gets_its_button(tmp_path):
+    """Case B: no button at the start; when the font loads the text is longer than 6 lines."""
+    seen = run_show_all(tmp_path, phone=True, overflows=False, later="overflows = true; fontsLoaded(); out.fonts = seen();")
+
+    assert seen["start"]["hidden"] is True
+    assert seen["fonts"] == {"clamped": True, "hidden": False, "label": "Show all", "expanded": "false"}
+
+
+def test_a_resize_measures_again_and_keeps_an_opened_box_open_while_it_is_a_phone(tmp_path):
+    seen = run_show_all(tmp_path, phone=True, overflows=True,
+                        later="onClick(); overflows = false; resize(360); out.same = seen(); "
+                              "overflows = true; resize(414); out.wider = seen(); overflows = false; resize(390); out.fits = seen();")
+
+    assert seen["same"]["label"] == "Show less" and seen["same"]["clamped"] is False  # width unchanged: nothing re-measured
+    assert seen["wider"] == {"clamped": False, "hidden": False, "label": "Show less", "expanded": "true"}
+    assert seen["fits"]["hidden"] is True and seen["fits"]["clamped"] is False

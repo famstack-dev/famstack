@@ -12,3 +12,13 @@
   padding: 0.25rem 0.5rem; border-radius: 6px; background: #1f2933; color: #fff; font-size: 0.8rem; line-height: 1.35; }
 .view-newer:hover .tip, .view-newer:focus-visible .tip, .view-newer.open .tip { display: block; }
 .view p.sum { margin: 0.35rem 0 0; }
+/* A long text on a phone: 6 lines, the last one fading out, and a button for the rest. The script adds
+   `.clamped` only there and only when the text is longer, so without script the whole text shows. */
+.view-more { display: block; margin: 0.4rem 0 0; padding: 0.35rem 0; min-height: 2.75rem; border: 0; background: none;
+  font: inherit; font-size: 0.85rem; color: var(--secondary); cursor: pointer; }
+.view-more[hidden] { display: none; }
+@media (max-width: 480px) {
+  .view p.sum.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6em), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6em), transparent); }
+}

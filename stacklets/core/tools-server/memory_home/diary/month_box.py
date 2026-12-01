@@ -32,10 +32,11 @@ def month_box(answer: dict, context: Context, *, route: str = "") -> str:
         newer = int(kept.get("newer") or 0)
     except (ValueError, TypeError):  # a date or a count that is none: no box, never an error
         return ""
+    more = (w["show_all"], w["show_less"])
     if newer > 0:
         return aibox.box(text=kept["text"], label=w["label"], stamp=counted(newer, w["newer"]),
-                         tip=w["tip"].format(day=day), ident="month-box")
-    return aibox.box(text=kept["text"], label=w["label"], stamp=w["written"][route if route in w["written"] else ""].format(day=day), ident="month-box")
+                         tip=w["tip"].format(day=day), ident="month-box", more=more)
+    return aibox.box(text=kept["text"], label=w["label"], stamp=w["written"][route if route in w["written"] else ""].format(day=day), ident="month-box", more=more)
 
 
 def _day(written: str, context: Context) -> str:

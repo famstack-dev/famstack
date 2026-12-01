@@ -416,6 +416,8 @@ Open it from the note's link, or from **Diary** in the menu of the memory pages.
 
 **The month in short.** A month with 3 or more entries has a box at its top, "The month in short". The box holds a short text about the month. The AI on your own server writes it. The box says that an AI wrote it and on which day.
 
+On a phone, a long text shows 6 lines. Tap "Show all" to read the rest. Tap "Show less" to close it again.
+
 The text uses only entries that the whole family can read. An entry that only one person can read is not in it and is not counted. A month with fewer than 3 such entries has no box.
 
 When entries come in or change after the text, the box says "+N newer entries". The AI updates the text a few minutes after the last new entry, and each night.
