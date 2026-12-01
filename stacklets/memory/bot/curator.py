@@ -21,13 +21,17 @@ container is a pure view that just watches the files). Jobs:
    and the loop goes on: a push during the model's turn, which takes
    minutes on a real model, is compiled at once all the same. The
    model's text is put over each view as it is when written, and every
-   writer of the brain takes its writer lock (`brain_lock`).
+   writer of the brain takes its writer lock (`brain_lock`). When that
+   compile has ended and the head stands still, the AI boxes are written
+   (`curator_boxes`), one at a time, and a filing stops the writer
+   after its current box.
 2. **Nightly full sweep.** Home, every member, every topic, at
    WIKI_NIGHTLY local time. This is the self-healing catch-all:
    cross-references go stale invisibly during the day and are corrected
    while the GPU is idle. It also means the incremental person/topic
    mapping only has to be *helpful*, never load-bearing. Worst case
-   for a missed page is "stale until tonight".
+   for a missed page is "stale until tonight". The sweep ends with the
+   due AI boxes, after the wiki.
 3. **Card ids, on every push.** A file pushed without a `card_id`, or
    with one another file carries (a note copied by hand), gets its id
    from the memory bot in one commit through the card store
@@ -123,6 +127,7 @@ from stack.vault import CAPTURE_FOLDERS, DEFAULT_SHARED_BUCKET, TOPIC_CARD, corr
 from stacklets.memory.bot import brain_lock  # noqa: E402
 from stacklets.memory.bot.call_costs import CALLS_LOG  # noqa: E402
 from stacklets.memory.bot import wiki_input  # noqa: E402
+from stacklets.memory.bot.curator_boxes import Boxes  # noqa: E402
 from stacklets.memory.bot.cli.wiki import COMMIT_PREFIX  # noqa: E402
 from stack.people import PEOPLE_DIR  # noqa: E402
 
@@ -655,6 +660,10 @@ class Recompile:
         self.pending.update(selection.for_model())
         self.tonight.add(selection.nightly)
         return await self.compile(selection, fast=True) if selection else True
+
+    def ask_now(self) -> None:
+        """Keep a request for a compile at once, for `settle` to start when nothing else runs."""
+        self._forced = True
 
     async def settle(self, since: str, head: str, now: float, *, forced: bool = False) -> None:
         """Start the compile with the model of what touched views since `since`, once quiet.
@@ -1651,7 +1660,9 @@ class Cycle:
     and compiles the views it touched at once (`Recompile.pushed`); it
     collects a compile with the model that ended, runs the nightly sweep
     when it is due or asked for, and otherwise starts the compile with the
-    model once the quiet window has passed (`Recompile.settle`).
+    model once the quiet window has passed (`Recompile.settle`). Once
+    nothing is left to compile, `Boxes.when_quiet` writes the AI boxes in
+    the background; no compile with the model starts while it runs.
 
         cycle = Cycle.from_environment(away)
         await cycle.start()
@@ -1684,6 +1695,7 @@ class Cycle:
         self.nightly_file = state_dir / "last-nightly-date"
         self.debounce = Debounce(QUIET_SECS)
         self.recompile = Recompile(self._select, self._compile, self.debounce)
+        self.boxes = Boxes(vault.path, shared_bucket, with_model=with_model)
         self.last = self.mirror_sha = self.card_ids_sha = ""
 
     @classmethod
@@ -1864,8 +1876,9 @@ class Cycle:
         # drift the incremental mirror missed. `stack memory wiki update --all`
         # asks for the same sweep now; that does not count as tonight's.
         # It waits while a compile with the model runs: one at a time.
-        asked = not recompile.busy and consume_trigger(state_dir, NIGHTLY_TRIGGER_NAME)
-        if asked or (not recompile.busy
+        asked = not recompile.busy and not self.boxes.busy and consume_trigger(
+            state_dir, NIGHTLY_TRIGGER_NAME)
+        if asked or (not recompile.busy and not self.boxes.busy
                      and nightly_due(NIGHTLY, self._read(self.nightly_file),
                                      clock.now().timetuple())):
             if not asked:
@@ -1889,6 +1902,11 @@ class Cycle:
                 rebuilt = await rebuild([] if self.with_model else ["--fast"], state_dir)
                 if rebuilt and self.with_model:
                     recompile.night_done()
+                # The AI's boxes come after the wiki's own compile, never with
+                # it, and while `away` is set: a write answers "not yet".
+                if self.with_model:
+                    _progress(state_dir, "writing the AI boxes")
+                await self.boxes.at_night(head)
             finally:
                 self.away.clear()
             if rebuilt:
@@ -1907,6 +1925,7 @@ class Cycle:
         if head == self.last:
             if not recompile.busy:
                 debounce.reset()
+                await self.boxes.when_quiet(head)
             return
 
         if not recompile.busy and only_own_commits(await self.vault.subjects(self.last, head)):
@@ -1914,7 +1933,12 @@ class Cycle:
             debounce.reset()
             return
 
-        # Starts it in the background; `finished` above collects it.
+        # Starts it in the background; `finished` above collects it. Not while
+        # the AI's boxes are being written: one at a time.
+        if self.boxes.busy:
+            if forced:
+                recompile.ask_now()
+            return
         await recompile.settle(self.last, head, time.monotonic(), forced=forced)
 
 

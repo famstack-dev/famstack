@@ -456,6 +456,8 @@ read. A new model served under the same name rewrites nothing until one of the c
 **The nightly sweep.** The nightly sweep asks the model for the home page every night, because the home page's prompt
 contains the date. On a night with nothing filed, the person and topic pages do not ask the model.
 
+**The AI boxes.** The curator writes the due AI boxes in two quiet periods: after the compile with the model has ended and the memory has stood still for the quiet window, and at the end of the nightly sweep. It writes one box at a time. In the quiet window, a new filing stops the writer after the current box, and the other boxes wait for the next quiet period. The curator starts no compile with the model while it writes boxes. A box with no new entry since its last writing makes no call. With `wiki_nightly` empty, only the quiet window writes boxes. With `wiki_auto_rebuild` set to false, no box is written. A writing that fails keeps the old text and starts again with the next filing or the night.
+
 ### What if the home prompt is too long?
 
 The home prompt stays inside the model's context window. The compile asks the AI server for the window once
