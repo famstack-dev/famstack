@@ -72,6 +72,7 @@ from .archivist_services import ArchivistServices, build_services
 from .archivist_scan import ArchivistScan
 from .archivist_search import ArchivistSearch
 from .archivist_sources import ArchivistSources
+from .archivist_entries_texts import entries_switch_text
 from .archivist_texts import HELP_COMMANDS, SCAN_BEGIN, SCAN_END, entries_option, language_option, t
 from .text_utils import (
     attachment_caption as _attachment_caption,
@@ -134,7 +135,13 @@ class ArchivistBot(MicroBot):
             "language": language_option(self.language),
             # `!config entries`: whether a topic room files what a person sends
             # in one go as one note. Other rooms ignore it.
-            "entries": entries_option(),
+            "entries": {
+                **entries_option(),
+                # Each mode answers with what the room does now. The window is
+                # read when the answer is built, because settings load later.
+                "confirm": lambda value, lang: entries_switch_text(
+                    lang, value, minutes=self.topic_window_minutes),
+            },
         }
         # The memories room is the family's own. The archivist posts the
         # diary's cards there once a day and takes corrections in their
@@ -724,7 +731,9 @@ class ArchivistBot(MicroBot):
         if query_lower in HELP_COMMANDS:
             # Same per-room welcome the bot posted on first encounter
             # -- the user re-reads exactly what fits where they asked.
-            await self._send(room.room_id, self._rooms.welcome_text_for(room, ctx), reply_to)
+            entries = (await self.get_room_config(room.room_id)).get("entries", "single")
+            await self._send(
+                room.room_id, self._rooms.welcome_text_for(room, ctx, entries), reply_to)
         # `(` and `scan` open a multi-page session and accept an
         # optional caption inline: `( neue Personalausweise`. The
         # caption rides through to classify alongside any per-page

@@ -223,7 +223,9 @@ Questions asked inside a topic room automatically search just that topic. Ask "A
 
 ### How do I file several messages as one note?
 
-Send `!config entries grouped` in a topic room to turn on notes of several messages for that room. Send `!config entries single` to turn them off. Then the archivist keeps what you send in one go as one note.
+A new topic room keeps several messages in a row as one note. The archivist says so in its welcome message. Send `!config entries single` to file each message on its own. Send `!config entries grouped` to go back.
+
+A topic room from before keeps filing each message on its own. Send `!config entries grouped` there to turn on notes of several messages.
 
 For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue squares in the middle", then "and a yellow border". The archivist files one note with the two photos and the two lines.
 
@@ -231,8 +233,8 @@ For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue 
 - Without `--`, the note is filed 30 minutes after your last message. The admin can change the 30 minutes (`topic_window_minutes`).
 - While the archivist collects, it puts 👀 on your first message and says nothing else.
 - When the note is filed, the 👀 goes away and a ✅ marks your first message. One message says what was filed: the title and how many messages, photos, files, links and to-dos it holds. The message also links to the note on the topic page. Reply in its thread to correct or add.
-- With `!config entries single` (the default), the archivist files each message by itself. It puts 👀 on the message while it files it, then ✅.
-- The topic room's welcome message (and `help`) explains this.
+- With `!config entries single`, the archivist files each message by itself. It puts 👀 on the message while it files it, then ✅.
+- The topic room's welcome message (and `help`) explains the mode the room has now.
 - Each person's messages are their own note, also when two people write at the same time.
 - A link is part of the note. The archivist also keeps the link as a bookmark of the topic, with the words you sent with it. The note lists the link under "To read".
 - Links with only a few words ("and this one") are kept as bookmarks only, without a note.

@@ -239,8 +239,8 @@ def welcome(bot, room) -> str:
 
 
 def test_the_topic_welcome_names_the_command_that_turns_entries_on(memory, tmp_path, bots):
-    """Given a topic room, then the welcome names `!config entries grouped`, in
-    German too, whatever the room's setting. With a window of 0 it says nothing."""
+    """Given a topic room in `single` mode, then the welcome names
+    `!config entries grouped`, in German too. With a window of 0 it says nothing."""
     bot, room, _ = archivist_in_quilt(memory, tmp_path, bots, window=None)
     assert "`!config entries grouped`" in welcome(bot, room)
 
