@@ -131,6 +131,10 @@ WORDS = {
             "no_entries": "No entries", "and": "and", "month_empty": "Nothing was recorded this month.",
             "empty_title": "Nothing recorded yet",
             "empty_lead": "Your memories, kept to read back month by month. Every entry leads back to the recording.",
+            "box": {"label": "✦ The month in short", "show_all": "Show all", "show_less": "Show less",
+                    "written": {"managed": "written by famstack's AI on {day}",
+                                "external": "written by your family's AI server on {day}", "": "written by AI on {day}"},
+                    "newer": ("+1 newer entry", "+{n} newer entries"), "tip": "Written {day} · updates soon"},
             "room": "Memories",
             "start_intro": ("This diary is written from {room}, the room in your family chat. Whatever you send "
                             "there becomes an entry here: a voice message, a photo, a video, or a few lines of writing."),
@@ -232,6 +236,11 @@ WORDS = {
             "no_entries": "Keine Einträge", "and": "und", "month_empty": "In diesem Monat wurde nichts aufgenommen.",
             "empty_title": "Noch nichts aufgenommen",
             "empty_lead": "Eure Erinnerungen, Monat für Monat zum Nachlesen. Jeder Eintrag führt zurück zur Aufnahme.",
+            "box": {"label": "✦ Der Monat in Kürze", "show_all": "Alles zeigen", "show_less": "Weniger zeigen",
+                    "written": {"managed": "am {day} von der KI von famstack geschrieben",
+                                "external": "am {day} vom KI-Server deiner Familie geschrieben",
+                                "": "am {day} von einer KI geschrieben"},
+                    "newer": ("+1 neuerer Eintrag", "+{n} neuere Einträge"), "tip": "Stand {day} · Update folgt"},
             "room": "Memories",
             "start_intro": ("Dieses Tagebuch entsteht aus {room}, dem Raum in eurem Familienchat. Alles, was ihr dort "
                             "sendet, wird hier zu einem Eintrag: eine Sprachnachricht, ein Foto, ein Video oder ein paar "

@@ -414,6 +414,14 @@ famstack saves your correction in the family's archive under your name, and the 
 
 Open it from the note's link, or from **Diary** in the menu of the memory pages. The menu lists **Diary** after **The family**. A diary entry's page has a line "In the diary: November 2026". Select it to go back to that month. You read it month by month: a short opening for each month, then every memory under its day, with its title, who recorded it, a short summary, the words as they were said, the photos, and the recordings to play. For a long recording you see a few lines worth keeping, and the full transcript is one click away. A message spoken to one person appears whole.
 
+**The month in short.** A month with 3 or more entries has a box at its top, "The month in short". The box holds a short text about the month. The AI on your own server writes it. The box says that an AI wrote it and on which day.
+
+On a phone, a long text shows 6 lines. Tap "Show all" to read the rest. Tap "Show less" to close it again.
+
+The text uses only entries that the whole family can read. An entry that only one person can read is not in it and is not counted. A month with fewer than 3 such entries has no box.
+
+When entries come in or change after the text, the box says "+N newer entries". The AI updates the text a few minutes after the last new entry, and each night.
+
 Transcription and reading run on your household's own AI, so nothing leaves your home. Your memories are just yours.
 
 Start now. You will wish you had started earlier.

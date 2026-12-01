@@ -10,7 +10,8 @@
     #               "sources": [...], "made": {...}, "confidence": "sent", "basis": "",
     #               "recorded_on": "", "entry_id": "b48902f591"}, ...],
     #  "months": [{"year": 2026, "count": 10, "months": [...]}, ...],
-    #  "recorded_by": ["homer", "bart", "marge", "lisa"]}
+    #  "recorded_by": ["homer", "bart", "marge", "lisa"],
+    #  "box": {"text": "Bart turned eleven, ...", "written": "2026-11-26", "newer": 2}}
 
 `views._diary` calls it with the diary cards the audience may read, and the
 diary page then draws and never asks twice. The months and their order
@@ -39,6 +40,14 @@ draws what the answer says and holds no rule of its own.
 they first appear on the page. A sender is an account and so a fact;
 whom an entry is for is the model's reading and is no part of it.
 
+**The month's box** is the AI's kept text for the month (`aibox.kept_of`), with
+the day it was written and how many entries came after it, or None: no kept
+text, or fewer than three entries. Only entries the whole family may read are
+given to it, so a text, and the count of newer entries, tell nothing of
+what one person keeps to themselves, in any audience's answer. The entries
+are the ones read for the page: the answer parses each card once. It only
+reads the store, so it makes no AI call and writes nothing.
+
 A card that does not read back (its file has lost its day, or its header
 does not parse) is no entry: the month shows the cards it can read, and
 the counts and the total count only those, so they agree with the entries.
@@ -47,11 +56,14 @@ the counts and the total count only those, so they agree with the entries.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import date, datetime
 
 from stack.cards.sources import UNKNOWN
 from stack.frontmatter import FrontmatterError
 
+from ..aibox import DIARY_MONTH, BoxStore, kept_of
+from ..aibox.kinds import whole_family_reads
 from ..bot.diary.card import Card as DiaryCard
 from ..bot.diary.card import parse, to_entry
 from ..bot.diary.pages import addressee_of, distills
@@ -64,26 +76,39 @@ __all__ = ["RECORDED_LATE_DAYS", "diary_view"]
 RECORDED_LATE_DAYS = 7
 
 
-def diary_view(cards: list[Card], month: str = "") -> dict:
+def diary_view(cards: list[Card], month: str = "",
+               boxes: Callable[[], BoxStore] | None = None) -> dict:
     """The answer for `month` (`2026-11`, the newest month with an entry when "")
     from the diary `cards` the audience may read: `month`, `entries`, `months`,
-    `recorded_by` and `counts` (the entries read, by type). An empty diary
-    answers no month, no entry and no count."""
-    dated: list[Dated] = [found for card in cards if (found := _dated(card)) is not None]
+    `recorded_by`, `counts` (the entries read, by type) and `box` (the month's
+    kept AI text, or None). An empty diary answers no month, no entry and no
+    count. `boxes` opens the store of the kept texts; without it there is no box."""
+    read = [(card, found) for card in cards if (found := _read(card)) is not None]
+    dated: list[Dated] = [(found.on, found.at, _entry(card, found)) for card, found in read]
     answer = timeline(dated, month, oldest_first=True)
     answer["recorded_by"] = list(dict.fromkeys(e["sender"] for e in answer["entries"] if e["sender"]))
     answer["counts"] = {"diary": len(dated)} if dated else {}
+    answer["box"] = _box(answer["month"], read, boxes)
     return answer
 
 
-def _dated(card: Card) -> Dated | None:
-    """The card's entry with the day it stands on and the time it was sent, or None for a
-    card that does not read back."""
+def _read(card: Card) -> DiaryCard | None:
+    """The card read back, or None for a card that does not read back."""
     try:
-        read = parse(card.text, json.dumps(card.sidecar or {}))
+        return parse(card.text, json.dumps(card.sidecar or {}))
     except (FrontmatterError, ValueError):
         return None
-    return read.on, read.at, _entry(card, read)
+
+
+def _box(month: str, read: list[tuple[Card, DiaryCard]], boxes: Callable[[], BoxStore] | None) -> dict | None:
+    """The kept text of `month` with its day and how many of the entries the whole family may
+    read came after it, or None. `read` are the cards the page read already."""
+    if boxes is None or not month:
+        return None
+    family = [to_entry(found) for card, found in read
+              if found.on.isoformat().startswith(month) and whole_family_reads(card)]
+    shown = kept_of(DIARY_MONTH, month, family, boxes())
+    return None if shown is None else {"text": shown.text, "written": shown.written, "newer": shown.newer}
 
 
 def _entry(card: Card, read: DiaryCard) -> dict:

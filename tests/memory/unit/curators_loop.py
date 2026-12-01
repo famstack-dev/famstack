@@ -11,10 +11,12 @@ container has, and it takes one step of the loop:
                                                # fails unless the night worked
 
 "Quiet" is what the loop reaches when nothing more happens: the memory
-mirrored, the views compiled to its head with the model, nothing running.
-Between turns it waits, as `main` sleeps, for a compile with the model to
-end. What a turn remembers across processes is in the curator's state
-files, as across a restart.
+mirrored, the views compiled to its head with the model, the AI's boxes
+written, nothing running. Between turns it waits, as `main` sleeps, for a
+compile with the model to end; while boxes are written it keeps turning,
+as the loop does, so a filing that arrives meanwhile is pulled. What a
+turn remembers across processes is in the curator's state files, as across
+a restart.
 """
 
 from __future__ import annotations
@@ -27,16 +29,32 @@ from pathlib import Path
 
 # A loop that is not quiet after this many turns is stuck, not slow.
 _MOST_TURNS = 20
+# Written when the forced turn has been taken; the test's model answer waits for it.
+ASKED_MARK = "forced-compile-asked"
 # How often the waiting looks whether the compile with the model has ended.
 _WAKE_SECS = 0.05
 
 
-async def quiet(cycle) -> None:
-    """Turn until the loop is quiet; raise when it does not get there."""
+async def quiet(cycle, *, forced_meanwhile: bool = False) -> None:
+    """Turn until the loop is quiet; raise when it does not get there.
+
+    `forced_meanwhile`: one turn taken while boxes are written, after a
+    filing moved the head, asks for a compile at once, as `stack memory
+    sync` does. It leaves `ASKED_MARK` in the curator's state folder when
+    it has asked, so a test holding the writing open knows when to let go."""
+    asked = False
     for _ in range(_MOST_TURNS):
         await cycle.turn(forced=False)
         while cycle.recompile.busy and not cycle.recompile.ended:
             await asyncio.sleep(_WAKE_SECS)
+        while cycle.boxes.busy:
+            await asyncio.sleep(_WAKE_SECS)
+            if cycle.boxes.busy:
+                ask = forced_meanwhile and not asked and await cycle.vault.head() != cycle.last
+                asked = asked or ask
+                await cycle.turn(forced=ask)
+                if ask:
+                    (cycle.state_dir / ASKED_MARK).write_text("asked", encoding="utf-8")
         if not cycle.recompile.busy and await cycle.vault.head() == cycle.last:
             return
     raise SystemExit(f"the curator's loop is not quiet after {_MOST_TURNS} turns")
@@ -50,8 +68,8 @@ async def main(step: str) -> None:
     await cycle.start()
     if step == "night":
         asked = request_nightly(cycle.state_dir)
-    if step in ("turns", "night"):
-        await quiet(cycle)
+    if step in ("turns", "night", "forced"):
+        await quiet(cycle, forced_meanwhile=step == "forced")
     if step == "night":
         night_ran(cycle.state_dir / NIGHTLY_RUN_NAME, asked)
 
