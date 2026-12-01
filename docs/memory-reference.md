@@ -456,7 +456,13 @@ read. A new model served under the same name rewrites nothing until one of the c
 **The nightly sweep.** The nightly sweep asks the model for the home page every night, because the home page's prompt
 contains the date. On a night with nothing filed, the person and topic pages do not ask the model.
 
-**The AI boxes.** The curator writes the due AI boxes in two quiet periods: after the compile with the model has ended and the memory has stood still for the quiet window, and at the end of the nightly sweep. It writes one box at a time. In the quiet window, a new filing stops the writer after the current box, and the other boxes wait for the next quiet period. The curator starts no compile with the model while it writes boxes. A box with no new entry since its last writing makes no call. With `wiki_nightly` empty, only the quiet window writes boxes. With `wiki_auto_rebuild` set to false, no box is written. A writing that fails keeps the old text and starts again with the next filing or the night.
+**The AI boxes.** The curator writes the due AI boxes in two quiet periods. The first is the quiet window: the compile with the model has ended and the memory has stood still. The second is the end of the nightly sweep.
+
+The curator writes one box at a time. In the quiet window, a new filing stops the writer after the current box. The other boxes wait for the next quiet period. The curator starts no compile with the model while it writes boxes.
+
+A box with no new entry since its last writing makes no call. With `wiki_nightly` empty, only the quiet window writes boxes. With `wiki_auto_rebuild` set to false, the curator neither writes nor drops a box.
+
+A box is dropped with its conversation in two cases. One of its entries is changed, deleted or replied to. Or its month has fewer entries than the minimum. The page then shows no box until the writer writes it again. An instance without an AI drops boxes in the same way. A writing that fails keeps the text that is kept at that time, and starts again with the next filing or the night.
 
 ### What if the home prompt is too long?
 

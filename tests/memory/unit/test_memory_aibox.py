@@ -252,3 +252,63 @@ def test_a_private_entry_is_in_no_message_the_ai_gets(tmp_path):
     assert _write(graph, ai, _store(tmp_path)) == 1
 
     assert "SECRET-SURPRISE" not in json.dumps(ai.calls)
+
+
+def _delete_entry(tmp_path: Path, entry_id: str) -> None:
+    for path in tmp_path.rglob(f"*{entry_id}*"):
+        path.unlink()
+
+
+@pytest.mark.parametrize("ai", [FakeAI("Again."), None])
+def test_a_deleted_entrys_words_leave_the_store_with_or_without_an_AI(tmp_path, ai):
+    store = _store(tmp_path)
+    _write(_vault(tmp_path, *_november(5)), FakeAI("First."), store)
+    _delete_entry(tmp_path, "n2")
+
+    _write(load_graph(tmp_path), ai, store)
+
+    stored = store.path.read_text(encoding="utf-8")
+    assert "Entry number 2" not in stored and "First." not in stored
+    shown = aibox.kept(aibox.DIARY_MONTH, "2026-11", load_graph(tmp_path), store)
+    assert shown is None if ai is None else shown.text == "Again."
+
+
+@pytest.mark.parametrize("left", [2, 0])
+def test_a_month_below_the_least_loses_its_box(tmp_path, left):
+    store = _store(tmp_path)
+    _write(_vault(tmp_path, *_november(5)), FakeAI("First."), store)
+    for i in range(left, 5):
+        _delete_entry(tmp_path, f"n{i}")
+
+    _write(load_graph(tmp_path), FakeAI("Never."), store)
+
+    assert "First." not in store.path.read_text(encoding="utf-8")
+    assert store.get("diary-month", "2026-11") is None
+
+
+@pytest.mark.parametrize("ai", [FakeAI("Fresh."), None])
+def test_an_edited_entry_drops_the_box_and_the_writer_writes_it_fresh(tmp_path, ai):
+    store = _store(tmp_path)
+    _write(_vault(tmp_path, *_november(5)), FakeAI("First."), store)
+    _vault(tmp_path, _entry_files("n2", "Entry number 2, corrected.", on="2026-11-03"))
+
+    _write(load_graph(tmp_path), ai, store)
+
+    stored = store.path.read_text(encoding="utf-8")
+    assert "First." not in stored and "Entry number 2," not in stored.replace("Entry number 2, corrected.", "")
+    shown = aibox.kept(aibox.DIARY_MONTH, "2026-11", load_graph(tmp_path), store)
+    if ai is None:
+        assert shown is None
+    else:
+        assert shown.text == "Fresh." and len(ai.calls) == 1 and len(ai.calls[0]) == 2
+
+
+def test_only_new_entries_keep_the_box_with_or_without_an_AI(tmp_path):
+    store = _store(tmp_path)
+    _write(_vault(tmp_path, *_november(5)), FakeAI("First."), store)
+    graph = _vault(tmp_path, _entry_files("late", "A late memo.", on="2026-11-20"))
+
+    _write(graph, None, store)
+
+    shown = aibox.kept(aibox.DIARY_MONTH, "2026-11", graph, store)
+    assert (shown.text, shown.newer) == ("First.", 1)

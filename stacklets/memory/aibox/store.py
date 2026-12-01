@@ -3,6 +3,7 @@
     store = BoxStore(state_dir() / "boxes.json").load()
     store.get("diary-month", "2026-11")      # Kept | None
     store.put("diary-month", "2026-11", kept)
+    store.remove("diary-month", "2026-11")  # text and conversation are gone
     store.save()                             # writes only when something changed
 
 The file holds, per box, the text, the day it was written, the
@@ -70,6 +71,15 @@ class BoxStore:
 
     def put(self, kind: str, key: str, kept: Kept) -> None:
         self._boxes[f"{kind}/{key}"] = asdict(kept)
+
+    def keys(self, kind: str) -> list[str]:
+        """The keys of the boxes kept for `kind`."""
+        prefix = f"{kind}/"
+        return [name[len(prefix):] for name in self._boxes if name.startswith(prefix)]
+
+    def remove(self, kind: str, key: str) -> None:
+        """Forget a box: its text and its conversation."""
+        self._boxes.pop(f"{kind}/{key}", None)
 
     def save(self) -> None:
         """Write the file when a box changed. A file that cannot be written costs a writing, not the memory."""

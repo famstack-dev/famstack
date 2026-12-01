@@ -12,6 +12,7 @@ against the wiki's own compile, what is kept, and the resting states.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import subprocess
@@ -19,9 +20,15 @@ import threading
 import time
 from datetime import date
 
+import pytest
+
+from stacklets.memory import aibox
+from stacklets.memory.aibox.turns import Kept, fingerprint
+from stacklets.memory.bot.curator_boxes import Boxes
 from stacklets.memory.bot.diary.card import Card, files
 from stacklets.memory.bot.diary.entries import Entry
 from stacklets.memory.bot.diary.sources import sources_of_parts
+from stacklets.memory.graph import load_graph
 from tests.model import Model
 
 from .diary_cards import with_parts
@@ -268,3 +275,37 @@ def test_a_failing_model_keeps_the_old_text_and_stops_nothing(tmp_path, httpserv
         after = _kept(memory)["diary-month/2026-11"]["text"]
 
     assert calls.boxes.count("2026-11") > 1 and after == before
+
+
+@pytest.mark.parametrize("period", ["quiet window", "night"])
+def test_without_an_AI_the_quiet_window_and_the_night_forget_a_deleted_entrys_words(tmp_path, monkeypatch,
+                                                                                    period):
+    """Given a kept box and an instance without an AI, when an entry is deleted, then the quiet window
+    and the night each leave no box in the store, and no model is asked (there is none)."""
+    monkeypatch.setenv("AIBOX_STATE_DIR", str(tmp_path / "aibox"))
+    monkeypatch.setenv("DIARY_STATE_DIR", str(tmp_path / "diary"))
+    vault = tmp_path / "vault"
+    for path, text in _month("2026-11", 4).items():
+        (vault / path).parent.mkdir(parents=True, exist_ok=True)
+        (vault / path).write_text(text, encoding="utf-8")
+    store = aibox.BoxStore(tmp_path / "aibox" / "boxes.json")
+    entries = aibox.DIARY_MONTH.group(load_graph(vault))["2026-11"]
+    store.put("diary-month", "2026-11", Kept("Words of the month.", "2026-11-29",
+                                             [fingerprint(e) for e in entries], "digest",
+                                             [{"role": "system", "content": "x"}]))
+    store.save()
+    for path in vault.rglob("*202611x0*"):
+        path.unlink()
+    boxes = Boxes(vault, "family", with_model=False)
+
+    async def run() -> None:
+        if period == "night":
+            await boxes.at_night("head")
+        else:
+            await boxes.when_quiet("head")
+            await boxes._task
+
+    asyncio.run(run())
+
+    assert aibox.BoxStore(store.path).load().get("diary-month", "2026-11") is None
+    assert "Words of the month." not in store.path.read_text(encoding="utf-8")

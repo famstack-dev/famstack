@@ -11,15 +11,17 @@ A box is a short text famstack's AI writes about what a page shows, for
 now the diary month's opening paragraph. `write_due` runs in the curator's
 quiet periods and never when a page opens: it goes through the kinds'
 boxes, and for each one whose entries moved asks the AI, as one
-conversation (`turns`). New entries are one more turn; a changed or
-removed entry, or new instructions, start the conversation again. The text
+conversation (`turns`). New entries are one more turn; new instructions
+start the conversation again. A changed or removed entry drops the box
+(text and conversation) so the words of what was deleted do not stay; the
+next writing makes it again. The text
 is kept in the `BoxStore`, outside the family's memory, with the day it was
 written.
 
 The entries are the ones the whole family may read (`kinds.diary_entries`),
 so a text never quotes what one person keeps to themselves, and `kept`
 counts no such entry as newer. A month with fewer entries than the kind's
-`least` has no box. A month the wiki already wrote a paragraph for, from
+`least` has no box, and a kept one is dropped. A month the wiki already wrote a paragraph for, from
 the same entries, takes that paragraph over without a call.
 
 The AI failing is no error: the kept text stays as it was and the next
@@ -49,7 +51,8 @@ from .store import BoxStore, wiki_paragraph
 from .turns import (Append, Fresh, Kept, appended_messages, fingerprint, fresh_messages,
                     plan, prose)
 
-__all__ = ["BoxKind", "BoxStore", "DIARY_MONTH", "Shown", "kept", "kept_of", "write_due"]
+__all__ = ["BoxKind", "BoxStore", "DIARY_MONTH", "Shown", "forget_stale", "kept", "kept_of",
+           "write_due"]
 
 # A text of a few sentences; the cap stops a model that loops.
 _MAX_TOKENS = 600
@@ -90,10 +93,14 @@ async def write_due(kinds: list[BoxKind], graph: Graph, model, store: BoxStore,
                     still_quiet: Callable[[], bool]) -> int:
     """Write every box of `kinds` whose entries moved, one at a time, and return how many it wrote.
 
-    `model` is the AI client (`converse`), or None without an AI. It stops after the
-    current box when `still_quiet()` says the memory is not quiet any more. The
-    store is saved once, and only when a box changed.
+    First it forgets every kept box whose entries changed or went away
+    (`forget_stale`), with or without an AI. `model` is the AI client
+    (`converse`), or None without an AI. It stops after the current box when
+    `still_quiet()` says the memory is not quiet any more. The store is saved
+    after the forgetting and after each written box, and only when a box changed.
     """
+    forget_stale(kinds, graph, store)
+    store.save()
     if model is None:
         return 0
     written = 0
@@ -108,6 +115,29 @@ async def write_due(kinds: list[BoxKind], graph: Graph, model, store: BoxStore,
                 store.save()
                 written += 1
     return written
+
+
+def forget_stale(kinds: list[BoxKind], graph: Graph, store: BoxStore) -> int:
+    """Remove each kept box that no longer matches its entries, and return how many.
+
+    A box goes when its month has fewer entries than the kind's `least`, or
+    when an entry in its conversation was edited or deleted: its words are
+    in the text and in the conversation, and the writer would only start
+    the conversation again at the next writing, which a month below `least`
+    never gets. Entries recorded since do not drop a box: `kept` counts them
+    as newer. The store is not saved.
+    """
+    forgotten = 0
+    for kind in kinds:
+        groups = kind.group(graph)
+        for key in store.keys(kind.name):
+            box = store.get(kind.name, key)
+            entries = groups.get(key, [])
+            now = {fingerprint(e) for e in entries}
+            if box is None or len(entries) < kind.least or not set(box.entries) <= now:
+                store.remove(kind.name, key)
+                forgotten += 1
+    return forgotten
 
 
 async def _write(kind: BoxKind, key: str, entries: list, instructions: str, model,

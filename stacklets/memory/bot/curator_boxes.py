@@ -53,7 +53,8 @@ class Boxes:
         boxes = Boxes(Path("/data/memory/vault"), "family", with_model=True)
         await boxes.when_quiet(head)
 
-    `with_model` is False on an instance without an AI: nothing is written.
+    `with_model` is False on an instance without an AI: nothing is written, but a
+    box whose entries changed or went away is still forgotten.
     """
 
     def __init__(self, vault_dir: Path, shared_bucket: str, *, with_model: bool = True):
@@ -73,18 +74,16 @@ class Boxes:
     async def when_quiet(self, head: str) -> None:
         """Start writing the due boxes in the background, once per head.
 
-        Does nothing while a writing runs, without an AI, or for a head
-        already written.
+        Does nothing while a writing runs or for a head already written.
+        Without an AI it only forgets the boxes whose entries changed.
         """
-        if not self.with_model or self.busy or head == self._written:
+        if self.busy or head == self._written:
             return
         self._written = head
         self._task = asyncio.create_task(self._write(lambda: self._head_is(head)))
 
     async def at_night(self, head: str) -> None:
         """Write the due boxes now, to the end, in the nightly sweep."""
-        if not self.with_model:
-            return
         self._written = head
         await self._write(lambda: True)
 
@@ -103,6 +102,8 @@ class Boxes:
                                             shared_bucket=self.shared_bucket)
             store = aibox.BoxStore(state_dir() / "boxes.json",
                                    diary_store.state_dir() / "summaries.json").load()
+            if not self.with_model:
+                return await aibox.write_due([aibox.DIARY_MONTH], graph, None, store, still_quiet)
             model = LLM.from_env(namespace="aibox")
             try:
                 return await aibox.write_due([aibox.DIARY_MONTH], graph, model, store, still_quiet)
