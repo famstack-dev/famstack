@@ -73,7 +73,6 @@ from .bot.diary.card import DIARY_TYPE, diary_sources
 from .note_card import card_sources
 from .graph import Card, Graph, View, load_graph, media_of, person_slug, tags_of
 from .aibox import BoxStore
-from .aibox.store import state_dir
 from .overview import NoSuchPage, overview
 from stack import clock
 from stack.cards import ARCHIVE
@@ -170,7 +169,7 @@ class CardsAPI:
             try:
                 return _json(overview(graph, unquote(rest), audience=audience, today=clock.today(),
                                       part=_part(query.get("part")),
-                                      boxes=lambda: BoxStore(state_dir() / "boxes.json").load()))
+                                      boxes=BoxStore.open))
             except NoSuchPage as e:
                 return 404, "application/json", json.dumps({"error": str(e)}).encode()
         if route == "people":

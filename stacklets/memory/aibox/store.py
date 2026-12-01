@@ -1,6 +1,6 @@
 """store: the kept boxes, one JSON file outside the family's memory.
 
-    store = BoxStore(state_dir() / "boxes.json").load()
+    store = BoxStore.open()                  # the one place that names the file
     store.get("diary-month", "2026-11")      # Kept | None
     store.put("diary-month", "2026-11", kept)
     store.remove("diary-month", "2026-11")  # text and conversation are gone
@@ -34,6 +34,7 @@ from .turns import Kept
 __all__ = ["BoxStore", "state_dir", "wiki_paragraph"]
 
 DEFAULT_STATE_DIR = "/data/memory/aibox"
+STORE_FILE = "boxes.json"
 
 
 def state_dir() -> Path:
@@ -49,6 +50,11 @@ class BoxStore:
         self.summaries = Path(summaries) if summaries else None
         self._boxes: dict[str, dict] = {}
         self._saved = ""
+
+    @classmethod
+    def open(cls, summaries: Path | None = None) -> "BoxStore":
+        """The store in the state folder, loaded. The only code that names the file."""
+        return cls(state_dir() / STORE_FILE, summaries).load()
 
     def load(self) -> "BoxStore":
         try:

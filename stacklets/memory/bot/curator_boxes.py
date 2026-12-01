@@ -1,6 +1,6 @@
 """curator_boxes: when the curator writes the AI boxes (`stacklets.memory.aibox`).
 
-    boxes = Boxes(vault_dir, shared_bucket, with_model=True)
+    boxes = Boxes(vault, shared_bucket, with_model=True)
     await boxes.when_quiet(head)    # in a turn with nothing left to compile
     await boxes.at_night(head)      # in the nightly sweep, after the wiki
     boxes.busy                      # a quiet-window writing is running
@@ -31,34 +31,29 @@ changed instruction text rewrites the boxes when the curator starts.
 from __future__ import annotations
 
 import asyncio
-import subprocess
-from pathlib import Path
 
 from loguru import logger
 
 from .. import aibox
-from ..aibox.store import state_dir
 from ..graph import load_graph
 from . import diary_store
 
 __all__ = ["Boxes"]
 
-# `git rev-parse` over a local clone answers at once; this only stops a wedged disk.
-_GIT_TIMEOUT_S = 10
-
 
 class Boxes:
     """The curator's writing of the AI boxes, in quiet periods.
 
-        boxes = Boxes(Path("/data/memory/vault"), "family", with_model=True)
+        boxes = Boxes(vault, "family", with_model=True)
         await boxes.when_quiet(head)
 
     `with_model` is False on an instance without an AI: nothing is written, but a
     box whose entries changed or went away is still forgotten.
     """
 
-    def __init__(self, vault_dir: Path, shared_bucket: str, *, with_model: bool = True):
-        self.vault_dir = Path(vault_dir)
+    def __init__(self, vault, shared_bucket: str, *, with_model: bool = True):
+        # The curator's `Vault`: its path for the cards, its `head()` for the quiet check.
+        self.vault = vault
         self.shared_bucket = shared_bucket
         self.with_model = with_model
         self._task: asyncio.Task | None = None
@@ -85,23 +80,24 @@ class Boxes:
     async def at_night(self, head: str) -> None:
         """Write the due boxes now, to the end, in the nightly sweep."""
         self._written = head
-        await self._write(lambda: True)
+        await self._write(self._always)
 
-    def _head_is(self, head: str) -> bool:
+    async def _head_is(self, head: str) -> bool:
         """True while the vault's clone is still at `head`: no filing has been pulled since."""
-        found = subprocess.run(["git", "-C", str(self.vault_dir), "rev-parse", "HEAD"],
-                               capture_output=True, text=True, timeout=_GIT_TIMEOUT_S)
-        return found.returncode == 0 and found.stdout.strip() == head
+        return await self.vault.head() == head
+
+    @staticmethod
+    async def _always() -> bool:
+        return True
 
     async def _write(self, still_quiet) -> int:
         """`aibox.write_due` over the cards as they are now; the number written, 0 on any failure."""
         try:
             from stack.ai.client import LLM
 
-            graph = await asyncio.to_thread(load_graph, self.vault_dir,
+            graph = await asyncio.to_thread(load_graph, self.vault.path,
                                             shared_bucket=self.shared_bucket)
-            store = aibox.BoxStore(state_dir() / "boxes.json",
-                                   diary_store.state_dir() / "summaries.json").load()
+            store = aibox.BoxStore.open(diary_store.state_dir() / "summaries.json")
             if not self.with_model:
                 return await aibox.write_due([aibox.DIARY_MONTH], graph, None, store, still_quiet)
             model = LLM.from_env(namespace="aibox")

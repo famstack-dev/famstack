@@ -17,7 +17,7 @@ from datetime import date, datetime
 import pytest
 
 from stacklets.memory.aibox.kinds import diary_entries
-from stacklets.memory.aibox.store import BoxStore, state_dir
+from stacklets.memory.aibox.store import BoxStore
 from stacklets.memory.aibox.turns import Kept, fingerprint
 from stacklets.memory.bot.diary.card import Card, files
 from stacklets.memory.bot.diary.entries import DISTILL_MIN_WORDS, Entry
@@ -314,7 +314,7 @@ def _keep(memory: RunningMemory, text: str, month: str = "2026-11", *, written: 
 
 
 def _keep_entries(month: str, kept: Kept) -> None:
-    store = BoxStore(state_dir() / "boxes.json").load()
+    store = BoxStore.open()
     store.put("diary-month", month, kept)
     store.save()
 
@@ -322,7 +322,7 @@ def _keep_entries(month: str, kept: Kept) -> None:
 @pytest.fixture(autouse=True)
 def _box_of(diary):
     """The month's box is read from the store file a test keeps; each test starts without one."""
-    (state_dir() / "boxes.json").unlink(missing_ok=True)
+    (BoxStore.open().path).unlink(missing_ok=True)
 
 
 def test_a_month_with_a_kept_text_answers_it_with_its_day_and_no_newer_entry(diary):
@@ -365,9 +365,9 @@ def test_asking_for_a_month_writes_nothing(diary):
     """Given no kept text and then a kept one, when the month is asked, then the store file
     is not made and a kept one is not changed."""
     overview(diary, "diary/2026-11")
-    assert not (state_dir() / "boxes.json").exists()
+    assert not (BoxStore.open().path).exists()
 
     _keep(diary, "Lisa's recital was the month.", leave_out=1)
-    before = (state_dir() / "boxes.json").read_bytes()
+    before = (BoxStore.open().path).read_bytes()
     overview(diary, "diary/2026-11")
-    assert (state_dir() / "boxes.json").read_bytes() == before
+    assert (BoxStore.open().path).read_bytes() == before

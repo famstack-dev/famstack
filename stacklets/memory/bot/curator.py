@@ -1695,7 +1695,7 @@ class Cycle:
         self.nightly_file = state_dir / "last-nightly-date"
         self.debounce = Debounce(QUIET_SECS)
         self.recompile = Recompile(self._select, self._compile, self.debounce)
-        self.boxes = Boxes(vault.path, shared_bucket, with_model=with_model)
+        self.boxes = Boxes(vault, shared_bucket, with_model=with_model)
         self.last = self.mirror_sha = self.card_ids_sha = ""
 
     @classmethod

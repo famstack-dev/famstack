@@ -24,6 +24,7 @@ import pytest
 
 from stacklets.memory import aibox
 from stacklets.memory.aibox.turns import Kept, fingerprint
+from stacklets.memory.bot.curator import Vault
 from stacklets.memory.bot.curator_boxes import Boxes
 from stacklets.memory.bot.diary.card import Card, files
 from stacklets.memory.bot.diary.entries import Entry
@@ -288,7 +289,7 @@ def test_without_an_AI_the_quiet_window_and_the_night_forget_a_deleted_entrys_wo
     for path, text in _month("2026-11", 4).items():
         (vault / path).parent.mkdir(parents=True, exist_ok=True)
         (vault / path).write_text(text, encoding="utf-8")
-    store = aibox.BoxStore(tmp_path / "aibox" / "boxes.json")
+    store = aibox.BoxStore.open()
     entries = aibox.DIARY_MONTH.group(load_graph(vault))["2026-11"]
     store.put("diary-month", "2026-11", Kept("Words of the month.", "2026-11-29",
                                              [fingerprint(e) for e in entries], "digest",
@@ -296,7 +297,7 @@ def test_without_an_AI_the_quiet_window_and_the_night_forget_a_deleted_entrys_wo
     store.save()
     for path in vault.rglob("*202611x0*"):
         path.unlink()
-    boxes = Boxes(vault, "family", with_model=False)
+    boxes = Boxes(Vault(vault), "family", with_model=False)
 
     async def run() -> None:
         if period == "night":
@@ -307,5 +308,5 @@ def test_without_an_AI_the_quiet_window_and_the_night_forget_a_deleted_entrys_wo
 
     asyncio.run(run())
 
-    assert aibox.BoxStore(store.path).load().get("diary-month", "2026-11") is None
+    assert aibox.BoxStore.open().get("diary-month", "2026-11") is None
     assert "Words of the month." not in store.path.read_text(encoding="utf-8")

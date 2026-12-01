@@ -68,8 +68,18 @@ def _store(tmp_path: Path, summaries: Path | None = None) -> aibox.BoxStore:
     return aibox.BoxStore(tmp_path / "state" / "boxes.json", summaries).load()
 
 
-def _write(graph, ai, store, kinds=None, quiet=lambda: True) -> int:
-    return asyncio.run(aibox.write_due(kinds or [aibox.DIARY_MONTH], graph, ai, store, quiet))
+def _async(answer):
+    """`answer` as the awaitable `write_due` asks."""
+    async def ask() -> bool:
+        return answer()
+    return ask
+
+
+def _write(graph, ai, store, kinds=None, quiet=None) -> int:
+    async def always() -> bool:
+        return True
+
+    return asyncio.run(aibox.write_due(kinds or [aibox.DIARY_MONTH], graph, ai, store, quiet or always))
 
 
 @pytest.fixture(autouse=True)
@@ -240,7 +250,7 @@ def test_the_writer_stops_when_the_memory_is_not_quiet_any_more(tmp_path):
     ai, store = FakeAI(), _store(tmp_path)
     answers = iter([True, False])
 
-    assert _write(graph, ai, store, quiet=lambda: next(answers)) == 1
+    assert _write(graph, ai, store, quiet=_async(lambda: next(answers))) == 1
     assert len(ai.calls) == 1
 
 

@@ -3,7 +3,7 @@
     kept = Kept(text="...", entries=[fp1, fp2], instructions=digest, messages=[...])
     plan(kept, entries, instructions_digest)    # Nothing() | Append([new entries]) | Fresh()
     fresh_messages(system, entries)      # system + one user message with every entry
-    appended_messages(kept.messages, new)
+    appended_messages(kept.messages, kept.text, new)
 
 The conversation is the box's memory of what it wrote: the instructions,
 the entries as one message, the text it answered, then one message for
@@ -30,7 +30,7 @@ _KIND_ONLY = {"image": "(a photo)", "video": "(a video)", "file": "(a file)", "v
 @dataclass
 class Kept:
     """What the store keeps of one box: its text, the day it was written, the
-    fingerprints of the entries in the conversation (in turn order), the
+    fingerprints of the entries in the conversation (in date order), the
     instructions' digest and the conversation's messages."""
 
     text: str

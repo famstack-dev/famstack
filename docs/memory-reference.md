@@ -464,6 +464,8 @@ A box with no new entry since its last writing makes no call. With `wiki_nightly
 
 A box is dropped with its conversation in two cases. One of its entries is changed, deleted or replied to. Or its month has fewer entries than the minimum. The page then shows no box until the writer writes it again. An instance without an AI drops boxes in the same way. A writing that fails keeps the text that is kept at that time, and starts again with the next filing or the night.
 
+**Where the kept texts live.** The curator keeps the box texts and their conversations in `boxes.json`. The file is in `~/famstack-data/memory/aibox/`, which the curator's container reads as `AIBOX_STATE_DIR`. Forgejo holds no copy, because the folder is outside the vault. Deleting the memory's data folder deletes the texts, and the curator then writes the boxes again. `BoxStore.open()` in `aibox/store.py` is the only code that names the file.
+
 ### What if the home prompt is too long?
 
 The home prompt stays inside the model's context window. The compile asks the AI server for the window once

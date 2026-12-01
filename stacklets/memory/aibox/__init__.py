@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import hashlib
 import os
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from loguru import logger
@@ -86,17 +86,18 @@ def kept_of(kind: BoxKind, key: str, entries: list[Entry], store: BoxStore) -> S
     box = store.get(kind.name, key)
     if box is None or not box.text or len(entries) < kind.least:
         return None
-    return Shown(box.text, box.written, sum(1 for e in entries if fingerprint(e) not in set(box.entries)))
+    seen = set(box.entries)
+    return Shown(box.text, box.written, sum(1 for e in entries if fingerprint(e) not in seen))
 
 
 async def write_due(kinds: list[BoxKind], graph: Graph, model, store: BoxStore,
-                    still_quiet: Callable[[], bool]) -> int:
+                    still_quiet: Callable[[], Awaitable[bool]]) -> int:
     """Write every box of `kinds` whose entries moved, one at a time, and return how many it wrote.
 
     First it forgets every kept box whose entries changed or went away
     (`forget_stale`), with or without an AI. `model` is the AI client
     (`converse`), or None without an AI. It stops after the current box when
-    `still_quiet()` says the memory is not quiet any more. The store is saved
+    `await still_quiet()` says the memory is not quiet any more. The store is saved
     after the forgetting and after each written box, and only when a box changed.
     """
     forget_stale(kinds, graph, store)
@@ -109,7 +110,7 @@ async def write_due(kinds: list[BoxKind], graph: Graph, model, store: BoxStore,
         for key, entries in sorted(kind.group(graph).items()):
             if len(entries) < kind.least:
                 continue
-            if not still_quiet():
+            if not await still_quiet():
                 return written
             if await _write(kind, key, entries, instructions, model, store):
                 store.save()
