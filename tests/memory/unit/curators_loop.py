@@ -29,6 +29,8 @@ from pathlib import Path
 
 # A loop that is not quiet after this many turns is stuck, not slow.
 _MOST_TURNS = 20
+# Written when the forced turn has been taken; the test's model answer waits for it.
+ASKED_MARK = "forced-compile-asked"
 # How often the waiting looks whether the compile with the model has ended.
 _WAKE_SECS = 0.05
 
@@ -38,7 +40,8 @@ async def quiet(cycle, *, forced_meanwhile: bool = False) -> None:
 
     `forced_meanwhile`: one turn taken while boxes are written, after a
     filing moved the head, asks for a compile at once, as `stack memory
-    sync` does."""
+    sync` does. It leaves `ASKED_MARK` in the curator's state folder when
+    it has asked, so a test holding the writing open knows when to let go."""
     asked = False
     for _ in range(_MOST_TURNS):
         await cycle.turn(forced=False)
@@ -50,6 +53,8 @@ async def quiet(cycle, *, forced_meanwhile: bool = False) -> None:
                 ask = forced_meanwhile and not asked and await cycle.vault.head() != cycle.last
                 asked = asked or ask
                 await cycle.turn(forced=ask)
+                if ask:
+                    (cycle.state_dir / ASKED_MARK).write_text("asked", encoding="utf-8")
         if not cycle.recompile.busy and await cycle.vault.head() == cycle.last:
             return
     raise SystemExit(f"the curator's loop is not quiet after {_MOST_TURNS} turns")

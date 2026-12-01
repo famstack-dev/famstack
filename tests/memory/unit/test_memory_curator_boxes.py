@@ -25,6 +25,7 @@ from stacklets.memory.bot.diary.sources import sources_of_parts
 from tests.model import Model
 
 from .diary_cards import with_parts
+from .curators_loop import ASKED_MARK
 from .instance import clone_of, git, running_memory
 from .simpsons_cards import ONTOLOGY, VAULT
 
@@ -216,6 +217,8 @@ def test_a_compile_asked_for_at_once_during_the_writing_starts_when_the_writing_
     late = _entry_files("late", "A late entry about the grill.", "2026-10-25")
     with running_memory(tmp_path, {**VAULT, "ontology.toml": ONTOLOGY, **_month("2026-09", 3),
                                    **_month("2026-10", 3)}, model=model.url) as memory:
+        asked = memory.root / "memory" / "curator" / ASKED_MARK
+
         def filing_arrives(month: str) -> None:
             if month != "2026-09":
                 return
@@ -223,8 +226,10 @@ def test_a_compile_asked_for_at_once_during_the_writing_starts_when_the_writing_
             end = time.monotonic() + 20
             while time.monotonic() < end and git(memory.vault, "rev-parse", "HEAD") != memory.forgejo.head():
                 time.sleep(0.05)
-            # The writing goes on a moment longer: the turns meanwhile ask for the compile.
-            time.sleep(1.5)
+            # The writing goes on until a turn has asked for the compile, however slow the machine.
+            end = time.monotonic() + 60
+            while time.monotonic() < end and not asked.exists():
+                time.sleep(0.05)
 
         calls.on_box = filing_arrives
         memory.curators_loop("forced", timeout=120, quiet_secs="3600")
