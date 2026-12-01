@@ -1,6 +1,6 @@
-"""archivist_entries_texts: what a topic room says about its `entries` mode.
+"""topic_room.texts: what a topic room says about its `entries` mode.
 
-    from .archivist_entries_texts import topic_welcome, entries_switch_text
+    from .topic_room.texts import topic_welcome, entries_switch_text
 
     topic_welcome("en", "grouped", display="Camping", minutes=30)
     entries_switch_text("de", "single", minutes=30)
@@ -15,7 +15,7 @@ past the size a reader can hold. The words are keys in `messages/archivist.yml`.
 note, so a `single` welcome leaves out the hint that offers `grouped`.
 """
 
-from .archivist_texts import t
+from ..archivist_texts import t
 
 __all__ = ["topic_welcome", "entries_switch_text"]
 

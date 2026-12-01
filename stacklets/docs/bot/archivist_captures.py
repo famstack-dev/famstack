@@ -25,38 +25,27 @@ A card names people, so every reply that shows one mentions nobody
 No Paperless write, no entity reconciliation: a capture shares the
 memory's vocabulary with the documents but not their pipeline. The
 sender is the person a capture belongs to ("you pasted it, it's yours").
-
-Debt: a group of a topic room that is filed again fetches and classifies
-each of its links again, and a group of only links posts its notices
-again after a stop between two of them, because nothing remembers which
-bookmarks of a group are filed. Trigger: a group that stays in back-off
-for a day, or a second report of a repeated notice. The fix is to
-remember which bookmarks of a group are filed.
 """
 
 from __future__ import annotations
 
 import asyncio
 from typing import Callable
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
-from loguru import logger
 
 from stack import media
 from stack.bot import CHECK, CROSS, EYES, RoomContext
 from stack.cards.sources import time_of_ms
 from stack.filing.vocabulary import RoomView
-from stack.links import go_card, go_topic, public
+from stack.links import go_card, public
 from stack.matrix.html import matrix_html
 
 from .capture_pipeline import CaptureOutcome
 from .email_correction import EMAIL_PROVENANCE_SLUGS
-from .group_links import MIN_WORDS, Link, links_of, only_links
-from .group_note import Part
-from .notifier import MatrixNotifier, SilentNotifier
+from .notifier import MatrixNotifier
 from .reasons import why
 from .reply_presenter import render_capture_correction_reply, render_capture_reply, with_unknown_people
-from .topic_notices import counts_of, event_ids_of, filed_notice, posted_for
 
 from typing import TYPE_CHECKING
 
@@ -70,10 +59,6 @@ __all__ = ["NO_MENTIONS", "ArchivistCaptures", "card_type", "guess_mime", "shown
 # 1.7). Without it Element notifies each person whose display name the
 # text contains, and a capture's card names the people it is about.
 NO_MENTIONS = {"m.mentions": {}}
-
-# How many of the bot's latest messages a room is searched for the notice
-# of a filed group. A notice that is older than this was posted long ago.
-NOTICE_LOOKBACK = 50
 
 # Capture statuses that mean the memory wrote nothing: the answer says
 # so and why, and never shows the card as the classifier made it,
@@ -174,7 +159,7 @@ class ArchivistCaptures:
         await self.reply(room_id, outcome, reply_to)
 
 
-    def _keep_original(
+    def keep_original(
         self, *, file_data: bytes, mime: str, filename: str,
         event_id: str | None, room_id: str, sender_mxid: str, ts_ms: int,
     ) -> dict | None:
@@ -313,7 +298,7 @@ class ArchivistCaptures:
             bucket=bucket,
             default_person=default_person,
             kept_media=await asyncio.to_thread(
-                self._keep_original,
+                self.keep_original,
                 file_data=file_data, mime=mime, filename=filename,
                 event_id=capture_id, room_id=room_id,
                 sender_mxid=sender_mxid, ts_ms=captured_ts,
@@ -323,166 +308,6 @@ class ArchivistCaptures:
         )
         await self.reply(room_id, outcome, reply_to)
 
-
-    async def capture_group(self, room_id: str, messages: list[dict]) -> bool:
-        """File one person's group of messages in a topic room as one note.
-
-        `messages` are the collector's records (`topic_waits.held_message`),
-        in order. Each link among them is filed first as the topic's
-        bookmark, in silence: the group's one notice answers for it, and
-        the note lists it to read. Uploads are downloaded and archived
-        then. The notice answers the first message, as a single capture's
-        answers its message. A group of only links and a few framing
-        words (`group_links.only_links`) files its bookmarks with the
-        notice each link outside a group gets, and no note.
-
-        Returns whether the group is done: filed, or on file already. A
-        download that fails, or a filing that wrote nothing, returns False
-        and posts nothing, so the collector tries again later; a bookmark
-        filed before that is found on file then, because its link is its
-        identity. A notice that cannot be sent raises.
-        """
-        room = self._rooms.room_by_id(room_id)
-        if room is None:
-            return False
-        sender = messages[0]["sender"]
-        ctx = await self._bot._message_context(room)
-        links = links_of(messages)
-        if only_links(messages, MIN_WORDS):
-            for link in links:
-                await self.capture_url(room_id, link.url, sender, link.event_id, ctx=ctx,
-                                       capture_id=link.event_id, user_hint=link.hint)
-            return True
-        binding = await self._rooms.topic_binding(room, sender)
-        for link in links:
-            if not await self._bookmark_in_group(room, link, sender, ctx, binding):
-                return False
-        parts: list[Part] = []
-        for message in messages:
-            part = await self._part_of(room_id, message)
-            if part is None:
-                return False
-            parts.append(part)
-        outcome = await self._services().capture.capture_group(
-            parts=parts, sender_mxid=sender,
-            seed_topics=binding.seed_topics if binding else None,
-            bucket=binding.bucket if binding else None,
-            write_in=self._rooms.write_in(ctx), read_in=self._rooms.scope_bucket(room),
-        )
-        if outcome.status in ("extract_failed", "no_mirror", *NOT_WRITTEN):
-            logger.warning("[archivist] topic group {} in {} not filed: {}",
-                           messages[0]["event_id"], room_id, outcome.status)
-            return False
-        await self._announce_group(room, outcome, messages, binding)
-        return True
-
-    async def sign_collecting(self, room_id: str, message: dict) -> str | None:
-        """Show that a group is being collected: 👀 on its first message.
-
-        Returns the reaction's id, which the collector keeps with the
-        message. The bot's own memory of a 👀 (`_eyes_reactions`) is not used
-        here, because it does not survive a restart and the id does."""
-        sign = await self._bot._react(room_id, message["event_id"], EYES)
-        self._bot._eyes_reactions.pop((room_id, message["event_id"]), None)
-        return sign
-
-    async def lift_sign(self, room_id: str, sign: str | None) -> None:
-        """Remove the 👀 that `sign_collecting` set."""
-        await self._bot._unreact(room_id, sign)
-
-    async def _announce_group(self, room, outcome: CaptureOutcome, messages: list[dict],
-                              binding) -> None:
-        """Mark a filed group with ✅ and post the one filed notice. The
-        collector lifts the 👀 when this returns.
-
-        The notice answers the group's first message and carries the
-        filing's envelope with the id of every message of the entry. When
-        the room holds a notice with those ids already, because a stop came
-        between the filing and the notice, none is posted again."""
-        room_id, first = room.room_id, messages[0]["event_id"]
-        if outcome.status == "empty":
-            return
-        await self._bot._react(room_id, first, CHECK)
-        ids = event_ids_of(messages)
-        if await self._notice_posted(room_id, ids):
-            return
-        classification = outcome.classification
-        data = (outcome.envelope or {}).get("data") or {}
-        counts = counts_of(messages, todos=len(classification.get("action_items") or []))
-        body, html = filed_notice(
-            self._bot.t, title=classification.get("title") or "", counts=counts,
-            topic=binding.display_name if binding else "",
-            link=self._entry_link(binding, data.get("card_id", "")))
-        view = RoomView.between(self._services().vault, outcome.vault_path or "",
-                                language=self._services().vault.language,
-                                room=self._rooms.scope_bucket(room))
-        metadata = {**NO_MENTIONS}
-        if outcome.envelope:
-            envelope = view.event(outcome.envelope)
-            metadata["dev.famstack.event"] = {
-                **envelope, "data": {**(envelope.get("data") or {}), "event_ids": ids}}
-        await self._bot._answer(room_id, body, first, metadata=metadata, html=html)
-
-    def _entry_link(self, binding, card_id: str) -> str:
-        """The topic page at the entry, or "" with no home address or no topic."""
-        if not binding:
-            return ""
-        link = public(go_topic(binding.bucket), self._bot.link_base_url)
-        return f"{link}#{quote(card_id, safe='')}" if link and card_id else link
-
-    async def _notice_posted(self, room_id: str, event_ids: list[str]) -> bool:
-        """Whether the room holds the notice of an entry with these messages.
-
-        One page of the bot's own messages, filtered by the homeserver. A
-        read that fails answers False: a second notice is better than none."""
-        try:
-            resp = await self._bot._client.room_messages(
-                room_id, limit=NOTICE_LOOKBACK,
-                message_filter={"senders": [self._bot.user_id], "types": ["m.room.message"]})
-        except Exception as e:
-            logger.warning("[archivist] notice lookup failed for {}: {}", room_id, e)
-            return False
-        return posted_for(getattr(resp, "chunk", None) or [], event_ids)
-
-    async def _bookmark_in_group(self, room, link: Link, sender: str, ctx: RoomContext,
-                                 binding) -> bool:
-        """File one link of a group as the topic's bookmark, posting nothing.
-
-        True when the bookmark is filed or on file already. Its capture id
-        is the message's event id and its hint the words sent with the
-        link, as for a link outside a group."""
-        outcome = await self._services().capture.capture_url(
-            url=link.url, sender_mxid=sender, notifier=SilentNotifier(),
-            capture_id=link.event_id, channel="chat",
-            seed_topics=binding.seed_topics if binding else None,
-            bucket=binding.bucket if binding else None,
-            user_hint=link.hint,
-            write_in=self._rooms.write_in(ctx), read_in=self._rooms.scope_bucket(room),
-        )
-        if outcome.status in ("extract_failed", "no_mirror", *NOT_WRITTEN):
-            logger.warning("[archivist] link {} of a topic group in {} not filed: {}",
-                           link.event_id, room.room_id, outcome.status)
-            return False
-        return True
-
-    async def _part_of(self, room_id: str, m: dict) -> Part | None:
-        """One held message as a part of its note; None when its upload
-        cannot be downloaded."""
-        sent_at = time_of_ms(int(m["ts"]))
-        if m["kind"] not in ("image", "file"):
-            return Part(m["event_id"], m["kind"], text=m.get("body", ""), sent_at=sent_at,
-                        caption=m.get("caption", ""))
-        data = await self._bot._download_media(m["url"])
-        if not data:
-            return None
-        mime = m.get("mime") or guess_mime(m["filename"], "m." + m["kind"])
-        kept = await asyncio.to_thread(
-            self._keep_original, file_data=data, mime=mime, filename=m["filename"],
-            event_id=m["event_id"], room_id=room_id, sender_mxid=m["sender"],
-            ts_ms=int(m["ts"]))
-        return Part(m["event_id"], "image" if mime.startswith("image/") else "file",
-                    sent_at=sent_at, caption=m.get("caption", ""), file_data=data, mime=mime,
-                    filename=m["filename"], source_uri=m["url"], kept_media=kept)
 
     async def reply(
         self, room_id: str, o: CaptureOutcome, reply_to: str | None,

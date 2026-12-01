@@ -44,7 +44,6 @@ from loguru import logger
 
 from .document_pipeline import utc_now_isoformat
 from .extractors import SourceContent, email_to_source
-from .group_note import Part, note_of
 from .matching import build_capture_event
 from .capture_reading import CaptureReader
 from .notifier import Notifier
@@ -65,6 +64,7 @@ from .pipeline import (
 from stack import media
 from stack.filing.capture import Capture, Origin, Refile
 from stack.filing.file import Filing, file
+from stack.filing.group_note import Part, note_of
 from stack.filing.policy import Policy
 from stack.filing.refile import NoteRead, refile, refile_sources, refiling_of
 from stack.memory import CuratorDown, File, Refused
@@ -377,7 +377,7 @@ class CapturePipeline:
         write_in: str | None = None,
         read_in: str | None = None,
     ) -> CaptureOutcome:
-        """File a person's group of messages as one note (`group_note`).
+        """File a person's group of messages as one note (`stack.filing.group_note`).
 
         The note's id is its first message's event id, so a group filed
         again is found on file and nothing is written. Each message is one

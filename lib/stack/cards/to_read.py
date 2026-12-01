@@ -32,27 +32,13 @@ room's group. Trigger: a note whose listed link has no bookmark.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 
+# The one pattern for a link in running text, so a note's list of links to
+# read and a group's links agree on where a link ends.
+from stack.message_groups.links import first_url
+
 from .sources import ORIGINAL, TO_READ_HEADING, Source
-
-# A URL inside running text. Trailing punctuation that closes a sentence
-# or a bracket is not part of it ("see https://example.com.").
-URL_IN_TEXT = re.compile(
-    r"https?://[^\s<>\"'\]]+[^\s<>\"'\]\.,;:!?\)]+", re.IGNORECASE,
-)
-
-
-def first_url(text: str) -> str | None:
-    """The first URL in `text`, or None.
-
-        first_url("see https://example.com/a?q=1 for details")   # "https://example.com/a?q=1"
-        first_url("https://example.com.")                         # "https://example.com"
-    """
-    match = URL_IN_TEXT.search(text)
-    return match.group(0) if match else None
-
 
 def links_to_read(sources: Sequence[Source]) -> list[str]:
     """The first link of each original text source, in order, each once."""

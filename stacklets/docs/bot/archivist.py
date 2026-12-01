@@ -62,6 +62,9 @@ from .pipeline import (
 from stack import resolve_model
 from stack.bot import EYES, MicroBot, normalize_alias, voice
 from stack.cards.sources import time_of_ms
+from stack.matrix.messages import held_message, replaced_words
+from stack.message_groups.collector import GroupCollector
+from stack.message_groups.links import link_of
 
 from .archivist_captures import ArchivistCaptures
 from .archivist_corrections import ArchivistCorrections
@@ -72,8 +75,9 @@ from .archivist_services import ArchivistServices, build_services
 from .archivist_scan import ArchivistScan
 from .archivist_search import ArchivistSearch
 from .archivist_sources import ArchivistSources
-from .archivist_entries_texts import entries_switch_text
 from .archivist_texts import HELP_COMMANDS, SCAN_BEGIN, SCAN_END, entries_option, language_option, t
+from .topic_room.desk import file_topic_group, lift_sign, sign_collecting
+from .topic_room.texts import entries_switch_text
 from .text_utils import (
     attachment_caption as _attachment_caption,
     clean_filename as _clean_filename,
@@ -82,9 +86,6 @@ from .text_utils import (
     split_scan_command as _split_scan_command,
 )
 from .diary_room import DEFAULT_JOB_AT, DiaryRoom
-from .group_links import link_of
-from .topic_collector import TopicCollector, replaced_words
-from .topic_waits import held_message
 
 
 # ── ArchivistBot ─────────────────────────────────────────────────────────────
@@ -220,7 +221,7 @@ class ArchivistBot(MicroBot):
         # admins can browse the repo from their dashboard.
         self.mirror_org = settings.get("mirror_org", "family")
         # A topic room with `!config entries grouped` files what a person sends
-        # in one go as one note (`topic_collector`), closed by "--" or after this
+        # in one go as one note (`stack.message_groups.collector`), closed by "--" or after this
         # window. The window is the admin's value for every room.
         self.topic_window_minutes = int(settings.get("topic_window_minutes", 30))
         # Slug for the institutional bucket inside the vault (default
@@ -280,13 +281,14 @@ class ArchivistBot(MicroBot):
         )
         # Built for every room, because the minute loop files the groups that
         # were open when a room was turned back to `single`.
-        self._topics = TopicCollector(
+        self._topics = GroupCollector(
             Path(self._session_dir) / "topic-groups.json",
-            file_group=self._captures.capture_group,
+            file_group=lambda room_id, messages: file_topic_group(self, room_id, messages),
             window_minutes=self.topic_window_minutes, enabled=self._room_groups,
             behind=lambda: self._due.due(),
             present=lambda room_id: self._rooms.room_by_id(room_id) is not None,
-            sign_first=self._captures.sign_collecting, lift_sign=self._captures.lift_sign,
+            sign_first=lambda room_id, first: sign_collecting(self, room_id, first),
+            lift_sign=lambda room_id, sign: lift_sign(self, room_id, sign),
         )
 
     def t(self, key: str, **kwargs) -> str:

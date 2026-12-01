@@ -38,7 +38,7 @@ from stack.cards.lookup import renamed_topic
 from stack.links import go_topic, public
 from stack.vault import RESERVED_TOPIC_IDS
 
-from .archivist_entries_texts import topic_welcome
+from .topic_room.texts import topic_welcome
 from .document_pipeline import utc_now_isoformat
 from .pipeline import DEFAULT_LANGUAGE
 from .topic_rooms import (

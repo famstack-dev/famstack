@@ -1,28 +1,27 @@
-"""topic_collector: what a person sends in one go in a topic room, held until it is one note.
+"""collector: what a person sends in one go, held in a state file until it is filed as one group.
 
-    collector = TopicCollector(state_path, file_group=captures.capture_group,
+    collector = GroupCollector(state_path, file_group=file_group,
                                window_minutes=30, enabled=room_groups)   # async: room_id -> bool
-    held = topic_waits.held_message(event, content, kind="text")
+    held = held_message(event, content, kind="text")              # stack.matrix.messages
     await collector.add(room_id, held)                             # a line, a photo, "--"
     await collector.edit(room_id, "$line", "the new words", sender="@marge:simpson")
     await collector.run(now_ms)                                    # the minute loop's step
 
 What is it?
-    A topic room with `!config entries grouped` does not file each message
-    on its own. The collector keeps the messages of each person in
-    a state file, in the order the drain hands them over. A group closes
-    when its person sends "--" (`is_close_marker`), or when the window
-    (`topic_window_minutes`) has passed since the person's last message.
-    A closed group is handed to `file_group` as one list, and that files it
-    as one note. With a window of 0, each message closes its own group at
+    A room that files what a person sends in one go as one entry does not
+    file each message on its own. The collector keeps the messages of each
+    person in a state file (`store`), in the order the caller hands them
+    over. A group closes when its person sends "--" (`is_close_marker`),
+    or when the window has passed since the person's last message. A
+    closed group is handed to `file_group` as one list, and that files it
+    as one entry. With a window of 0, each message closes its own group at
     once. A room then files each message through the same path.
 
 How is a group made?
-    `stack.message_groups.group_messages` makes the groups, one per person
-    per go. A held message has no parent, because a quote reply to a
-    person's message is an ordinary message of its sender here. Only the
-    archivist's own threads and its notices take replies, and those never
-    reach the collector.
+    `group_messages` (`grouping`) makes the groups, one per person per go.
+    A held message has no parent, because a quote reply to a person's
+    message is an ordinary message of its sender here. Replies to the
+    bot's own threads and notices never reach the collector.
 
     Marge, 30 minute window:
         10:00 photo, 10:01 photo, 10:02 "blue squares", 10:03 "yellow border"
@@ -30,22 +29,22 @@ How is a group made?
         (no "--")          -> closed at 10:33, by the minute loop
 
 Why does the window run on event times?
-    After an outage, the drain hands over a backlog of messages sent hours
-    ago. The window must measure the pauses between them, not the time
-    they arrive. `add` closes groups at the room's newest event time. The
-    minute loop leaves a room alone while the drain still reads it
-    (`DueRooms.due`), because its backlog is not read yet. Only a room that
-    is caught up is closed by the clock.
+    After an outage, the caller hands over a backlog of messages sent
+    hours ago. The window must measure the pauses between them, not the
+    time they arrive. `add` closes groups at the room's newest event time.
+    The minute loop leaves a room alone while the caller still reads it
+    (`behind`), because its backlog is not read yet. Only a room that is
+    caught up is closed by the clock.
 
 What does a held message carry?
-    The record `topic_waits.held_message` makes, and `sign`: the id of the reaction
-    that `sign_first` set on the group's first message. It is kept in the
-    state file, so that a restart can still remove it (`lift_sign`, in
-    `_settle`, when the group is done).
+    The record `stack.matrix.messages.held_message` makes, and `sign`: the
+    id of the reaction that `sign_first` set on the group's first message.
+    It is kept in the state file, so that a restart can still remove it
+    (`lift_sign`, in `_settle`, when the group is done).
 
-What does the state file guard?
+What does the state guard?
     - An add is idempotent by event id. It is saved before `add` returns,
-      because the drain may stop right after the handler.
+      because the caller may stop right after it.
     - A save that fails (a full disk) keeps the state in memory, and the
       next add and every minute-loop pass try the save again. A restart
       while the save still fails loses what was held since the last save
@@ -54,72 +53,73 @@ What does the state file guard?
       is filed, also while its filing fails. A later message of the same
       person starts a new group, because a group is one go of one person.
     - A group leaves the state only after `file_group` returned True. A
-      stop between the write and the notice files it again. The filing core
+      stop between the write and the notice files it again. The filing
       then finds the card on file (its first event id) and writes nothing.
     - The ids of filed messages are kept for a while (`FILED_KEPT`),
       because a replay of a filed message must not come back as a group.
-    - A failed filing waits (`topic_waits.BACK_OFF_MINUTES`, doubled up to
-      `topic_waits.BACK_OFF_MAX_MINUTES`) before the next try.
+    - A failed filing waits (`rules.BACK_OFF_MINUTES`, doubled up to
+      `rules.BACK_OFF_MAX_MINUTES`) before the next try.
     - A room the bot has left is not tried, and its groups stay in the
       state. They file once the bot is back in the room.
     - Only the sender of a message can edit its words in the state.
-    - A state file that cannot be read is moved to `<name>.broken` (or
-      `.broken.<n>`) before anything is saved, and the state starts empty.
-      A missing file starts empty without a word.
+    - A state file that cannot be read is moved aside (`store`).
 
 What does it not do?
-    It does not decide which messages are held. The archivist hands over
-    only what its route lets through: no mention, question, thread or
-    command. A link joins the group like a line. It does not file:
-    `file_group` does. A group of fewer than `MIN_WORDS` words (`group_links`) and no
-    photo, voice message, file or link is let go without filing ("ok",
-    "👍"), unless its person ended it with "--", which means keep this: then
-    any words are filed, and "--" alone files nothing.
+    It does not decide which messages are held: the caller hands over only
+    what its route lets through. A link joins the group like a line. It
+    does not file: `file_group` does. A group of fewer than `MIN_WORDS`
+    words (`rules`) and no photo, voice message, file or link is let go
+    without filing ("ok", "👍"), unless its person ended it with "--",
+    which means keep this: then any words are filed, and "--" alone files
+    nothing.
 
-With the room turned back to `single`, `run` files every group that is still open.
-It ignores the window, because no new message can close the group.
+With grouping turned off for a room (`enabled`), `run` files every group
+that is still open. It ignores the window, because no new message can
+close the group.
 
 Debt: one lock covers the whole collector, and the minute loop holds it
-while it files the groups of every room. A message that the drain hands
+while it files the groups of every room. A message that the caller hands
 over meanwhile waits for the lock. When it waits longer than the bot's
 handler timeout (1800 s), the message is lost. Trigger: filings that
-hold the lock that long, or many busy topic rooms.
+hold the lock that long, or many busy rooms.
 
-Debt: the room's `entries` option is read from the server inside that lock,
-each minute for every room that has a waiting message. Trigger: a slow
-Synapse delays the drain.
+Debt: `enabled` is asked inside that lock, each minute for every room
+that has a waiting message, and a room's option is read from the server.
+Trigger: a slow server delays the caller.
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import time
-from dataclasses import dataclass
+from dataclasses import replace
 from pathlib import Path
 from typing import Awaitable, Callable, Iterable
 
 from loguru import logger
 
-from stack.message_groups import MessageGroup, group_messages, is_close_marker
+from .grouping import MessageGroup, group_messages, is_close_marker
+from .held import HeldMessage
+from .rules import MINUTE_MS, next_wait, too_little, waiting
+from .store import empty_room, read_state, save_state
 
-from .topic_waits import MINUTE_MS, next_wait, too_little, waiting
-
-__all__ = ["TopicCollector", "replaced_words"]
+__all__ = ["GroupCollector"]
 
 # How many filed event ids each room remembers, so a replay of a filed
-# message is not held again. The drain replays recent events only.
+# message is not held again. A sync replays recent events only.
 FILED_KEPT = 500
 
 # The minute loop's pause, in seconds.
 LOOP_S = 60
 
-FileGroup = Callable[[str, list[dict]], Awaitable[bool]]
+# Called with the room and a closed group's messages, oldest first.
+# Returns whether the group is done: filed, on file already, or nothing to file.
+FileGroup = Callable[[str, list[HeldMessage]], Awaitable[bool]]
 
 # Called with the room and the record of a message that starts a group
 # that waits for its window. Returns the id of the sign it set on the
 # message, or None.
-SignFirst = Callable[[str, dict], Awaitable["str | None"]]
+SignFirst = Callable[[str, HeldMessage], Awaitable["str | None"]]
 
 # Called with the room and the sign's id when a group is let go without
 # filing, so the sign does not stay on a message nothing will come of.
@@ -133,14 +133,13 @@ async def _always(_room_id: str) -> bool:
     return True
 
 
-class TopicCollector:
-    """Holds a topic room's open messages and files each group once it closes.
+class GroupCollector:
+    """Holds a room's open messages and files each group once it closes.
 
-        collector = TopicCollector(Path("session/topic-groups.json"),
+        collector = GroupCollector(Path("session/groups.json"),
                                    file_group=file_group, window_minutes=30)
-        await collector.add("!quilt:simpson", {"event_id": "$l1", "sender": "@marge:simpson",
-                                                "ts": 1700000000000, "kind": "text",
-                                                "body": "Lisa wants blue squares"})
+        await collector.add("!quilt:simpson", HeldMessage("$l1", "@marge:simpson", 1700000000000,
+                                                          "text", "Lisa wants blue squares"))
         collector.holds("!quilt:simpson", "$l1")   # True, until the group is filed
     """
 
@@ -150,11 +149,11 @@ class TopicCollector:
                  sign_first: SignFirst | None = None, lift_sign: LiftSign | None = None):
         """`file_group(room_id, messages)` files one closed group and returns
         whether it is done (filed, on file already, or nothing to file).
-        `enabled(room_id)` says whether the room groups its messages
-        (`!config entries grouped`); read for a room only while it has a
-        waiting message, because it asks the server. A room that is not on
+        `enabled(room_id)` says whether the room groups its messages; asked
+        for a room only while it has a waiting message, because the answer
+        may come from the server. A room that is not on
         files what waits at the next step.
-        `behind()` names the rooms the drain has not caught up on yet.
+        `behind()` names the rooms the caller has not caught up on yet.
         `present(room_id)` says whether the bot is still in the room.
         `sign_first(room_id, message)` shows that a group is being collected: it
         runs for the first message of each group that waits for its window,
@@ -176,38 +175,40 @@ class TopicCollector:
     def holds(self, room_id: str, event_id: str) -> bool:
         """Whether `event_id` is a message of `room_id` that waits to be filed."""
         room = self._state().get(room_id) or {}
-        return any(m["event_id"] == event_id for m in waiting(room))
+        return any(m.event_id == event_id for m in waiting(room))
 
     def has_waiting(self, room_id: str) -> bool:
         """Whether `room_id` has a message that waits to be filed.
 
-        The archivist hands such a room its "--" also after the room is turned
-        back to `single`. The marker belongs to the waiting group."""
+        The caller hands such a room its "--" also after grouping is turned
+        off. The marker belongs to the waiting group."""
         return bool(waiting(self._state().get(room_id) or {}))
 
-    async def add(self, room_id: str, message: dict) -> None:
+    async def add(self, room_id: str, message: HeldMessage) -> None:
         """Hold one message, then file the groups it closed.
 
         A message already held or already filed is ignored. The state is
         saved before the groups are filed, because a stop during the
-        filing must lose nothing. `message` is what `topic_waits.held_message` returns."""
+        filing must lose nothing. `message` is what `stack.matrix.messages.held_message`
+        returns."""
         async with self._lock:
             state = self._state()
-            room = state.setdefault(room_id, _empty_room())
-            known = ({m["event_id"] for m in room["messages"]} | set(room["filed"])
+            room = state.setdefault(room_id, empty_room())
+            known = ({m.event_id for m in room["messages"]} | set(room["filed"])
                      | {i for group in room["closed"] for i in group["ids"]})
-            if message["event_id"] in known:
+            if message.event_id in known:
                 return
             room["messages"].append(message)
-            room["newest_ts"] = max(room.get("newest_ts", 0), int(message["ts"]))
+            room["newest_ts"] = max(room.get("newest_ts", 0), message.ts)
             self._save(state)
             enabled = await self._enabled(room_id)
             if await self._starts_waiting_group(room, message, enabled):
-                message["sign"] = await self._sign_first(room_id, message)
+                signed = replace(message, sign=await self._sign_first(room_id, message))
+                room["messages"][room["messages"].index(message)] = signed
                 self._save(state)
             await self._close(state, room_id, now_ms=room["newest_ts"], enabled=enabled)
 
-    async def _starts_waiting_group(self, room: dict, message: dict, enabled: bool) -> bool:
+    async def _starts_waiting_group(self, room: dict, message: HeldMessage, enabled: bool) -> bool:
         """Whether `message` is the first of a group that waits for its window.
 
         Not when there is no window (each message closes its own group at
@@ -215,12 +216,11 @@ class TopicCollector:
         group that is open already."""
         if not (self._sign_first and enabled and self._window_ms):
             return False
-        if is_close_marker(message.get("body", "")):
+        if is_close_marker(message.body):
             return False
-        for group in group_messages([_Held.of(m) for m in room["messages"]],
-                                    window_s=self._window_ms / 1000):
-            if message["event_id"] in group.event_ids:
-                return group.event_ids[0] == message["event_id"]
+        for group in group_messages(room["messages"], window_s=self._window_ms / 1000):
+            if message.event_id in group.event_ids:
+                return group.event_ids[0] == message.event_id
         return False
 
     async def edit(self, room_id: str, event_id: str, body: str, *, sender: str) -> bool:
@@ -232,20 +232,21 @@ class TopicCollector:
         nothing."""
         async with self._lock:
             state = self._state()
-            for message in waiting(state.get(room_id) or {}):
-                if message["event_id"] == event_id and message["sender"] == sender:
-                    message["body"] = body
-                    self._save(state)
-                    return True
+            for held in _lists_of(state.get(room_id) or {}):
+                for i, message in enumerate(held):
+                    if message.event_id == event_id and message.sender == sender:
+                        held[i] = replace(message, body=body)
+                        self._save(state)
+                        return True
             return False
 
     async def run(self, now_ms: int, *, behind: Iterable[str] = ()) -> None:
         """File every group that is closed at `now_ms`.
 
-        A room in `behind` waits for the drain, because its newest messages
+        A room in `behind` waits for the caller, because its newest messages
         are not handed over yet. A room the bot is not in waits too, because
         no filing can work there. It gets no try and no back-off. Its groups
-        stay in the state and file once the bot is back. With the route
+        stay in the state and file once the bot is back. With grouping
         off, every open group is filed, closed or not."""
         async with self._lock:
             state = self._state()
@@ -257,7 +258,7 @@ class TopicCollector:
                 self._save(state)
 
     async def loop(self, *, pause_s: float = LOOP_S) -> None:
-        """Run once a minute on the clock, for the rooms the drain caught up on.
+        """Run once a minute on the clock, for the rooms the caller caught up on.
 
         A failed step (a full disk, a filing that raised) is logged and the
         loop goes on, because a loop that stopped would file no group again."""
@@ -266,7 +267,7 @@ class TopicCollector:
             try:
                 await self.run(int(time.time() * 1000), behind=self._behind())
             except Exception as e:
-                logger.exception("[archivist] topic groups: the minute step failed: {}", e)
+                logger.exception("message groups: the minute step failed: {}", e)
 
     # ── Closing groups ──────────────────────────────────────────────────
 
@@ -293,8 +294,7 @@ class TopicCollector:
         group, also while the filing of the closed one fails. A marker is
         kept with its group's ids, so a replay of it closes nothing again.
         A marker that closed nothing goes."""
-        groups = group_messages([_Held.of(m) for m in room["messages"]],
-                                window_s=self._window_ms / 1000)
+        groups = group_messages(room["messages"], window_s=self._window_ms / 1000)
         still_open: list[str] = []
         for group in groups:
             if not self._is_closed(group, now_ms, enabled):
@@ -305,9 +305,9 @@ class TopicCollector:
                 ids.append(group.ended_by)
             room["closed"].append({
                 "ids": ids,
-                "messages": [m for m in room["messages"] if m["event_id"] in group.event_ids],
+                "messages": [m for m in room["messages"] if m.event_id in group.event_ids],
             })
-        room["messages"] = [m for m in room["messages"] if m["event_id"] in still_open]
+        room["messages"] = [m for m in room["messages"] if m.event_id in still_open]
 
     @staticmethod
     def _is_closed(group: MessageGroup, now_ms: int, enabled: bool) -> bool:
@@ -321,22 +321,22 @@ class TopicCollector:
         place where a group is done: filed, a links-only group, or too
         little to file. A failed filing keeps the sign for the retry."""
         messages = group["messages"]
-        first = messages[0]["event_id"]
+        first = messages[0].event_id
         wait = room["back_off"].get(first)
         if wait and now_ms < wait["next_try_ms"]:
             return False
-        kept = bool(set(group["ids"]) - {m["event_id"] for m in messages})  # the "--" is in ids only
+        kept = bool(set(group["ids"]) - {m.event_id for m in messages})  # the "--" is in ids only
         if not too_little(messages, kept=kept):
             try:
                 done = await self._file_group(room_id, messages)
             except Exception as e:
-                logger.warning("[archivist] topic groups: filing {} failed: {}", first, e)
+                logger.warning("message groups: filing {} failed: {}", first, e)
                 done = False
             if not done:
                 room["back_off"][first] = next_wait(wait, now_ms)
                 return False
         if self._lift_sign:
-            await self._lift_sign(room_id, messages[0].get("sign"))
+            await self._lift_sign(room_id, messages[0].sign)
         room["back_off"].pop(first, None)
         room["filed"] = (room["filed"] + group["ids"])[-FILED_KEPT:]
         return True
@@ -345,95 +345,31 @@ class TopicCollector:
 
     def _state(self) -> dict:
         """The state of every room: the one a failed save kept in memory, else
-        the file's, else empty when there is no file.
-
-        A file that cannot be read, is not UTF-8 JSON or holds no object is
-        moved aside (`_move_aside`) and the state starts empty. When that
-        move fails, the OSError is raised, so nothing is saved over the file."""
+        the file's (`store.read_state`)."""
         if self._unsaved is not None:
             return self._unsaved
-        try:
-            data = json.loads(self.state_path.read_text(encoding="utf-8"))
-            if not isinstance(data, dict):
-                raise ValueError(f"the top level is a {type(data).__name__}, not an object")
-        except FileNotFoundError:
-            return {}
-        except (OSError, ValueError) as e:  # ValueError covers bad JSON and bad UTF-8
-            # Never saved over: a lost filed id lets a deleted card come back.
-            broken = _move_aside(self.state_path)
-            logger.warning("[archivist] topic groups: {} is unreadable ({}), moved it to {} "
-                           "and starting empty", self.state_path, e, broken)
-            return {}
-        return {room_id: {**_empty_room(), **room} for room_id, room in data.items()
-                if isinstance(room, dict)}
+        return read_state(self.state_path)
 
     def _save(self, state: dict) -> None:
         """Write `state`; on failure keep it in memory (`_state` reads it there)."""
         try:
-            self.state_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.state_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(state, indent=1), encoding="utf-8")
-            tmp.replace(self.state_path)
+            save_state(self.state_path, state)
         except OSError as e:
             if self._unsaved is None:  # once per run of failures, not every minute
-                logger.error("[archivist] topic groups: could not save {}, holding the "
+                logger.error("message groups: could not save {}, holding the "
                              "messages in memory until a save works: {}", self.state_path, e)
             self._unsaved = state
             return
         if self._unsaved is not None:
-            logger.info("[archivist] topic groups: saved {} again", self.state_path)
+            logger.info("message groups: saved {} again", self.state_path)
         self._unsaved = None
-
-
-# ── What a held message records ─────────────────────────────────────────
-
-
-def replaced_words(content: dict) -> tuple[str, str] | None:
-    """`(target event id, new words)` of an edit (`m.replace`), else None.
-
-        replaced_words({"m.new_content": {"body": "green"},
-                        "m.relates_to": {"rel_type": "m.replace", "event_id": "$l1"}})
-        # ("$l1", "green")
-    """
-    relates = content.get("m.relates_to") or {}
-    if relates.get("rel_type") != "m.replace" or not relates.get("event_id"):
-        return None
-    new = content.get("m.new_content") or {}
-    return relates["event_id"], str(new.get("body") or "").strip()
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────
 
 
-@dataclass
-class _Held:
-    """A held message in the shape `group_messages` reads."""
+def _lists_of(room: dict) -> list[list[HeldMessage]]:
+    """The lists that hold a room's waiting messages: the open ones, then each closed group's.
 
-    event_id: str
-    sender: str
-    ts: int
-    kind: str
-    body: str
-    duration_ms: int | None = None
-    parent: str | None = None
-
-    @classmethod
-    def of(cls, m: dict) -> "_Held":
-        return cls(m["event_id"], m["sender"], int(m["ts"]), m["kind"], m.get("body", ""))
-
-
-def _empty_room() -> dict:
-    return {"messages": [], "closed": [], "newest_ts": 0, "back_off": {}, "filed": []}
-
-
-def _move_aside(path: Path) -> Path:
-    """Rename an unreadable state file to `<name>.broken`, or `.broken.<n>`
-    when an older one is there, and return the new path. An older broken
-    file is never overwritten, because each may hold messages to recover."""
-    broken = path.with_name(path.name + ".broken")
-    number = 1
-    while broken.exists():
-        broken = path.with_name(f"{path.name}.broken.{number}")
-        number += 1
-    path.rename(broken)
-    return broken
+    An edit replaces a message in its own list, because a held message is frozen."""
+    return [room.get("messages", []), *(group["messages"] for group in room.get("closed", []))]

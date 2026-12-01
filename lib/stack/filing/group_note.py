@@ -1,4 +1,4 @@
-"""group_note: one note made of a person's group of messages.
+"""stack.filing.group_note: one note made of a person's group of messages.
 
     parts = [Part("$p1", "image", sent_at="2026-11-20T10:00:00Z", file_data=png,
                   mime="image/png", filename="scraps.png", source_uri="mxc://simpson/p1",
@@ -11,8 +11,8 @@
     note.sources        # [Source(id="$p1", kind="image", ...), Source(id="$l1", kind="text", ...)]
 
 What is it?
-    A topic room can file what a person sends in one go as one note
-    (`topic_collector`). This module turns that group into what the
+    A room can file what a person sends in one go as one note
+    (`stack.message_groups.collector`). This module turns that group into what the
     capture pipeline files: the words the model reads, the pictures it
     sees, and one original per message as the note's sources (ADR-018).
     Each original keeps its own event id, time, kind and archived copy, so
@@ -37,17 +37,16 @@ import hashlib
 from dataclasses import dataclass
 from typing import Callable
 
-from stack.cards.sources import Source
-from stack.filing.capture import Capture, Origin, original_of
-
-from .extractors import SourceContent
-from .group_links import without_links
-from .pipeline import ImageAttachment
+from ..ai.client import LLMImage
+from ..cards.sources import Source
+from ..message_groups.links import without_links
+from ..web import SourceContent
+from .capture import Capture, Origin, original_of
 
 __all__ = ["GroupNote", "Part", "note_of"]
 
 # Reads one upload: `(content or None, page pictures, card kind)`.
-ReadBinary = Callable[..., "tuple[SourceContent | None, list[ImageAttachment], str]"]
+ReadBinary = Callable[..., "tuple[SourceContent | None, list[LLMImage], str]"]
 
 
 @dataclass(frozen=True)
@@ -90,7 +89,7 @@ class GroupNote:
     """
 
     content: SourceContent
-    images: list[ImageAttachment]
+    images: list[LLMImage]
     sources: list[Source]
     spoken: bool
     words: str
@@ -111,7 +110,7 @@ def note_of(parts: list[Part], *, person: str, account: str,
     """
     texts: list[str] = []
     own: list[str] = []
-    images: list[ImageAttachment] = []
+    images: list[LLMImage] = []
     sources: list[Source] = []
     for part in parts:
         content = _read(part, read_binary, images)
@@ -133,14 +132,14 @@ def note_of(parts: list[Part], *, person: str, account: str,
 def _own_words(part: Part, text: str) -> str:
     """The words a text or voice message adds to the person's own words.
 
-    A typed link is left out: it is filed as the topic's bookmark, and a
+    A typed link is left out: it is filed as a bookmark of its own, and a
     link among the own words would count the whole note as copied text,
     with no to-dos (`in_own_words`)."""
     return without_links(text) if part.kind == "text" else text.strip()
 
 
 def _read(part: Part, read_binary: ReadBinary,
-          images: list[ImageAttachment]) -> SourceContent | None:
+          images: list[LLMImage]) -> SourceContent | None:
     """A message's words; an upload's pictures go to `images`."""
     if part.file_data is None:
         return SourceContent(text=part.text)

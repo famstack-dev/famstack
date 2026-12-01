@@ -1,6 +1,6 @@
-"""What a topic room's collector does when its state file fails.
+"""What the message-group collector does when its state file fails.
 
-The collector keeps the held messages of every topic room in one state file
+The collector keeps the held messages of every room in one state file
 (`topic-groups.json`): the open messages, the closed groups that wait to be
 filed, and the ids of filed messages. These tests drive the collector through
 its public API (`add`, `run`, `loop`, `holds`) over a real file in a real
@@ -11,7 +11,8 @@ No code is patched.
 What they pin: an unreadable file is moved aside, never overwritten, so its
 held messages can be recovered; a message held while a save fails reaches
 the file at the next save that works; a failed save does not stop the
-minute loop; a readable file and a working disk change nothing.
+minute loop; a readable file and a working disk change nothing; a
+saved message keeps the keys an installed release reads.
 """
 
 from __future__ import annotations
@@ -19,12 +20,14 @@ from __future__ import annotations
 import asyncio
 import json
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from loguru import logger
 
-from stacklets.docs.bot.topic_collector import TopicCollector
+from stack.message_groups.collector import GroupCollector
+from stack.message_groups.held import HeldMessage
 
 QUILT = "!quilt:simpson"
 MARGE = "@marge:simpson"
@@ -39,10 +42,9 @@ HELD_BEFORE = {QUILT: {"messages": [{"event_id": "$old", "sender": MARGE, "ts": 
 # ── Helpers ──────────────────────────────────────────────────────────────
 
 
-def line(event_id: str, body: str, ts: int) -> dict:
+def line(event_id: str, body: str, ts: int) -> HeldMessage:
     """A held text message of Marge, as `held_message` records it."""
-    return {"event_id": event_id, "sender": MARGE, "ts": ts, "kind": "text", "body": body,
-            "caption": ""}
+    return HeldMessage(event_id, MARGE, ts, "text", body)
 
 
 class Filings:
@@ -51,13 +53,13 @@ class Filings:
     def __init__(self):
         self.groups: list[list[str]] = []
 
-    async def __call__(self, room_id: str, messages: list[dict]) -> bool:
-        self.groups.append([m["event_id"] for m in messages])
+    async def __call__(self, room_id: str, messages: list[HeldMessage]) -> bool:
+        self.groups.append([m.event_id for m in messages])
         return True
 
 
-def collector(state: Path, filings: Filings | None = None) -> TopicCollector:
-    return TopicCollector(state, file_group=filings or Filings(), window_minutes=30)
+def collector(state: Path, filings: Filings | None = None) -> GroupCollector:
+    return GroupCollector(state, file_group=filings or Filings(), window_minutes=30)
 
 
 @contextmanager
@@ -177,7 +179,7 @@ def test_a_message_held_while_the_disk_is_full_reaches_the_file_at_the_next_minu
 
     with read_only(tmp_path), warnings() as logged:
         asyncio.run(topics.add(QUILT, new))
-        asyncio.run(topics.add(QUILT, dict(new)))
+        asyncio.run(topics.add(QUILT, replace(new)))
         assert topics.holds(QUILT, "$new")
     asyncio.run(topics.run(T0 + MINUTE))
 
@@ -213,7 +215,7 @@ def test_the_minute_loop_goes_on_when_a_save_fails(tmp_path):
     state.write_text(json.dumps(HELD_BEFORE), encoding="utf-8")
     filings = Filings()
     steps: list[int] = []
-    topics = TopicCollector(state, file_group=filings, window_minutes=30,
+    topics = GroupCollector(state, file_group=filings, window_minutes=30,
                             behind=lambda: steps.append(1) or ())
 
     async def steps_until(count: int, loop: asyncio.Task) -> None:
@@ -271,6 +273,26 @@ def test_a_readable_state_file_keeps_its_messages(tmp_path):
     assert filings.groups == [["$old", "$new"]]
     assert not list(tmp_path.glob("*.broken*"))
     assert logged == []
+
+
+def test_a_saved_message_keeps_the_keys_an_installed_release_reads(tmp_path):
+    """Given a working disk,
+    when a line and a photo arrive,
+    then the state file records the line with exactly the keys `event_id`,
+    `sender`, `ts`, `kind`, `body` and `caption`, and the photo adds `url`.
+
+    The state file outlives a release: a renamed key would leave the held
+    messages of an installed release unreadable after an update."""
+    state = tmp_path / "topic-groups.json"
+    topics = collector(state)
+    picture = HeldMessage("$p1", MARGE, T0 + MINUTE, "image", url="mxc://simpson/p1")
+
+    asyncio.run(topics.add(QUILT, line("$l1", "blue squares in the middle", T0)))
+    asyncio.run(topics.add(QUILT, picture))
+
+    held = json.loads(state.read_text(encoding="utf-8"))[QUILT]["messages"]
+    base = {"event_id", "sender", "ts", "kind", "body", "caption"}
+    assert [set(m) for m in held] == [base, base | {"url"}]
 
 
 @pytest.fixture(autouse=True)

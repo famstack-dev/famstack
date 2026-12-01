@@ -26,7 +26,6 @@ out — so nothing upstream had to change.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 
 from loguru import logger
@@ -37,26 +36,12 @@ from loguru import logger
 from stack.email_message import ParsedEmail, parse_email  # noqa: F401
 # Same arrangement for the capture types: the framework owns the shared
 # shape, this module owns the docs-side mapping into it.
+from stack.message_groups.links import URL_IN_TEXT, first_url
 from stack.web import FetchOutcome, SourceContent
 from stack.web.fetch import IPAddress, aiohttp_transport, fetch_url, public_address
 
 
 # ── Shared helpers ───────────────────────────────────────────────────────
-
-# Permissive URL pattern for finding a source link inside pasted prose.
-# Excludes trailing sentence punctuation (`.` `,` `;` `:` `!` `?` `)`)
-# so `https://example.com/x.` stops before the period; permissive
-# enough to keep query strings and fragments.
-
-_URL_IN_TEXT_RE = re.compile(
-    r"https?://[^\s<>\"'\]]+[^\s<>\"'\]\.,;:!?\)]+", re.IGNORECASE,
-)
-
-
-def _first_url(text: str) -> str | None:
-    match = _URL_IN_TEXT_RE.search(text)
-    return match.group(0) if match else None
-
 
 # ── UrlExtractor ─────────────────────────────────────────────────────────
 
@@ -134,7 +119,7 @@ class TextExtractor:
             return None
 
         title_hint = self._pick_title_hint(stripped)
-        source_uri = _first_url(stripped)
+        source_uri = first_url(stripped)
 
         return SourceContent(
             text=stripped,
@@ -151,7 +136,7 @@ class TextExtractor:
             if not line:
                 continue
             # Pure URL line — skip; the next line usually carries the title.
-            if _URL_IN_TEXT_RE.fullmatch(line):
+            if URL_IN_TEXT.fullmatch(line):
                 continue
             return line[: self._TITLE_HINT_MAX]
         return None

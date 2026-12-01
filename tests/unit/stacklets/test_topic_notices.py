@@ -21,7 +21,9 @@ from types import SimpleNamespace
 
 
 from stack.bot import EYES
-from tests.unit.stacklets.test_archivist_topic_groups import (  # noqa: F401  (fixtures)
+from stack.message_groups.held import HeldMessage
+from stacklets.docs.bot.topic_room.desk import file_topic_group
+from tests.unit.stacklets.topic_room_archivist import (  # noqa: F401  (fixtures)
     ALONE, BLUE, BORDER, MARGE, MINUTE, QUILT, T0, Matrix, bots, build, join, memory, photo, said,
 )
 
@@ -166,10 +168,10 @@ async def test_a_notice_that_is_in_the_room_is_not_posted_again(memory, tmp_path
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
     last = await marge_sends(bot, room)
     await bot._on_text(room, said("$end", MARGE, "--", last + MINUTE))
-    held = [{"event_id": e, "sender": MARGE, "ts": T0 + n, "kind": "text", "body": BLUE}
+    held = [HeldMessage(e, MARGE, T0 + n, "text", BLUE)
             for n, e in enumerate(["$p1", "$p2", "$l1", "$l2"])]
 
-    await bot._captures.capture_group(QUILT, held)
+    await file_topic_group(bot, QUILT, held)
 
     assert len(posts.notices) == 1
 

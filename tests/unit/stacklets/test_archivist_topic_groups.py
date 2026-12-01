@@ -10,53 +10,30 @@ room files as it always did (`test_archivist_topic_rooms_file.py`).
 These tests hand the archivist's handlers (`_on_text`, `_on_file`,
 `_on_reaction`) the events the bot runner would, then run the collector's
 minute step with a given time (`_topics.run(now_ms)`), as the diary's tests
-run its job. They read what Forgejo then holds. The stand-ins are those of
-the topic room tests: the classifier, the web, the room's Matrix client and
-the bot's chat port. The chat port here also keeps what the bot sent and
-the reactions it set; the web here counts the pages it fetched.
+run its job. They read what Forgejo then holds. The archivist and its
+stand-ins come from `topic_room_archivist`, which the topic room tests
+share. `Timeline` adds a room's history for the drain.
 """
 
+# ruff: noqa: F811  (the imported fixtures are used by name as test arguments)
 from __future__ import annotations
 
 import json
 from types import SimpleNamespace
 
-import pytest
 from nio import RoomMessagesResponse, RoomMessageText
 
 from stack.bot import voice
-from stack.cards.sources import sources_of as read_sources
-from stack.memory import MemoryAPI
-from stack.web.content import SourceContent
-from stacklets.docs.bot.archivist import ArchivistBot
-from stacklets.docs.bot.archivist_services import ArchivistServices
-from stacklets.docs.bot.capture_pipeline import CapturePipeline
-from stacklets.docs.bot.extractors import TextExtractor
-from stacklets.docs.bot.git_mirror import GitMirror
-from stacklets.docs.bot.vault_context import VaultContext
-from tests.memory.unit.instance import running_memory
-from tests.unit.stacklets.test_archivist_topic_rooms_file import (
-    ALONE, BOT, CAMPER, HOMER, MARGE, PEOPLE, PNG, QUILT, TOGETHER, Matrix, Model, _room,
-    card, files_in,
+from tests.unit.stacklets.topic_room_archivist import (  # noqa: F401  (fixtures)
+    ALONE, BLUE, BORDER, CAMPER, HOMER, MARGE, MINUTE, QUILT, QUILT_NOTES, T0, TOGETHER, Matrix,
+    archivist, bots, build, card, files_in, ids_of, join, memory, photo, said, sources_of,
 )
 
-T0 = 1_700_000_000_000
-MINUTE = 60_000
 DAY = 24 * 60 * MINUTE
-QUILT_NOTES = r"^marge/quilt-for-lisa/notes/.*\.md$"
 QUILT_BOOKMARKS = r"^marge/quilt-for-lisa/bookmarks/.*\.md$"
-
-BLUE = "Lisa wants the blue squares in the middle"
-BORDER = "and a yellow border around all of it"
 
 
 # ── Events, as the drain hands them over ─────────────────────────────────
-
-
-def said(event_id: str, sender: str, body: str, ts: int, *, content: dict | None = None):
-    return SimpleNamespace(event_id=event_id, sender=sender, body=body, server_timestamp=ts,
-                           source={"content": {"msgtype": "m.text", "body": body,
-                                               **(content or {})}})
 
 
 def chat_line(event_id: str, sender: str, body: str, ts: int) -> RoomMessageText:
@@ -66,14 +43,6 @@ def chat_line(event_id: str, sender: str, body: str, ts: int) -> RoomMessageText
         "origin_server_ts": ts, "content": {"msgtype": "m.text", "body": body}})
     assert isinstance(event, RoomMessageText)
     return event
-
-
-def photo(event_id: str, sender: str, ts: int, *, caption: str = ""):
-    content = {"msgtype": "m.image", "url": f"mxc://simpson/{event_id.lstrip('$')}",
-               "info": {"mimetype": "image/png"}, "filename": f"{event_id.lstrip('$')}.png",
-               "body": caption or f"{event_id.lstrip('$')}.png"}
-    return SimpleNamespace(event_id=event_id, sender=sender, body=content["body"],
-                           server_timestamp=ts, source={"content": content})
 
 
 def quote_reply(event_id: str, sender: str, words: str, ts: int, *, to: str, quoted: str):
@@ -88,17 +57,7 @@ def edit_of(event_id: str, sender: str, target: str, words: str, ts: int):
         "m.relates_to": {"rel_type": "m.replace", "event_id": target}})
 
 
-# ── The archivist, with the route on or off ──────────────────────────────
-
-
-@pytest.fixture
-def memory(tmp_path, monkeypatch):
-    with running_memory(tmp_path / "data", dict(PEOPLE), seeded_by="memory-bot",
-                        seeded_as="seed: the Simpsons") as memory:
-        monkeypatch.setenv("MEMORY_VAULT_DIR", str(memory.vault))
-        monkeypatch.setenv("MEDIA_ARCHIVE_DIR", str(tmp_path / "media"))
-        monkeypatch.setenv("LANGUAGE", "en")
-        yield memory
+# ── A room's history, as the drain reads it ──────────────────────────────
 
 
 class Timeline(Matrix):
@@ -121,135 +80,6 @@ class Timeline(Matrix):
 
     async def update_receipt_marker(self, *_a, **_k):
         return None
-
-
-class Pages:
-    """The web: a page of its own for each link, and the links fetched."""
-
-    def __init__(self):
-        self.fetched: list[str] = []
-
-    async def fetch(self, url):
-        self.fetched.append(url)
-        page = SourceContent(text=f"A page about {url.rsplit('/', 1)[-1]}.", mime="text/html",
-                             title_hint=url.rsplit("/", 1)[-1], source_uri=url)
-        return SimpleNamespace(content=page, url=url, verdict=SimpleNamespace(name="ok", ok=True),
-                               ok=True)
-
-
-class Reader(Model):
-    """The classifier, which also keeps the words sent with each link."""
-
-    def __init__(self):
-        super().__init__()
-        self.hints: list[str | None] = []
-
-    async def classify_capture(self, *, text, user_hint=None, **kwargs):
-        self.hints.append(user_hint)
-        return await super().classify_capture(text=text, **kwargs)
-
-
-class Chat:
-    """The bot's chat port: what it sent, and the media it can download.
-
-    `notices` are the replies the bot posted, `reactions` the events it
-    reacted to. `downloads` counts media
-    downloads; `media_fails` makes them fail. `send_fails` makes the next
-    send raise once, as a bot that stops right after its write."""
-
-    def __init__(self):
-        self.notices: list[tuple[str, str | None]] = []
-        self.reactions: list[str] = []
-        self.downloads = 0
-        self.media_fails = False
-        self.send_fails = False
-
-    async def send(self, room_id, text, reply_to=None, **_):
-        if self.send_fails:
-            self.send_fails = False
-            raise RuntimeError("the bot stopped")
-        self.notices.append((room_id, reply_to))
-
-    async def react(self, _room_id, event_id, *_):
-        self.reactions.append(event_id)
-
-    async def media(self, _url):
-        self.downloads += 1
-        return None if self.media_fails else PNG
-
-
-async def _nothing(*_a, **_k):
-    return None
-
-
-def build(memory, tmp_path, *, session: str = "session", window: int | None = 30,
-          matrix: Matrix | None = None) -> tuple[ArchivistBot, Chat]:
-    """An archivist over the memory; `window` None leaves the route off.
-
-    A second one over the same `session` is the bot after a restart: it
-    reads what the first kept."""
-    vault = VaultContext(language="en", shared_bucket="family")
-    mirror = GitMirror(data_dir=tmp_path / f"{session}-mirror", vault=vault,
-                       memory=MemoryAPI.from_container(memory.environ))
-    model, web = Reader(), Pages()
-    capture = CapturePipeline(
-        url_extractor=web, text_extractor=TextExtractor(), classifier=model, mirror=mirror,
-        paperless=None, bot_name="archivist-bot", classify_max_chars=10000,
-        capture_keep_body=False, vault=vault)
-    services = ArchivistServices(paperless=None, classifier=model, url_extractor=web,
-                                 text_extractor=TextExtractor(), mirror=mirror,
-                                 vault=vault, pipeline=None, search=None, capture=capture)
-    settings = {} if window is None else {"topic_window_minutes": window}
-    bot = ArchivistBot(homeserver="http://h", user_id=BOT, password="x",
-                       session_dir=tmp_path / session, services=services, **settings)
-    bot._client = matrix or Matrix()
-    # The rooms' `!config`, as the server holds it: with a window every room has
-    # `entries grouped`, unless a test sets `bot.room_configs[room_id]`.
-    bot.room_configs = {}
-    bot.get_room_config = lambda room_id: _room_config(bot, room_id, grouped=window is not None)
-    chat = Chat()
-    bot._send, bot._react, bot._set_typing = chat.send, chat.react, _nothing
-    bot.web, bot.model = web, model
-    bot._download_media = chat.media
-    bot._rooms.welcome_if_needed = _nothing
-    return bot, chat
-
-
-async def _room_config(bot, room_id: str, *, grouped: bool) -> dict:
-    return bot.room_configs.get(room_id, {"entries": "grouped"} if grouped else {})
-
-
-@pytest.fixture
-async def bots():
-    built: list[ArchivistBot] = []
-    yield built
-    for bot in built:
-        if bot._http is not None:
-            await bot._http.close()
-
-
-@pytest.fixture
-def archivist(memory, tmp_path, bots):
-    bot, chat = build(memory, tmp_path)
-    bots.append(bot)
-    bot.chat = chat
-    return bot
-
-
-def join(bot, room_id: str, name: str, members: list[str]):
-    room = _room(room_id, name, members)
-    bot._client.rooms[room_id] = room
-    return room
-
-
-def sources_of(memory, path: str) -> list[dict]:
-    """The note's sources as a surface shows them: each with its quote."""
-    sidecar = json.loads(memory.text(path.removesuffix(".md") + ".json"))
-    return [s.shown() for s in read_sources(memory.text(path), sidecar)]
-
-
-def ids_of(memory, path: str) -> list[str]:
-    return [s["id"] for s in sources_of(memory, path)]
 
 
 async def marge_sends_photos_and_lines(bot, room) -> int:

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from tests.unit.stacklets.test_archivist_topic_groups import (  # noqa: F401  (fixtures)
+from tests.unit.stacklets.topic_room_archivist import (  # noqa: F401  (fixtures)
     ALONE, BLUE, MARGE, MINUTE, QUILT, QUILT_NOTES, T0, archivist, bots, files_in, ids_of,
     join, memory, photo, said,
 )
