@@ -1,0 +1,158 @@
+"""aibox: an AI-written text for a part of a memory page, kept outside the memory.
+
+    from stacklets.memory import aibox
+
+    written = await aibox.write_due([aibox.DIARY_MONTH], graph, model, store, still_quiet)
+    shown = aibox.kept(aibox.DIARY_MONTH, "2026-11", graph, store)
+    # Shown(text="Bart turned eleven, ...", written="2026-11-26", newer=2), or None
+
+A box is a short text famstack's AI writes about what a page shows, for
+now the diary month's opening paragraph. `write_due` runs in the curator's
+quiet periods and never when a page opens: it goes through the kinds'
+boxes, and for each one whose entries moved asks the AI, as one
+conversation (`turns`). New entries are one more turn; a changed or
+removed entry, or new instructions, start the conversation again. The text
+is kept in the `BoxStore`, outside the family's memory, with the day it was
+written.
+
+The entries are the ones the whole family may read (`kinds.diary_entries`),
+so a text never quotes what one person keeps to themselves, and `kept`
+counts no such entry as newer. A month with fewer entries than the kind's
+`least` has no box. A month the wiki already wrote a paragraph for, from
+the same entries, takes that paragraph over without a call.
+
+The AI failing is no error: the kept text stays as it was and the next
+quiet period tries again. The package knows no page and no HTTP, and no
+kind: a new `BoxKind` with its own instructions file is the whole change
+for a new sort of box.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from loguru import logger
+from stack import clock
+from stack.ai.language import LANGUAGES, language_code
+from stack.people.names import known_names
+
+from ..bot import call_costs
+from ..bot.diary.pages import month_digest
+from ..graph import Graph
+from .kinds import DIARY_MONTH, BoxKind
+from .store import BoxStore, wiki_paragraph
+from .turns import (Append, Fresh, Kept, appended_messages, fingerprint, fresh_messages,
+                    plan, prose)
+
+__all__ = ["BoxKind", "BoxStore", "DIARY_MONTH", "Shown", "kept", "write_due"]
+
+# A text of a few sentences; the cap stops a model that loops.
+_MAX_TOKENS = 600
+_TIMEOUT_S = 180.0
+# The AI role of the wiki's own writing.
+_ROLE = "writer"
+
+
+@dataclass(frozen=True)
+class Shown:
+    """A box as a page shows it: the text, the day it was written and `newer`, how many
+    entries the whole family may read are not in the conversation the text came from."""
+
+    text: str
+    written: str
+    newer: int
+
+
+def kept(kind: BoxKind, key: str, graph: Graph, store: BoxStore) -> Shown | None:
+    """The box `key` of `kind`, or None when there is none to show.
+
+    None: no text kept, or fewer entries than the kind's `least` now.
+    """
+    box = store.get(kind.name, key)
+    entries = kind.group(graph).get(key, [])
+    if box is None or not box.text or len(entries) < kind.least:
+        return None
+    return Shown(box.text, box.written, sum(1 for e in entries if fingerprint(e) not in set(box.entries)))
+
+
+async def write_due(kinds: list[BoxKind], graph: Graph, model, store: BoxStore,
+                    still_quiet: Callable[[], bool]) -> int:
+    """Write every box of `kinds` whose entries moved, one at a time, and return how many it wrote.
+
+    `model` is the AI client (`converse`), or None without an AI. It stops after the
+    current box when `still_quiet()` says the memory is not quiet any more. The
+    store is saved once, and only when a box changed.
+    """
+    if model is None:
+        return 0
+    written = 0
+    for kind in kinds:
+        instructions = kind.instructions.read_text(encoding="utf-8")
+        for key, entries in sorted(kind.group(graph).items()):
+            if len(entries) < kind.least:
+                continue
+            if not still_quiet():
+                return written
+            if await _write(kind, key, entries, instructions, model, store):
+                store.save()
+                written += 1
+    return written
+
+
+async def _write(kind: BoxKind, key: str, entries: list, instructions: str, model,
+                 store: BoxStore) -> bool:
+    """One box: nothing when it is current, else the conversation's next step. True when it wrote."""
+    box = store.get(kind.name, key)
+    digest = _digest(instructions)
+    step = plan(box, entries, digest)
+    if not isinstance(step, (Fresh, Append)):
+        return False
+    system = _system(instructions, key)
+    if not isinstance(step, Append) or box is None:
+        taken = _taken_over(kind, key, entries, system, digest, store)
+        if taken is not None:
+            store.put(kind.name, key, taken)
+            return True
+        messages = fresh_messages(system, entries)
+    else:
+        messages = appended_messages(box.messages, box.text, step.new)
+    try:
+        answer = await model.converse(_ROLE, messages, temperature=0, max_tokens=_MAX_TOKENS,
+                                      timeout=_TIMEOUT_S,
+                                      on_cost=call_costs.recorder(f"aibox-{kind.name}", key))
+    except Exception as e:
+        logger.warning("[aibox] could not write {} {}: {}", kind.name, key, e)
+        return False
+    text = prose(answer)
+    if not text:
+        logger.warning("[aibox] discarded a reply that is not prose for {} {}", kind.name, key)
+        return False
+    store.put(kind.name, key, Kept(text, clock.today().isoformat(), [fingerprint(e) for e in entries],
+                                   digest, messages))
+    return True
+
+
+def _taken_over(kind: BoxKind, key: str, entries: list, system: str, digest: str,
+                store: BoxStore) -> Kept | None:
+    """The box made from the wiki's paragraph for `key`, when the month is the one it was written from."""
+    if store.summaries is None or store.get(kind.name, key) is not None:
+        return None
+    text, written = wiki_paragraph(store.summaries, key, month_digest(entries))
+    if not text:
+        return None
+    return Kept(text, written, [fingerprint(e) for e in entries], digest,
+                fresh_messages(system, entries))
+
+
+def _digest(instructions: str) -> str:
+    return hashlib.sha256(instructions.encode("utf-8")).hexdigest()
+
+
+def _system(instructions: str, key: str) -> str:
+    """The instructions with the box's key, the family's names and its language filled in."""
+    language = LANGUAGES.get(language_code(os.environ.get("LANGUAGE") or ""),
+                             "the language the entries are written in")
+    return instructions.format(key=key, language=language, people=", ".join(known_names()) or "unknown")
