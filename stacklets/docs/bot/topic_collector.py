@@ -73,7 +73,8 @@ What does it not do?
     command. A link joins the group like a line. It does not file:
     `file_group` does. A group of fewer than `MIN_WORDS` words (`group_links`) and no
     photo, voice message, file or link is let go without filing ("ok",
-    "👍").
+    "👍"), unless its person ended it with "--", which means keep this: then
+    any words are filed, and "--" alone files nothing.
 
 With the room turned back to `single`, `run` files every group that is still open.
 It ignores the window, because no new message can close the group.
@@ -324,7 +325,8 @@ class TopicCollector:
         wait = room["back_off"].get(first)
         if wait and now_ms < wait["next_try_ms"]:
             return False
-        if not too_little(messages):
+        kept = bool(set(group["ids"]) - {m["event_id"] for m in messages})  # the "--" is in ids only
+        if not too_little(messages, kept=kept):
             try:
                 done = await self._file_group(room_id, messages)
             except Exception as e:

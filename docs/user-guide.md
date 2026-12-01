@@ -239,7 +239,7 @@ For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue 
 - A link is part of the note. The archivist also keeps the link as a bookmark of the topic, with the words you sent with it. The note lists the link under "To read".
 - Links with only a few words ("and this one") are kept as bookmarks only, without a note.
 - A question that ends in "?", a message that names the archivist and a message in a thread are not part of a note. The archivist answers them at once, as before.
-- A few words alone ("ok", "thanks") are not filed.
+- A few words alone ("ok", "thanks") are not filed. End them with `--` to keep them as a note.
 - To change a line before the note is filed, edit the message. The note gets the new words.
 
 ---

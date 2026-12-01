@@ -484,18 +484,45 @@ async def test_a_message_that_mentions_the_archivist_joins_no_group(archivist, m
 # ── 8: too little to keep ────────────────────────────────────────────────
 
 
-async def test_a_group_of_a_few_words_and_no_media_files_nothing_and_is_let_go(
-        archivist, memory):
-    """Given the route on, when Marge sends "ok", "👍" and "--", then
-    nothing is filed and the collector holds none of them any more."""
+async def test_a_few_words_and_nothing_else_are_let_go_after_the_pause(archivist, memory):
+    """Given the route on, when Marge sends "ok" and "👍" and the window
+    passes, then nothing is filed and the collector holds neither."""
     room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
 
     await archivist._on_text(room, said("$ok", MARGE, "ok", T0))
     await archivist._on_text(room, said("$thumb", MARGE, "👍", T0 + MINUTE))
-    await archivist._on_text(room, said("$end", MARGE, "--", T0 + 2 * MINUTE))
+    await archivist._topics.run(T0 + 2 * MINUTE + 30 * MINUTE)
 
     assert files_in(memory, QUILT_NOTES) == []
-    assert not any(archivist._topics.holds(QUILT, e) for e in ("$ok", "$thumb", "$end"))
+    assert not any(archivist._topics.holds(QUILT, e) for e in ("$ok", "$thumb"))
+
+
+async def test_a_few_words_closed_by_the_marker_are_filed(archivist, memory):
+    """Given the route on, when Marge sends "Kite festival Sunday" and then
+    "--", then one note holds that text, the notice for the first message
+    follows and the collector no longer holds the group."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+
+    await archivist._on_text(room, said("$kite", MARGE, "Kite festival Sunday", T0))
+    assert files_in(memory, QUILT_NOTES) == []
+    await archivist._on_text(room, said("$end", MARGE, "--", T0 + MINUTE))
+
+    [path] = files_in(memory, QUILT_NOTES)
+    assert ids_of(memory, path) == ["$kite"]
+    assert "Kite festival Sunday" in memory.text(path)
+    assert archivist.chat.notices == [(QUILT, "$kite")]
+    assert not archivist._topics.holds(QUILT, "$kite")
+
+
+async def test_the_marker_alone_files_nothing(archivist, memory):
+    """Given the route on, when Marge sends only "--", then nothing is
+    filed and no empty note is made."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+
+    await archivist._on_text(room, said("$end", MARGE, "--", T0))
+
+    assert files_in(memory, QUILT_NOTES) == []
+    assert archivist.chat.notices == []
 
 
 # ── 9: edits ─────────────────────────────────────────────────────────────

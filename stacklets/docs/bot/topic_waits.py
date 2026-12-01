@@ -64,13 +64,21 @@ def waiting(room: dict) -> list[dict]:
             *(m for group in room.get("closed", []) for m in group["messages"])]
 
 
-def too_little(messages: list[dict]) -> bool:
-    """A group of only a few words and no photo, voice message, file or link."""
+def too_little(messages: list[dict], *, kept: bool = False) -> bool:
+    """A group of only a few words and no photo, voice message, file or link.
+
+    `kept` is True when the person ended the group with "--": that marker
+    means keep this, so any words are enough, and a group with no words at
+    all is still nothing to file.
+
+        too_little([{"kind": "text", "body": "ok"}])             # True
+        too_little([{"kind": "text", "body": "ok"}], kept=True)  # False
+    """
     if any(m["kind"] != "text" for m in messages) or links_of(messages):
         return False
     words = sum(len(m.get("body", "").split()) for m in messages
                 if not is_close_marker(m.get("body", "")))
-    return words < MIN_WORDS
+    return words == 0 if kept else words < MIN_WORDS
 
 
 def next_wait(wait: dict | None, now_ms: int) -> dict:
