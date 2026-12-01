@@ -732,8 +732,9 @@ class ArchivistBot(MicroBot):
             # Same per-room welcome the bot posted on first encounter
             # -- the user re-reads exactly what fits where they asked.
             entries = (await self.get_room_config(room.room_id)).get("entries", "single")
+            link = await self._rooms.topic_page_link(room)
             await self._send(
-                room.room_id, self._rooms.welcome_text_for(room, ctx, entries), reply_to)
+                room.room_id, self._rooms.welcome_text_for(room, ctx, entries, link), reply_to)
         # `(` and `scan` open a multi-page session and accept an
         # optional caption inline: `( neue Personalausweise`. The
         # caption rides through to classify alongside any per-page

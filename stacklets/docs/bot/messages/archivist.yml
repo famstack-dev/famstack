@@ -206,20 +206,20 @@ en:
 
     **Ready to try? Drop a document here and let's see it in action!**
   welcome_topic_grouped: |
-    📁 **Hi! I'm Archivist.** I keep what you send in this room under the topic **{display}**.
+    📁 **Hi! I'm Archivist.** This room is for everything about **{display}**: notes, links, photos and files. I keep it all sorted on one page for this topic, so you find it again later and can ask me about it.
 
     **How it works:**
 
-    - ✍️ Send a few messages in a row: text, links, photos, voice memos. I keep them together as one entry.
-    - ✅ Done? Send `--` (two dashes). Or just stop: after {minutes} minutes without a new message, I file the entry myself.
+    - ✍️ Send a few messages in a row: text, links, photos, voice memos. I make one entry of them: a note with a title that holds all of them.
+    - ✅ Want the next messages as a separate entry? Send `--` (two dashes) to close this one. After {minutes} minutes without a new message, I close it myself.
     - 👀 on your first message means I am still collecting. ✅ means the entry is filed.
     - 🔍 Questions about this topic: start with my name, for example `Archivist, how did we pack the trunk last trip?`
 
-    You find every entry on the wiki page **{display}**.
+    {page}
 
-    Rather have each message filed on its own? Send `!config entries single`.
+    Rather have each message filed immediately and on its own? Send `!config entries single`.
   welcome_topic_single: |
-    📁 **Hi! I'm Archivist.** I keep what you send in this room under the topic **{display}**.
+    📁 **Hi! I'm Archivist.** This room is for everything about **{display}**: notes, links, photos and files. I keep it all sorted on one page for this topic, so you find it again later and can ask me about it.
 
     **How it works:**
 
@@ -230,12 +230,15 @@ en:
     - 📸 **A letter with several pages:** send `(`, then the pages as photos, then `)`. I make one document of them.
     - 🔍 **Questions about this topic:** start with my name, for example `Archivist, how did we pack the trunk last trip?`
 
-    You find everything on the wiki page **{display}**.
+    {page}
+  welcome_topic_page: "📄 Here is the page for this topic: [{display}]({link}). It fills up with what you send here."
+  welcome_topic_wiki_grouped: "You find every entry on the wiki page **{display}**."
+  welcome_topic_wiki_single: "You find everything on the wiki page **{display}**."
   welcome_topic_single_hint: "Want several messages kept as one entry? Send `!config entries grouped`."
   entries_switched_grouped: |
     ✅ **Done: this room now keeps several messages as one entry.**
 
-    Send a few messages in a row. When you are done, send `--` (two dashes), or wait {minutes} minutes. Then I file them as one entry.
+    Send a few messages in a row. When you are done, send `--` (two dashes), or wait {minutes} minutes. Then I file them as one entry: a note with a title that holds all of them.
 
     To file each message on its own again: `!config entries single`
   entries_switched_single: |
@@ -500,20 +503,20 @@ de:
 
     **Bereit zum Testen? Wirf einfach ein Dokument hier rein!**
   welcome_topic_grouped: |
-    📁 **Hallo, ich bin Archivist.** Was du in diesem Raum schickst, lege ich unter dem Thema **{display}** ab.
+    📁 **Hallo, ich bin Archivist.** Dieser Raum ist für alles zum Thema **{display}**: Notizen, Links, Fotos und Dateien. Ich lege alles geordnet auf einer Seite zu diesem Thema ab. So findest du es später wieder und kannst mich danach fragen.
 
     **So geht's:**
 
-    - ✍️ Schick ein paar Nachrichten hintereinander: Text, Links, Fotos, Sprachnachrichten. Ich mache daraus einen Eintrag.
-    - ✅ Fertig? Schick `--` (zwei Striche). Oder hör einfach auf: Nach {minutes} Minuten ohne neue Nachricht lege ich den Eintrag selbst ab.
+    - ✍️ Schick ein paar Nachrichten hintereinander: Text, Links, Fotos, Sprachnachrichten. Ich mache daraus einen Eintrag: eine Notiz mit Titel, in der alles beisammen ist.
+    - ✅ Die nächsten Nachrichten sollen ein eigener Eintrag werden? Schick `--` (zwei Striche), dann schließe ich diesen ab. Nach {minutes} Minuten ohne neue Nachricht schließe ich ihn selbst.
     - 👀 an deiner ersten Nachricht heißt: Ich sammle noch. ✅ heißt: Der Eintrag ist abgelegt.
     - 🔍 Fragen zum Thema: Fang mit meinem Namen an, zum Beispiel `Archivist, wie haben wir letztes Mal die Kisten gepackt?`
 
-    Alle Einträge findest du auf der Wiki-Seite **{display}**.
+    {page}
 
-    Lieber jede Nachricht einzeln ablegen? Schick `!config entries single`.
+    Lieber jede Nachricht sofort und einzeln ablegen? Schick `!config entries single`.
   welcome_topic_single: |
-    📁 **Hallo, ich bin Archivist.** Was du in diesem Raum schickst, lege ich unter dem Thema **{display}** ab.
+    📁 **Hallo, ich bin Archivist.** Dieser Raum ist für alles zum Thema **{display}**: Notizen, Links, Fotos und Dateien. Ich lege alles geordnet auf einer Seite zu diesem Thema ab. So findest du es später wieder und kannst mich danach fragen.
 
     **So geht's:**
 
@@ -524,12 +527,15 @@ de:
     - 📸 **Ein Brief mit mehreren Seiten:** Schick `(`, dann die Seiten als Fotos, dann `)`. Ich mache ein Dokument daraus.
     - 🔍 **Fragen zum Thema:** Fang mit meinem Namen an, zum Beispiel `Archivist, wie haben wir letztes Mal die Kisten gepackt?`
 
-    Alles findest du auf der Wiki-Seite **{display}**.
+    {page}
+  welcome_topic_page: "📄 Hier ist die Seite zu diesem Thema: [{display}]({link}). Sie füllt sich mit dem, was du hier schickst."
+  welcome_topic_wiki_grouped: "Alle Einträge findest du auf der Wiki-Seite **{display}**."
+  welcome_topic_wiki_single: "Alles findest du auf der Wiki-Seite **{display}**."
   welcome_topic_single_hint: "Mehrere Nachrichten als einen Eintrag ablegen? Schick `!config entries grouped`."
   entries_switched_grouped: |
     ✅ **Erledigt: Dieser Raum fasst jetzt mehrere Nachrichten zu einem Eintrag zusammen.**
 
-    Schick ein paar Nachrichten hintereinander. Bist du fertig, schick `--` (zwei Striche) oder warte {minutes} Minuten. Dann lege ich sie als einen Eintrag ab.
+    Schick ein paar Nachrichten hintereinander. Bist du fertig, schick `--` (zwei Striche) oder warte {minutes} Minuten. Dann lege ich sie als einen Eintrag ab: eine Notiz mit Titel, in der alles beisammen ist.
 
     Wieder jede Nachricht einzeln ablegen: `!config entries single`
   entries_switched_single: |

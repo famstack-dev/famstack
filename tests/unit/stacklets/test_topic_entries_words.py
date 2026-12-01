@@ -81,7 +81,7 @@ async def test_a_new_topic_room_starts_grouped_and_says_how_it_works(tmp_path, m
 
     assert bot.room_configs[QUILT] == {"entries": "grouped"}
     [welcome] = bot.sent
-    assert "Send `--` (two dashes)" in welcome and "after 20 minutes" in welcome
+    assert "Send `--` (two dashes)" in welcome and "After 20 minutes" in welcome
     assert "**Quilt for Lisa**" in welcome and "`(`" not in welcome
 
 
@@ -201,3 +201,83 @@ async def test_the_language_option_keeps_its_generic_reply(tmp_path, monkeypatch
     bot = make_bot(tmp_path, monkeypatch, posted_in=(QUILT,))
     await config_command(bot, topic_room(), "!config language en")
     assert "is now" in bot.sent[0] and "language" in bot.sent[0]
+
+
+async def test_the_grouped_welcome_says_what_the_room_is_for_and_what_an_entry_is(tmp_path, monkeypatch):
+    """Given a new topic room, when the archivist greets it, then the welcome
+    opens with the room's purpose, defines one entry, and offers filing
+    immediately and on its own."""
+    bot = make_bot(tmp_path, monkeypatch)
+    await join(bot, topic_room())
+    [welcome] = bot.sent
+    assert "This room is for everything about **Quilt for Lisa**" in welcome
+    assert "a note with a title that holds all of them" in welcome
+    assert "filed immediately and on its own? Send `!config entries single`" in welcome
+
+
+async def test_help_in_a_single_room_opens_with_the_room_purpose(tmp_path, monkeypatch):
+    bot = make_bot(tmp_path, monkeypatch, posted_in=(QUILT,))
+    await say_help(bot, topic_room())
+    assert "This room is for everything about **Quilt for Lisa**" in bot.sent[0]
+
+
+async def test_switching_to_grouped_says_what_one_entry_is(tmp_path, monkeypatch):
+    bot = make_bot(tmp_path, monkeypatch, posted_in=(QUILT,))
+    await config_command(bot, topic_room(), "!config entries grouped")
+    assert "as one entry: a note with a title that holds all of them" in bot.sent[0]
+
+
+async def test_the_german_texts_say_what_the_room_is_for_and_what_an_entry_is(tmp_path, monkeypatch):
+    bot = make_bot(tmp_path, monkeypatch, language="de")
+    room = topic_room("Thema: Quilt für Lisa")
+    await join(bot, room)
+    await config_command(bot, room, "!config entries grouped")
+    welcome, switched = bot.sent
+    assert "Dieser Raum ist für alles zum Thema" in welcome
+    assert "eine Notiz mit Titel, in der alles beisammen ist" in welcome
+    assert "sofort und einzeln ablegen" in welcome
+    assert "eine Notiz mit Titel, in der alles beisammen ist" in switched
+
+
+HOME = "https://home.example.org/go"
+
+
+async def test_the_welcomes_link_the_topic_page_when_the_home_address_is_known(tmp_path, monkeypatch):
+    """Given a home address, then the grouped welcome and the single `help` link the topic
+    page, the address the filed notice opens."""
+    bot = make_bot(tmp_path, monkeypatch, posted_in=())
+    bot.link_base_url = HOME
+    await join(bot, topic_room())
+    [welcome] = bot.sent
+    assert f"[Quilt for Lisa]({HOME}/topic/marge/quilt-for-lisa)" in welcome
+    assert "wiki page" not in welcome
+
+    single = make_bot(tmp_path, monkeypatch, posted_in=(QUILT,))
+    single.link_base_url = HOME
+    await say_help(single, topic_room())
+    assert f"[Quilt for Lisa]({HOME}/topic/marge/quilt-for-lisa)" in single.sent[0]
+    assert "wiki page" not in single.sent[0]
+
+
+async def test_the_welcomes_name_the_wiki_page_when_no_home_address_is_known(tmp_path, monkeypatch):
+    bot = make_bot(tmp_path, monkeypatch)
+    await join(bot, topic_room())
+    assert "wiki page **Quilt for Lisa**" in bot.sent[0] and "](" not in bot.sent[0]
+
+
+async def test_the_german_welcome_links_the_topic_page(tmp_path, monkeypatch):
+    bot = make_bot(tmp_path, monkeypatch, language="de")
+    bot.link_base_url = HOME
+    await join(bot, topic_room("Thema: Quilt für Lisa"))
+    welcome = bot.sent[0]
+    assert f"Hier ist die Seite zu diesem Thema: [Quilt für Lisa]({HOME}/topic/marge/quilt-fur-lisa)" in welcome
+
+
+async def test_the_welcome_of_a_two_person_room_links_the_shared_topic_page(tmp_path, monkeypatch):
+    """Given a topic room with two people, then the link is the shared topic's page."""
+    bot = make_bot(tmp_path, monkeypatch)
+    bot.link_base_url = HOME
+    room = topic_room()
+    room.users = {BOT: 0, MARGE: 0, "@homer:simpson": 0}
+    await join(bot, room)
+    assert f"[Quilt for Lisa]({HOME}/topic/family/quilt-for-lisa)" in bot.sent[0]

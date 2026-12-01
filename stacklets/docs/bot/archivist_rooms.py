@@ -35,6 +35,7 @@ from loguru import logger
 from stack.bot import RoomContext
 from stack.cards.links import topic_card
 from stack.cards.lookup import renamed_topic
+from stack.links import go_topic, public
 from stack.vault import RESERVED_TOPIC_IDS
 
 from .archivist_entries_texts import topic_welcome
@@ -43,6 +44,7 @@ from .pipeline import DEFAULT_LANGUAGE
 from .topic_rooms import (
     TopicBinding,
     binding_from_state,
+    bucket_for_scope,
     is_reserved,
     make_room_state,
     parse_topic_name,
@@ -468,7 +470,28 @@ class ArchivistRooms:
         return "capture"
 
 
-    def welcome_text_for(self, room, ctx, entries: str = "single") -> str:
+    async def topic_page_link(self, room) -> str:
+        """The address of the room's topic page, or "" when there is none.
+
+        It is the address the filed notice opens, without an entry. The
+        bucket comes from the room's binding when it has one, else from the
+        room's name and members as the first filing would bind it, because
+        the welcome comes before any binding. With no home address, or a
+        room that is no topic room, there is no link."""
+        parsed = parse_topic_name(self._display_name(room))
+        if parsed is None or not self._bot.link_base_url:
+            return ""
+        binding = binding_from_state(await self._read_topic_state(room.room_id))
+        if binding is not None:
+            bucket = binding.bucket
+        else:
+            scope = scope_from_members(self.count_humans(room))
+            owner = self.scope_owner_localpart(room, "", scope)
+            bucket = bucket_for_scope(parsed.slug, scope, sender_localpart=owner,
+                                      shared_bucket=self._bot.shared_bucket)
+        return public(go_topic(bucket), self._bot.link_base_url)
+
+    def welcome_text_for(self, room, ctx, entries: str = "single", link: str = "") -> str:
         """Render the welcome text for this room's kind, filling vars.
 
         The documents and personal variants reuse the existing welcome
@@ -482,7 +505,7 @@ class ArchivistRooms:
         if kind == "topic" and parsed is not None:
             return topic_welcome(
                 self._bot.language, entries,
-                display=parsed.display_name, minutes=self._bot.topic_window_minutes)
+                display=parsed.display_name, minutes=self._bot.topic_window_minutes, link=link)
         if kind == "documents":
             return self._bot.t(
                 "welcome_documents",
@@ -570,5 +593,5 @@ class ArchivistRooms:
             return
         self._welcomed_rooms.add(room_id)
         entries = await self._start_topic_room_grouped(room, ctx)
-        text = self.welcome_text_for(room, ctx, entries)
+        text = self.welcome_text_for(room, ctx, entries, await self.topic_page_link(room))
         await self._bot._send(room_id, text)
