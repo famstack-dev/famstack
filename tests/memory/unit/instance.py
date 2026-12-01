@@ -472,13 +472,14 @@ class RunningMemory:
                           capture_output=True).returncode != 0:
             git(self.brain, "push", "-q", CURATOR_REMOTE, "main")
 
-    def curators_loop(self, step: str, *, timeout: float = 600) -> str:
+    def curators_loop(self, step: str, *, timeout: float = 600, quiet_secs: str = "0") -> str:
         """The curator's loop (`curator.Cycle`) taking `step` in a process of
         its own, with the environment its container has; what it logged.
 
         `boot` is its start; `turns` is turn after turn until it is quiet:
         the memory mirrored, its views compiled to the head with the model,
-        nothing running; `night` asks for the nightly sweep, as `stack
+        nothing running; `forced` is `turns` where the turns taken while boxes are written ask for
+        a compile at once; `night` asks for the nightly sweep, as `stack
         memory wiki update --all` does, then turns until quiet, and fails
         unless the night worked. The quiet window is set to nothing, as
         `[memory]` can set it, and the nightly sweep runs only when asked.
@@ -486,7 +487,7 @@ class RunningMemory:
         takes minutes per page."""
         self.for_the_curators_loop()
         environ = {**_curator_environ(self.root, self, model=self.model),
-                   "WIKI_REBUILD_QUIET_SECS": "0", "WIKI_NIGHTLY": "",
+                   "WIKI_REBUILD_QUIET_SECS": quiet_secs, "WIKI_NIGHTLY": "",
                    **({"STACK_TODAY": self.today} if self.today else {})}
         done = subprocess.run([sys.executable, "-s", str(_CURATORS_LOOP), str(_REPO), step],
                               env=environ, capture_output=True, text=True, timeout=timeout)
@@ -576,6 +577,7 @@ def _curator_environ(root: Path, host: RunningMemory, *, model: str) -> dict[str
             "PYTHONPATH": str(_REPO / "lib"),
             "BRAIN_REPO_DIR": str(data / "brain"), "MEDIA_ARCHIVE_DIR": str(data / "media"),
             "CURATOR_STATE_DIR": str(data / "curator"), "DIARY_STATE_DIR": str(data / "diary"),
+            "AIBOX_STATE_DIR": str(data / "aibox"),
             "TRANSCRIPT_DIR": str(root / "core" / "transcripts"),
             "MATRIX_HOMESERVER": NOWHERE, "WHISPER_URL": NOWHERE, "TIMEZONE": "UTC", "TZ": "UTC",
             "CODE_URL": NOWHERE, "OPENAI_URL": model, "OPENAI_KEY": "k",

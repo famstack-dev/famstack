@@ -16,117 +16,29 @@ row, to show that.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import date, datetime
+from datetime import date
 
 import pytest
 
-from stacklets.memory.bot.diary.card import Card, files
-from stacklets.memory.bot.diary.entries import Entry
-from stacklets.memory.bot.diary.sources import sources_of_parts
-from tests.dashboard_host import DashboardHost
-from tests.memory.unit.diary_cards import with_parts
-from tests.memory.unit.instance import running_memory
-from tests.memory.unit.simpsons_cards import PEOPLE
 
-from .conftest import tools_server
-from .dsl import Browser, Page
+from .conftest import tools_server, TODAY, NOVEMBER, _month, month_app, opens, phone, text_of  # noqa: F401
+from .dsl import Browser
 
-PUBLIC_PORT = tools_server("access").PUBLIC_PORT
-TODAY = "2026-11-29"
-
-
-def _diary(entry_id: str, *, sender: str, sent: str, on: str, title: str, body: str = "Words.") -> dict[str, str]:
-    """The two files of the diary card `entry_id`, sent by `sender` at the ISO
-    time `sent`, about the day `on`."""
-    at = round(datetime.fromisoformat(sent).timestamp() * 1000)
-    entry = with_parts(Entry(on=date.fromisoformat(on), confidence="sent", basis="", kind="text",
-                             sender=sender, body=body, at=at, event_ids=[f"${entry_id}"]))
-    card = Card(entry_id=entry_id, on=entry.on, kind="text", title=title, card_id=f"diary-{entry_id}",
-                sources=sources_of_parts(entry.parts, media={}), confidence="sent")
-    return files(card, bucket="family")
-
-
-def _month(month: str, rows: list[tuple[str, str, str, str]]) -> dict[str, str]:
-    """Diary cards in `month` (`2026-11`): (entry id, sender, day of the month, title)."""
-    out: dict[str, str] = {}
-    for entry_id, sender, day, title in rows:
-        on = f"{month}-{day}"
-        out |= _diary(entry_id, sender=sender, sent=f"{on}T09:00:00+01:00", on=on, title=title)
-    return out
-
-
-NOVEMBER = [("n1", "homer", "03", "Lunch"), ("n2", "homer", "03", "Hat"), ("n3", "bart", "09", "Skate"),
-            ("n4", "marge", "12", "Pie night"), ("n5", "homer", "15", "Donuts"),
-            ("n6", "marge", "20", "Tooth"), ("n7", "bart", "22", "Detention"),
-            ("n8", "lisa", "25", "Chess"), ("n9", "lisa", "28", "First recital")]
-
-
-def _people() -> dict[str, str]:
-    return dict(PEOPLE)
-
-
-def _filled() -> dict[str, str]:
-    return (_people() | _month("2026-11", NOVEMBER) | _month("2026-09", [("s1", "marge", "20", "Picnic")])
-            | _month("2019-06", [("y1", "marge", "04", "Old memory")]))
-
-
-@pytest.fixture(scope="module")
-def filled(tmp_path_factory):
-    with pytest.MonkeyPatch.context() as clock, \
-            running_memory(tmp_path_factory.mktemp("diary-page"), _filled(), seeded_at="2026-11-29T10:00:00") as run:
-        clock.setenv("STACK_TODAY", TODAY)
-        yield run
-
-
-@pytest.fixture(scope="module")
-def empty(tmp_path_factory):
-    with running_memory(tmp_path_factory.mktemp("diary-page-empty"), _people(),
-                        seeded_at="2026-11-29T10:00:00") as run:
-        yield run
-
-
-@pytest.fixture
-def host(tmp_path, monkeypatch):
-    stand_in = DashboardHost.in_state("services", root=tmp_path / "instance")
-    monkeypatch.setenv("STACK_API_HOST", "127.0.0.1")
-    monkeypatch.setenv("STACK_API_PORT", str(stand_in.serve()))
-    yield stand_in
-    stand_in.close()
-
-
-def _app(memory, monkeypatch):
-    monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
-    monkeypatch.setenv("TIMEZONE", "UTC")
-    return tools_server("server").app
-
-
-def phone(app, *, language: str = "en") -> Browser:
-    return Browser(app, listener=PUBLIC_PORT, host="192.168.1.20:42000", language=language, person="marge")
-
-
-def opens(browser: Browser, path: str) -> Page:
-    page = browser.opens(path)
-    assert page.status == 200, page
-    return page
 
 
 @pytest.fixture
 def diary(filled, host, monkeypatch) -> Iterator[Browser]:
-    yield phone(_app(filled, monkeypatch))
+    yield phone(month_app(filled, monkeypatch))
 
 
 @pytest.fixture
 def german(filled, host, monkeypatch) -> Iterator[Browser]:
-    yield phone(_app(filled, monkeypatch), language="de")
+    yield phone(month_app(filled, monkeypatch), language="de")
 
 
 @pytest.fixture
 def nothing(empty, host, monkeypatch) -> Iterator[Browser]:
-    yield phone(_app(empty, monkeypatch))
-
-
-def text_of(page: Page, part: str) -> str:
-    return " ".join(page.texts(part))
+    yield phone(month_app(empty, monkeypatch))
 
 
 # ── 1. The head ───────────────────────────────────────────────────────────
@@ -223,7 +135,7 @@ def test_an_empty_diary_without_a_server_name_has_no_button(empty, monkeypatch):
     button does not."""
     monkeypatch.setenv("STACK_API_HOST", "127.0.0.1")
     monkeypatch.setenv("STACK_API_PORT", "9")
-    page = opens(phone(_app(empty, monkeypatch)), "/memory/diary")
+    page = opens(phone(month_app(empty, monkeypatch)), "/memory/diary")
 
     assert "There is no wrong way to use it. Press record." in page.text
     assert not any("Memories room" in text for text, _ in page.links())

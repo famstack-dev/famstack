@@ -94,6 +94,7 @@ services:
       WIKI_INPUT_DIR: /data/memory/wiki
       CURATOR_STATE_DIR: /data/memory/curator
       DIARY_STATE_DIR: /data/memory/diary
+      AIBOX_STATE_DIR: /data/memory/aibox
       # The diary compiler reads the memories room and decodes its
       # recordings, so the curator needs the homeserver, whisper, and
       # the transcript cache the bots already fill.
