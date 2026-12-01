@@ -1,0 +1,14 @@
+/* The AI box: a teal box with a text an AI wrote, its label and its stamp. */
+.view { margin: 1rem 0 0; padding: 0.75rem 1rem 0.85rem; border: 1px solid rgba(61, 143, 160, 0.35);
+  border-left: 4px solid var(--secondary); border-radius: 10px; background: transparent; }
+.view-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.6rem; }
+.view-label { margin: 0; font: 500 0.7rem/1.6 var(--codeFont); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--secondary); display: inline-flex; gap: 0.35rem; align-items: center; }
+.view-stamp { font-size: 0.8rem; color: var(--gray); }
+/* The older text's stamp: its tip is one line above it, so it covers none of the text. A tap opens it
+   through the script's `.open`, not through :focus, which a second tap would not close. */
+.view-newer { position: relative; font-size: 0.8rem; color: var(--gray); cursor: help; border-bottom: 1px dotted currentColor; }
+.view-newer .tip { display: none; position: absolute; bottom: 1.6em; left: 0; z-index: 5; white-space: nowrap;
+  padding: 0.25rem 0.5rem; border-radius: 6px; background: #1f2933; color: #fff; font-size: 0.8rem; line-height: 1.35; }
+.view-newer:hover .tip, .view-newer:focus-visible .tip, .view-newer.open .tip { display: block; }
+.view p.sum { margin: 0.35rem 0 0; }
