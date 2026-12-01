@@ -137,17 +137,23 @@ async def open_kind(card_type: str, reads: Reads, looking: Looking, *, language:
 
 
 async def open_diary(month: str, reads: Reads, looking: Looking, *, language: str, never_set_up: NeverSetUp,
-                     chat_server: ChatServer) -> Answer:
+                     chat_server: ChatServer, ai_plan: AiPlan | None = None) -> Answer:
     """`/memory/diary` (the newest month with an entry) and
     `/memory/diary/<year>/<month>` (`month` as `2026-11`): one month of the
     family diary, each entry in full. A name that is no month is "not found"; a month without an
     entry is its page with no entry. An empty diary is its getting-started
-    text, whose button needs the chat's server name. So does an entry's link into the room."""
+    text, whose button needs the chat's server name. So does an entry's link into the room.
+    `ai_plan` is read as a topic's is, for the AI the month's box names, once the answer has a box."""
     server: list[str] = []
+    route = {"of": ""}
 
-    async def read_server(answer: dict) -> None:
-        """The server name, for at most `ai_route.READ_SECS`: a slow host then costs the page its
-        button or its links into the room, not seconds. Skipped for a month with no entry."""
+    async def read_more(answer: dict) -> None:
+        """What the answer needs besides the memory's reads. The AI route is read only for a month
+        whose box holds a text, so a month without one never waits on the host API. The server
+        name is read for at most `ai_route.READ_SECS`: a slow host then costs the page its button
+        or its links into the room, not seconds; it is skipped for a month with no entry."""
+        if (answer.get("box") or {}).get("text"):
+            route["of"] = await ai_route.read(ai_plan)
         if answer.get("months") and not answer.get("entries"):
             return
         try:
@@ -158,9 +164,10 @@ async def open_diary(month: str, reads: Reads, looking: Looking, *, language: st
     kept: dict = {}
     return await _open(f"diary/{month}" if month else "diary", addresses.diary(month),
                        lambda answer, context, mine: diary.sheet(
-                           answer, context, chat_server=server[0] if server else "", media=kept, zone=_zone()),
+                           answer, context, chat_server=server[0] if server else "", media=kept, zone=_zone(),
+                           route=route["of"]),
                        reads, looking, language=language, never_set_up=never_set_up,
-                       records=(_diary_media, kept), assets=("entry.css", "diary.css", "diary.js"), after=read_server)
+                       records=(_diary_media, kept), assets=("entry.css", "aibox.css", "diary.css", "aibox.js", "diary.js"), after=read_more)
 
 
 def _diary_media(answer: dict) -> list[str]:

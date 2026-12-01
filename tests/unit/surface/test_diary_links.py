@@ -18,8 +18,8 @@ from tests.memory.unit.instance import running_memory
 from tests.memory.unit.simpsons_cards import VAULT
 
 from .dsl import Browser
-from .test_diary_month_page import NOVEMBER, _month, _people, opens, phone, _app
-from .test_diary_month_page import host as month_host  # noqa: F401
+from .conftest import NOVEMBER, _month, _people, opens, phone, month_app
+from .conftest import host as month_host  # noqa: F401
 
 TODAY = "2026-11-29"
 ENTRY = "diary-n1"
@@ -48,17 +48,17 @@ def empty(tmp_path_factory):
 
 @pytest.fixture
 def diary(filled, month_host, monkeypatch) -> Browser:
-    return phone(_app(filled, monkeypatch))
+    return phone(month_app(filled, monkeypatch))
 
 
 @pytest.fixture
 def german(filled, month_host, monkeypatch) -> Browser:
-    return phone(_app(filled, monkeypatch), language="de")
+    return phone(month_app(filled, monkeypatch), language="de")
 
 
 @pytest.fixture
 def blank(empty, month_host, monkeypatch) -> Browser:
-    return phone(_app(empty, monkeypatch))
+    return phone(month_app(empty, monkeypatch))
 
 
 def menu_links(page) -> list[tuple[str, str]]:

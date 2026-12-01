@@ -103,13 +103,14 @@ def routes(app: FastAPI, *, reads: Callable[[Request], Reads], language: Callabl
     @app.get(f"{MEMORY_PREFIX}/diary", include_in_schema=False)
     async def diary_newest(request: Request):
         return answer(await open_diary("", reads(request), await _looking(request), language=language(request),
-                                       never_set_up=never_set_up, chat_server=chat_server))
+                                       never_set_up=never_set_up, chat_server=chat_server,
+                                       ai_plan=ai_plan))
 
     @app.get(f"{MEMORY_PREFIX}/diary/{{year}}/{{month}}", include_in_schema=False)
     async def diary_month(year: str, month: str, request: Request):
         return answer(await open_diary(f"{year}-{month}", reads(request), await _looking(request),
                                        language=language(request), never_set_up=never_set_up,
-                                       chat_server=chat_server))
+                                       chat_server=chat_server, ai_plan=ai_plan))
 
     @app.get(f"{MEMORY_PREFIX}/search", include_in_schema=False)
     async def search_memory(request: Request, q: str = ""):

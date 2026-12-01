@@ -17,8 +17,9 @@ A page reads the route once, through the host API's
 `stack ai recommended show`, which writes nothing. The read runs beside
 the page's own reads and gives up after `READ_SECS`: the route only
 changes a few words, so a host API that hangs never holds a page, it only
-makes ✦ say "Summarised by AI". The card page (`pages.open_card`) and a
-topic's page (`memory_home.graph_pages.open_topic`) both read it here.
+makes ✦ say "Summarised by AI". The card page (`pages.open_card`), a
+topic's page (`memory_home.graph_pages.open_topic`) and the diary's month
+(`memory_home.graph_pages.open_diary`, only when the month has a box) read it here.
 """
 
 from __future__ import annotations

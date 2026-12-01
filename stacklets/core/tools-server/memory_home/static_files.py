@@ -16,7 +16,7 @@ __all__ = ["asset", "STATIC_DIR"]
 STATIC_DIR = Path(__file__).parent / "static"
 # The pages' own files and what they are. Anything else under
 # `/memory/static` is not one.
-_ASSETS = {"home.css": "text/css", "topic.css": "text/css", "entry.css": "text/css", "diary.css": "text/css", "diary.js": "text/javascript", "home.js": "text/javascript", "topic.js": "text/javascript", "preview.js": "text/javascript",
+_ASSETS = {"home.css": "text/css", "topic.css": "text/css", "entry.css": "text/css", "diary.css": "text/css", "diary.js": "text/javascript", "aibox.css": "text/css", "aibox.js": "text/javascript", "home.js": "text/javascript", "topic.js": "text/javascript", "preview.js": "text/javascript",
            "search_layer.js": "text/javascript", "search_toggle.js": "text/javascript"}
 
 
