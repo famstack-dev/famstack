@@ -177,7 +177,7 @@ def waits(instance_dir: Path, fields: dict, *, home: str, language: str = "en") 
         *(f"- `{command}`: {what}" for command, what in replies)])
     page = "<br />".join([
         f"<strong>{html.escape(words['headline'])}</strong>",
-        words["detail"].format(device=html.escape(device), since=since,
+        words["detail"].format(device=html.escape(device), since=html.escape(since),
                                code=f"<strong>{shown}</strong>"), "",
         f'<a href="{html.escape(link)}">{words["allow"]}</a>', ""]
     ) + (f'<br />{html.escape(words["others"])}<ul>'
