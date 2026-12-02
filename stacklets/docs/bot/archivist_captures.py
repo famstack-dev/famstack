@@ -40,6 +40,8 @@ from stack.cards.sources import time_of_ms
 from stack.filing.vocabulary import RoomView
 from stack.links import go_card, public
 from stack.matrix.html import matrix_html
+from stack.message_groups.held import HeldMessage
+from stack.message_groups.links import link_of
 
 from .capture_pipeline import CaptureOutcome
 from .email_correction import EMAIL_PROVENANCE_SLUGS
@@ -52,7 +54,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .archivist_services import ArchivistServices
 
-__all__ = ["NO_MENTIONS", "ArchivistCaptures", "card_type", "guess_mime", "shown_in_chat"]
+__all__ = ["NO_MENTIONS", "ArchivistCaptures", "card_type", "shown_in_chat"]
 
 
 # Content key that says a message mentions nobody (`m.mentions`, Matrix
@@ -212,43 +214,41 @@ class ArchivistCaptures:
         }
 
 
-    async def capture_upload(
-        self, *, ctx: RoomContext, room_id: str, event, content: dict,
-        file_data: bytes, filename: str, caption: str,
+    async def capture_held(
+        self, message: HeldMessage, *, ctx: RoomContext, room_id: str,
+        data: bytes | None = None, attachment: dict | None = None,
     ) -> None:
-        """Capture an upload in a capture room: a PDF becomes a bookmark and
-        a photo a note, in the room's topic or the sender's bucket, linked
-        to the mxc URL and with a copy of the bytes in the media archive.
+        """File one held message by the route of its kind, with its reply.
 
-        A bot-posted email attachment (`dev.famstack.attachment`) is filed
-        on behalf of the source: the bot is not the person, and the card
-        carries the email's provenance tags. The bucket still comes from
-        the room's topic binding (e.g. a "Family Email" topic).
+        An upload (`data` is its bytes) goes to `capture_binary`: a PDF
+        becomes a bookmark and a photo a note, with a copy of the bytes in
+        the media archive. A link goes to `capture_url`, with the words
+        around it as the hint. Any other text or a voice message goes to
+        `capture_text`. Direct filing and a group of one message call it,
+        so both answer alike.
+
+        A bot-posted email attachment (`attachment` is its
+        `dev.famstack.attachment` block) is filed on behalf of the source:
+        the bot is not the person, and the card carries the email's
+        provenance tags.
         """
-        attach = content.get(self._bot.ATTACHMENT_KEY)
-        bot_attachment = isinstance(attach, dict)
-        extra_seed_topics = None
-        if bot_attachment:
-            extra_seed_topics = ["email"]
-            frm = (attach.get("from") or "").strip()
-            if frm:
-                extra_seed_topics.append(f"Sender: {frm}")
-        await self.capture_binary(
-            ctx=ctx,
-            room_id=room_id,
-            file_data=file_data,
-            mime=content.get("info", {}).get("mimetype")
-                 or guess_mime(filename, content.get("msgtype", "")),
-            filename=filename,
-            source_uri=content["url"],
-            sender_mxid=event.sender,
-            capture_id=event.event_id,
-            reply_to=event.event_id,
-            default_person=not bot_attachment,
-            extra_seed_topics=extra_seed_topics,
-            captured_ts=getattr(event, "server_timestamp", 0) or 0,
-            caption=caption,
-        )
+        sender, event_id = message.sender, message.event_id
+        if data is not None:
+            frm = ((attachment or {}).get("from") or "").strip()
+            await self.capture_binary(
+                ctx=ctx, room_id=room_id, file_data=data, mime=message.mime,
+                filename=message.filename, source_uri=message.url, sender_mxid=sender,
+                capture_id=event_id, reply_to=event_id, default_person=attachment is None,
+                extra_seed_topics=["email", *([f"Sender: {frm}"] if frm else [])] if attachment is not None else None,
+                captured_ts=message.ts, caption=message.caption)
+        elif link := link_of(message.body):
+            await self.capture_url(room_id, link.url, sender, event_id, ctx=ctx,
+                                   capture_id=event_id, user_hint=link.hint)
+        else:
+            await self.capture_text(
+                room_id, message.body, sender, event_id, ctx=ctx, capture_id=event_id,
+                transcribed=message.kind == "voice", sent_at=time_of_ms(message.ts),
+                caption=message.caption)
 
     async def capture_binary(
         self, *, ctx: RoomContext, room_id: str, file_data: bytes, mime: str,
@@ -501,38 +501,3 @@ def _is_provenance_tag(tag: str) -> bool:
 
 
 # ── An upload's type ────────────────────────────────────────────────────────
-
-_MIME_BY_EXT = {
-    "pdf": "application/pdf",
-    "jpg": "image/jpeg", "jpeg": "image/jpeg",
-    "png": "image/png",
-    "heic": "image/heic", "heif": "image/heif",
-    "webp": "image/webp",
-    "tiff": "image/tiff", "tif": "image/tiff",
-    "md": "text/markdown", "markdown": "text/markdown",
-    "txt": "text/plain",
-    # Voice messages: Element and most Matrix clients upload Opus-in-OGG
-    # for the in-app voice recorder; mp3 / m4a / wav cover files attached
-    # from elsewhere. Element X uses .ogg specifically.
-    "ogg": "audio/ogg", "oga": "audio/ogg", "opus": "audio/ogg",
-    "mp3": "audio/mpeg",
-    "m4a": "audio/mp4", "mp4a": "audio/mp4",
-    "wav": "audio/wav",
-    "webm": "audio/webm",
-}
-
-
-def guess_mime(filename: str, msgtype: str) -> str:
-    """Best-effort MIME from filename extension, with msgtype as a
-    fallback ("m.image" → image/jpeg). Used when the upload event
-    omits `content.info.mimetype`, which happens on some clients.
-
-        >>> guess_mime("Zeugnis.pdf", "m.file")
-        'application/pdf'
-    """
-    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    if ext in _MIME_BY_EXT:
-        return _MIME_BY_EXT[ext]
-    if msgtype == "m.image":
-        return "image/jpeg"
-    return "application/octet-stream"

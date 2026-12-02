@@ -44,7 +44,8 @@ async def send(archivist, room, kind: str, event_id: str, words: str = "") -> No
         await archivist._on_text(room, said(event_id, MARGE, words, T0))
     elif kind == "voice":
         await archivist._on_text(room, said(event_id, MARGE, words, T0,
-                                            content={voice.TRANSCRIPT_KEY: {"id": "t1"}}))
+                                            content={voice.TRANSCRIPT_KEY: {"id": "t1", "filename": "memo.m4a",
+                                                                            "body": "For the quilt shop run"}}))
     elif kind == "photo":
         await archivist._on_file(room, photo(event_id, MARGE, T0, caption=words))
     else:

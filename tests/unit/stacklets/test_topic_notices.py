@@ -25,7 +25,7 @@ from stack.bot import CHECK, EYES
 from stack.message_groups.held import HeldMessage
 from stacklets.docs.bot.topic_room.desk import WAITING, file_topic_group
 from tests.unit.stacklets.topic_room_archivist import (  # noqa: F401  (fixtures)
-    ALONE, BLUE, BORDER, MARGE, MINUTE, QUILT, T0, Matrix, bots, build, join, memory, photo, said,
+    ALONE, BLUE, BORDER, MARGE, MINUTE, QUILT, T0, Matrix, bots, build, files_in, join, memory, photo, said,
 )
 
 NOTICE_TYPE = "m.room.message"
@@ -229,6 +229,21 @@ async def test_a_group_of_only_links_keeps_the_notice_of_each_bookmark(
     assert posts.eyes_left() == []
 
 
+async def test_a_group_of_only_links_files_no_note_for_the_words_between(
+        memory, tmp_path, bots):
+    """Given Marge sends "look", then a link, then "--", then the link is
+    filed as a bookmark and the word is dropped: no note, one notice."""
+    bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
+
+    await bot._on_text(room, said("$w1", MARGE, "look", T0))
+    await bot._on_text(room, said("$k1", MARGE, "https://quilting-corner.example/binding", T0 + 1000))
+    await bot._on_text(room, said("$end", MARGE, "--", T0 + MINUTE))
+
+    assert len(posts.notices) == 1
+    assert posts.notices[0]["to"] == "$k1"
+    assert not files_in(memory, r"^marge/quilt-for-lisa/notes/")
+
+
 # ── 4: no window ─────────────────────────────────────────────────────────
 
 
@@ -282,8 +297,8 @@ def test_the_grouped_welcome_names_the_waiting_sign_in_both_languages(memory, tm
 async def test_a_held_message_with_an_old_eyes_sign_is_filed_and_the_sign_removed(
         memory, tmp_path, bots):
     """Given a state file from before the waiting sign, whose first message
-    carries the id of a 👀, when Marge sends "--", then the group is filed
-    and that reaction is removed by its id."""
+    carries the id of a 👀, when Marge sends "--", then the message is filed
+    as outside a group and that reaction is removed by its id."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
     held = {"event_id": "$l1", "sender": MARGE, "ts": T0, "kind": "text", "body": BLUE,
             "caption": "", "sign": "$old-eyes"}
@@ -296,4 +311,4 @@ async def test_a_held_message_with_an_old_eyes_sign_is_filed_and_the_sign_remove
 
     assert "$old-eyes" in posts.removed
     [notice] = posts.notices
-    assert notice["text"].startswith("Filed:")
+    assert notice["text"].startswith("📝 [Lisa wants the blue squares")
