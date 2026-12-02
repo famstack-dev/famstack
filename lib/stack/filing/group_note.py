@@ -43,7 +43,7 @@ from ..message_groups.links import without_links
 from ..web import SourceContent
 from .capture import Capture, Origin, original_of
 
-__all__ = ["GroupNote", "Part", "note_of"]
+__all__ = ["GroupNote", "OwnWords", "Part", "note_of"]
 
 # Reads one upload: `(content or None, page pictures, card kind)`.
 ReadBinary = Callable[..., "tuple[SourceContent | None, list[LLMImage], str]"]
@@ -74,6 +74,17 @@ class Part:
 
 
 @dataclass(frozen=True)
+class OwnWords:
+    """The person's own words of one text or voice message of a group.
+
+        OwnWords(text="buy batting by Saturday", spoken=False)
+    """
+
+    text: str
+    spoken: bool
+
+
+@dataclass(frozen=True)
 class GroupNote:
     """What the capture pipeline files for a group.
 
@@ -82,10 +93,15 @@ class GroupNote:
     `sources` are one original per message. `spoken` says a voice message
     is among them, `words` holds the person's own words only (no file
     text, and no link a text message carries, which is filed as a
-    bookmark of its own), for the to-dos and the clean version.
+    bookmark of its own), for the clean version. `own` holds the same
+    words per message, for the to-dos: whether a note is in the person's
+    own words is decided per message, because the blank line that joins
+    two messages in `words` is not a pasted paragraph. A message whose
+    words were only a link has no entry.
 
         GroupNote(content=SourceContent(text="blue squares"), images=[], sources=[...],
-                  spoken=False, words="blue squares")
+                  spoken=False, words="blue squares",
+                  own=[OwnWords(text="blue squares", spoken=False)])
     """
 
     content: SourceContent
@@ -93,6 +109,7 @@ class GroupNote:
     sources: list[Source]
     spoken: bool
     words: str
+    own: list[OwnWords]
 
 
 def note_of(parts: list[Part], *, person: str, account: str,
@@ -109,7 +126,7 @@ def note_of(parts: list[Part], *, person: str, account: str,
         # "blue squares"
     """
     texts: list[str] = []
-    own: list[str] = []
+    own: list[OwnWords] = []
     images: list[LLMImage] = []
     sources: list[Source] = []
     for part in parts:
@@ -117,12 +134,13 @@ def note_of(parts: list[Part], *, person: str, account: str,
         if content is None:
             return None
         if part.kind in ("text", "voice") and (words := _own_words(part, content.text)):
-            own.append(words)
+            own.append(OwnWords(text=words, spoken=part.kind == "voice"))
         texts.extend(t for t in (content.text.strip(), part.caption.strip()) if t)
         sources.append(_original(part, content, person=person, account=account))
     return GroupNote(
         content=SourceContent(text="\n\n".join(texts)), images=images, sources=sources,
-        spoken=any(p.kind == "voice" for p in parts), words="\n\n".join(own),
+        spoken=any(p.kind == "voice" for p in parts),
+        words="\n\n".join(o.text for o in own), own=own,
     )
 
 

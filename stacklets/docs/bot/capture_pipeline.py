@@ -382,7 +382,8 @@ class CapturePipeline:
         The note's id is its first message's event id, so a group filed
         again is found on file and nothing is written. Each message is one
         of its sources. Only the person's own words (texts and transcripts)
-        count for the to-dos and the clean version, as in `capture_text`.
+        count for the to-dos and the clean version, as in `capture_text`;
+        the to-dos are asked for when each message is in own words.
         An upload that cannot be read files nothing: `extract_failed`.
         """
         note = note_of(parts, person=_localpart(sender_mxid), account=sender_mxid,
@@ -395,7 +396,11 @@ class CapturePipeline:
             images=note.images or None, actor=sender_mxid,
             capture_id=parts[0].event_id, channel="chat", seed_topics=seed_topics,
             bucket=bucket, transcribed=note.spoken, write_in=write_in, read_in=read_in,
-            extract_action_items=bool(note.words) and in_own_words(note.words, spoken=note.spoken),
+            # Each message passes on its own: the joined words carry a
+            # blank line between two messages, which `in_own_words` reads
+            # as a pasted paragraph.
+            extract_action_items=bool(note.own) and all(
+                in_own_words(o.text, spoken=o.spoken) for o in note.own),
             # A clean version only of words alone: a photo or a file is
             # described by the summary, which a clean version drops.
             clean_words=(note.content.text == note.words and not note.images

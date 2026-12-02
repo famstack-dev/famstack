@@ -776,3 +776,80 @@ async def test_with_the_route_on_a_link_outside_a_topic_room_is_a_bookmark_at_on
     assert files_in(memory, r"/bookmarks/.*\.md$")
     assert archivist.chat.notices == [("!marge:simpson", "$link")]
     assert not archivist._topics.holds("!marge:simpson", "$link")
+
+
+# ── To-dos of a group: each message in the person's own words ───────────
+
+QUILT_LIST = r"^marge/lists/quilt-for-lisa\.md$"
+BATTING = "we still need batting for the back, buy it by Saturday"
+PASTED = ("Quilting tips from the guild newsletter: press every seam before you join the rows, "
+          "pre-wash the fabric so the colours do not run, square up each block to the same size, "
+          "and buy batting a little larger than the top. Most quilters baste with spray adhesive "
+          "today, which saves a lot of pins and time on a large quilt.")
+
+
+async def marge_closes(archivist, room, lines: list) -> None:
+    """Marge's messages a minute apart, then "--"."""
+    for event in lines:
+        await archivist._on_text(room, event)
+    await archivist._on_text(room, said("$end", MARGE, "--", T0 + (len(lines) + 1) * MINUTE))
+
+
+async def test_a_to_do_in_a_group_of_typed_lines_is_on_the_topics_list(archivist, memory):
+    """Given the route on, when Marge sends two short typed lines, one of
+    them a to-do, and "--", then the to-do is on the quilt's list, linked
+    to the note. Two lines are joined with a blank line, which is not a
+    pasted paragraph."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+
+    await marge_closes(archivist, room, [said("$l1", MARGE, BLUE, T0),
+                                         said("$l2", MARGE, BATTING, T0 + MINUTE)])
+
+    [note] = files_in(memory, QUILT_NOTES)
+    [todos] = files_in(memory, QUILT_LIST)
+    assert archivist.model.asked_for_items == [True]
+    assert f"](../{note.removeprefix('marge/')})" in memory.text(todos)
+
+
+async def test_a_link_taken_out_as_a_bookmark_does_not_stop_the_to_dos(archivist, memory):
+    """Given the route on, when Marge sends a line, a line with a link and
+    a to-do, then "--", then the link is a bookmark and the to-dos are
+    asked for: the link is not among her own words."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+
+    await marge_closes(archivist, room, [
+        said("$l1", MARGE, BLUE, T0),
+        said("$link", MARGE, f"and a yellow border, pattern here: {BINDING}", T0 + MINUTE),
+        said("$l2", MARGE, BATTING, T0 + 2 * MINUTE)])
+
+    assert archivist.model.asked_for_items[-1] is True
+    assert files_in(memory, QUILT_LIST) != []
+
+
+async def test_a_pasted_text_in_a_group_puts_no_to_do_on_the_list(archivist, memory):
+    """Given the route on, when Marge sends a to-do and a pasted text
+    longer than a typed message, then "--", then no to-dos are asked for,
+    as for the pasted text alone: its author's advice is not the family's
+    list."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+
+    await marge_closes(archivist, room, [said("$l1", MARGE, BATTING, T0),
+                                         said("$paste", MARGE, PASTED, T0 + MINUTE)])
+
+    assert files_in(memory, QUILT_NOTES) != []
+    assert archivist.model.asked_for_items == [False]
+    assert files_in(memory, QUILT_LIST) == []
+
+
+async def test_a_voice_message_and_a_typed_line_ask_for_the_to_dos(archivist, memory):
+    """Given the route on, when Marge sends a voice message and a typed
+    line, then "--", then the to-dos are asked for: a voice message is
+    her own words."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    spoken = said("$v1", MARGE, "buy batting for the quilt at the fabric shop", T0,
+                  content={voice.TRANSCRIPT_KEY: {"id": "t1"}})
+
+    await marge_closes(archivist, room, [spoken, said("$l1", MARGE, BORDER, T0 + MINUTE)])
+
+    assert archivist.model.asked_for_items == [True]
+    assert files_in(memory, QUILT_LIST) != []
