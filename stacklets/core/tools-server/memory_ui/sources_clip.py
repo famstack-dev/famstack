@@ -22,16 +22,18 @@ from __future__ import annotations
 import re
 from html import escape
 
+from stack.cards.sources import SOURCES_HEADING
+
 __all__ = ["clip_sources", "LONG_QUOTE_CHARS"]
 
 # About six lines of a phone's width at the sheet's type size: a quote
 # longer than this would push the card's own parts far down the page.
-LONG_QUOTE_CHARS = 400
+LONG_QUOTE_CHARS = 400   # the script also checks the quote is taller than its box
 
-# The heading is "Sources" in every language, as the card file writes it
-# (`stack.cards.sources.SOURCES_HEADING`); the page's renderer sets its level.
-_SOURCES_HEADING = re.compile(r"<h([1-6])[^>]*>\s*Sources\s*</h\1>")
-_QUOTE = re.compile(r"<blockquote\b.*?</blockquote>", re.DOTALL)
+# The heading as the card file writes it, in every language; the page's
+# renderer sets its level.
+_SOURCES_HEADING = re.compile(rf"<h([1-6])[^>]*>\s*{re.escape(SOURCES_HEADING.lstrip('# '))}\s*</h\1>")
+_QUOTE_TAG = re.compile(r"<(/?)blockquote\b")
 _TAG = re.compile(r"<[^>]+>")
 
 
@@ -39,12 +41,35 @@ def clip_sources(html: str, *, more: str, less: str) -> str:
     """`html` (a card's rendered text) with each long quote after its
     Sources heading wrapped as a clipped quote. `more` and `less` are the
     two button words. `html` comes back unchanged without a heading, or
-    when nothing stands before it."""
+    when nothing stands before it. A quote that holds a quoted reply is
+    one quote: it ends at its own closing tag."""
     heading = _SOURCES_HEADING.search(html)
     if not heading or not _TAG.sub("", html[:heading.start()]).strip():
         return html
-    head, tail = html[:heading.end()], html[heading.end():]
-    return head + _QUOTE.sub(lambda m: _wrapped(m.group(0), more, less), tail)
+    return html[:heading.end()] + "".join(
+        _wrapped(part, more, less) if is_quote else part
+        for part, is_quote in _split_quotes(html[heading.end():]))
+
+
+def _split_quotes(html: str) -> list[tuple[str, bool]]:
+    """`html` cut into its top-level quotes (True) and what lies between
+    them (False), by the depth of `<blockquote>` tags."""
+    parts, depth, start = [], 0, 0
+    for tag in _QUOTE_TAG.finditer(html):
+        if tag.group(1):
+            depth = max(depth - 1, 0)
+            if depth == 0:
+                end = html.index(">", tag.end()) + 1
+                parts.append((html[start:end], True))
+                start = end
+        else:
+            if depth == 0 and tag.start() > start:
+                parts.append((html[start:tag.start()], False))
+                start = tag.start()
+            depth += 1
+    if start < len(html):
+        parts.append((html[start:], False))
+    return parts
 
 
 def _wrapped(quote: str, more: str, less: str) -> str:

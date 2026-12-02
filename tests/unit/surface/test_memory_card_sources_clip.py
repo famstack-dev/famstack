@@ -22,7 +22,8 @@ from .dsl import Browser
 
 CARDS_PORT = tools_server("access").CARDS_PORT
 
-LONG_ID, SHORT_ID, BARE_ID = "note-c1c1c1c1c1", "note-c2c2c2c2c2", "note-c3c3c3c3c3"
+LONG_ID, SHORT_ID, BARE_ID, REPLY_ID = ("note-c1c1c1c1c1", "note-c2c2c2c2c2", "note-c3c3c3c3c3",
+                                        "note-c4c4c4c4c4")
 LONG_QUOTE = " ".join(["The grill needs charcoal, lighter fluid and a new brush."] * 11)  # about 600 characters
 SHORT_QUOTE = "Buy charcoal."
 
@@ -40,7 +41,8 @@ def memory(tmp_path_factory):
         running.edited_in_forgejo(
             {**_note(LONG_ID, "long", "Grill list, tidied.", LONG_QUOTE),
              **_note(SHORT_ID, "short", "Grill list, tidied.", SHORT_QUOTE),
-             **_note(BARE_ID, "bare", "", LONG_QUOTE)},
+             **_note(BARE_ID, "bare", "", LONG_QUOTE),
+             **_note(REPLY_ID, "reply", "Mail, tidied.", f"Hi\n> > {LONG_QUOTE}\n> thanks, see below")},
             by="homer", subject="capture: Notes", committer="archivist-bot")
         yield running
 
@@ -75,3 +77,14 @@ def test_a_short_quote_shows_in_full(memory, monkeypatch):
 
 def test_a_card_with_no_text_of_its_own_shows_its_quote_in_full(memory, monkeypatch):
     assert card(memory, monkeypatch, BARE_ID).attributes("quoteclip", "data-more") == []
+
+
+def test_a_quote_that_holds_a_quoted_reply_is_wrapped_whole(memory, monkeypatch):
+    """Given a message with a quoted earlier mail inside it, when its page
+    opens, then one clipped quote holds all of it, "thanks, see below"
+    included, and the markup stays balanced."""
+    page = card(memory, monkeypatch, REPLY_ID)
+    assert page.attributes("quoteclip", "data-more") == ["Show all"]
+    assert "thanks, see below" in page.within("class", "quoteclip").text
+    assert page.body.count("<blockquote") == page.body.count("</blockquote>")
+    assert page.body.count("<div") == page.body.count("</div>")

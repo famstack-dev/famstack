@@ -65,13 +65,15 @@ document.querySelectorAll(".quoteclip").forEach((clip) => {
   button.type = "button";
   button.className = "quoteclip-toggle";
   button.textContent = clip.dataset.more;
-  button.setAttribute("aria-expanded", "false");
   button.addEventListener("click", () => {
     const open = clip.classList.toggle("open");
     button.textContent = open ? clip.dataset.less : clip.dataset.more;
-    button.setAttribute("aria-expanded", String(open));
   });
   clip.classList.add("clipped");
+  if (clip.scrollHeight <= clip.clientHeight + 1) {   // nothing is hidden: no button
+    clip.classList.remove("clipped");
+    return;
+  }
   clip.after(button);
 });
 
