@@ -221,7 +221,7 @@ WORDS = {
         "unreachable": "Das Familiengedächtnis antwortet nicht. Läuft das memory-Stacklet? "
                        "(stack up memory)",
         "missing": "Unter dieser Adresse gibt es keine Erinnerung.",
-        "owner_line": "Diese Karte gehört {who}.",
+        "owner_line": "Diese Erinnerung gehört {who}.",
         "no_history": "Der Verlauf ließ sich nicht lesen.",
         "gone_title": "Diese Erinnerung gibt es nicht mehr", "gone_line": "{who} hat sie am {day} entfernt.",
         "off_title": "Euer Familiengedächtnis ist noch nicht eingerichtet",

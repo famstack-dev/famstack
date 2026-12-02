@@ -7,8 +7,8 @@ It shows no links between cards and nothing to edit.
 
 A device reads only the cards its person may read: a card in a person's
 own folder opens on that person's phone and on the Mac's address, and for
-every other device it is a card that does not exist (ADR-023's trust
-table: a paired device is trusted as much as its person, a shared device
+every other device the page says whose card it is, with 403, and shows
+nothing of the card (ADR-023's trust table: a paired device is trusted as much as its person, a shared device
 as much as the household).
 
 Driven through the tools server's FastAPI app (the Browser DSL), read the
@@ -41,7 +41,15 @@ GRILL_PNG = "2026/11/grill.png"
 # note about him: the note's people chip names him by his card's title
 # only for a reader who may read that card.
 GRAMPA_VISIT = "note-a1b2c3d4e5"
-CARDS = {**VAULT, "homer/notes/grill.md": (
+# A person whose display name is not her slug: the owner notice must read
+# the name from the person card, not capitalise the folder's name.
+GRANDMA_NOTE = "note-9a8b7c6d5e"
+CARDS = {**VAULT,
+    "family/people/mona.md": ("---\ntype: person\ncard_id: person-mona\ntitle: Grandma Simpson\n"
+                             "---\n\n# Grandma Simpson\n"),
+    "mona/notes/recipe.md": (f"---\ntype: note\ncard_id: {GRANDMA_NOTE}\ntitle: Recipe\n---\n"
+                             "# Recipe\nSecret.\n"),
+    "homer/notes/grill.md": (
     f"---\ntype: note\ncard_id: {GRILL}\ntitle: Grill\ntags:\n  - bbq\n---\n"
     f"# Grill\nBuy **charcoal** <script>alert(1)</script>\n\n![[/media/{GRILL_PNG}]]\n"),
     "homer/people/grampa.md": ("---\ntype: person\ncard_id: person-grampa\ntitle: Abe Simpson\n"
@@ -301,7 +309,15 @@ def test_the_owner_notice_speaks_german(tools):
     page = phone(tools, "de", person="marge").opens(f"/card/{GRILL}")
 
     assert page.status == 403
-    assert "Diese Karte gehört Homer." in page.text
+    assert "Diese Erinnerung gehört Homer." in page.text
+
+
+def test_the_owner_notice_uses_the_name_of_the_persons_card(tools):
+    page = phone(tools, person="marge").opens(f"/card/{GRANDMA_NOTE}")
+
+    assert page.status == 403
+    assert "This card belongs to Grandma." in page.text
+    assert "Recipe" not in page.text and "Secret" not in page.text
 
 
 def test_an_id_no_card_has_still_says_so_for_a_person(tools):
