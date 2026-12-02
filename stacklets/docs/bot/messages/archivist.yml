@@ -212,7 +212,7 @@ en:
 
     - ✍️ Send a few messages in a row: text, links, photos, voice memos. I make one entry of them: a note with a title that holds all of them.
     - ✅ Want the next messages as a separate entry? Send `--` (two dashes) to close this one. After {minutes} minutes without a new message, I close it myself.
-    - 👀 on your first message means I am still collecting. ✅ means the entry is filed.
+    - 📥 on your first message means I am still collecting. ✅ means the entry is filed.
     - 🔍 Questions about this topic: start with my name, for example `Archivist, how did we pack the trunk last trip?`
 
     {page}
@@ -511,7 +511,7 @@ de:
 
     - ✍️ Schick ein paar Nachrichten hintereinander: Text, Links, Fotos, Sprachnachrichten. Ich mache daraus einen Eintrag: eine Notiz mit Titel, in der alles beisammen ist.
     - ✅ Die nächsten Nachrichten sollen ein eigener Eintrag werden? Schick `--` (zwei Striche), dann schließe ich diesen ab. Nach {minutes} Minuten ohne neue Nachricht schließe ich ihn selbst.
-    - 👀 an deiner ersten Nachricht heißt: Ich sammle noch. ✅ heißt: Der Eintrag ist abgelegt.
+    - 📥 an deiner ersten Nachricht heißt: Ich sammle noch. ✅ heißt: Der Eintrag ist abgelegt.
     - 🔍 Fragen zum Thema: Fang mit meinem Namen an, zum Beispiel `Archivist, wie haben wir letztes Mal die Kisten gepackt?`
 
     {page}
