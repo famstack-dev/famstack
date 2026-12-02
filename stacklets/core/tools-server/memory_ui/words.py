@@ -123,7 +123,7 @@ WORDS = {
         "full_text": "Full text", "loading_text": "Loading the full text…",
         "no_text": "The full text could not be read.",
         "people": "People", "tags": "Tags", "wiki": "Read it in the wiki", "in_diary": "In the diary: {month} ›",
-        "history": "History", "loading": "Loading the history…", "show_all": "Show all",
+        "history": "History", "loading": "Loading the history…", "show_all": "Show all", "show_less": "Show less",
         "details": "Details", "card_id": "Card", "lives": "Where it lives", "sources": "Sources",
         "nothing": "Nothing written here yet.",
         "unreachable": "The family memory does not answer. Is the memory stacklet running? "
@@ -215,7 +215,7 @@ WORDS = {
         "full_text": "Volltext", "loading_text": "Volltext wird geladen…",
         "no_text": "Der Volltext ließ sich nicht lesen.",
         "people": "Personen", "tags": "Schlagwörter", "wiki": "Im Wiki lesen", "in_diary": "Im Tagebuch: {month} ›",
-        "history": "Verlauf", "loading": "Verlauf wird geladen…", "show_all": "Alle anzeigen",
+        "history": "Verlauf", "loading": "Verlauf wird geladen…", "show_all": "Alle anzeigen", "show_less": "Weniger anzeigen",
         "details": "Details", "card_id": "Karte", "lives": "Wo sie liegt", "sources": "Quellen",
         "nothing": "Hier steht noch nichts.",
         "unreachable": "Das Familiengedächtnis antwortet nicht. Läuft das memory-Stacklet? "
