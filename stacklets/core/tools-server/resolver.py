@@ -50,8 +50,9 @@ one redirect (`memory_ui.addresses.card_address`); a card without an id
 lands on its file path, which the page sends on. The pages compiled from
 many cards of the family stay in the wiki, which compiles them; a shared
 topic's link opens its memory page, and the wiki only when the folder has
-no topic card (or no list, for `todo`). A list is one card, so its link lands on its page too, the family's list
-first and else a person's own of that name.
+no topic card (or no list, for `todo`). A list is one card, so its link
+lands on its page too, the family's list first and else a person's own of
+that name.
 
 This module is the *pure* half: a logical path → a target. The HTTP layer
 (`server.py`) passes in the lookups (`stack.cards.lookup`) and the public
