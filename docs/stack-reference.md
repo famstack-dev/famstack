@@ -465,6 +465,12 @@ Bot passwords are declared in the stacklet's `[env].generate` (e.g.
 `"ARCHIVIST_BOT_PASSWORD"` in `docs/stacklet.toml`). The bot runner reads
 passwords from `.stack/secrets.toml` on startup.
 
+The archivist's `[settings]` for topic rooms. The room option `!config entries` (`single` by default, or `grouped`) turns the notes of several messages on for one room. Each message is filed on its own when it is `single`.
+
+| Setting | Default | Description |
+|---|---|---|
+| `topic_window_minutes` | `30` | The pause after a person's last message that closes the group. A message "--" closes it earlier. `0` makes each message its own note. |
+
 ### The room of a message, and per-room settings
 
 A handler gets the room a message came from as a `RoomContext`

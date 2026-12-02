@@ -172,6 +172,7 @@ WORDS = {
         "something_wrong": "Something wrong?",
         "correct_line": "Reply in the thread of its notice in the room, for example: {example}. "
                         "famstack files the entry again.",
+        "to_read": "To read",
         "correct_example": "\u201c{start} \u2026 was wrong, it was \u2026\u201d",
         "correct_example_plain": "\u201cthe second line was wrong, it was \u2026\u201d",
         "list_kinds": {"todo": "To-do list", "checklist": "Checklist", "calendar": "Calendar list",
@@ -257,6 +258,7 @@ WORDS = {
         "something_wrong": "Stimmt etwas nicht?",
         "correct_line": "Antworte im Thread der Meldung im Raum, zum Beispiel: {example}. "
                         "famstack legt den Eintrag neu ab.",
+        "to_read": "Lesezeichen",
         "correct_example": "\u201e{start} \u2026 war falsch, es war \u2026\u201c",
         "correct_example_plain": "\u201edie zweite Zeile war falsch, es war \u2026\u201c",
         "list_kinds": {"todo": "To-do-Liste", "checklist": "Checkliste", "calendar": "Terminliste",

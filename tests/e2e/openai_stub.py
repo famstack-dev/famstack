@@ -43,6 +43,11 @@ from werkzeug.wrappers import Request, Response
 
 _VISION_PROBE_MARKER = "Reply with the single word 'ok'."
 
+# The curator rewrites a topic's wiki page a few minutes after a filing.
+# Whether that call lands inside a test depends on the test's length, so it
+# is answered inline, like the vision probe, and never queued.
+_TOPIC_PAGE_MARKER = "You write the page of one topic in a family"
+
 # (kind, prompt prefix) — see module docstring for the source of truth.
 _ROUTES: tuple[tuple[str, str], ...] = (
     ("classify", "Summarize and tag this content for a personal knowledge vault"),
@@ -136,6 +141,11 @@ class OpenAIStub:
         if prompt.lstrip().startswith(_VISION_PROBE_MARKER):
             return Response(
                 json.dumps(_chat_completion("ok")),
+                content_type="application/json",
+            )
+        if prompt.lstrip().startswith(_TOPIC_PAGE_MARKER):
+            return Response(
+                json.dumps(_chat_completion("A topic of the test family.")),
                 content_type="application/json",
             )
         head = " ".join(prompt.split())[:120]

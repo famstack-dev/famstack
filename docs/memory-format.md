@@ -108,7 +108,10 @@ field neither names does not belong on the card.
 **The body** has one shape for every type: the title as a heading, a meta
 block of links derived from the fields (`> **About** ...`), the type's own
 sections, and last the words the card was made from. A note's words are
-under `## Sources` (see [A note's sources](#a-notes-sources)).
+under `## Sources` (see [A note's sources](#a-notes-sources)). A note
+whose text messages carry links lists them before that, under
+`## To read`, one `- <url>` item per link. The list is made from the
+sources each time the card is written, so a rebuild keeps it.
 
 ### The card id
 

@@ -25,10 +25,11 @@ from __future__ import annotations
 
 from stack.bot import EYES
 from stack.cards.sources import time_of_ms
+from stack.message_groups.links import first_url
 
 from .archivist_documents import SUPPORTED_MSGTYPES
 from .source_archive import build_source_pdf
-from .text_utils import first_url, is_just_url
+from .text_utils import is_just_url
 
 __all__ = ["ArchivistReactions"]
 

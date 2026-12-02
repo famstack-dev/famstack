@@ -29,6 +29,8 @@ import re
 from collections.abc import Mapping
 from html import escape
 
+from stack.cards.sources import SOURCES_HEADING, TO_READ_HEADING
+
 from memory_ui.ai_route import ROUTES
 from memory_ui.words import words
 
@@ -125,7 +127,9 @@ def mark(hint: str) -> str:
 def _start_of(text: str) -> str:
     """The first few words of the note's first line of prose (no heading,
     no quote), without its markup: "Cut the strips 2.5 inches"; "" when it has none."""
-    body = text.split("\n## Sources", 1)[0]
+    # The "To read" list holds the messages' links, never the note's own words.
+    body = text.split(f"\n{SOURCES_HEADING}", 1)[0]
+    body = ("\n" + body).split(f"\n{TO_READ_HEADING}", 1)[0]
     for line in body.split("\n"):
         if line.lstrip().startswith(("#", ">", "---")):
             continue

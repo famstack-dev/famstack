@@ -36,6 +36,7 @@ from stacklets.docs.bot.vault_context import VaultContext  # noqa: E402
 
 from stack.cards.sources import Source  # noqa: E402
 from stack.frontmatter import parse  # noqa: E402
+from stack.lists import read_list  # noqa: E402
 
 ARCHIVIST = "archivist-bot <archivist-bot@local>"
 PEOPLE = {f"family/people/{pid}.md": f"---\ntype: person\ncard_id: person-{pid}\ntitle: {name}\n---\n"
@@ -304,11 +305,96 @@ async def test_a_new_list_is_titled_with_the_topics_name(archivist, memory):
     assert "title: Haus & Garten\n" in memory.text("family/lists/haus-garten.md")
 
 
-async def test_a_personal_capture_adds_to_no_list(archivist, memory):
+async def test_a_personal_topics_capture_adds_to_the_topics_list_in_the_persons_folder(archivist, memory):
+    """Given Homer's own topic "gravel", when a note of it names a to-do,
+    then the to-do is on the topic's list in Homer's folder, and the
+    family's folder holds no list."""
     await a_note(archivist, "Training", entity="homer/gravel",
                  classification={"title": "Training", "summary": "s", "action_items": ["pump tires"]})
 
+    assert files_in(memory, r"/lists/") == ["homer/lists/gravel.md"]
+    assert "- [ ] pump tires" in memory.text("homer/lists/gravel.md")
+
+
+async def test_a_personal_capture_with_no_topic_adds_to_no_list(archivist, memory):
+    """Given a note Homer files outside any topic, when it names a to-do,
+    then no list is written: a list belongs to a topic."""
+    await a_note(archivist, "Training", entity="homer",
+                 classification={"title": "Training", "summary": "s", "action_items": ["pump tires"]})
+
+    assert files_in(memory, r"^homer/notes/.*\.md$")
     assert files_in(memory, r"/lists/") == []
+
+
+QUILT_LIST = "marge/lists/quilt-for-lisa.md"
+
+
+async def a_quilt_note(archivist, words: str, items: list[str], **kwargs):
+    """Marge's note in her own topic "Quilt for Lisa", naming the to-dos `items`."""
+    return await a_note(archivist, words, entity="marge/quilt-for-lisa", submitter="@marge:simpson",
+                        classification={"title": words, "summary": "s", "action_items": items},
+                        **kwargs)
+
+
+async def test_a_second_to_do_of_a_personal_topic_goes_on_the_same_list(archivist, memory):
+    """Given the quilt's list started by a first to-do, when a second note
+    names another, then both are on the one list of the topic."""
+    await a_quilt_note(archivist, "Label", ["Sew on the label"])
+    await a_quilt_note(archivist, "Binding", ["Iron the binding"])
+
+    assert files_in(memory, r"/lists/") == [QUILT_LIST]
+    lst = read_list(memory.text(QUILT_LIST), path=QUILT_LIST)
+    assert lst.topics == ["quilt-for-lisa"]
+    assert [i.text for i in lst.open_items] == ["Sew on the label", "Iron the binding"]
+
+
+async def test_a_corrected_personal_note_adds_no_to_do_twice(archivist, memory):
+    """Given Marge's quilt note with its to-do on the list, when the note
+    is filed again after a correction and the model words the to-do
+    differently, then the list keeps the one item it has.
+
+    The model words a refile's items differently each time; the list keeps
+    what Marge has, as a shared topic's list does."""
+    first = await a_quilt_note(archivist, "Label", ["Sew on the label"], capture_id="$label")
+    await a_quilt_note(archivist, "Label", ["Sew the label on"], capture_id="$label",
+                       existing_path=first.path)
+
+    lst = read_list(memory.text(QUILT_LIST), path=QUILT_LIST)
+    assert [(i.text, i.sources) for i in lst.items] == [("Sew on the label", (first.path,))]
+
+
+@pytest.mark.parametrize("memory", [{CAMPING_LIST: (
+    "---\ntype: list\ncard_id: list-camping\ntitle: Camping\ntopics:\n  - camping\n---\n\n"
+    "- [ ] book pitch\n")}], indirect=True)
+async def test_a_personal_topic_starts_no_list_under_a_name_the_family_has(archivist, memory):
+    """Given the family's camping list, when Homer's own topic "camping"
+    has a note with a to-do, then no list is started, the family's list
+    is as it was, and the to-do stays in the note.
+
+    A list's name is unique over every folder: "add to the camping list"
+    could otherwise put a private to-do on the family's list."""
+    before = memory.text(CAMPING_LIST)
+
+    filed = await a_note(archivist, "Fishing", entity="homer/camping",
+                         classification={"title": "Fishing", "summary": "s",
+                                         "action_items": ["buy bait"]})
+
+    assert files_in(memory, r"/lists/") == [CAMPING_LIST]
+    assert memory.text(CAMPING_LIST) == before
+    assert "buy bait" in memory.text(filed.path)
+
+
+@pytest.mark.parametrize("memory", [{"homer/lists/camping.md": (
+    "---\ntype: list\ncard_id: list-camping\ntitle: Camping\ntopics:\n  - camping\n---\n\n"
+    "- [ ] buy bait\n")}], indirect=True)
+async def test_a_shared_topic_starts_no_list_under_a_name_a_person_has(archivist, memory):
+    """Given Homer's own camping list, when the family's topic "camping"
+    has a note with a to-do, then no list is started in the family's
+    folder: the name is taken, also by a list the family cannot read."""
+    await a_note(archivist, "Packing", entity="family/camping",
+                 classification={"title": "Packing", "summary": "s", "action_items": ["pack stove"]})
+
+    assert files_in(memory, r"/lists/") == ["homer/lists/camping.md"]
 
 
 # ── Dates on the family's calendar ───────────────────────────────────────

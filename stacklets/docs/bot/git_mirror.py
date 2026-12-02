@@ -111,6 +111,7 @@ from .card_changes import changes_between
 from stack.lists import (
     CALENDAR,
     Item,
+    LISTS_DIR,
     Link,
     ListError,
     action_item,
@@ -332,9 +333,11 @@ class GitMirror:
         previous_path: str = "",
         today: str = "",
     ) -> bool:
-        """Put a record's action items on its topic's list, `lists/<topic>.md`.
+        """Put a record's action items on its topic's list, `<bucket>/lists/<topic>.md`.
 
-        The list is started when the topic has none, titled with the
+        The list is in the record's own bucket: a personal topic's in its
+        owner's folder, a shared topic's and a document's in the shared
+        bucket. The list is started when the topic has none, titled with the
         topic's name as classified (`topic_name`, "Haus & Garten"), else
         with the name on the topic's card in the record's bucket
         (`name_of_topic`). Each item links the record it came
@@ -342,6 +345,9 @@ class GitMirror:
         `today` (the household's date when not given) stays off the list:
         an old letter filed late, or a refile of last year's bill, has
         nothing left to do. The record's summary still names it.
+
+        No list is started under a name a list in another folder has: the
+        items then stay in the record only (`_name_taken`).
         """
         source = Link(record_title, record_path) if record_path else None
         today = today or household_now().date().isoformat()
@@ -351,7 +357,11 @@ class GitMirror:
             return False
         bucket = (topic_of(record_path) or (self.shared_bucket,))[0]
         title = topic_name or name_of_topic(await self.read_capture(topic_card_path(bucket, topic)), topic)
-        path = list_path(topic, bucket=self.shared_bucket)
+        # SAFETY: the list takes the record's own bucket, never the shared
+        # one, so a to-do of Marge's own topic is read by Marge alone.
+        path = list_path(topic, bucket=bucket)
+        if await self._name_taken(path):
+            return False
         return await self._put_on_list(
             path=path,
             start=new_list(title, path=path, topics=[topic], description=topic_list_description(
@@ -359,6 +369,29 @@ class GitMirror:
             items=items, record_path=record_path, previous_path=previous_path,
             title=f"add action items to {topic}", by=by,
         )
+
+    async def _name_taken(self, path: str) -> bool:
+        """Whether the list at `path` is missing and another folder has a list of its name.
+
+        A list's name is unique over every folder, as the list command's
+        `create` requires: the agent's "add to the camping list" names a
+        list by its name alone, so a second camping list in another folder
+        could put a person's private to-do on the family's list. A list
+        that is there already is used as it is. True also when the curator
+        cannot answer, so no list is started blind.
+        """
+        name = path.rsplit("/", 1)[-1]
+        try:
+            paths = await asyncio.to_thread(self.memory.paths)
+        except (Refused, CuratorDown) as e:
+            logger.warning("[git-mirror] Items not added to {}: {}", path, e)
+            return True
+        if path in paths:
+            return False
+        if taken := [p for p in paths if p.endswith(f"/{LISTS_DIR}/{name}") and p.count("/") == 2]:
+            logger.warning("[git-mirror] No list started at {}: {} has its name", path, taken[0])
+            return True
+        return False
 
     async def _put_on_list(
         self,
@@ -489,9 +522,10 @@ class GitMirror:
         previous_path: str = "",
         today: str = "",
     ) -> None:
-        # Only a shared topic has a list; a personal topic's note starts none.
+        # A note filed into a topic, shared or personal, has the topic's
+        # list; a note outside a topic has none.
         found = topic_of(target_path)
-        topic = found[1] if found and found[0] == self.shared_bucket else ""
+        topic = found[1] if found else ""
         await self._fold_action_items_into_list(
             topic=topic,
             record_path=target_path,
@@ -507,7 +541,7 @@ class GitMirror:
                            previous_path: str) -> None:
         """The after-steps of a capture's commit (`stack.filing.write.AfterSteps`):
         its topic's card declared the first time, a note's to-dos folded
-        into a shared topic's list."""
+        into its topic's list."""
         await self._declare_topic(path)
         await self._fold_capture_todos(target_path=path, classification=classification,
                                        by=by, previous_path=previous_path)
