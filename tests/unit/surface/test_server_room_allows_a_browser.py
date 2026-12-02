@@ -1,11 +1,11 @@
 """Allowing a waiting browser from the Server room.
 
 A browser the home address does not know shows a code and waits. The
-Server room hears of it: "A browser waits to join famstack: Chrome on a
-Mac, since 21:14, code K7MP-4XQD. ... Or reply to this message with:
-allow". An admin with no paired device has only the chat, so the room
-allows it: a reply `allow` to that notice, or `stack devices allow
-<code>`. Only an admin's message allows; a reply takes its code only from
+Server room hears of it: "A browser wants to join famstack: Chrome on a
+Mac, since 21:14, code K7MP-4XQD. ... If it is someone from your family,
+reply to this message with the Reply function: `allow as marge`". An
+admin with no paired device has only the chat, so the room allows it: a
+reply `allow` to that notice, or `stack devices allow <code>`. Only an admin's message allows; a reply takes its code only from
 a notice the stack's own account sent, never from a message's text.
 
     stack devices allow K7MP-4XQD                 Homer's device
@@ -255,6 +255,23 @@ async def test_a_reply_allow_as_names_the_person(room, host, reply, person):
     await room.write(HOMER, reply, reply_to=notice_in(room, notice))
 
     assert who_is(laptop) == person
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("person, name", [("marge", "Marge"), ("bart", "Bart"), ("lisa", "Lisa")])
+async def test_the_notice_names_the_exact_reply_for_a_person_and_it_works(room, host, person, name):
+    """Given the notice of a waiting laptop in the Simpsons' family, then
+    it says on its own line to reply with one of these, and has the line
+    `allow as <id>` for the person; when Homer types that line, the
+    browser is let in as that person."""
+    laptop, _, notice = waiting(host)
+    lines = notice["text"].splitlines()
+
+    assert f"- `allow as {person}`" in lines, notice["text"]
+    assert f"<code>allow as {person}</code>" in notice["html"]
+
+    await room.write(HOMER, f"allow as {person}", reply_to=notice_in(room, notice))
+    assert who_is(laptop) == name
 
 
 @pytest.mark.asyncio
