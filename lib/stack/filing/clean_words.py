@@ -78,7 +78,10 @@ _QUOTE = re.compile(r"^\s*>", re.MULTILINE)
 # The card's readers take a heading of level 1 for the title and one of level
 # 2 for a section (`## Sources`). A heading of level 3 or lower is never read
 # as the card's own, so a text's own headings sit there.
-_HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t#]*$", re.MULTILINE)
+# CommonMark allows up to three spaces before the marks.
+_HEADING = re.compile(r"^[ ]{0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$")
+# A line inside a fenced code block is code, whatever it starts with.
+_FENCE = re.compile(r"^[ ]{0,3}(```|~~~)")
 _HIGHEST_LEVEL = 3
 
 
@@ -192,18 +195,34 @@ def below_the_card(clean: str) -> str:
 
     Moving is idempotent: a text whose highest heading is at level 3 or
     lower stays as it is, so a rebuild of a filed text does not move it
-    again. Levels stay in order, down to level 6.
+    again. Levels stay in order, to at most level 6: past it, deeper
+    levels merge into level 6. A line in a fenced code block is not a
+    heading and stays as it is.
 
         >>> below_the_card("# Plan\n\n## Packing\n\n- Towels")
         '### Plan\n\n#### Packing\n\n- Towels'
         >>> below_the_card("### Plan")
         '### Plan'
     """
-    levels = [len(m.group(1)) for m in _HEADING.finditer(clean)]
-    shift = max(0, _HIGHEST_LEVEL - min(levels, default=_HIGHEST_LEVEL))
+    lines = clean.split("\n")
+    found = list(_headings(lines))
+    shift = max(0, _HIGHEST_LEVEL - min((m.group(1).__len__() for _, m in found), default=_HIGHEST_LEVEL))
     if not shift:
         return clean
-    return _HEADING.sub(lambda m: "#" * min(6, len(m.group(1)) + shift) + m.group(0)[len(m.group(1)):], clean)
+    for at, m in found:
+        marks = len(m.group(1))
+        lines[at] = lines[at].replace("#" * marks, "#" * min(6, marks + shift), 1)
+    return "\n".join(lines)
+
+
+def _headings(lines: list[str]):
+    """Each heading line outside a fenced code block, as (line index, match)."""
+    fence = ""
+    for at, line in enumerate(lines):
+        if opening := _FENCE.match(line):
+            fence = "" if fence == opening.group(1) else (fence or opening.group(1))
+        elif not fence and (m := _HEADING.match(line)):
+            yield at, m
 
 
 def _structure_problem(words: str, clean: str, extra: str) -> str:
@@ -214,8 +233,8 @@ def _structure_problem(words: str, clean: str, extra: str) -> str:
     """
     if _QUOTE.search(clean):
         return "has a quote line, which the card's own would take it for"
-    allowed = {_heading_text(m) for text in (words, extra) for m in _HEADING.finditer(text)}
-    new = [m.group(2) for m in _HEADING.finditer(clean) if _heading_text(m) not in allowed]
+    allowed = {_heading_text(m) for text in (words, extra) for _, m in _headings(text.split("\n"))}
+    new = [m.group(2) for _, m in _headings(clean.split("\n")) if _heading_text(m) not in allowed]
     return f"has a heading the note did not have: {new[0]}" if new else ""
 
 

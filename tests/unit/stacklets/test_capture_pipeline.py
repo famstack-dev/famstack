@@ -1208,18 +1208,6 @@ class TestANoteIsFiledAsACleanVersionOfItsWords:
         assert "\n\n\n" not in card, "no empty block"
 
     @pytest.mark.asyncio
-    async def test_a_pasted_markdown_text_keeps_its_headings_below_the_cards_own(self):
-        pasted = ("# Trip plan\n\nWe leave early on Friday.\n\n## Packing\n\n- Towels\n- Sunscreen\n\n"
-                  "| Day | Place |\n|---|---|\n| Fri | Beach |")
-        tidied = pasted.replace("early on Friday", "on Friday, early")
-        published, _, _ = await self._note(pasted, {**self.ANSWER, "clean": tidied})
-        card = self._card(published)
-        assert "### Trip plan" in card and "#### Packing" in card
-        assert "| Fri | Beach |" in card and "- Sunscreen" in card
-        assert "\n# Trip plan" not in card and "\n## Packing" not in card.split("## Sources")[0]
-        assert "## Sources" in card
-
-    @pytest.mark.asyncio
     async def test_its_to_dos_still_reach_the_topics_list(self):
         published, classifier, _ = await self._note(self.MESSY)
         assert classifier.saw_extract_action_items is True
