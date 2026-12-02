@@ -107,10 +107,11 @@ by another id opens the card's page at its id, in one redirect. These links are 
 - `/go/docs/<paperless_id>`, when a document card has that number;
 - `/go/list/<slug>`.
 
-A shared topic's link opens the wiki. A person's link (`/go/person/<slug>`) opens their memory page. A link to a
-person's own topic (`/go/topic/<member>/<slug>`) opens the topic's memory page, and its `todo` link opens the list
-named after it. The link `/go/topic/diary` is the exception: it opens the diary's page, `/memory/diary`. The wiki holds
-only what the family shares, because every paired device reads the same wiki.
+A link to a topic (`/go/topic/<slug>` for a shared topic, `/go/topic/<member>/<slug>` for a person's own) opens the
+topic's memory page, and its `todo` link opens the list named after it. A shared folder without a topic card, or
+without that list, opens the wiki. A person's link (`/go/person/<slug>`) opens their memory page. The link
+`/go/topic/diary` is the exception: it opens the diary's page, `/memory/diary`. The wiki holds only what the family
+shares, because every paired device reads the same wiki.
 
 **Lists.** A list's name with `*`, `?` or `[` in it names no list. A list's page shows these things:
 
