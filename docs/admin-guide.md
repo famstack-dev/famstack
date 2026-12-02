@@ -1090,6 +1090,14 @@ Each `./stack up memory` adds a file for every account in `users.toml` that has 
 
 **Where the AI's texts on the memory pages are kept.** The curator writes a short text for some pages, such as the top of a diary month. It keeps these texts in `~/famstack-data/memory/aibox/boxes.json`. Forgejo holds no copy, because the folder is outside the family's memory. Deleting the memory's data folder deletes the texts, and the curator then writes them again. No diary entry is lost.
 
+**Notes of several messages in a topic room.** The archivist can file what one person sends in one go in a topic room as one note. A new topic room starts with `!config entries grouped`: the archivist sets it when it greets the room. A topic room from before keeps filing each message on its own until a member sends `!config entries grouped`. A member turns it off for one room with `!config entries single`. With `topic_window_minutes = 0`, no room starts grouped. A group that is still open when a room goes back to `single` is filed once. One setting in the archivist's `bot.toml` sets the pause for every room:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `topic_window_minutes` | `30` | The pause after a person's last message that closes the group. A message "--" closes it earlier. With `0`, each message is its own note. |
+
+Run `./stack restart core` after you change a setting. The user guide has the family's side.
+
 **Renaming a topic.** The archivist names a topic after its room. For example, the room "Thema: Nähprojekte" makes the folder `nahprojekte`. To give the topic another id and title, run:
 
 ```bash
@@ -1099,7 +1107,7 @@ Each `./stack up memory` adds a file for every account in `users.toml` that has 
 - The title is optional. Without it, the topic keeps its title.
 - The command moves the topic's folder, its list and the list's archive in one commit. Every card of the bucket that had the old id gets the new id.
 - The topic room continues to work. The archivist files into the new folder, and the agent knows the room's topic.
-- `--bucket homer` renames a topic of Homer's own. Its list and the list's archive are in the family's lists, and they move with it. If the family has its own topic with the same id, the list stays with the family's topic. `--dry-run` shows the change and writes nothing.
+- `--bucket homer` renames a topic of Homer's own. Its list and the list's archive are in Homer's own lists (`homer/lists/`), and they move with it. A list of the family's with the same id stays with the family. `--dry-run` shows the change and writes nothing.
 - The command lists the links into the old folder that people wrote by hand. Correct these links yourself, because the command does not change text that people wrote.
 
 | | |

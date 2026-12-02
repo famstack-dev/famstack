@@ -43,6 +43,9 @@ from dataclasses import dataclass, field, replace
 from .lookup import SIDECAR_SUFFIX
 
 SOURCES_HEADING = "## Sources"
+# The links a note lists to read sit between its text and its sources
+# (`stack.cards.to_read`).
+TO_READ_HEADING = "## To read"
 ORIGINAL, REPLY, NOTE = "original", "reply", "note"
 UNKNOWN = "unknown"
 
@@ -206,14 +209,15 @@ def has_sources(card_text: str) -> bool:
 
 
 def interpretation_of(card_text: str) -> str:
-    """What a note's card says it is about, without its title, meta block
-    and sources: the clean version, or the briefing callout as written."""
+    """What a note's card says it is about, without its title, meta block,
+    links to read and sources: the clean version, or the briefing callout
+    as written."""
     lines = card_text.split("\n")
     if card_text.startswith("---\n") and "---" in lines[1:]:
         lines = lines[lines.index("---", 1) + 1:]
     kept, started = [], False
     for line in lines:
-        if line == SOURCES_HEADING:
+        if line in (SOURCES_HEADING, TO_READ_HEADING):
             break
         if not started and (not line.strip() or line.startswith("# ") or line.startswith("> **")):
             continue

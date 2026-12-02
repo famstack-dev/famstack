@@ -773,7 +773,7 @@ class TestStripReplyFallback:
     only the user's actual text — what comes after the fallback."""
 
     def test_strips_single_line_quoted_fallback(self):
-        from stacklets.docs.bot.text_utils import strip_reply_fallback as _strip_reply_fallback
+        from stack.matrix.messages import strip_reply_fallback as _strip_reply_fallback
         body = (
             "> <@bot:test.local> Filed: Duff Insurance Kfz-Versicherung (#42)\n"
             "\n"
@@ -782,7 +782,7 @@ class TestStripReplyFallback:
         assert _strip_reply_fallback(body) == "this is for Marge, not Homer"
 
     def test_strips_multi_line_quoted_fallback(self):
-        from stacklets.docs.bot.text_utils import strip_reply_fallback as _strip_reply_fallback
+        from stack.matrix.messages import strip_reply_fallback as _strip_reply_fallback
         body = (
             "> <@bot:test.local> Filed: Duff Insurance (#42)\n"
             "> \n"
@@ -794,13 +794,13 @@ class TestStripReplyFallback:
 
     def test_no_quoted_block_returns_body_as_is(self):
         # A direct message without a reply — strip should leave it alone.
-        from stacklets.docs.bot.text_utils import strip_reply_fallback as _strip_reply_fallback
+        from stack.matrix.messages import strip_reply_fallback as _strip_reply_fallback
         assert _strip_reply_fallback("plain question") == "plain question"
 
     def test_only_quoted_block_returns_empty(self):
         # If the body has no content after the fallback, the user's reply
         # is empty. Handler upstream should ignore an empty hint.
-        from stacklets.docs.bot.text_utils import strip_reply_fallback as _strip_reply_fallback
+        from stack.matrix.messages import strip_reply_fallback as _strip_reply_fallback
         assert _strip_reply_fallback("> <@bot> Filed (#42)") == ""
 
 

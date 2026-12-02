@@ -14,6 +14,7 @@ from collections.abc import Iterator
 
 import pytest
 
+from stack.lists import new_list
 from tests.memory.unit.instance import RunningMemory, running_memory
 from tests.memory.unit.overview_world import SEEDED, TODAY, card, overview, person, topic
 
@@ -158,3 +159,19 @@ def test_a_topic_with_no_cards_answers_empty_parts(tmp_path, monkeypatch):
     assert empty["bookmarks"] == {"count": 0, "items": []}
     assert empty["changed"] == {"count": 0, "items": []}
     assert empty["documents"]["total"] == 0
+
+
+def test_a_personal_topics_list_in_its_owners_folder_is_among_the_topics_lists(tmp_path, monkeypatch):
+    """Given Marge's own topic "Quilt for Lisa" and its list in her folder, started
+    the way the archivist starts a topic's list, then the topic's answer for Marge
+    carries the list with its 2 open items. The topic page reads its lists from here."""
+    monkeypatch.setenv("STACK_TODAY", TODAY)
+    path = "marge/lists/quilt-for-lisa.md"
+    files = {"family/people/marge.md": person("marge", "Marge Simpson"),
+             "marge/quilt-for-lisa/topic.md": topic("quilt-for-lisa", "Quilt for Lisa"),
+             path: new_list("Quilt for Lisa", path=path, topics=["quilt-for-lisa"])
+             + "- [ ] Sew on the label\n- [ ] Iron the binding\n"}
+    with running_memory(tmp_path, files) as memory:
+        lists = overview(memory, "topic/topic-quilt-for-lisa")["lists"]
+
+    assert [(lst["id"], lst["open"]) for lst in lists] == [("list-quilt-for-lisa", 2)]

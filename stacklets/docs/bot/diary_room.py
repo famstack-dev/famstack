@@ -42,8 +42,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from loguru import logger
 
 from stack.links import go_card, go_topic, public
+from stack.matrix.messages import strip_reply_fallback
 from .reply_presenter import card_in_reply
-from .text_utils import strip_reply_fallback
 
 ENTRYPOINT = "/stacklets/memory/bot/cli_entrypoint.py"
 

@@ -1697,7 +1697,9 @@ class MicroBot:
     # validation, the `!config` status view, and the set acknowledgement,
     # so they never drift. `default` is the value assumed when the option
     # is unset; `describe` maps each allowed value to a one-line meaning,
-    # a string or a table by language (`in_language`).
+    # a string or a table by language (`in_language`). An option may carry
+    # `confirm`, a function `(value, language) -> str` that gives a value its
+    # own answer to `!config <option> <value>` instead of the generic one.
     # Subclasses extend this dict to add their own options, and read a
     # room's value with `room_option(ctx, <option>)` on the message's
     # context, which falls back to the `default` declared here.
@@ -1807,8 +1809,11 @@ class MicroBot:
             opt = self.CONFIG_OPTIONS.get(key)
             if opt and value in opt["describe"]:
                 if await self.set_room_config(room.room_id, **{key: value}):
-                    meaning = in_language(opt["describe"][value], self.language)
-                    ack = self._said("config_set", key=key, value=value, meaning=meaning)
+                    if "confirm" in opt:
+                        ack = opt["confirm"](value, self.language)
+                    else:
+                        meaning = in_language(opt["describe"][value], self.language)
+                        ack = self._said("config_set", key=key, value=value, meaning=meaning)
                 else:
                     ack = self._said("config_not_saved")
                 await self._send(room.room_id, ack, reply_to)

@@ -35,13 +35,16 @@ from loguru import logger
 from stack.bot import RoomContext
 from stack.cards.links import topic_card
 from stack.cards.lookup import renamed_topic
+from stack.links import go_topic, public
 from stack.vault import RESERVED_TOPIC_IDS
 
+from .topic_room.texts import topic_welcome
 from .document_pipeline import utc_now_isoformat
 from .pipeline import DEFAULT_LANGUAGE
 from .topic_rooms import (
     TopicBinding,
     binding_from_state,
+    bucket_for_scope,
     is_reserved,
     make_room_state,
     parse_topic_name,
@@ -467,35 +470,42 @@ class ArchivistRooms:
         return "capture"
 
 
-    def welcome_text_for(self, room, ctx) -> str:
+    async def topic_page_link(self, room) -> str:
+        """The address of the room's topic page, or "" when there is none.
+
+        It is the address the filed notice opens, without an entry. The
+        bucket comes from the room's binding when it has one, else from the
+        room's name and members as the first filing would bind it, because
+        the welcome comes before any binding. With no home address, or a
+        room that is no topic room, there is no link."""
+        parsed = parse_topic_name(self._display_name(room))
+        if parsed is None or not self._bot.link_base_url:
+            return ""
+        binding = binding_from_state(await self._read_topic_state(room.room_id))
+        if binding is not None:
+            bucket = binding.bucket
+        else:
+            scope = scope_from_members(self.count_humans(room))
+            owner = self.scope_owner_localpart(room, "", scope)
+            bucket = bucket_for_scope(parsed.slug, scope, sender_localpart=owner,
+                                      shared_bucket=self._bot.shared_bucket)
+        return public(go_topic(bucket), self._bot.link_base_url)
+
+    def welcome_text_for(self, room, ctx, entries: str = "single", link: str = "") -> str:
         """Render the welcome text for this room's kind, filling vars.
 
         The documents and personal variants reuse the existing welcome
-        plumbing (ai_status, paperless URL); the topic variant computes
-        the bucket path the family will see for captures here so the
-        welcome doubles as a navigation hint to Forgejo.
+        plumbing (ai_status, paperless URL). The topic variant describes the
+        room's `entries` mode (`single` or `grouped`, as `!config` holds it),
+        because the two modes work differently for the person writing.
         """
 
         kind = self.welcome_kind_for(room, ctx)
         parsed = parse_topic_name(self._display_name(room))
         if kind == "topic" and parsed is not None:
-            scope = scope_from_members(self.count_humans(room))
-            if scope == "shared":
-                bucket = f"{self._bot.shared_bucket}/{parsed.slug}"
-            else:
-                users = getattr(room, "users", None) or {}
-                humans = [u for u in users if u != self._bot.user_id]
-                if humans:
-                    localpart = humans[0].split(":")[0].lstrip("@").lower()
-                    bucket = f"{localpart}/{parsed.slug}"
-                else:
-                    bucket = parsed.slug
-            return self._bot.t(
-                "welcome_topic",
-                display=parsed.display_name,
-                slug=parsed.slug,
-                bucket=bucket,
-            )
+            return topic_welcome(
+                self._bot.language, entries,
+                display=parsed.display_name, minutes=self._bot.topic_window_minutes, link=link)
         if kind == "documents":
             return self._bot.t(
                 "welcome_documents",
@@ -541,6 +551,24 @@ class ArchivistRooms:
         )
 
 
+    async def _start_topic_room_grouped(self, room, ctx) -> str:
+        """The `entries` mode a first welcome describes. A topic room whose
+        config holds no `entries` yet starts `grouped`, so people get one entry
+        from a few messages without a command; the mode is written before the
+        welcome says so. A stored mode wins, because a failed history read can
+        make a configured room look new. Other rooms, and an instance with
+        window 0 (each message is its own note), stay `single`. A failed write
+        stays `single` too, so the welcome never promises what the room does
+        not do."""
+        if self.welcome_kind_for(room, ctx) != "topic" or self._bot.topic_window_minutes <= 0:
+            return "single"
+        stored = (await self._bot.get_room_config(room.room_id)).get("entries")
+        if stored:
+            return stored
+        if await self._bot.set_room_config(room.room_id, entries="grouped"):
+            return "grouped"
+        return "single"
+
     async def welcome_if_needed(self, room, ctx) -> None:
         """Post the room-appropriate welcome on first encounter.
 
@@ -564,5 +592,6 @@ class ArchivistRooms:
             self._welcomed_rooms.add(room_id)
             return
         self._welcomed_rooms.add(room_id)
-        text = self.welcome_text_for(room, ctx)
+        entries = await self._start_topic_room_grouped(room, ctx)
+        text = self.welcome_text_for(room, ctx, entries, await self.topic_page_link(room))
         await self._bot._send(room_id, text)

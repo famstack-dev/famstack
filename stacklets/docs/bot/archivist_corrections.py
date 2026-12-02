@@ -34,8 +34,9 @@ from stack.cards.events import Correction
 from stack.cards.sources import time_of_ms
 
 from stack.filing.correction.chain import CorrectionChain
+from stack.matrix.messages import strip_reply_fallback
 from .reply_presenter import render_reprocessed_reply, with_unknown_people
-from .text_utils import attachment_caption, strip_reply_fallback
+from .text_utils import attachment_caption
 
 from typing import TYPE_CHECKING
 
