@@ -32,7 +32,7 @@
 .kicker[data-type] { color: var(--c); }
 .avatar {
   flex: none; display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%;
-  color: #fff; background: var(--t-person); font: 600 0.72rem/1 var(--titleFont);
+  color: #fff; background: var(--tone, var(--tone-machine)); font: 600 0.72rem/1 var(--titleFont);
 }
 
 /* ── 2. The header: the mark, the menu button, the one search ──────────── */

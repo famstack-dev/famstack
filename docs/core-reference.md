@@ -168,7 +168,7 @@ set up the family in the browser. The page posts the family to `POST /dashboard/
 through the host API's `family` set, as `stack family set` does. It answers with the family (200), or with every
 problem by its field (422).
 
-`GET /dashboard/api/family` is what the pills read. The first run is on the Mac's address only. "Start your journey" on the first run's last moment opens the setup page.
+`GET /dashboard/api/family` is what the pills read. Each person in its answer has a `tone` field, from `"0"` to `"6"`. The tone is the person's place in the family list, wrapped after seven people. The same tone colours the person's avatar on every page: the pills, the profile, the activity list and the memory's pages. A person the list does not name, and a machine, get the grey tone `machine`. The scripts draw the tone as sent. The first run counts the tone itself, from the order of the people typed so far. The first run is on the Mac's address only. "Start your journey" on the first run's last moment opens the setup page.
 
 **Health.** `GET /dashboard/api/health` answers `{"ok": true}`. It asks the host API and the memory nothing, because
 it is core's health check. `stack up core` counts core as up only once the dashboard answers. The installer does the

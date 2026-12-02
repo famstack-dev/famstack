@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from html import escape
 
+import person_tone
 from memory_home import addresses
 from memory_home.words import words
 from memory_ui.addresses import card_address
@@ -55,7 +56,8 @@ class Context:
     `language`, the memory's `today` (from its answer), whose page it is
     (`me`, a person id, "" for any page but a person's), who looks at it
     (`looker`, the device's person, "" for a household device) and each
-    person's first name (`names`, id to name).
+    person's first name (`names`, id to name) and avatar tone (`tones`, id
+    to tone, `person_tone.tones`).
 
     `me` and `looker` are one person on "My memory" and two on Lisa's page
     opened on Marge's phone: Lisa is left out of its rows, and Marge's own
@@ -69,17 +71,22 @@ class Context:
     me: str = ""
     looker: str = ""
     names: dict[str, str] = field(default_factory=dict)
+    tones: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def of(cls, answer: dict, names: dict[str, str], *, language: str, me: str = "",
-           looker: str = "") -> Context:
+           looker: str = "", tones: dict[str, str] | None = None) -> Context:
         """The context of a page drawn from the overview `answer`, whose
         `today` is the memory's day.
 
             Context.of({"today": "2026-11-18", ...}, {"marge": "Marge"}, language="en", me="marge")
         """
         return cls(language=language, today=date.fromisoformat(answer["today"]), me=me,
-                   looker=looker, names=names)
+                   looker=looker, names=names, tones=tones or {})
+
+    def tone(self, person_id: str) -> str:
+        """The avatar tone of `person_id` on this page (`person_tone`)."""
+        return person_tone.tone(self.tones, person_id)
 
     def day_words(self, value: object) -> str:
         """A card's day (`"2026-11-17"` or a date) in plain words for this

@@ -31,6 +31,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 import activity_widget
+import person_tone
 import browser_checks
 import cards_page as cards_page_module
 import dashboard_page
@@ -807,13 +808,13 @@ async def _activity(request: Request, listing: dict | None = None) -> dict:
     it was ever set up: without it the widget is quiet, not an error."""
     query = request.query_params
     limit = dashboard_page.limit_of(query.get("limit"), activity_widget.LIMIT, activity_widget.MOST)
-    history = await _reads(request).history(limit)
+    history, family = await asyncio.gather(_reads(request).history(limit), _family())
     no_memory = history is None and _never_set_up(listing or await _listing(), "memory")
     return activity_widget.view(
         history, now=_now(), language=_language(request),
         href=dashboard_page.card_link(LINK_PREFIX),
         base=DASHBOARD_PREFIX, limit=limit, size=query.get("size", ""),
-        no_memory=no_memory)
+        no_memory=no_memory, tones=person_tone.tones(family))
 
 
 async def _status(request: Request, listing: dict | None, family: dict | None,

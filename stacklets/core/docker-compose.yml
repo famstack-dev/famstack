@@ -135,6 +135,7 @@ services:
       - ./tools-server/dashboard_page.py:/app/dashboard_page.py:ro
       - ./tools-server/family_view.py:/app/family_view.py:ro
       - ./tools-server/activity_widget.py:/app/activity_widget.py:ro
+      - ./tools-server/person_tone.py:/app/person_tone.py:ro
       - ./tools-server/stack_widget.py:/app/stack_widget.py:ro
       - ./tools-server/run_words.py:/app/run_words.py:ro
       - ./tools-server/setup_page.py:/app/setup_page.py:ro

@@ -22,6 +22,7 @@ COPY memory_home/ memory_home/
 COPY dashboard_page.py .
 COPY family_view.py .
 COPY activity_widget.py .
+COPY person_tone.py .
 COPY stack_widget.py .
 COPY run_words.py .
 COPY setup_page.py .

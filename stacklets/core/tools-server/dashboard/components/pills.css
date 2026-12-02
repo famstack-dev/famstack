@@ -48,10 +48,3 @@
   font: 600 0.85rem/1 var(--grotesk);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 25%), 0 1px 2px rgb(22 31 36 / 15%);
 }
-.fs-avatar[data-tone="0"] { --tone: var(--tone-0); }
-.fs-avatar[data-tone="1"] { --tone: var(--tone-1); }
-.fs-avatar[data-tone="2"] { --tone: var(--tone-2); }
-.fs-avatar[data-tone="3"] { --tone: var(--tone-3); }
-.fs-avatar[data-tone="4"] { --tone: var(--tone-4); }
-.fs-avatar[data-tone="5"] { --tone: var(--tone-5); }
-.fs-avatar[data-tone="6"] { --tone: var(--tone-6); }

@@ -68,7 +68,7 @@ TOKENS = f"{DASHBOARD_PREFIX}/static/tokens.css"
 
 
 def document(sheet: str, *, title: str, language: str, here: str,
-             person: tuple[str, str] | None = None, menu: Menu | None = None,
+             person: tuple[str, str, str] | None = None, menu: Menu | None = None,
              query: str = "", description: str = "", assets: tuple[str, ...] = ()) -> str:
     """A whole memory page: the header, the menu and `sheet` (HTML) in the
     card pages' frame. `title` names the browser tab, `here` is the address
@@ -95,9 +95,10 @@ def document(sheet: str, *, title: str, language: str, here: str,
                                *(addresses.asset(a) for a in assets if a.endswith(".js"))))
 
 
-def avatar(person_id: str, name: str) -> str:
-    """The person's initial on their colour, as the dashboard draws people."""
-    return (f'<span class="avatar" data-person="{escape(person_id)}" aria-hidden="true">'
+def avatar(name: str, tone: str) -> str:
+    """The person's initial on their `tone` (`person_tone`), as the dashboard
+    draws people."""
+    return (f'<span class="avatar" data-tone="{tone}" aria-hidden="true">'
             f'{escape(name[:1].upper())}</span>')
 
 
@@ -116,9 +117,9 @@ def page_head(card_type: str, kicker: str, title: str, facts: str = "", *, kind:
 
 # ── The header ───────────────────────────────────────────────────────────
 
-def _header(language: str, person: tuple[str, str] | None, query: str) -> str:
+def _header(language: str, person: tuple[str, str, str] | None, query: str) -> str:
     w = words(language)
-    me = (f'<span class="me">{avatar(*person)}{escape(person[1])} '
+    me = (f'<span class="me">{avatar(person[1], person[2])}{escape(person[1])} '
           f'<small>· {escape(w["this_device"])}</small></span>' if person else "")
     return (f'<a class="skip" href="#main">{escape(w["skip"])}</a>'
             f'<header class="mhead">'
@@ -150,7 +151,7 @@ def _search(w: dict, query: str) -> str:
 
 # ── The menu ─────────────────────────────────────────────────────────────
 
-def _menu(language: str, here: str, person: tuple[str, str] | None, menu: Menu) -> str:
+def _menu(language: str, here: str, person: tuple[str, str, str] | None, menu: Menu) -> str:
     """The column's links: back to the dashboard, the person's page, the
     family's page, the family diary (`/memory/diary`), the person's topics,
     every kind of card and the senders. Only the link that leads to `here`,
@@ -168,7 +169,7 @@ def _menu(language: str, here: str, person: tuple[str, str] | None, menu: Menu) 
         current = ' aria-current="page"' if href == current_at else ""
         return f'<a class="{kind}" href="{escape(href)}"{current}>{mark}{escape(label)}{count}</a>'
 
-    own = link(addresses.home(), person[1], avatar(*person)) if person else ""
+    own = link(addresses.home(), person[1], avatar(person[1], person[2])) if person else ""
     family = link(addresses.family(), w["the_family"],
                   f'<span class="ti" data-type="family">{icon("family")}</span>')
     diary = link(addresses.diary(), w["types"]["diary"], type_icon("diary", size=16),

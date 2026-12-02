@@ -32,7 +32,7 @@ __all__ = ["NeverSetUp", "not_found", "no_answer"]
 NeverSetUp = Callable[[], Awaitable[bool]]
 
 
-def not_found(*, language: str, here: str, person: tuple[str, str] | None, menu: Menu) -> Answer:
+def not_found(*, language: str, here: str, person: tuple[str, str, str] | None, menu: Menu) -> Answer:
     """The memory's "not found" page, with 404, in the frame of the device's
     person and its menu. It names nothing of what was asked: a page the
     device may not read and one that does not exist must look the same."""

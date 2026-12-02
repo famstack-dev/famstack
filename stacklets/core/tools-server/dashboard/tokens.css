@@ -114,6 +114,17 @@
   color-scheme: light;
 }
 
+/* A person's tone (`data-tone` on an avatar) is the one place that maps it to
+   a colour. An avatar draws `background: var(--tone, var(--tone-machine))`,
+   so any other value is the machine's grey. */
+[data-tone="0"] { --tone: var(--tone-0); }
+[data-tone="1"] { --tone: var(--tone-1); }
+[data-tone="2"] { --tone: var(--tone-2); }
+[data-tone="3"] { --tone: var(--tone-3); }
+[data-tone="4"] { --tone: var(--tone-4); }
+[data-tone="5"] { --tone: var(--tone-5); }
+[data-tone="6"] { --tone: var(--tone-6); }
+
 /* ── Dark: chosen, not inverted. Slate glass over a deep canvas ── */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {

@@ -43,6 +43,7 @@ from datetime import date
 from html import escape
 
 import family_view
+import person_tone
 from memory_home import addresses, family_page, my_page, search_page
 from memory_home.frame import document
 from memory_home.items import Context
@@ -72,7 +73,8 @@ async def open_mine(reads: Reads, looking: Looking, *, language: str, never_set_
     if looking.kind == "mac" and not (answer.get("person") or {}).get("card"):
         return await open_family(reads, looking, language=language, never_set_up=never_set_up, here=here)
     person = _person_of(answer, names, looking)
-    context = Context.of(answer, names, language=language, me=person[0], looker=person[0])
+    context = Context.of(answer, names, language=language, me=person[0], looker=person[0],
+                          tones=looking.tones)
     return Answer(200, document(my_page.sheet(answer, context, name=person[1]),
                                 title=words(language)["my_memory"], language=language,
                                 here=here, person=person, menu=Menu.of(answer.get("topics"), found)))
@@ -92,7 +94,8 @@ async def open_family(reads: Reads, looking: Looking, *, language: str, never_se
     called = family_view.called((looking.family or {}).get("name", ""), language)
     heading = w["family_of"].format(family=called) if called else w["the_family"]
     person = device_person(looking, names)
-    context = Context.of(answer, names, language=language, looker=person[0] if person else "")
+    context = Context.of(answer, names, language=language, looker=person[0] if person else "",
+                         tones=looking.tones)
     return Answer(200, document(family_page.sheet(answer, context, family=heading),
                                 title=w["the_family"], language=language,
                                 here=here, person=person, menu=menu))
@@ -169,10 +172,11 @@ async def _nothing() -> tuple[list[dict], int]:
     return [], 0
 
 
-def _person_of(answer: dict, names: dict[str, str], looking: Looking) -> tuple[str, str]:
-    """The page's person as (id, first name): the name on their person card,
+def _person_of(answer: dict, names: dict[str, str], looking: Looking) -> tuple[str, str, str]:
+    """The page's person as (id, first name, avatar tone): the name on their person card,
     else the family's name for them, else their id written as a name."""
     person = answer.get("person") or {}
     person_id = person.get("id") or looking.person
     title = str(person.get("title") or "").strip()
-    return person_id, (title.split()[0] if title else family_name(person_id, names, looking))
+    return (person_id, title.split()[0] if title else family_name(person_id, names, looking),
+            person_tone.tone(looking.tones, person_id))
