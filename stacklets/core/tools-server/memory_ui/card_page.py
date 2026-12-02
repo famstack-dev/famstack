@@ -75,6 +75,7 @@ from memory_ui.file_notes import FileNote, file_of
 from memory_ui.frame import Frame, icon
 from memory_ui.lists import body as list_body
 from memory_ui.preview import description
+from memory_ui.sources_clip import clip_sources
 from memory_ui.text import to_html
 from memory_ui.words import created, words
 from stack.card_render import render
@@ -311,8 +312,10 @@ def _body(card: Mapping, body: str, names: Mapping[str, str], now: datetime,
         return f'<p class="empty-text">{escape(words(language)["nothing"])}</p>'
     # A to-do's day reads as the memory writes days, not as the file's
     # `📅 2026-11-30` (`due_days`).
-    return due_days(to_html(body, here=str(card.get("path") or "")), today=now.date(),
+    w = words(language)
+    html = due_days(to_html(body, here=str(card.get("path") or "")), today=now.date(),
                     language=language)
+    return clip_sources(html, more=w["show_all"], less=w["show_less"])
 
 
 # A list and a month of its archive (the graph's card type for it).

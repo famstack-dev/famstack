@@ -331,6 +331,20 @@ blockquote {
 }
 blockquote p { margin: 0; }
 
+/* A long quote under Sources: the script adds .clipped, so without it the
+   quote shows in full. About six lines, fading out, until "Show all". */
+.quoteclip.clipped:not(.open) { max-height: 9.5rem; overflow: hidden; position: relative; }
+.quoteclip.clipped:not(.open)::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3rem;
+  background: linear-gradient(to bottom, transparent, var(--fs-paper, #fff));
+  pointer-events: none;
+}
+.quoteclip.clipped:not(.open) > blockquote { margin-bottom: 0; }
+.quoteclip-toggle {
+  display: block; margin: -0.4rem 0 1rem; padding: 0.25rem 0; background: none; border: 0;
+  font: inherit; font-size: 0.85rem; color: var(--secondary); cursor: pointer;
+}
+
 /* History: a closed section like Details; when open, a thin line in the
    wiki's teal with a dot per event. famstack's own events are greyer, with
    a smaller dot; an edit just made here has a lava dot. */
