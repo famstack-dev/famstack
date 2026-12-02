@@ -21,7 +21,10 @@ Where each link lands:
                                 else Paperless         <docs>/documents/<n>/details
     /go/topic/diary             the diary's month      /memory/diary
                                 page (the newest month)
-    /go/topic/camping[/todo]    the wiki               <wiki>/family/camping/about
+    /go/topic/camping           the topic's memory     /memory/topic/<card id>
+                                page, else the wiki    <wiki>/family/camping/about
+/go/topic/camping/todo      the list's page,       /card/<card id>
+                                else the wiki          <wiki>/family/lists/camping
     /go/topic/homer/gravel      the topic's memory     /memory/topic/<card id>
                                 page
     /go/topic/homer/gravel/todo the list's page        /card/<card id>
@@ -163,9 +166,12 @@ def build_redirect(
         return None
     if rest == [DIARY_TOPIC]:
         return diary_month()
+    page = _topic_memory_page(rest, shared_bucket, find_card_id)
+    if page:
+        return page
     scope, _ = _split_leaf(rest)
     if len(scope) == 2 and scope[0] != shared_bucket:
-        return _own_topic_page(rest, find_card_id)
+        return None  # a person's own topic is never on the wiki
     target = resolve_topic_target(rest, shared_bucket=shared_bucket)
     return f"{wiki_base.rstrip('/')}/{target}" if target else None
 
@@ -185,18 +191,21 @@ def _person_page(segments: list[str]) -> str | None:
     return memory_page("person", scope[0])
 
 
-def _own_topic_page(segments: list[str],
-                    find_card_id: "Callable[[str], str | None] | None") -> str | None:
-    """`/topic/<member>/<slug>[/todo]` → the topic's memory page, or its list's card page.
+def _topic_memory_page(segments: list[str], shared_bucket: str,
+                       find_card_id: "Callable[[str], str | None] | None") -> str | None:
+    """`/topic/[<bucket>/]<slug>[/todo]` → the topic's memory page, or its list's card page.
 
-    The memory page takes the topic's card id, so the topic card
-    (`<member>/<slug>/topic.md`) is looked up; the todo leaf opens the list
-    named after the topic (`<member>/lists/<slug>.md`). None when there is
-    no card or the device may not read it.
+    A lone slug is a shared topic, so it is in the shared bucket; a pair
+    names the bucket (a member's own, or the shared one). The memory page
+    takes the topic's card id, so the topic card (`<bucket>/<slug>/topic.md`)
+    is looked up; the todo leaf opens the list named after the topic
+    (`<bucket>/lists/<slug>.md`). None when there is no card or the device
+    may not read it; the caller falls back to the wiki for a shared topic.
     """
-    (member, slug), page = _split_leaf(segments)
-    if find_card_id is None:
+    scope, page = _split_leaf(segments)
+    if find_card_id is None or not 1 <= len(scope) <= 2:
         return None
+    member, slug = (shared_bucket, scope[0]) if len(scope) == 1 else scope
     if page == "todos":
         card_id = find_card_id(f"{member}/{LISTS_DIR}/{slug}.md")
         return address(card_id) if card_id else None
