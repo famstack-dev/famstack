@@ -36,7 +36,7 @@ from __future__ import annotations
 from typing import Callable
 from urllib.parse import quote
 
-from stack.links import go_topic, public
+from stack.links import go_card, go_topic, public
 from stack.matrix.html import matrix_html
 from stack.message_groups.counts import Counts
 
@@ -55,24 +55,26 @@ def filed_notice(t: Callable[..., str], *, title: str, counts: Counts, topic: st
     line = t("topic_notice_filed", title=title, counts=_counts_line(t, counts))
     lines = [line]
     if link:
-        lines.append(t("topic_notice_open", topic=topic, link=link))
+        lines.append(t("topic_notice_open", topic=topic, link=link) if topic
+                     else t("topic_notice_open_entry", link=link))
     lines.append(t("topic_notice_hint"))
     body = "\n\n".join(lines)
     return body, matrix_html(body)
 
 
 def entry_link(binding, card_id: str, base: str) -> str:
-    """The topic page at the entry, for the notice's link.
+    """The topic page at the entry, for the notice's link. A room with no
+    topic links the entry's own card.
 
     `binding` is the room's topic binding, `base` the home address with its `/go` prefix (`LINK_BASE_URL`).
     Returns the topic page alone when there is no card id, and "" with no
-    home address or no topic.
+    home address, or with no topic and no card id.
 
         entry_link(binding, "note-1", "https://home/go")   # "https://home/go/topic/marge/quilt#note-1"
-        entry_link(None, "note-1", "https://home/go")      # ""
+        entry_link(None, "note-1", "https://home/go")      # "https://home/go/card/note-1"
     """
     if not binding:
-        return ""
+        return public(go_card({"card_id": card_id}), base) if card_id else ""
     link = public(go_topic(binding.bucket), base)
     return f"{link}#{quote(card_id, safe='')}" if link and card_id else link
 

@@ -227,6 +227,8 @@ A new topic room keeps several messages in a row as one note. The archivist says
 
 A topic room from before keeps filing each message on its own. Send `!config entries grouped` there to turn on notes of several messages.
 
+Your own capture room works the same way. It starts with `!config entries single`. Send `!config entries grouped` there, then send `--` when you are done. A room with several people and no topic refuses the setting.
+
 For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue squares in the middle", then "and a yellow border". The archivist files one note with the two photos and the two lines.
 
 - Send a message `--` to file the note now.

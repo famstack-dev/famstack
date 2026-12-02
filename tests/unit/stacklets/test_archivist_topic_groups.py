@@ -767,8 +767,10 @@ async def test_with_the_route_off_a_link_in_a_topic_room_is_a_bookmark_at_once(
 
 async def test_with_the_route_on_a_link_outside_a_topic_room_is_a_bookmark_at_once(
         archivist, memory):
-    """Given the route on, when Marge sends a link in a room that is not a
-    topic room, then it is a bookmark at once, with its notice, as before."""
+    """Given the route on, when Marge sends a link in her own room that keeps
+    `entries single` (its start), then it is a bookmark at once, with its
+    notice, as before."""
+    archivist.room_configs = {"!marge:simpson": {"entries": "single"}}
     room = join(archivist, "!marge:simpson", "Marge", ALONE)
 
     await archivist._on_text(room, said("$link", MARGE, BINDING, T0))

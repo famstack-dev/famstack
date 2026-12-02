@@ -169,6 +169,7 @@ class Chat:
 
     def __init__(self):
         self.notices: list[tuple[str, str | None]] = []
+        self.texts: list[str] = []
         self.reactions: list[str] = []
         self.downloads = 0
         self.media_fails = False
@@ -179,6 +180,7 @@ class Chat:
             self.send_fails = False
             raise RuntimeError("the bot stopped")
         self.notices.append((room_id, reply_to))
+        self.texts.append(text)
 
     async def react(self, _room_id, event_id, *_):
         self.reactions.append(event_id)
