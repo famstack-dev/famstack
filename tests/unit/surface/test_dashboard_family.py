@@ -17,6 +17,7 @@ stand-in, at its edge: `stack.live.client.call` answers `family` as
 
 from __future__ import annotations
 
+import json
 import sys
 
 import pytest
@@ -92,6 +93,21 @@ def test_the_page_opens_with_the_family_as_pills(api):
     assert "/dashboard/static/family-bar.js" in page.scripts()
 
 
+def test_a_person_keeps_their_avatar_colour_wherever_they_stand_in_the_list(api):
+    """Given Homer first and then Homer last, when the page opens, then
+    Homer's pill has the same colour both times, and it is the colour the
+    scripts get from the family's answer."""
+    first = phone().opens("/dashboard")
+    api.family = {**SIMPSONS, "people": list(reversed(SIMPSONS["people"]))}
+    reversed_page = phone().opens("/dashboard")
+
+    tones = dict(zip(first.texts("fs-pill-name"), first.attributes("fs-avatar", "data-tone")))
+    again = dict(zip(reversed_page.texts("fs-pill-name"), reversed_page.attributes("fs-avatar", "data-tone")))
+    assert tones == again and tones["Homer"] != ""
+    answered = phone().opens("/dashboard/api/family")
+    assert {p["id"]: p["tone"] for p in json.loads(answered.body)["people"]}["homer"] == tones["Homer"]
+
+
 def test_in_german_the_pills_say_it_in_german(api):
     page = phone("de").opens("/dashboard")
 
@@ -142,7 +158,10 @@ def test_when_the_stack_does_not_answer_there_is_no_first_run_on_a_guess(api):
 # ── GET /dashboard/api/family ────────────────────────────────────────────
 
 def test_the_family_reads_with_how_the_page_calls_it(api):
-    assert phone().reads("/dashboard/api/family") == (200, {**SIMPSONS, "called": "Simpsons"})
+    status, family = phone().reads("/dashboard/api/family")
+
+    assert status == 200 and family["called"] == "Simpsons"
+    assert [{k: v for k, v in p.items() if k != "tone"} for p in family["people"]] == SIMPSONS["people"]
     assert phone("de").reads("/dashboard/api/family")[1]["called"] == "Familie Simpson"
 
 

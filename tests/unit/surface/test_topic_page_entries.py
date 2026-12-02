@@ -130,6 +130,7 @@ def test_the_quilts_notes_read_in_full_newest_first(tools):
     assert entries.texts("entry-title") == ["Binding corners", "Quilting plan", "Fabric run", "Batting"]
     first = entry(page, "binding")
     assert first.texts("entry-who") == ["Marge"] and first.texts("entry-date") == ["4 September"]
+    assert first.attributes("avatar", "data-tone") != [""], "Marge's initial wears her colour"
     assert "Cut the strips 2.5 inches wide" in first.texts("entry-text")[0]
     assert "Steps" in first.texts("entry-text")[0], "the heading stays a heading of the text"
 

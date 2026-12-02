@@ -32,8 +32,15 @@
 .kicker[data-type] { color: var(--c); }
 .avatar {
   flex: none; display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%;
-  color: #fff; background: var(--t-person); font: 600 0.72rem/1 var(--titleFont);
+  color: #fff; background: var(--tone, var(--tone-machine)); font: 600 0.72rem/1 var(--titleFont);
 }
+.avatar[data-tone="0"] { --tone: var(--tone-0); }
+.avatar[data-tone="1"] { --tone: var(--tone-1); }
+.avatar[data-tone="2"] { --tone: var(--tone-2); }
+.avatar[data-tone="3"] { --tone: var(--tone-3); }
+.avatar[data-tone="4"] { --tone: var(--tone-4); }
+.avatar[data-tone="5"] { --tone: var(--tone-5); }
+.avatar[data-tone="6"] { --tone: var(--tone-6); }
 
 /* ── 2. The header: the mark, the menu button, the one search ──────────── */
 

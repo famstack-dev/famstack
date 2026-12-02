@@ -159,6 +159,21 @@ def test_a_shared_device_shows_the_header_block_and_the_shared_line(simpsons):
     assert len(why(page)) == 1 and "Bart" not in why(page)[0]
 
 
+def test_homers_avatar_has_the_colour_of_his_pill(simpsons):
+    """Given Homer's profile, when Marge's phone opens it, then the avatar
+    in the header has a tone, the one the dashboard's pill and the panel's
+    answer give Homer."""
+    marges = paired_phone("marge")
+    paired_phone("homer")
+
+    page = marges.opens("/dashboard/person/homer")
+    panel = marges.opens("/dashboard/api/person/homer")
+
+    tone = page.attributes("fs-avatar", "data-tone")
+    assert len(tone) == 1 and tone[0] != ""
+    assert f'"tone": "{tone[0]}"' in panel.body or f'"tone":"{tone[0]}"' in panel.body
+
+
 def test_the_viewer_never_comes_from_the_address(simpsons):
     """Given Marge's phone, when it opens Homer's profile and his panel's
     JSON with a query that names Homer or the Mac, then it reads exactly

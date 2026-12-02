@@ -37,6 +37,7 @@ from html import escape
 from pathlib import Path
 
 from access import DASHBOARD_PREFIX, SETUP_PATH
+from person_tone import tone
 from stack.users import family_plural
 
 # The pair words the pills label people with, shared with family.js.
@@ -58,8 +59,10 @@ def called(name: str, code: str) -> str:
 
 def answer(family: dict, code: str) -> dict:
     """The family as `GET <base>/api/family` answers it: what `stack family`
-    shows, and how the page addresses the household (`called`)."""
-    return {**family, "called": called(family.get("name", ""), code)}
+    shows, how the page addresses the household (`called`) and each person's
+    avatar colour (`tone`), which the scripts draw as sent."""
+    people = [{**p, "tone": tone(p["id"])} for p in family.get("people") or []]
+    return {**family, "people": people, "called": called(family.get("name", ""), code)}
 
 
 def is_empty(family: dict | None) -> bool:
@@ -112,12 +115,12 @@ def pills(family: dict | None, code: str, *, picker: bool) -> str:
     relations = _kin_words(code)["relations"]
     items = "".join(
         f'<a class="fs-pill" href="{DASHBOARD_PREFIX}/person/{_e(p["id"])}" data-person="{_e(p["id"])}">'
-        f'<span class="fs-avatar" data-tone="{i % 7}" aria-hidden="true">{_e(p["name"][:1].upper())}</span>'
+        f'<span class="fs-avatar" data-tone="{tone(p["id"])}" aria-hidden="true">{_e(p["name"][:1].upper())}</span>'
         f'<span class="fs-pill-name">{_e(first_name(p["name"]))}</span>'
         + (f'<span class="fs-pill-label">{_e(relations.get(p["relation"], ""))}</span>'
            if p.get("relation") else "")
         + '</a>'
-        for i, p in enumerate(people))
+        for p in people)
     hint = f'<span class="fs-pills-hint">{_e(words["hint"])}</span>' if picker else ""
     return f'<nav class="fs-pills family-bar" aria-label="{_e(words["label"])}">{items}{hint}</nav>'
 

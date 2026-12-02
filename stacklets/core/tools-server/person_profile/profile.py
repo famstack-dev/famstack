@@ -33,6 +33,7 @@ from access import DASHBOARD_PREFIX
 from devices import host, joining
 from devices.sign_in import own_password
 from devices.who import who
+from person_tone import tone
 from stack import clock
 
 from .sees import Sees, sees
@@ -114,7 +115,7 @@ def answer(profile: Profile) -> dict:
     """
     shown = profile.sees
     listed = profile.devices if shown.devices else None
-    said = {"id": profile.id, "name": profile.person.get("name", ""),
+    said = {"id": profile.id, "name": profile.person.get("name", ""), "tone": tone(profile.id),
             "relation": profile.relation[:1].upper() + profile.relation[1:],
             "admin": profile.person.get("role") == "admin",
             "memory": f"/memory/person/{profile.id}", "profile": address(profile.id),

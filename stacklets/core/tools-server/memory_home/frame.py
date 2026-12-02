@@ -56,6 +56,7 @@ from memory_home.menu import Menu
 from memory_home.words import words
 from memory_ui.frame import document as card_frame
 from memory_ui.frame import icon, wordmark
+from person_tone import tone
 
 __all__ = ["document", "avatar", "page_head"]
 
@@ -96,8 +97,9 @@ def document(sheet: str, *, title: str, language: str, here: str,
 
 
 def avatar(person_id: str, name: str) -> str:
-    """The person's initial on their colour, as the dashboard draws people."""
-    return (f'<span class="avatar" data-person="{escape(person_id)}" aria-hidden="true">'
+    """The person's initial on their colour, as the dashboard draws people
+    (`person_tone.tone`)."""
+    return (f'<span class="avatar" data-tone="{tone(person_id)}" aria-hidden="true">'
             f'{escape(name[:1].upper())}</span>')
 
 

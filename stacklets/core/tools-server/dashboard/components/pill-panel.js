@@ -106,6 +106,7 @@ export function panelView(answer) {
   const said = answer.said || {};
   return {
     name: answer.name,
+    tone: answer.tone,
     relation: answer.relation,
     admin: answer.admin ? said.admin || "" : "",
     memory: { label: said.memory || "", href: answer.memory },
@@ -257,6 +258,7 @@ function devicesOf(answer, said) {
 function header(view, el, link) {
   const head = el("div", "fs-pill-panel-head");
   const avatar = el("span", "fs-avatar", view.name.slice(0, 1).toUpperCase());
+  avatar.dataset.tone = view.tone;
   avatar.setAttribute("aria-hidden", "true");
   const text = el("div", "");
   text.append(el("p", "fs-pill-panel-name", view.name));

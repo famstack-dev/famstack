@@ -28,9 +28,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from hashlib import sha1
 from html import escape
 from urllib.parse import urlencode
+
+from person_tone import MACHINE, tone as person_tone
 
 # What the large size shows first, and how many more each "Show more" adds.
 LIMIT = 12
@@ -46,9 +47,6 @@ _WHOLE = ("migrated", "seeded")
 # Kinds of the stack's own work that name a person only because the cards
 # are theirs (the memory decides `machine`): the page names no one for them.
 _MADE_FOR = ("updated", "listed", "declared", "moved", "transcribed")
-# Avatar colours: a person keeps theirs (`--tone-<n>` in tokens.css), by a
-# hash of their id, so it never changes and needs no roster.
-_TONES = 7
 
 ALL, MEDIUM_UP, LARGE, SMALL, MEDIUM = ("small medium large", "medium large", "large",
                                         "small", "medium")
@@ -287,7 +285,7 @@ def _who(change: dict) -> dict:
         name = "Admin" if slug == "stackadmin" else slug.removesuffix("-bot").replace("-", " ").capitalize()
     else:
         name = change.get("who_name") or slug.capitalize()
-    tone = "machine" if machine else str(int(sha1(slug.encode()).hexdigest(), 16) % _TONES)
+    tone = MACHINE if machine else person_tone(slug)
     return {"name": name, "initial": name[:1].upper(), "tone": tone, "machine": machine}
 
 
