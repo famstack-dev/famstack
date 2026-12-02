@@ -1,8 +1,8 @@
 """What a topic room shows while famstack collects and when it has filed.
 
-With `!config entries grouped`, the archivist reacts ⏳ on the first message of a
+With `!config entries grouped`, the archivist reacts 📥 on the first message of a
 person's group, says nothing while the group is open, and at filing removes
-the ⏳, sets ✅ and posts one notice: the title, the counts, a link to the topic page
+the 📥, sets ✅ and posts one notice: the title, the counts, a link to the topic page
 at the entry and the hint to reply in its thread. Its envelope lists the
 event id of every message of the entry, so a notice that is in the room
 already is not posted again. The room's welcome explains the one-go entry
@@ -114,7 +114,7 @@ async def marge_sends(bot, room) -> int:
 async def test_the_first_message_of_a_group_gets_a_sign_and_the_rest_nothing(
         memory, tmp_path, bots):
     """Given a 30 minute window, when Marge sends 2 photos and 2 lines, then
-    famstack reacts ⏳ on the first photo only, never 👀, and posts nothing."""
+    famstack reacts 📥 on the first photo only, never 👀, and posts nothing."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
 
     await marge_sends(bot, room)
@@ -125,8 +125,8 @@ async def test_the_first_message_of_a_group_gets_a_sign_and_the_rest_nothing(
 
 
 async def test_a_message_replayed_by_the_drain_gets_no_second_sign(memory, tmp_path, bots):
-    """Given the first message of a group that carries a ⏳, when the drain
-    hands it over again, then no second ⏳ is set."""
+    """Given the first message of a group that carries a 📥, when the drain
+    hands it over again, then no second 📥 is set."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
 
     await bot._on_text(room, said("$l1", MARGE, BLUE, T0))
@@ -136,7 +136,7 @@ async def test_a_message_replayed_by_the_drain_gets_no_second_sign(memory, tmp_p
 
 
 async def test_the_close_marker_alone_gets_no_sign(memory, tmp_path, bots):
-    """Given nothing is open, when Marge sends "--", then it gets no ⏳."""
+    """Given nothing is open, when Marge sends "--", then it gets no 📥."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
 
     await bot._on_text(room, said("$end", MARGE, "--", T0))
@@ -150,7 +150,7 @@ async def test_the_close_marker_alone_gets_no_sign(memory, tmp_path, bots):
 async def test_filing_removes_the_sign_and_posts_one_notice_with_counts_and_a_link(
         memory, tmp_path, bots):
     """Given the group of 2 photos and 2 lines is open, when Marge sends
-    "--", then the ⏳ is lifted, the first message has ✅ and no 👀 was set,
+    "--", then the 📥 is lifted, the first message has ✅ and no 👀 was set,
     and one notice answers her first message: the
     title, "2 messages, 2 photos", the link to the topic page and
     the hint. Its envelope lists the four event ids."""
@@ -235,7 +235,7 @@ async def test_a_group_of_only_links_keeps_the_notice_of_each_bookmark(
 async def test_with_no_window_each_message_gets_the_filed_notice_and_no_sign(
         memory, tmp_path, bots):
     """Given a window of 0, when Marge sends one line, then it is filed at
-    once, with no ⏳ and with the filed notice."""
+    once, with no 📥 and with the filed notice."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots, window=0)
 
     await bot._on_text(room, said("$l1", MARGE, BLUE, T0))

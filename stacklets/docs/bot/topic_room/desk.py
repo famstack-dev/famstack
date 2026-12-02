@@ -1,7 +1,7 @@
 """topic_room.desk: the archivist's `Desk`, which files a topic room's group through Matrix and the capture pipeline.
 
     done = await file_topic_group(bot, "!quilt:simpson", messages)  # False: try again later
-    sign = await sign_collecting(bot, "!quilt:simpson", first)     # ⏳ on a waiting group
+    sign = await sign_collecting(bot, "!quilt:simpson", first)     # 📥 on a waiting group
     await lift_sign(bot, "!quilt:simpson", sign)
 
 What is it?
@@ -22,7 +22,7 @@ What is it?
     `file_topic_group` opens the desk for a group and files it through
     `file_group`. The collector calls it for each closed group.
 
-    `sign_collecting` and `lift_sign` set and remove the ⏳ that shows a
+    `sign_collecting` and `lift_sign` set and remove the 📥 that shows a
     group is being collected. The collector calls them.
 
 Why is the notice looked up in the room?
@@ -176,7 +176,7 @@ class ArchivistDesk:
         The notice answers the group's first message and carries the
         filing's envelope with the id of every message of the entry. None
         is posted for an empty group, or when the room holds the notice
-        already. The collector lifts the ⏳ when this returns."""
+        already. The collector lifts the 📥 when this returns."""
         room_id, first = self._room.room_id, messages[0].event_id
         if outcome.status == "empty":
             return
@@ -249,11 +249,11 @@ async def file_topic_group(bot, room_id: str, messages: list[HeldMessage]) -> bo
 # The reaction on the first message of a group that waits for its window.
 # It is not 👀, which says the bot is working on a message now; a group
 # can wait up to 30 minutes.
-WAITING = "\u23F3"
+WAITING = "\U0001F4E5"
 
 
 async def sign_collecting(bot, room_id: str, message: HeldMessage) -> str | None:
-    """Show that a group is being collected: ⏳ on its first message.
+    """Show that a group is being collected: 📥 on its first message.
 
     Returns the reaction's id, which the collector keeps with the message
     and removes with `lift_sign`. It is not a 👀: the bot remembers a 👀 by
@@ -267,5 +267,5 @@ async def sign_collecting(bot, room_id: str, message: HeldMessage) -> str | None
 
 
 async def lift_sign(bot, room_id: str, sign: str | None) -> None:
-    """Remove the ⏳ that `sign_collecting` set."""
+    """Remove the 📥 that `sign_collecting` set."""
     await bot._unreact(room_id, sign)

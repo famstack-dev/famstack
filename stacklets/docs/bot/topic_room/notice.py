@@ -9,9 +9,9 @@
     entry_link(binding, "note-1", "https://home/go")   # "https://home/go/topic/marge/quilt#note-1"
 
 What is it?
-    While a person's group is open the room shows only a ⏳ on its first
+    While a person's group is open the room shows only a 📥 on its first
     message (set by the archivist through the collector). When the group
-    is filed, the ⏳ goes and this one notice says what was filed: the
+    is filed, the 📥 goes and this one notice says what was filed: the
     entry's title, how many messages, photos, files, links and to-dos it
     holds, a link to the topic page at the entry, and where to correct it.
 
