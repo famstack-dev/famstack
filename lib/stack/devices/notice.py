@@ -37,7 +37,7 @@ Mac sees waiting browsers on a profile, so a forwarded message shows
 nobody else a code. The tap on the link allows nothing: the page does.
 
 An admin without a paired device allows from the room instead: the notice
-says to reply `allow` (or `allow as <name>`) to it, and the stacker bot
+says to reply `allow` to it, or `allow as <person>` for another person's device,, and the stacker bot
 then runs `stack devices allow` with the notice's code. The code reaches
 the bot in the notice's famstack envelope (`event`, type `device.waits`,
 sent with `stack messages send --event`), not in its text: the bot trusts
@@ -87,7 +87,8 @@ _WORDS = {
         "allow": "Allow it or dismiss it",
         "reply": ("Or reply allow, only if this browser is in front of you and shows code {code}: "
                   "it will be signed in as you and see what you may see. "
-                  "For someone else: allow as <name>. Not yours: dismiss."),
+                  "Not yours: dismiss."),
+        "others": "Another person's device? Reply to this message with:",
         "allowed_from": "allowed from {by}'s {device}",
         "shared_by": "{by} added a shared device, {source}.",
         "own_by": "{by} added a device: {device}, {source}.",
@@ -103,7 +104,8 @@ _WORDS = {
         "allow": "Zulassen oder ablehnen",
         "reply": ("Oder antworte mit allow, nur wenn dieser Browser vor dir steht und den Code "
                   "{code} zeigt: Er wird als du angemeldet und sieht, was du sehen darfst. "
-                  "Für jemand anderen: allow as <Name>. Nicht deiner: dismiss."),
+                  "Nicht deiner: dismiss."),
+        "others": "Das Gerät einer anderen Person? Antworte auf diese Nachricht mit:",
         "allowed_from": "zugelassen über das Gerät „{device}“ von {by}",
         "shared_by": "{by} hat ein gemeinsames Gerät hinzugefügt, {source}.",
         "own_by": "{by} hat ein Gerät hinzugefügt: {device}, {source}.",
@@ -156,9 +158,11 @@ def waits(instance_dir: Path, fields: dict, *, home: str, language: str = "en") 
     # What a reply `allow` does, and when to give it, so the room's
     # shortest way in explains itself before anyone uses it.
     reply = words["reply"].format(code=shown)
-    return {"text": f"{said} {words['allow']} ({link})\n{reply}",
+    # One exact reply per person, as the stacker bot takes it: the id, not the name.
+    others = [words["others"]] + [f"allow as {user_id(u)}" for u in load_users(instance_dir)]
+    return {"text": f"{said} {words['allow']} ({link})\n{reply}\n" + "\n".join(others),
             "html": (f'{html.escape(said)} <a href="{html.escape(link)}">{words["allow"]}</a>'
-                     f'<br />{html.escape(reply)}'),
+                     f'<br />{html.escape(reply)}<br />' + "<br />".join(map(html.escape, others))),
             "mentions": admins(instance_dir),
             "event": {"source": "core", "type": WAITS_EVENT, "summary": said,
                       "data": {"code": code}, "actor": "", "ts": _now()}}

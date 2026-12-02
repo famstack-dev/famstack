@@ -164,7 +164,7 @@ def test_a_waiting_browser_tells_the_server_room_with_its_code_and_a_link(instan
         r"A browser waits to join famstack: Chrome on a Mac, since \d\d:\d\d, code "
         + code + r"\. If it belongs to the family: Allow it or dismiss it \(http://"
         + re.escape(HOME) + r"/dashboard/me#waiting\)"
-        + r"\n.*\ballow\b.*", notice["text"]), notice["text"]
+        + r"\n.*\ballow\b.*\nAnother person's device\? .*:(\nallow as \w+)+", notice["text"]), notice["text"]
     assert chat_link(notice) == "/dashboard/me#waiting"
     assert notice["mentions"] == ["homer"]
     assert notice["event"]["type"] == "device.waits"

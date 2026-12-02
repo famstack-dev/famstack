@@ -258,6 +258,24 @@ async def test_a_reply_allow_as_names_the_person(room, host, reply, person):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("person, name", [("marge", "Marge"), ("bart", "Bart"), ("lisa", "Lisa")])
+async def test_the_notice_names_the_exact_reply_for_a_person_and_it_works(room, host, person, name):
+    """Given the notice of a waiting laptop in the Simpsons' family, then
+    it says on its own line to reply with one of these, and has the line
+    `allow as <id>` for the person; when Homer types that line, the
+    browser is let in as that person."""
+    laptop, _, notice = waiting(host)
+    lines = notice["text"].splitlines()
+
+    assert "Another person's device? Reply to this message with:" in lines
+    assert f"allow as {person}" in lines, notice["text"]
+    assert f"allow as {person}" in notice["html"]
+
+    await room.write(HOMER, f"allow as {person}", reply_to=notice_in(room, notice))
+    assert who_is(laptop) == name
+
+
+@pytest.mark.asyncio
 async def test_a_reply_allow_shared_makes_a_shared_device(room, host):
     laptop, _, notice = waiting(host)
 
