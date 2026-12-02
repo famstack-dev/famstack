@@ -129,6 +129,7 @@ WORDS = {
         "unreachable": "The family memory does not answer. Is the memory stacklet running? "
                        "(stack up memory)",
         "missing": "No card has this address.",
+        "owner_line": "This card belongs to {who}.",
         "no_history": "The history could not be read.",
         # A removed card and a memory that is not set up (`notices.py`).
         "gone_title": "This card is gone", "gone_line": "{who} removed it on {day}.",
@@ -220,6 +221,7 @@ WORDS = {
         "unreachable": "Das Familiengedächtnis antwortet nicht. Läuft das memory-Stacklet? "
                        "(stack up memory)",
         "missing": "Unter dieser Adresse gibt es keine Erinnerung.",
+        "owner_line": "Diese Karte gehört {who}.",
         "no_history": "Der Verlauf ließ sich nicht lesen.",
         "gone_title": "Diese Erinnerung gibt es nicht mehr", "gone_line": "{who} hat sie am {day} entfernt.",
         "off_title": "Euer Familiengedächtnis ist noch nicht eingerichtet",

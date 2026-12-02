@@ -67,6 +67,7 @@ def tools(memory, monkeypatch):
     monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
     monkeypatch.setenv("TIMEZONE", "UTC")
     monkeypatch.setattr(server, "DOCS_PUBLIC_URL", "http://localhost:42020")
+    monkeypatch.setattr(server, "VAULT_DIR", memory.vault)
     return server.app
 
 
@@ -236,17 +237,14 @@ def test_a_card_page_has_the_memorys_header_with_the_one_search(tools):
     assert "<title>Duff Insurance policy · famstack</title>" in page.body
 
 
-def test_the_missing_page_has_the_frame_and_names_nothing(tools):
-    """Given Homer's own note, when Marge's phone opens it, then she gets
-    the page of a card that does not exist, byte for byte, in the memory's
-    frame with her menu: a frame read for the card asked would tell her
-    the card exists."""
+def test_the_owner_notice_has_the_frame_with_the_readers_menu(tools):
+    """Given Homer's own note, when Marge's phone opens it, then the notice
+    is in the memory's frame with her menu, and names nothing of the card."""
     marge = phone(tools, person="marge")
 
     page = marge.opens(f"/card/{GRILL}")
 
-    assert page.status == 404
-    assert page.body == marge.opens(f"/card/{NOBODYS}").body
+    assert page.status == 403
     assert page.attribute("form", "role") == "search"
     assert menu(page) == menu(opens_with(marge, "/memory"))
     assert "Grill" not in page.text
@@ -289,17 +287,28 @@ def missing(browser: Browser, path: str) -> Page:
     return browser.opens(path.replace(GRILL, NOBODYS))
 
 
-def test_another_persons_phone_gets_the_page_of_a_missing_card(tools):
+def test_another_persons_phone_is_told_whose_card_it_is(tools):
     """Given Homer's own note, when Marge's phone opens its address, then
-    it gets the page of a card that does not exist, byte for byte: a
-    refusal that said so would tell her the card exists."""
-    marge = phone(tools, person="marge")
+    the page says the card is Homer's and shows nothing of it."""
+    page = phone(tools, person="marge").opens(f"/card/{GRILL}")
 
-    page = marge.opens(f"/card/{GRILL}")
+    assert page.status == 403
+    assert "This card belongs to Homer." in page.text
+    assert "Grill" not in page.text and "charcoal" not in page.text
+
+
+def test_the_owner_notice_speaks_german(tools):
+    page = phone(tools, "de", person="marge").opens(f"/card/{GRILL}")
+
+    assert page.status == 403
+    assert "Diese Karte gehört Homer." in page.text
+
+
+def test_an_id_no_card_has_still_says_so_for_a_person(tools):
+    page = phone(tools, person="marge").opens(f"/card/{NOBODYS}")
 
     assert page.status == 404
-    assert page.body == missing(marge, f"/card/{GRILL}").body
-    assert "Grill" not in page.text
+    assert "No card has this address." in page.text
 
 
 def test_the_owners_phone_opens_their_own_card(tools):
@@ -312,12 +321,12 @@ def test_the_owners_phone_opens_their_own_card(tools):
 
 def test_the_households_device_reads_only_the_shared_folder(tools):
     """Given a browser paired for the household, then the family's cards
-    open and a person's own card is a missing one."""
+    open and a person's own card says whose it is."""
     browser = phone(tools)
 
     assert browser.opens(f"/card/{POLICY}").status == 200
     page = browser.opens(f"/card/{GRILL}")
-    assert (page.status, page.body) == (404, missing(browser, f"/card/{GRILL}").body)
+    assert page.status == 403 and "This card belongs to Homer." in page.text
 
 
 def test_a_person_card_in_anothers_folder_lends_its_name_to_nobody_else(tools):
@@ -362,16 +371,16 @@ def test_the_owner_still_reads_their_cards_history(tools):
     assert page.texts("person")
 
 
-def test_a_link_to_another_persons_card_lands_on_the_missing_page(tools):
+def test_a_link_to_another_persons_card_lands_on_the_owner_notice(tools):
     """Given Homer's own note, when Marge's phone follows `/go/card/<id>`,
-    then it lands where a link to a missing card lands."""
+    then it lands on the page that says whose card it is."""
     marge = phone(tools, person="marge")
 
     link = marge.opens(f"/go/card/{GRILL}")
     landed = marge.opens(link.location)
 
-    assert landed.status == 404
-    assert landed.body == missing(marge, f"/card/{GRILL}").body
+    assert landed.status == 403
+    assert "This card belongs to Homer." in landed.text
 
 
 @pytest.mark.parametrize("query", ["", "?audience=homer"])
@@ -391,10 +400,10 @@ def status_of(browser: Browser, path: str) -> int:
 
 def test_a_request_from_nobody_reads_the_shared_folder_at_most(tools):
     """Given the internal listener, which knows no device and no admin key,
-    when a container asks for Homer's own card, then it gets the missing
-    page: only the Mac's address reads as the admin."""
+    when a container asks for Homer's own card, then it gets the owner
+    notice, not the card: only the Mac's address reads as the admin."""
     INTERNAL_PORT = tools_server("access").INTERNAL_PORT
     container = Browser(tools, listener=INTERNAL_PORT, host="stack-core-tools:8000")
 
     assert container.opens(f"/card/{POLICY}").status == 200
-    assert container.opens(f"/card/{GRILL}").status == 404
+    assert container.opens(f"/card/{GRILL}").status == 403
