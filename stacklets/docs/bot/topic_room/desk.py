@@ -47,7 +47,7 @@ from typing import TYPE_CHECKING, Callable
 
 from loguru import logger
 
-from stack.bot import CHECK, WAITING, RoomContext
+from stack.bot import CHECK, RoomContext
 from stack.cards.sources import time_of_ms
 from stack.filing.group_note import Part
 from stack.filing.vocabulary import RoomView
@@ -65,7 +65,7 @@ from .notice import entry_link, filed_notice
 if TYPE_CHECKING:
     from ..archivist_services import ArchivistServices
 
-__all__ = ["ArchivistDesk", "file_topic_group", "lift_sign", "sign_collecting"]
+__all__ = ["ArchivistDesk", "WAITING", "file_topic_group", "lift_sign", "sign_collecting"]
 
 # How many of the bot's latest messages a room is searched for the notice
 # of a filed group. A notice that is older than this was posted long ago.
@@ -245,6 +245,11 @@ async def file_topic_group(bot, room_id: str, messages: list[HeldMessage]) -> bo
 
 
 # ── The sign of a waiting group ──────────────────────────────────────────
+
+# The reaction on the first message of a group that waits for its window.
+# It is not 👀, which says the bot is working on a message now; a group
+# can wait up to 30 minutes.
+WAITING = "\u23F3"
 
 
 async def sign_collecting(bot, room_id: str, message: HeldMessage) -> str | None:

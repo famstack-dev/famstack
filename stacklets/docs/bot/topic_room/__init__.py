@@ -8,7 +8,7 @@ What is in the package?
     | Module    | What it holds                                                |
     |-----------|--------------------------------------------------------------|
     | `filing`  | the order in which a closed group is filed, and its `Desk`   |
-    | `desk`    | the archivist's `Desk`, and the 👀 of a group being collected |
+    | `desk`    | the archivist's `Desk`, and the ⏳ of a group being collected |
     | `notice`  | the notice a topic room gets when a group is filed           |
     | `texts`   | the welcome and the answer to a switch of the `entries` mode |
 

@@ -17,12 +17,13 @@ homeserver does.
 # ruff: noqa: F811  (the imported fixtures are used by name as test arguments)
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 
-from stack.bot import CHECK, EYES, WAITING
+from stack.bot import CHECK, EYES
 from stack.message_groups.held import HeldMessage
-from stacklets.docs.bot.topic_room.desk import file_topic_group
+from stacklets.docs.bot.topic_room.desk import WAITING, file_topic_group
 from tests.unit.stacklets.topic_room_archivist import (  # noqa: F401  (fixtures)
     ALONE, BLUE, BORDER, MARGE, MINUTE, QUILT, T0, Matrix, bots, build, join, memory, photo, said,
 )
@@ -265,3 +266,34 @@ def test_the_topic_welcome_names_the_command_that_turns_entries_on(memory, tmp_p
 
     none, none_room, _ = archivist_in_quilt(memory, tmp_path, bots, window=0)
     assert "!config entries" not in welcome(none, none_room)
+
+
+def test_the_grouped_welcome_names_the_waiting_sign_in_both_languages(memory, tmp_path, bots):
+    """Given a topic room that groups its entries, then its welcome names the
+    glyph the archivist sets on a waiting group, and not 👀, in German too."""
+    bot, room, _ = archivist_in_quilt(memory, tmp_path, bots)
+
+    for language in ("en", "de"):
+        bot.language = language
+        text = bot._rooms.welcome_text_for(room, bot._room_context(room), entries="grouped")
+        assert WAITING in text and EYES not in text, language
+
+
+async def test_a_held_message_with_an_old_eyes_sign_is_filed_and_the_sign_removed(
+        memory, tmp_path, bots):
+    """Given a state file from before the waiting sign, whose first message
+    carries the id of a 👀, when Marge sends "--", then the group is filed
+    and that reaction is removed by its id."""
+    bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
+    held = {"event_id": "$l1", "sender": MARGE, "ts": T0, "kind": "text", "body": BLUE,
+            "caption": "", "sign": "$old-eyes"}
+    bot._topics.state_path.parent.mkdir(parents=True, exist_ok=True)
+    bot._topics.state_path.write_text(json.dumps({QUILT: {
+        "messages": [held], "closed": [], "newest_ts": T0, "back_off": {}, "filed": []}}),
+        encoding="utf-8")
+
+    await bot._on_text(room, said("$end", MARGE, "--", T0 + MINUTE))
+
+    assert "$old-eyes" in posts.removed
+    [notice] = posts.notices
+    assert notice["text"].startswith("Filed:")
