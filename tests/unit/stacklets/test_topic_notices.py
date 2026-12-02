@@ -232,19 +232,19 @@ async def test_a_group_of_only_links_keeps_the_notice_of_each_bookmark(
 # ── 4: no window ─────────────────────────────────────────────────────────
 
 
-async def test_with_no_window_each_message_gets_the_filed_notice_and_no_sign(
-        memory, tmp_path, bots):
+async def test_with_no_window_a_message_is_answered_as_outside_a_group(memory, tmp_path, bots):
     """Given a window of 0, when Marge sends one line, then it is filed at
-    once, with no 📥 and with the filed notice."""
+    once and answered as in a room without grouping: its 👀 gives way to
+    the result, and the notice names the card."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots, window=0)
 
     await bot._on_text(room, said("$l1", MARGE, BLUE, T0))
 
     assert posts.waiting_on() == []
+    assert posts.eyes_left() == []
     [notice] = posts.notices
-    assert notice["text"].startswith("Filed: **Lisa wants the blue squares")
-    assert "1 message, 1 to-do" in notice["text"]
-    assert notice["event"]["data"]["event_ids"] == ["$l1"]
+    assert notice["text"].startswith("📝 [Lisa wants the blue squares")
+    assert notice["event"]["data"]["capture_id"] == "$l1"
 
 
 # ── 5: the welcome ───────────────────────────────────────────────────────

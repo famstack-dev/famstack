@@ -223,7 +223,7 @@ Questions asked inside a topic room automatically search just that topic. Ask "A
 
 ### How do I file several messages as one note?
 
-A new topic room keeps several messages in a row as one note. The archivist says so in its welcome message. Send `!config entries single` to file each message on its own. Send `!config entries grouped` to go back.
+A new topic room keeps several messages in a row as one note. The archivist says so in its welcome message. A single message before the `--` is filed as in a room without grouping. Send `!config entries single` to file each message on its own. Send `!config entries grouped` to go back.
 
 A topic room from before keeps filing each message on its own. Send `!config entries grouped` there to turn on notes of several messages.
 
