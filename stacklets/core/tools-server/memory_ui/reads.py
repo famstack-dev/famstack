@@ -21,9 +21,10 @@ pages render here and a browser reads only their media and fonts.
 Every read is for one audience, the request's (`Who.audience`): a person's
 slug on their own phone, the shared folder's name on a household device,
 "" (the admin's view) only on the Mac's address. The memory answers a card
-outside the audience as missing (`stack.cards.audience.readable`),
-so a page for another person's card is the page of a missing card, its
-history and text included. Reads are made per request for that reason.
+outside the audience as missing (`stack.cards.audience.readable`), so
+its history and text are never read for another person. The page says
+only whose card it is (`owner`), from the folder's name. Reads are made
+per request for that reason.
 
 A memory that does not answer is not an error here: each read says so
 with None, and the page says the memory does not answer.
@@ -51,7 +52,7 @@ import httpx
 
 import cards_page
 from stack.cards.audience import audience_of, readable
-from stack.cards.lookup import Removal, removal_of
+from stack.cards.lookup import Removal, find_by_card_id, removal_of
 
 __all__ = ["Reads"]
 
@@ -120,6 +121,24 @@ class Reads:
                                                  shared_bucket=self.shared_bucket):
             return None
         return removal
+
+    async def owner(self, card_id: str) -> str | None:
+        """The person whose own folder holds the card with `card_id` when
+        the audience may not read it (`homer`); None when no card has the
+        id, the card is in a folder the audience reads, it is in the shared
+        folder, or there is no repository to read. Ask it only after the
+        cards API found no card. Only the folder's name leaves: no field of
+        the card. The scan runs in a worker thread, not on the loop."""
+        if self.vault is None:
+            return None
+        found = await asyncio.to_thread(find_by_card_id, card_id, root=self.vault)
+        audience = audience_of(self.audience)
+        bucket, _, rest = found.path.partition("/") if found else ("", "", "")
+        if not rest or bucket == self.shared_bucket:
+            return None
+        if audience is None or readable(found.path, audience, shared_bucket=self.shared_bucket):
+            return None
+        return bucket.lower()
 
     async def names(self) -> dict[str, str]:
         """Each person's id and the name a reader knows them by, from the

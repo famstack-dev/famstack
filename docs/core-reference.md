@@ -48,6 +48,7 @@ These requests do not show a card:
 | `/card` (no card named) | 404, with the page of a missing card |
 | A former id or a card's file path | A redirect to the card's current id |
 | An id that no card has | 404 |
+| A card in another person's own folder | 403, with a notice that says whose card it is: "This card belongs to Marge." The notice names the owner and nothing of the card |
 | The old address `/cards#card=<id>` on that port | A redirect to `/card/<id>` |
 
 Every card page sits in the frame of the [memory's pages](#what-do-the-memorys-pages-show). The header holds the
@@ -55,12 +56,12 @@ famstack mark, the one search and the device's person. The side bar holds the me
 These pages have the same frame:
 
 - the page of a missing card;
-- the page of a card that the device may not read;
+- the notice of a card that belongs to another person;
 - the page of a removed card;
 - the page of a memory that does not answer.
 
-Core reads the frame for the device and never for the card. Thus a card that the device may not read and a missing
-card answer the same page.
+Core reads the frame for the device and never for the card. The notice of a card that the device may not read names
+the owner, from the name of the folder, and shows no field of the card. It answers 403. A missing card answers 404.
 
 The pages render on the server. A browser reads only their media at `/card/api/media/<path>` and their fonts at
 `/card/api/fonts/<file>`. Every other route under `/card/api` answers 404.
