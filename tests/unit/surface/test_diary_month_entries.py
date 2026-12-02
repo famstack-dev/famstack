@@ -13,6 +13,7 @@ its entries with the same module (`memory_ui.entry`); its own test
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 import re
 from collections.abc import Iterator
 from datetime import date, datetime
@@ -46,9 +47,13 @@ def _entry(entry_id: str, *, sender: str, on: str, kind: str = "text", body: str
     """The two files of the diary card `entry_id`: `sender`'s `kind` message(s) `events` sent at the
     ISO time `at`, about the day `on`, with the archived files `media` and `replies` after it."""
     ids = (events or [f"${entry_id}"]) + [f"$r{n}" for n, _ in enumerate(replies)]
+    sent_ms = round(datetime.fromisoformat(at).timestamp() * 1000)
     made = with_parts(Entry(on=date.fromisoformat(on), confidence=card.get("confidence", "sent"), basis="",
                             kind=kind, sender=sender, body=body, at=round(datetime.fromisoformat(at).timestamp() * 1000),
                             event_ids=ids, duration_ms=duration_ms, comments=list(replies)))
+    # The compile records each reply's own time; the helper leaves it unknown.
+    made = replace(made, parts=[replace(p, message=replace(p.message, ts=sent_ms + 3_600_000)) if p.reply else p
+                                for p in made.parts])
     kept = {event: f"/media/{path}" for event, path in files_by_event(ids, [f"2026/11/{m}" for m in media])}
     stored = Card(entry_id=entry_id, on=made.on, kind=kind, card_id=f"diary-{entry_id}",
                   sources=sources_of_parts(made.parts, media=kept), **{"confidence": "sent", **card})
@@ -239,11 +244,13 @@ def test_photos_show_as_a_grid_a_video_as_a_player_and_a_file_as_a_link(lisa):
 # ── 6. Replies ────────────────────────────────────────────────────────────
 
 def test_a_reply_follows_the_entry_with_who_replied(lisa):
-    """Given Bart's reply to Marge's note, then "Bart replied" and his words follow it."""
+    """Given Bart's reply to Marge's note, then "Added by Bart, 12 November" (the line the card page and
+    the topic page draw) and his words follow it."""
     part = entry(lisa, "diary-v1")
 
-    says(part, "Bart replied", "Thanks Mom!")
-    assert part.text.index("Bart replied") > part.text.index("Do not forget your lunch.")
+    assert part.texts("added-by") == ["Added by Bart, 12 November"]
+    says(part, "Thanks Mom!")
+    assert part.text.index("Added by Bart") > part.text.index("Do not forget your lunch.")
 
 
 # ── 7. Links and anchors ──────────────────────────────────────────────────

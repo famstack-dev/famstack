@@ -262,7 +262,7 @@ def test_a_reply_after_the_text_was_written_is_counted_above_the_text(tools):
 
     assert bound.texts("entry-later") == ["↩ 1 message added after this text"]
     assert "Cut the strips" in bound.texts("entry-text")[0]
-    assert "Added by Marge" in bound.texts("added-by")[0]
+    assert bound.texts("added-by") == ["Added by Marge, 5 September"]
     assert entry(page, "plan").texts("entry-later") == []
 
 
