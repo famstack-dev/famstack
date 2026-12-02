@@ -309,7 +309,7 @@ def test_the_owner_notice_speaks_german(tools):
     page = phone(tools, "de", person="marge").opens(f"/card/{GRILL}")
 
     assert page.status == 403
-    assert "Diese Erinnerung gehört Homer." in page.text
+    assert "Diese Karte gehört Homer." in page.text
 
 
 def test_the_owner_notice_uses_the_name_of_the_persons_card(tools):
