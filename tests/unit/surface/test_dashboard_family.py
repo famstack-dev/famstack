@@ -93,19 +93,30 @@ def test_the_page_opens_with_the_family_as_pills(api):
     assert "/dashboard/static/family-bar.js" in page.scripts()
 
 
-def test_a_person_keeps_their_avatar_colour_wherever_they_stand_in_the_list(api):
-    """Given Homer first and then Homer last, when the page opens, then
-    Homer's pill has the same colour both times, and it is the colour the
-    scripts get from the family's answer."""
-    first = phone().opens("/dashboard")
-    api.family = {**SIMPSONS, "people": list(reversed(SIMPSONS["people"]))}
-    reversed_page = phone().opens("/dashboard")
+def test_a_persons_avatar_colour_is_their_place_in_the_family_list(api):
+    """Given Homer and Lisa in that order, when the page opens, then Homer's
+    pill has tone 0 and Lisa's tone 1; when the list is reversed they swap,
+    and the family's answer for the scripts carries the same tones."""
+    def tones(page):
+        return dict(zip(page.texts("fs-pill-name"), page.attributes("fs-avatar", "data-tone")))
 
-    tones = dict(zip(first.texts("fs-pill-name"), first.attributes("fs-avatar", "data-tone")))
-    again = dict(zip(reversed_page.texts("fs-pill-name"), reversed_page.attributes("fs-avatar", "data-tone")))
-    assert tones == again and tones["Homer"] != ""
-    answered = phone().opens("/dashboard/api/family")
-    assert {p["id"]: p["tone"] for p in json.loads(answered.body)["people"]}["homer"] == tones["Homer"]
+    assert tones(phone().opens("/dashboard")) == {"Homer": "0", "Lisa": "1"}
+    answered = json.loads(phone().opens("/dashboard/api/family").body)
+    assert {p["id"]: p["tone"] for p in answered["people"]} == {"homer": "0", "lisa": "1"}
+
+    api.family = {**SIMPSONS, "people": list(reversed(SIMPSONS["people"]))}
+    assert tones(phone().opens("/dashboard")) == {"Lisa": "0", "Homer": "1"}
+
+
+def test_the_ninth_person_starts_the_colours_again(api):
+    """Given nine people, when the page opens, then the first seven have
+    seven tones and the eighth and ninth wear the first two again."""
+    api.family = {**SIMPSONS, "people": [{**SIMPSONS["people"][0], "id": f"p{n}", "name": f"P{n}"}
+                                         for n in range(9)]}
+
+    page = phone().opens("/dashboard")
+
+    assert page.attributes("fs-avatar", "data-tone") == ["0", "1", "2", "3", "4", "5", "6", "0", "1"]
 
 
 def test_in_german_the_pills_say_it_in_german(api):

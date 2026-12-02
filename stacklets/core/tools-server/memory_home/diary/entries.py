@@ -77,7 +77,7 @@ def _head(item: dict, context: Context, w: dict, zone: tzinfo | None) -> str:
     """Who, for whom, and the quiet line: kind with length, time, the day it was recorded on."""
     sender = item.get("sender") or ""
     name = person_name(sender, context) if sender else ""
-    who = (avatar(sender, name) if sender else "") + f'<span class="entry-who">{escape(name)}</span> '
+    who = (avatar(name, context.tone(sender)) if sender else "") + f'<span class="entry-who">{escape(name)}</span> '
     addressee = (item.get("addressee") or "").strip()
     if addressee:
         who += f'<span class="entry-for">{escape(w["for"].format(name=_called(addressee, context)))}</span> '

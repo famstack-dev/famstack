@@ -164,9 +164,8 @@ def _part(value: str) -> int:
 
 
 async def _looking(request: Request) -> Looking:
-    """Who looks at a memory page, as the gate found them; the family (its
-    name, its admin) is asked of the host only for a device that is no
-    person's, which is when a page needs it."""
+    """Who looks at a memory page, as the gate found them, with the family
+    (its name, its admin, the order that gives each person a colour)."""
     looking = devices.who(request)
-    family = None if looking.kind == "person" else await devices.host.family()
+    family = await devices.host.family()
     return Looking(looking.kind, looking.person, family)

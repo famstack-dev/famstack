@@ -31,7 +31,7 @@ from datetime import datetime, timedelta
 from html import escape
 from urllib.parse import urlencode
 
-from person_tone import MACHINE, tone as person_tone
+import person_tone
 
 # What the large size shows first, and how many more each "Show more" adds.
 LIMIT = 12
@@ -129,7 +129,7 @@ def words(language: str) -> dict:
 
 def view(history: dict | None, *, now: datetime, language: str, href: Callable[[dict], str],
          base: str, limit: int = LIMIT, size: str = "",
-         no_memory: bool = False) -> dict:
+         no_memory: bool = False, tones: dict[str, str] | None = None) -> dict:
     """What the widget shows for the cards API's `history` (None: it did
     not answer), read at `now` (aware, in the instance's time zone).
     `no_memory`: the memory was never set up, so nothing answering is no
@@ -139,12 +139,13 @@ def view(history: dict | None, *, now: datetime, language: str, href: Callable[[
     says there is more. `href` is the link of a card, "" for none
     (`dashboard_page.card_link`). `base` is the dashboard's path, for its own links. `size`
     is the size the page fixed the widget at, if it did: a large widget
-    needs no link to the large size.
+    needs no link to the large size. `tones` is each person's avatar tone
+    (`person_tone.tones`); a person it does not list wears the machine's grey.
     """
     w = words(language)
     shown = (history or {}).get("changes", [])[:limit]
     state = ("empty" if no_memory else "error") if history is None else "content" if shown else "empty"
-    entries = [_entry(change, w, now, href) for change in _runs(shown, now)]
+    entries = [_entry(change, w, now, href, tones or {}) for change in _runs(shown, now)]
     days = _days(entries, w, now)
     today = days[0]["entries"] if days and days[0]["day"] == now.date().isoformat() else []
     hidden_in_medium = len(days) > 1 or (days and len(days[0]["entries"]) > MEDIUM_ENTRIES)
@@ -219,7 +220,8 @@ def _names_no_one(change: dict) -> bool:
     return kind in _WHOLE or (kind in _MADE_FOR and bool(change.get("machine")))
 
 
-def _entry(change: dict, w: dict, now: datetime, href: Callable[[dict], str]) -> dict:
+def _entry(change: dict, w: dict, now: datetime, href: Callable[[dict], str],
+           tones: dict[str, str]) -> dict:
     """One change (or one run of them) as a sentence: who, what they did,
     which cards.
 
@@ -248,7 +250,7 @@ def _entry(change: dict, w: dict, now: datetime, href: Callable[[dict], str]) ->
         if _a_person(asked := change.get("asked_by", "")):
             text = w["requested"].format(text=text, name=asked.capitalize())
     else:
-        who = _who(change)
+        who = _who(change, tones)
         text = w["kinds"].get(kind, w["kinds"]["changed"]).format(thing=_thing(change, count, w))
     return {"at": at.isoformat(), "day": at.date().isoformat(), "who": who, "text": text,
             "cards": named, "rest": rest, "changes": change.get("changes", 1),
@@ -278,14 +280,14 @@ def _a_person(slug: str) -> bool:
     return bool(slug) and slug not in ("admin", "stackadmin") and not slug.endswith("-bot")
 
 
-def _who(change: dict) -> dict:
+def _who(change: dict, tones: dict[str, str]) -> dict:
     """The person (or bot) a sentence starts with, as their chip shows them."""
     slug, machine = change.get("who", ""), bool(change.get("machine"))
     if machine:
         name = "Admin" if slug == "stackadmin" else slug.removesuffix("-bot").replace("-", " ").capitalize()
     else:
         name = change.get("who_name") or slug.capitalize()
-    tone = MACHINE if machine else person_tone(slug)
+    tone = person_tone.MACHINE if machine else person_tone.tone(tones, slug)
     return {"name": name, "initial": name[:1].upper(), "tone": tone, "machine": machine}
 
 

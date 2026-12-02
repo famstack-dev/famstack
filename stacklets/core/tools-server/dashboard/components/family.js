@@ -113,7 +113,7 @@ export function pill(person, { label = "", you = false, title = "", href = "" } 
   if (title) button.title = title;
   const avatar = document.createElement("span");
   avatar.className = "fs-avatar";
-  avatar.dataset.tone = String(person.tone ?? 0);
+  avatar.dataset.tone = String(person.tone ?? "machine");
   avatar.setAttribute("aria-hidden", "true");
   avatar.textContent = person.name.slice(0, 1).toUpperCase();
   const name = document.createElement("span");
