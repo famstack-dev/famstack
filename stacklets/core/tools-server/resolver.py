@@ -23,7 +23,7 @@ Where each link lands:
                                 page (the newest month)
     /go/topic/camping           the topic's memory     /memory/topic/<card id>
                                 page, else the wiki    <wiki>/family/camping/about
-/go/topic/camping/todo      the list's page,       /card/<card id>
+    /go/topic/camping/todo      the list's page,       /card/<card id>
                                 else the wiki          <wiki>/family/lists/camping
     /go/topic/homer/gravel      the topic's memory     /memory/topic/<card id>
                                 page
@@ -48,8 +48,9 @@ Paperless number, a list's name) needs a lookup to find the card. The
 lookup answers the card's id, so the link lands on the card's address in
 one redirect (`memory_ui.addresses.card_address`); a card without an id
 lands on its file path, which the page sends on. The pages compiled from
-many cards of the family (a shared topic) stay in the wiki, which compiles
-them. A list is one card, so its link lands on its page too, the family's list
+many cards of the family stay in the wiki, which compiles them; a shared
+topic's link opens its memory page, and the wiki only when the folder has
+no topic card (or no list, for `todo`). A list is one card, so its link lands on its page too, the family's list
 first and else a person's own of that name.
 
 This module is the *pure* half: a logical path → a target. The HTTP layer
@@ -137,8 +138,8 @@ def build_redirect(
 
     `find_card_id(path)` answers the card id of the card at a brain path,
     None when there is no card there or the device may not read it. A
-    person's own topic is found by it (`homer/gravel/topic.md`), and so is
-    its list. A person's page needs no lookup: its address is the slug.
+    topic is found by it (`homer/gravel/topic.md`, `family/quilt/topic.md`),
+    and so is its list. For a shared topic, None sends the link to the wiki. A person's page needs no lookup: its address is the slug.
 
         >>> build_redirect("docs", ["72"], docs_base="http://mac.lan:42020", wiki_base="",
         ...                shared_bucket="family", find_document=lambda n: "document-3f9a0c1b2d")
