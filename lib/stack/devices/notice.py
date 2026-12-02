@@ -39,11 +39,13 @@ nobody else a code. The tap on the link allows nothing: the page does.
 An admin without a paired device allows from the room instead: the notice
 says to reply `allow` to it, or `allow as <person>` for another person's
 device, and the stacker bot then runs `stack devices allow` with the
-notice's code. The code reaches
-the bot in the notice's famstack envelope (`event`, type `device.waits`,
-sent with `stack messages send --event`), not in its text: the bot trusts
-the envelope only on a message the stack's own account sent, so a message
-someone else wrote, or a copy of the notice, allows nothing.
+notice's code. The notice lists every person, the admins too, because
+one notice goes to every admin and each reads it as their own. The code
+reaches the bot in the notice's famstack envelope (`event`, type
+`device.waits`, sent with `stack messages send --event`), not in its
+text: the bot trusts the envelope only on a message the stack's own
+account sent, so a message someone else wrote, or a copy of the notice,
+allows nothing.
 
 What it does not do: send the message (the command does, with `stack
 messages send`), or count notices: at most one "waits" in 10 minutes is

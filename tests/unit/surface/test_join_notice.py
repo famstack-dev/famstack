@@ -207,6 +207,22 @@ def test_without_the_chat_nothing_is_posted_and_the_page_names_nobody(instance):
     assert "heard in the chat" not in page.text and NOT_HEARD in page.text
 
 
+def test_a_german_notice_names_the_exact_reply_for_each_person(tmp_path):
+    """Given a family with Homer as admin and Marge, when the stack's
+    language is German, then the notice says to reply to the message
+    and lists `allow as marge`, in text and in html."""
+    from stack.devices import notice
+
+    (tmp_path / "users.toml").write_text(
+        '[[users]]\nname = "Homer"\nrole = "admin"\n[[users]]\nname = "Marge"\n')
+    fields = {"browser": "Chrome", "system": "Mac", "code": "K7MP4XQD", "since": "21:14"}
+
+    said = notice.waits(tmp_path, fields, home="http://simpson.local:42000", language="de")
+
+    for body in (said["text"], said["html"]):
+        assert "Antworte auf diese Nachricht mit:" in body and "allow as marge" in body, body
+
+
 @pytest.fixture
 def host_api(tmp_path, monkeypatch):
     """The host API module, with `./stack` the wrapper that runs this
