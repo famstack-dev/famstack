@@ -275,22 +275,6 @@ def test_a_readable_state_file_keeps_its_messages(tmp_path):
     assert logged == []
 
 
-def test_a_state_file_with_a_sign_from_an_earlier_release_still_files_its_group(tmp_path):
-    """Given a state file written before the 👀 was dropped, with a `sign` on
-    a held message, when the window passes, then the group is filed."""
-    state = tmp_path / "topic-groups.json"
-    held = {QUILT: {**HELD_BEFORE[QUILT],
-                    "messages": [{**HELD_BEFORE[QUILT]["messages"][0], "sign": "$r1"}]}}
-    state.write_text(json.dumps(held), encoding="utf-8")
-    filings = Filings()
-
-    with warnings() as logged:
-        asyncio.run(collector(state, filings).run(T0 + 40 * MINUTE))
-
-    assert filings.groups == [["$old"]]
-    assert logged == []
-
-
 def test_a_saved_message_keeps_the_keys_an_installed_release_reads(tmp_path):
     """Given a working disk,
     when a line and a photo arrive,

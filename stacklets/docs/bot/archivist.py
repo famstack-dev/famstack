@@ -76,7 +76,7 @@ from .archivist_scan import ArchivistScan
 from .archivist_search import ArchivistSearch
 from .archivist_sources import ArchivistSources
 from .archivist_texts import HELP_COMMANDS, SCAN_BEGIN, SCAN_END, entries_option, language_option, t
-from .topic_room.desk import file_topic_group
+from .topic_room.desk import file_topic_group, lift_sign, sign_collecting
 from .topic_room.texts import entries_switch_text
 from .text_utils import (
     attachment_caption as _attachment_caption,
@@ -288,6 +288,8 @@ class ArchivistBot(MicroBot):
             window_minutes=self.topic_window_minutes, enabled=self._room_groups,
             behind=lambda: self._due.due(),
             present=lambda room_id: self._rooms.room_by_id(room_id) is not None,
+            sign_first=lambda room_id, first: sign_collecting(self, room_id, first),
+            lift_sign=lambda room_id, sign: lift_sign(self, room_id, sign),
         )
 
     def t(self, key: str, **kwargs) -> str:

@@ -40,7 +40,8 @@ def held_message(event, content: dict, *, kind: str, caption: str = "") -> HeldM
     `kind` is `text`, `voice`, `image` or `file`. The body is the words
     without a reply's quoted fallback, so a quote reply "--" is a marker.
     An upload keeps its address, type and name, because it is downloaded
-    only when its group is filed.
+    only when its group is filed. The collector sets `sign` on the first
+    message of a group that waits for its window.
 
         held_message(event, {"msgtype": "m.text", "body": "> <@marge> hi\\n\\n--"}, kind="text")
         # HeldMessage("$end", "@marge:simpson", 1700000240000, "text", "--")

@@ -23,8 +23,8 @@ its packages (`nio`, `aiohttp`, `loguru`); the host CLI never imports it.
 """
 
 from . import voice
-from .microbot import CHECK, CROSS, EYES, MicroBot
+from .microbot import CHECK, CROSS, EYES, WAITING, MicroBot
 from .room_context import RoomContext, context_for, normalize_alias
 
-__all__ = ["CHECK", "CROSS", "EYES", "MicroBot", "RoomContext", "context_for",
+__all__ = ["CHECK", "CROSS", "EYES", "WAITING", "MicroBot", "RoomContext", "context_for",
            "normalize_alias", "voice"]

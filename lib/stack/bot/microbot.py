@@ -95,6 +95,11 @@ SYNC_RETRY_SECONDS = 5
 # attached to the specific message instead of a separate timeline event.
 EYES = "\U0001F440"
 
+# A message that waits for more before anything is done with it, such as
+# the first message of a group that is collected for up to 30 minutes.
+# It is not EYES, because EYES says the bot is working on the message now.
+WAITING = "\u23F3"
+
 # Terminal outcome glyphs added alongside the 👀 when work finishes: ✅
 # on success, ❌ on failure. They give an at-a-glance result in the main
 # timeline, since the detailed filing reply now lives in a thread.
