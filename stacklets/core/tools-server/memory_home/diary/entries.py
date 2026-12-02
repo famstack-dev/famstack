@@ -65,7 +65,7 @@ def entry(item: dict, context: Context, *, media: Mapping[str, Mapping | None],
               + "".join(_file_link(m.path, w) for s in files if s.kind == "file" for m in s.media
                         if media.get(m.path)))
     body = (_unknown_day(item, w) + (recording if item.get("kind") in HEARD else "")
-            + _words(item, context, w, empty_hint=bool(files)) + _replies(item, context)
+            + _words(item, context, w, empty_hint=bool(files)) + _replies(item, context, media)
             + ("" if item.get("kind") in HEARD else recording) + others)
     return article(item["id"], head=_head(item, context, w, zone), title=item.get("title") or item["id"],
                    body=body, foot="", card_label=w["card"], anchor="id")
@@ -170,10 +170,12 @@ def _transcript(body: str, w: dict) -> str:
     return f'<details class="transcript"><summary>{escape(w["transcript"])}</summary>{to_html(body)}</details>'
 
 
-def _replies(item: dict, context: Context) -> str:
-    """Each reply after the entry as the card page draws it: "Added by Bart, 12 November", then his words."""
+def _replies(item: dict, context: Context, media: Mapping[str, Mapping | None]) -> str:
+    """Each reply after the entry as the card page draws it: "Added by Bart, 12 November", then
+    his words and his file. `media` is the media store's record of each file, so a kept photo is
+    drawn and not reported as missing."""
     card = {"type": "diary", "sources": item.get("sources") or []}
-    return draw([s for s in sections_of(card) if s.kind == "added"], media={}, names=context.names,
+    return draw([s for s in sections_of(card) if s.kind == "added"], media=media, names=context.names,
                 language=context.language, now=context.now)
 
 
@@ -181,7 +183,7 @@ def _replies(item: dict, context: Context) -> str:
 
 def _files(item: dict) -> list[Section]:
     """The entry's recording, photos, video and files, without their words (the page draws the
-    words from the answer) and without the replies' files (a reply is drawn as words)."""
+    words from the answer) and without the replies, which `_replies` draws with their files."""
     card = {"type": "diary", "sources": item.get("sources") or []}
     return [replace(s, words="") for s in sections_of(card) if s.kind not in ("text", "added")]
 

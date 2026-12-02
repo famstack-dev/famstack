@@ -13,9 +13,9 @@ its entries with the same module (`memory_ui.entry`); its own test
 from __future__ import annotations
 
 import os
-from dataclasses import replace
 import re
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 
@@ -43,18 +43,25 @@ LONG_WORDS = ("I walked on stage with my saxophone. My hands were shaking and th
 
 def _entry(entry_id: str, *, sender: str, on: str, kind: str = "text", body: str = "Words.", at: str,
            events: list[str] | None = None, media: list[str] = (), duration_ms: int | None = None,
-           replies: tuple[tuple[str, str], ...] = (), **card) -> dict[str, str]:
+           replies: tuple[tuple[str, str], ...] = (), reply_at: str = "", reply_photo: str = "",
+           **card) -> dict[str, str]:
     """The two files of the diary card `entry_id`: `sender`'s `kind` message(s) `events` sent at the
-    ISO time `at`, about the day `on`, with the archived files `media` and `replies` after it."""
+    ISO time `at`, about the day `on`, with the archived files `media` and `replies` after it. A reply is sent at `reply_at` (an hour
+    after the entry when unset) and carries the photo `reply_photo` when given."""
     ids = (events or [f"${entry_id}"]) + [f"$r{n}" for n, _ in enumerate(replies)]
     sent_ms = round(datetime.fromisoformat(at).timestamp() * 1000)
     made = with_parts(Entry(on=date.fromisoformat(on), confidence=card.get("confidence", "sent"), basis="",
                             kind=kind, sender=sender, body=body, at=round(datetime.fromisoformat(at).timestamp() * 1000),
                             event_ids=ids, duration_ms=duration_ms, comments=list(replies)))
     # The compile records each reply's own time; the helper leaves it unknown.
-    made = replace(made, parts=[replace(p, message=replace(p.message, ts=sent_ms + 3_600_000)) if p.reply else p
+    reply_ms = round(datetime.fromisoformat(reply_at).timestamp() * 1000) if reply_at else sent_ms + 3_600_000
+    made = replace(made, parts=[replace(p, message=replace(p.message, ts=reply_ms)) if p.reply else p
                                 for p in made.parts])
     kept = {event: f"/media/{path}" for event, path in files_by_event(ids, [f"2026/11/{m}" for m in media])}
+    if reply_photo:
+        made = replace(made, parts=[replace(p, message=replace(p.message, kind="image", url="mxc://simpson/r0"))
+                                    if p.reply else p for p in made.parts])
+        kept["$r0"] = f"/media/2026/11/{reply_photo}"
     stored = Card(entry_id=entry_id, on=made.on, kind=kind, card_id=f"diary-{entry_id}",
                   sources=sources_of_parts(made.parts, media=kept), **{"confidence": "sent", **card})
     return files(stored, bucket="family")
@@ -86,6 +93,12 @@ def _november() -> dict[str, str]:
                      summary="Marge keeps a note for herself.", quotes=[QUOTE], addressee="Marge")
             | _entry("v11", sender="bart", on="2026-11-23", at="2026-11-23T10:00:00+00:00",
                      body="Practice went fine today.", title="Practice", summary="Bart practised.")
+            | _entry("v12", sender="marge", on="2026-11-24", at="2026-11-24T10:00:00+00:00",
+                     body="The lake was cold.", title="The lake", replies=(("bart", "Look"),),
+                     reply_photo="rp.jpg")
+            | _entry("v13", sender="marge", on="2026-11-19", at="2026-11-19T10:00:00+00:00",
+                     body="Late supper.", title="Late supper", replies=(("bart", "Still hungry"),),
+                     reply_at="2026-11-19T23:30:00+00:00")
             | _entry("v8", sender="bart", on="2026-11-20", at="2026-11-20T10:00:00+00:00",
                      body="Got an A in maths.", title="An A"))
 
@@ -96,7 +109,7 @@ def filled(tmp_path_factory):
             running_memory(tmp_path_factory.mktemp("diary-entries"), dict(PEOPLE) | _november(),
                            seeded_at="2026-11-29T10:00:00") as run:
         clock.setenv("STACK_TODAY", "2026-11-29")
-        for name in ("v1.m4a", "v2.m4a", "v3.m4a", "p1.jpg", "p2.jpg", "v6.mp4", "v7.pdf", "v9.m4a", "v10.m4a"):
+        for name in ("v1.m4a", "v2.m4a", "v3.m4a", "p1.jpg", "p2.jpg", "v6.mp4", "v7.pdf", "v9.m4a", "v10.m4a", "rp.jpg"):
             run.keeps_file(f"2026/11/{name}", b"x", filename=name, mime="application/octet-stream", size=1)
         yield run
 
@@ -117,13 +130,14 @@ def _family() -> str:
     return USERS + "".join(child.format(id=who, name=who.title() + " Simpson") for who in ("bart", "lisa"))
 
 
-def _open(filled, monkeypatch, person: str) -> Page:
+def _open(filled, monkeypatch, person: str, *, zone: str = "UTC", language: str = "en") -> Page:
     users = Path(os.environ["DEVICES_FILE"]).parents[2] / "users.toml"
     users.parent.mkdir(parents=True, exist_ok=True)
     users.write_text(_family(), encoding="utf-8")
     monkeypatch.setenv("MEMORY_CARDS_URL", filled.curator)
-    monkeypatch.setenv("TIMEZONE", "UTC")
-    browser = Browser(tools_server("server").app, listener=PUBLIC_PORT, host="192.168.1.20:42000", person=person)
+    monkeypatch.setenv("TIMEZONE", zone)
+    browser = Browser(tools_server("server").app, listener=PUBLIC_PORT, host="192.168.1.20:42000", person=person,
+                      language=language)
     page = browser.opens(MONTH)
     assert page.status == 200, page
     return page
@@ -251,6 +265,30 @@ def test_a_reply_follows_the_entry_with_who_replied(lisa):
     assert part.texts("added-by") == ["Added by Bart, 12 November"]
     says(part, "Thanks Mom!")
     assert part.text.index("Added by Bart") > part.text.index("Do not forget your lunch.")
+
+
+def test_a_reply_with_a_photo_shows_the_photo_and_not_a_missing_file(lisa):
+    """Given Bart's reply with a photo and the words "Look", then the diary draws the photo from the
+    memory's files, as the card page does, and the words follow it."""
+    part = entry(lisa, "diary-v12")
+
+    assert part.texts("added-by") == ["Added by Bart, 24 November"]
+    assert part.texts("missing-row") == []
+    says(part, "Look")
+
+
+def test_a_reply_line_is_in_german_for_a_german_browser(filled, host, monkeypatch):
+    """Given a German browser, then the reply's line names the person and the day in German."""
+    page = _open(filled, monkeypatch, "lisa", language="de")
+
+    assert entry(page, "diary-v1").texts("added-by") == ["Ergänzt von Bart, 12. November"]
+
+
+def test_a_reply_after_midnight_in_the_instances_zone_shows_the_zones_day(filled, host, monkeypatch):
+    """Given a reply sent at 23:30 UTC on the 19th and an instance in Berlin, then the line says the 20th."""
+    page = _open(filled, monkeypatch, "lisa", zone="Europe/Berlin")
+
+    assert entry(page, "diary-v13").texts("added-by") == ["Added by Bart, 20 November"]
 
 
 # ── 7. Links and anchors ──────────────────────────────────────────────────
