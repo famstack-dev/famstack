@@ -164,11 +164,10 @@ def test_a_waiting_browser_tells_the_server_room_with_its_code_and_a_link(instan
     assert lines[0] == "**A browser wants to join famstack**"
     assert lines[1] == f"Chrome on a Mac, since {lines[1].split('since ')[1].split(',')[0]}, code **{code}**"
     assert re.fullmatch(r"\d\d:\d\d", lines[1].split("since ")[1].split(",")[0])
-    assert f"Allow or dismiss it (http://{HOME}/dashboard/me#waiting)" in lines
-    assert "Or reply to this message with one of these lines:" in lines
-    for command in ("allow", "allow as homer", "allow as marge", "allow as bart",
-                    "allow as lisa", "dismiss"):
-        assert len([line for line in lines if line.startswith(f"- `{command}`: ")]) == 1, notice["text"]
+    assert f"If it is you: Allow or dismiss it (http://{HOME}/dashboard/me#waiting)" in lines
+    for command in ("allow as homer", "allow as marge", "allow as bart", "allow as lisa"):
+        assert lines.count(f"- `{command}`") == 1, notice["text"]
+    assert not [line for line in lines if line in ("- `allow`", "- `dismiss`")]
     assert chat_link(notice) == "/dashboard/me#waiting"
     assert notice["mentions"] == ["homer"]
     assert notice["event"]["type"] == "device.waits"
@@ -211,19 +210,18 @@ def test_without_the_chat_nothing_is_posted_and_the_page_names_nobody(instance):
     assert "heard in the chat" not in page.text and NOT_HEARD in page.text
 
 
-@pytest.mark.parametrize("language, headline, intro, own, marge, dismiss", [
-    ("en", "A browser wants to join famstack",
-     "Or reply to this message with one of these lines:", "your own device.",
-     "Marge's device", "not a family device"),
+@pytest.mark.parametrize("language, headline, you, intro", [
+    ("en", "A browser wants to join famstack", "If it is you: Allow or dismiss it",
+     "If it is someone from your family, reply to this message with the Reply function:"),
     ("de", "Ein Browser möchte sich bei famstack anmelden",
-     "Oder antworte auf diese Nachricht mit einer dieser Zeilen:", "dein eigenes Gerät.",
-     "das Gerät von Marge", "kein Gerät der Familie")])
-def test_the_notice_is_structured_in_each_language(tmp_path, language, headline, intro, own,
-                                                   marge, dismiss):
+     "Wenn du es selbst bist: Zulassen oder ablehnen",
+     "Wenn es jemand aus deiner Familie ist, antworte auf diese Nachricht mit der "
+     "Antworten-Funktion:")])
+def test_the_notice_is_structured_in_each_language(tmp_path, language, headline, you, intro):
     """Given a family with Homer as admin and Marge, when the notice is
     written in a language, then text and html have the bold headline, the
-    device line with the bold code, the link, the intro and each command
-    line once: allow, allow as marge, allow as homer, dismiss."""
+    device line with the bold code, the link, the intro and one bare
+    `allow as <id>` line per person, and no line for `allow` or `dismiss`."""
     from stack.devices import notice
 
     (tmp_path / "users.toml").write_text(
@@ -233,14 +231,17 @@ def test_the_notice_is_structured_in_each_language(tmp_path, language, headline,
     said = notice.waits(tmp_path, fields, home="http://simpson.local:42000", language=language)
 
     text, page = said["text"], said["html"]
-    assert text.splitlines()[0] == f"**{headline}**"
-    assert "**SHQY-BEAF**" in text.splitlines()[1] and "14:19" in text.splitlines()[1]
+    lines = text.splitlines()
+    assert lines[0] == f"**{headline}**"
+    assert "**SHQY-BEAF**" in lines[1] and "14:19" in lines[1]
+    assert lines[3].startswith(you) and intro in lines
     assert page.startswith(f"<strong>{headline}</strong><br />")
     assert "<strong>SHQY-BEAF</strong>" in page and "<ul>" in page and intro in page
-    for command, what in (("allow", own), ("allow as homer", "Homer"),
-                          ("allow as marge", marge), ("dismiss", dismiss)):
-        assert text.count(f"- `{command}`: ") == 1 and what in text, text
-        assert page.count(f"<li><code>{command}</code>: ") == 1, page
+    assert you.split(": ")[0] + ": <a href=" in page
+    for command in ("allow as homer", "allow as marge"):
+        assert lines.count(f"- `{command}`") == 1, text
+        assert page.count(f"<li><code>{command}</code></li>") == 1, page
+    assert "- `allow`" not in lines and "- `dismiss`" not in lines
     assert said["event"]["summary"].count("\n") == 0 and "SHQY-BEAF" in said["event"]["summary"]
 
 

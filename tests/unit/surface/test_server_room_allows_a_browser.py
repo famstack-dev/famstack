@@ -2,10 +2,10 @@
 
 A browser the home address does not know shows a code and waits. The
 Server room hears of it: "A browser wants to join famstack: Chrome on a
-Mac, since 21:14, code K7MP-4XQD. ... Or reply to this message with one
-of these lines: `allow`". An admin with no paired device has only the
-chat, so the room allows it: a reply `allow` to that notice, or `stack devices allow
-<code>`. Only an admin's message allows; a reply takes its code only from
+Mac, since 21:14, code K7MP-4XQD. ... If it is someone from your family,
+reply to this message with the Reply function: `allow as marge`". An
+admin with no paired device has only the chat, so the room allows it: a
+reply `allow` to that notice, or `stack devices allow <code>`. Only an admin's message allows; a reply takes its code only from
 a notice the stack's own account sent, never from a message's text.
 
     stack devices allow K7MP-4XQD                 Homer's device
@@ -267,8 +267,7 @@ async def test_the_notice_names_the_exact_reply_for_a_person_and_it_works(room, 
     laptop, _, notice = waiting(host)
     lines = notice["text"].splitlines()
 
-    assert "Or reply to this message with one of these lines:" in lines
-    assert any(line.startswith(f"- `allow as {person}`: ") for line in lines), notice["text"]
+    assert f"- `allow as {person}`" in lines, notice["text"]
     assert f"<code>allow as {person}</code>" in notice["html"]
 
     await room.write(HOMER, f"allow as {person}", reply_to=notice_in(room, notice))
