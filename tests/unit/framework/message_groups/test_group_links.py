@@ -48,3 +48,8 @@ def test_links_and_a_few_framing_words_are_only_links():
 
 def test_a_line_without_its_links_keeps_its_words():
     assert without_links(f"see {BINDING} and {CORNERS}.") == "see and"
+
+
+def test_a_text_keeps_its_line_breaks_without_its_links():
+    assert without_links(f"Fabric list:\n- blue squares {BINDING}\n- yellow border") == (
+        "Fabric list:\n- blue squares\n- yellow border")

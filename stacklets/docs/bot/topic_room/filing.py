@@ -27,8 +27,9 @@ Why a port?
     I/O stays at the edge (ports and adapters).
 
 What happens when a step fails?
-    A bookmark that is not filed, an upload that cannot be downloaded or
-    a note that wrote nothing stops the filing with False. Nothing is
+    A bookmark that is not filed, an upload that cannot be downloaded or,
+    in a group of several, a note that wrote nothing stops the filing with
+    False. One message answers a failed filing itself, as outside a group. Nothing is
     announced, and the collector tries the group again later. A bookmark
     filed before the stop is found on file then, because its link is its
     identity.
@@ -94,7 +95,7 @@ async def file_group(messages: list[HeldMessage], desk: Desk) -> bool:
         await file_group([line, photo, end], desk)   # True: one note, one notice
     """
     if len(messages) == 1 or only_links(messages, MIN_WORDS):
-        return all([await desk.file_single(message) for message in messages])
+        return all([await desk.file_single(m) for m in messages if len(messages) == 1 or links_of([m])])
     for link in links_of(messages):
         if not await desk.bookmark(link):
             return False

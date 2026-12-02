@@ -55,9 +55,9 @@ from stack.filing.vocabulary import RoomView
 from stack.matrix.messages import posted_for
 from stack.message_groups.counts import counts_of, event_ids_of
 from stack.message_groups.held import HeldMessage
-from stack.message_groups.links import Link, links_of
+from stack.message_groups.links import Link
 
-from ..archivist_captures import NO_MENTIONS, NOT_WRITTEN, ArchivistCaptures, guess_mime
+from ..archivist_captures import NO_MENTIONS, NOT_WRITTEN, ArchivistCaptures
 from ..capture_pipeline import CaptureOutcome
 from .filing import file_group
 from .notice import entry_link, filed_notice
@@ -110,25 +110,10 @@ class ArchivistDesk:
 
     async def file_single(self, message: HeldMessage) -> bool:
         """File one message as outside a group, with its reply. False when its upload cannot be downloaded."""
-        room_id, event_id = self._room.room_id, message.event_id
-        if links := links_of([message]):
-            for link in links:
-                await self._captures.capture_url(room_id, link.url, self._sender, event_id,
-                                                 ctx=self._ctx, capture_id=event_id, user_hint=link.hint)
-            return True
-        if message.kind not in ("image", "file"):
-            await self._captures.capture_text(
-                room_id, message.body, self._sender, event_id, ctx=self._ctx, capture_id=event_id,
-                transcribed=message.kind == "voice", sent_at=time_of_ms(message.ts),
-                caption=message.caption)
-            return True
-        if not (data := await self._bot._download_media(message.url)):
+        data = None
+        if message.kind in ("image", "file") and not (data := await self._bot._download_media(message.url)):
             return False
-        mime = message.mime or guess_mime(message.filename, "m." + message.kind)
-        await self._captures.capture_binary(
-            ctx=self._ctx, room_id=room_id, file_data=data, mime=mime, filename=message.filename or "",
-            source_uri=message.url, sender_mxid=self._sender, capture_id=event_id, reply_to=event_id,
-            caption=message.caption, captured_ts=message.ts)
+        await self._captures.capture_held(message, ctx=self._ctx, room_id=self._room.room_id, data=data)
         return True
 
     async def bookmark(self, link: Link) -> bool:
@@ -152,7 +137,7 @@ class ArchivistDesk:
         data = await self._bot._download_media(message.url)
         if not data:
             return None
-        mime = message.mime or guess_mime(message.filename, "m." + message.kind)
+        mime = message.mime
         kept = await asyncio.to_thread(
             self._captures.keep_original, file_data=data, mime=mime, filename=message.filename,
             event_id=message.event_id, room_id=self._room.room_id, sender_mxid=message.sender,
