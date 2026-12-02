@@ -443,18 +443,23 @@ A **shared device** belongs to the household, for example the screen in the livi
 Every admin's phone rings when a device asks to join. famstack sends a message to the Server room that mentions each admin:
 
 ```
-A browser waits to join famstack: Chrome on a Mac, since 21:14, code K7MP-4XQD. If it belongs to the family: Allow it or dismiss it
-Or reply allow, only if this browser is in front of you and shows code K7MP-4XQD: it will be signed in as you and see what you may see. Not yours: dismiss.
-Another person's device? Reply to this message with:
-allow as homer
-allow as marge
-allow as bart
-allow as lisa
+**A browser wants to join famstack**
+Chrome on a Mac, since 21:14, code **K7MP-4XQD**
+
+Allow or dismiss it
+
+Or reply to this message with one of these lines:
+- `allow`: your own device. Only if you have it in front of you and it shows K7MP-4XQD.
+- `allow as homer`: Homer's device
+- `allow as marge`: Marge's device
+- `allow as bart`: Bart's device
+- `allow as lisa`: Lisa's device
+- `dismiss`: not a family device
 ```
 
-Tap **Allow it or dismiss it** on your own paired phone. The link opens **Devices waiting to join** on your own profile, with the browser, the time and the code. The tap alone allows nothing. Compare the code with the screen in front of you, or with what the family member tells you. Then tap the person, or **Shared**, under **Allow as**: the tap only chooses, and the page says whom the browser will be signed in as. Tap **Allow** to let the browser in, or **Dismiss** to end the request. Only an admin's paired device and the Mac show the waiting browsers.
+Tap **Allow or dismiss it** on your own paired phone. The link opens **Devices waiting to join** on your own profile, with the browser, the time and the code. The tap alone allows nothing. Compare the code with the screen in front of you, or with what the family member tells you. Then tap the person, or **Shared**, under **Allow as**: the tap only chooses, and the page says whom the browser will be signed in as. Tap **Allow** to let the browser in, or **Dismiss** to end the request. Only an admin's paired device and the Mac show the waiting browsers.
 
-If you have no paired device yet, allow the browser from the Server room. Reply to the message with one of these lines. The message lists `allow as <person>` for each person:
+If you have no paired device yet, allow the browser from the Server room. Reply to the message with one of these lines. The message lists a line `allow as <person>` for each person:
 
 | Reply | The browser becomes |
 |---|---|

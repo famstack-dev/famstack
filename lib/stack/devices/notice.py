@@ -6,10 +6,12 @@ it mentions, written on the host from fields only.
 
     waits(root, {"browser": "Chrome", "system": "Mac", "code": "K7MP4XQD", "since": "21:14"},
           home="http://simpson.local:42000")
-    # {"text": "A browser waits to join famstack: Chrome on a Mac, since 21:14,
-    #           code K7MP-4XQD. If it belongs to the family: Allow it or dismiss it
-    #           (http://simpson.local:42000/dashboard/me#waiting)",
-    #  "html": "... <a href=\"http://...\">Allow it or dismiss it</a>", "mentions": ["homer"],
+    # {"text": "**A browser wants to join famstack**\nChrome on a Mac, since 21:14, code **K7MP-4XQD**\n\n
+    #           Allow or dismiss it (http://simpson.local:42000/dashboard/me#waiting)\n\n
+    #           Or reply to this message with one of these lines:\n- `allow`: your own device. ...\n
+    #           - `allow as marge`: Marge's device\n- `dismiss`: not a family device",
+    #  "html": "<strong>A browser wants ...</strong><br />... <a href=\"http://...\">Allow or dismiss it</a>
+    #           ... <ul><li><code>allow</code>: ...</li></ul>", "mentions": ["homer"],
     #  "event": {"source": "core", "type": "device.waits", "data": {"code": "K7MP4XQD"}, ...}}
 
 Every admin hears of every new device: a browser that waits to join, and
@@ -85,13 +87,15 @@ _SYSTEMS_DE = {"Mac": "auf einem Mac", "Windows": "unter Windows", "Linux": "unt
 _WORDS = {
     "en": {
         "a_browser": "A browser", "systems": SYSTEMS,
-        "waits": ("A browser waits to join famstack: {device}, since {since}, code {code}. "
-                  "If it belongs to the family:"),
-        "allow": "Allow it or dismiss it",
-        "reply": ("Or reply allow, only if this browser is in front of you and shows code {code}: "
-                  "it will be signed in as you and see what you may see. "
-                  "Not yours: dismiss."),
-        "others": "Another person's device? Reply to this message with:",
+        "headline": "A browser wants to join famstack",
+        "detail": "{device}, since {since}, code {code}",
+        "summary": "A browser wants to join famstack: {device}, since {since}, code {code}.",
+        "allow": "Allow or dismiss it",
+        "others": "Or reply to this message with one of these lines:",
+        "reply_own": ("your own device. Only if you have it in front of you and it shows "
+                      "{code}."),
+        "reply_person": "{name}'s device",
+        "reply_dismiss": "not a family device",
         "allowed_from": "allowed from {by}'s {device}",
         "shared_by": "{by} added a shared device, {source}.",
         "own_by": "{by} added a device: {device}, {source}.",
@@ -102,13 +106,14 @@ _WORDS = {
     },
     "de": {
         "a_browser": "Ein Browser", "systems": _SYSTEMS_DE,
-        "waits": ("Ein Browser möchte zu famstack: {device}, seit {since}, Code {code}. "
-                  "Wenn er zur Familie gehört:"),
+        "headline": "Ein Browser möchte sich bei famstack anmelden",
+        "detail": "{device}, seit {since}, Code {code}",
+        "summary": "Ein Browser möchte sich bei famstack anmelden: {device}, seit {since}, Code {code}.",
         "allow": "Zulassen oder ablehnen",
-        "reply": ("Oder antworte mit allow, nur wenn dieser Browser vor dir steht und den Code "
-                  "{code} zeigt: Er wird als du angemeldet und sieht, was du sehen darfst. "
-                  "Nicht deiner: dismiss."),
-        "others": "Das Gerät einer anderen Person? Antworte auf diese Nachricht mit:",
+        "others": "Oder antworte auf diese Nachricht mit einer dieser Zeilen:",
+        "reply_own": "dein eigenes Gerät. Nur wenn du es vor dir hast und es {code} zeigt.",
+        "reply_person": "das Gerät von {name}",
+        "reply_dismiss": "kein Gerät der Familie",
         "allowed_from": "zugelassen über das Gerät „{device}“ von {by}",
         "shared_by": "{by} hat ein gemeinsames Gerät hinzugefügt, {source}.",
         "own_by": "{by} hat ein Gerät hinzugefügt: {device}, {source}.",
@@ -133,7 +138,7 @@ _SINCE = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 
 def waits(instance_dir: Path, fields: dict, *, home: str, language: str = "en") -> dict:
     """The notice that a browser waits to join: `text` (the body, the
-    link written out), `html` (the link as "Allow it or dismiss it"), `mentions`
+    link written out), `html` (the link as "Allow or dismiss it"), `mentions`
     (each admin's user id) and `event`, the famstack envelope that
     carries the code for a reply `allow` (type `WAITS_EVENT`). `fields` are `browser` and `system` (from
     `BROWSERS` and `SYSTEMS`, or ""), `code` and `since`; `home` is the
@@ -143,7 +148,7 @@ def waits(instance_dir: Path, fields: dict, *, home: str, language: str = "en") 
 
         waits(root, {"browser": "Firefox", "system": "Linux", "code": "K7MP4XQD",
                      "since": "09:05"}, home="http://simpson.local:42000")["text"]
-        # "A browser waits to join famstack: Firefox on Linux, since 09:05, code K7MP-4XQD. ..."
+        # "**A browser wants to join famstack**\nFirefox on Linux, since 09:05, code **K7MP-4XQD**\n..."
         waits(root, {"browser": "<b>Hi</b>", ...}, home=...)
         # {"error": "The browser is one of: Chrome, Edge, Firefox, Opera, Safari."}
     """
@@ -156,17 +161,29 @@ def waits(instance_dir: Path, fields: dict, *, home: str, language: str = "en") 
     link = f"{home.rstrip('/')}{WAITING_PATH}"
     words = _words(language)
     shown = f"{code[:4]}-{code[4:]}"
-    said = words["waits"].format(device=_device(fields["browser"], fields["system"], words),
-                                 since=fields["since"], code=shown)
-    # What a reply `allow` does, and when to give it, so the room's
-    # shortest way in explains itself before anyone uses it.
-    reply = words["reply"].format(code=shown)
-    # One exact reply per person, as the stacker bot takes it: the id, not the name.
-    others = [words["others"]] + [f"allow as {user_id(u)}" for u in load_users(instance_dir)]
-    return {"text": f"{said} {words['allow']} ({link})\n{reply}\n" + "\n".join(others),
-            "html": (f'{html.escape(said)} <a href="{html.escape(link)}">{words["allow"]}</a>'
-                     f'<br />{html.escape(reply)}<br />' + "<br />".join(map(html.escape, others))),
-            "mentions": admins(instance_dir),
+    device = _device(fields["browser"], fields["system"], words)
+    said = words["summary"].format(device=device, since=fields["since"], code=shown)
+    since = fields["since"]
+    # The reply lines: the command as the stacker bot takes it (the id), what it does, and for
+    # a person the name from the family file. `allow` and `dismiss` are the same in each language.
+    replies = [("allow", words["reply_own"].format(code=shown))]
+    replies += [(f"allow as {user_id(u)}",
+                 words["reply_person"].format(name=u.get("name") or user_id(u)))
+                for u in load_users(instance_dir)]
+    replies.append(("dismiss", words["reply_dismiss"]))
+    text = "\n".join([
+        f"**{words['headline']}**", words["detail"].format(device=device, since=since, code=f"**{shown}**"), "",
+        f"{words['allow']} ({link})", "", words["others"],
+        *(f"- `{command}`: {what}" for command, what in replies)])
+    page = "<br />".join([
+        f"<strong>{html.escape(words['headline'])}</strong>",
+        words["detail"].format(device=html.escape(device), since=since,
+                               code=f"<strong>{shown}</strong>"), "",
+        f'<a href="{html.escape(link)}">{words["allow"]}</a>', ""]
+    ) + (f'<br />{html.escape(words["others"])}<ul>'
+         + "".join(f"<li><code>{html.escape(command)}</code>: {html.escape(what)}</li>"
+                   for command, what in replies) + "</ul>")
+    return {"text": text, "html": page, "mentions": admins(instance_dir),
             "event": {"source": "core", "type": WAITS_EVENT, "summary": said,
                       "data": {"code": code}, "actor": "", "ts": _now()}}
 

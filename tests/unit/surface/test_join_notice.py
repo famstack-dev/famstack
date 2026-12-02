@@ -5,10 +5,10 @@ A browser that the home address does not know shows a code. When its
 person has no paired phone, nobody would know that it waits until an
 admin looked at the Mac's Devices page, and a Mac in a cupboard has no
 screen. So famstack tells the Server room, where only the admins are,
-with a chat message that mentions each admin: "A browser waits to join
-famstack: Chrome on a Mac, since 21:14, code K7MP-4XQD. If it belongs to
-the family: Allow it or dismiss it". The link opens the waiting browsers
-of the reading admin's own profile; the page allows, never the tap. At most one such message
+with a chat message that mentions each admin: "A browser wants to join
+famstack", then the browser, the time and the code, then "Allow or
+dismiss it". The link opens the waiting browsers of the reading admin's
+own profile; the page allows, never the tap. At most one such message
 goes out in 10 minutes, whatever the number of browsers or reloads. A
 device that was added is told too: "Homer added a device: Chrome on a
 Mac, allowed from Homer's iPhone."
@@ -121,12 +121,12 @@ def waiting(user_agent: str = MAC_CHROME) -> tuple[Browser, Page, str]:
 
 
 def waits_notices(host) -> list[dict]:
-    return [p for p in host.posted if "waits to join" in p["text"]]
+    return [p for p in host.posted if "wants to join" in p["text"]]
 
 
 def chat_link(notice: dict) -> str:
-    """The path of the notice's "Allow it or dismiss it" link on the home address."""
-    found = re.search(r'<a href="http://' + re.escape(HOME) + r'([^"]+)">Allow it or dismiss it</a>',
+    """The path of the notice's "Allow or dismiss it" link on the home address."""
+    found = re.search(r'<a href="http://' + re.escape(HOME) + r'([^"]+)">Allow or dismiss it</a>',
                       notice["html"])
     assert found, notice
     return found[1].replace("&amp;", "&")
@@ -155,16 +155,20 @@ def who_is(device: Browser) -> str:
 def test_a_waiting_browser_tells_the_server_room_with_its_code_and_a_link(instance):
     """Given no notice in the last 10 minutes, when a browser starts to
     wait, then the Server room gets one message with the browser, the
-    time, the code and an "Allow it or dismiss it" link to famstack's page, which
+    time, the code and an "Allow or dismiss it" link to famstack's page, which
     mentions each admin; the tools server sent only fields."""
     host = instance()
     _, page, code = waiting()
     [notice] = host.posted
-    assert re.fullmatch(
-        r"A browser waits to join famstack: Chrome on a Mac, since \d\d:\d\d, code "
-        + code + r"\. If it belongs to the family: Allow it or dismiss it \(http://"
-        + re.escape(HOME) + r"/dashboard/me#waiting\)"
-        + r"\n.*\ballow\b.*\nAnother person's device\? .*:(\nallow as \w+)+", notice["text"]), notice["text"]
+    lines = notice["text"].splitlines()
+    assert lines[0] == "**A browser wants to join famstack**"
+    assert lines[1] == f"Chrome on a Mac, since {lines[1].split('since ')[1].split(',')[0]}, code **{code}**"
+    assert re.fullmatch(r"\d\d:\d\d", lines[1].split("since ")[1].split(",")[0])
+    assert f"Allow or dismiss it (http://{HOME}/dashboard/me#waiting)" in lines
+    assert "Or reply to this message with one of these lines:" in lines
+    for command in ("allow", "allow as homer", "allow as marge", "allow as bart",
+                    "allow as lisa", "dismiss"):
+        assert len([line for line in lines if line.startswith(f"- `{command}`: ")]) == 1, notice["text"]
     assert chat_link(notice) == "/dashboard/me#waiting"
     assert notice["mentions"] == ["homer"]
     assert notice["event"]["type"] == "device.waits"
@@ -207,20 +211,37 @@ def test_without_the_chat_nothing_is_posted_and_the_page_names_nobody(instance):
     assert "heard in the chat" not in page.text and NOT_HEARD in page.text
 
 
-def test_a_german_notice_names_the_exact_reply_for_each_person(tmp_path):
-    """Given a family with Homer as admin and Marge, when the stack's
-    language is German, then the notice says to reply to the message
-    and lists `allow as marge`, in text and in html."""
+@pytest.mark.parametrize("language, headline, intro, own, marge, dismiss", [
+    ("en", "A browser wants to join famstack",
+     "Or reply to this message with one of these lines:", "your own device.",
+     "Marge's device", "not a family device"),
+    ("de", "Ein Browser möchte sich bei famstack anmelden",
+     "Oder antworte auf diese Nachricht mit einer dieser Zeilen:", "dein eigenes Gerät.",
+     "das Gerät von Marge", "kein Gerät der Familie")])
+def test_the_notice_is_structured_in_each_language(tmp_path, language, headline, intro, own,
+                                                   marge, dismiss):
+    """Given a family with Homer as admin and Marge, when the notice is
+    written in a language, then text and html have the bold headline, the
+    device line with the bold code, the link, the intro and each command
+    line once: allow, allow as marge, allow as homer, dismiss."""
     from stack.devices import notice
 
     (tmp_path / "users.toml").write_text(
         '[[users]]\nname = "Homer"\nrole = "admin"\n[[users]]\nname = "Marge"\n')
-    fields = {"browser": "Chrome", "system": "Mac", "code": "K7MP4XQD", "since": "21:14"}
+    fields = {"browser": "Chrome", "system": "iPhone", "code": "SHQYBEAF", "since": "14:19"}
 
-    said = notice.waits(tmp_path, fields, home="http://simpson.local:42000", language="de")
+    said = notice.waits(tmp_path, fields, home="http://simpson.local:42000", language=language)
 
-    for body in (said["text"], said["html"]):
-        assert "Antworte auf diese Nachricht mit:" in body and "allow as marge" in body, body
+    text, page = said["text"], said["html"]
+    assert text.splitlines()[0] == f"**{headline}**"
+    assert "**SHQY-BEAF**" in text.splitlines()[1] and "14:19" in text.splitlines()[1]
+    assert page.startswith(f"<strong>{headline}</strong><br />")
+    assert "<strong>SHQY-BEAF</strong>" in page and "<ul>" in page and intro in page
+    for command, what in (("allow", own), ("allow as homer", "Homer"),
+                          ("allow as marge", marge), ("dismiss", dismiss)):
+        assert text.count(f"- `{command}`: ") == 1 and what in text, text
+        assert page.count(f"<li><code>{command}</code>: ") == 1, page
+    assert said["event"]["summary"].count("\n") == 0 and "SHQY-BEAF" in said["event"]["summary"]
 
 
 @pytest.fixture
@@ -278,7 +299,7 @@ def test_the_time_a_browser_asked_is_said_in_the_familys_zone(instance, monkeypa
     host = instance()
     _, _, code = waiting()
     [notice] = waits_notices(host)
-    assert f"Chrome on a Mac, since {said}, code {code}." in notice["text"], notice["text"]
+    assert f"Chrome on a Mac, since {said}, code **{code}**" in notice["text"], notice["text"]
     allow = opens_link(paired("homer"), chat_link(notice))
     assert f"since {said}" in allow.text, allow.text
     listed = on_this_mac().opens("/setup/devices")
