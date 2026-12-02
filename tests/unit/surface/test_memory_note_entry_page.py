@@ -79,13 +79,20 @@ _LINKS_ONLY = _note(
     ["https://quilts.example/binding"], [_source(1, "text")],
     {"model": "qwen3", "prompt_template": "7c2e91a4"})
 
+HAND_EDITED, SPOOFED = "note-7a9c1d4e65", "note-8b0d2e5f76"
+_HAND_EDITED = _note(
+    HAND_EDITED, "Hand edited", "## To read\n\n- <https://quilts.example/binding>\nRead this one first",
+    ["https://quilts.example/binding"], [_source(1, "text")], {"model": "qwen3", "prompt_template": "7c2e91a4"})
+_SPOOFED = _note(
+    SPOOFED, "Spoofed", "## To read\n\n- <https://x.example/%E2%80%AEtxt.exe>",
+    ["https://x.example/%E2%80%AEtxt.exe"], [_source(1, "text")], {"model": "qwen3", "prompt_template": "7c2e91a4"})
 ENCODED = "note-6f8b0c3d54"
 _ENCODED = _note(
     ENCODED, "Squirrel link", "## To read\n\n- <https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen>",
     ["https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen"], [_source(1, "text")],
     {"model": "qwen3", "prompt_template": "7c2e91a4"})
 
-NOTES = {**_ENCODED, **_QUILT, **_AS_SENT, **_LINKED, **_LINKS_ONLY}
+NOTES = {**_HAND_EDITED, **_SPOOFED, **_ENCODED, **_QUILT, **_AS_SENT, **_LINKED, **_LINKS_ONLY}
 
 
 @pytest.fixture(scope="module")
@@ -179,6 +186,7 @@ def test_a_topic_entrys_links_have_a_heading_in_the_familys_language(tools, memo
     english = words("en")["to_read"]
 
     assert f"<h3>{de}</h3>" in opens(tools, LINKED, "de").body
+    assert opens(tools, LINKED, "de").texts("bt-label") == [words("de")["open"]["page"]]
     assert f"<h3>{english}</h3>" not in opens(tools, LINKED, "de").body
     assert f"<h3>{english}</h3>" in opens(tools, LINKED).body
     # Rendering the page leaves the stored note as it was: the heading the
@@ -195,6 +203,29 @@ def test_a_notes_links_to_read_draw_as_the_bookmark_panel(tools):
     assert page.texts("bt-site") == ["quilts.example"]
     assert 'href="https://quilts.example/binding" target="_blank"' in page.body
     assert "<li>" not in page.body.split(f"<h3>{words('en')['to_read']}</h3>")[1].split("<h3")[0]
+
+
+def test_the_preview_of_a_note_with_only_links_never_names_the_placeholder(tools):
+    """Given a note whose text is only its links, when the chat previews its page, then the
+    description is not an internal word, and the page still draws the panel."""
+    page = opens(tools, LINKS_ONLY)
+
+    assert "FSTOREADPANELS" not in page.body
+    assert page.texts("bt-site") == ["quilts.example"]
+
+
+def test_a_line_under_to_read_that_is_no_link_stays_after_the_panels(tools):
+    page = opens(tools, HAND_EDITED)
+
+    body = page.body
+    assert body.index("bt-label") < body.index("Read this one first")
+
+
+def test_the_panel_drops_direction_marks_from_the_address(tools):
+    page = opens(tools, SPOOFED)
+
+    assert page.texts("bt-address")[0].startswith("x.example/txt.exe")
+    assert "\u202e" not in page.body
 
 
 def test_the_panel_shows_an_encoded_address_as_letters_and_keeps_the_link(tools, memory):
@@ -223,4 +254,3 @@ def test_a_diary_card_and_a_note_without_sources_look_as_before(tools):
 
     assert "ai-mark" not in diary.body and "Something wrong?" not in diary.text
     assert sections(grill) == [] and "Something wrong?" not in grill.text
-

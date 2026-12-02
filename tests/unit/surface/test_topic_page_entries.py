@@ -316,3 +316,9 @@ def test_a_links_to_read_list_shows_as_the_bookmark_panel_on_the_topic_page(tool
     assert page.texts("bt-site") == ["de.wikipedia.org"]
     assert page.texts("bt-address")[0].startswith("de.wikipedia.org/wiki/Streifenhörnchen")
     assert 'href="https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen" target="_blank"' in topic.body
+
+
+def test_the_topic_entrys_panel_is_german_in_german(tools):
+    page = entry(marge(tools, READING, language="de"), "stripes")
+
+    assert page.texts("bt-label") == ["Seite öffnen"]

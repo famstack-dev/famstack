@@ -2,7 +2,7 @@
 
     panel(Outside("Open the page", "https://krusty.example/menu", "krusty.example",
                   "krusty.example/menu"))
-    links_panels(text, label="Open the page")   # a note's "To read" list as panels
+    html = draw_panels(to_html(hold_links(text, "To read")), links_in(stored_text), "Open the page")
 
 What is it?
     One drawing for every link to a page outside the memory: what pressing
@@ -12,9 +12,25 @@ What is it?
     looks the same wherever a card shows it.
 
 How is the address written?
-    Without scheme and `www.`, and with encoded letters as letters
-    (`/wiki/Streifenh%C3%B6rnchen` reads `/wiki/Streifenhörnchen`). Only the
-    shown address changes: the link keeps what was sent.
+    Without scheme and `www.`, with encoded letters as letters
+    (`/wiki/Streifenh%C3%B6rnchen` reads `/wiki/Streifenhörnchen`), and
+    without control or direction characters, which could reorder what a
+    reader sees. Only the shown address changes: the link keeps what was sent.
+
+Why does the "To read" list pass through a placeholder?
+    The markdown renderer (`text.to_html`) cannot draw a panel. The page
+    replaces the list's link lines with a placeholder paragraph
+    (`hold_links`), renders the markdown, and puts the panels in place of
+    the paragraph (`draw_panels`). Only the page's body and a topic's
+    entries do this, so the text a link preview reads never holds the
+    placeholder. A line under the heading that is no link stays on the
+    page, after the panels.
+
+Debt: the pattern for a link line (`_LINK_ITEM`) and the list's bounds
+(`links_in`, `hold_links`) are a second reader of the format that
+`stack.cards.to_read.render_to_read` writes. A page test pins both.
+Trigger: the list gets another line shape (a title, a note per link).
+Then the reader moves next to `render_to_read` and this module imports it.
 
 Pure: no I/O.
 """
@@ -22,13 +38,14 @@ Pure: no I/O.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from html import escape
 from urllib.parse import unquote, urlsplit
 
 from stack.cards.sources import TO_READ_HEADING
 
-__all__ = ["Outside", "address", "host", "panel", "hold_to_read", "draw_to_read"]
+__all__ = ["Outside", "address", "host", "panel", "translate_heading", "hold_links", "links_in", "draw_panels"]
 
 # A line of the note's "To read" list: `- <url>` (stack.cards.to_read writes it).
 _LINK_ITEM = re.compile(r"^\s*[-*]\s+<?(https?://[^\s>]+)>?\s*$")
@@ -65,7 +82,10 @@ def address(url: str) -> str:
         'de.wikipedia.org/wiki/Streifenhörnchen'
     """
     split = urlsplit(url)
-    return unquote(split.netloc.removeprefix("www.") + split.path.rstrip("/")) or url
+    shown = unquote(split.netloc.removeprefix("www.") + split.path.rstrip("/"))
+    # Control and direction characters (category C) could reorder the address.
+    shown = "".join(c for c in shown if not unicodedata.category(c).startswith("C"))
+    return shown or url
 
 
 def panel(o: Outside | None) -> str:
@@ -84,29 +104,46 @@ def panel(o: Outside | None) -> str:
 _MARK = "FSTOREADPANELS"
 
 
-def _links_of(section_text: str) -> list[str]:
-    """The links of a note's "To read" list; [] when it has none."""
-    start = section_text.find(f"\n{TO_READ_HEADING}\n")
+def _section(text: str, heading: str) -> tuple[int, int] | None:
+    """Where the list under `## <heading>` starts (at the newline before the
+    heading) and ends (before the next `## `, or the text's end)."""
+    start = text.find(f"\n## {heading}\n")
     if start < 0:
-        return []
-    end = section_text.find("\n## ", start + 1)
-    section = section_text[start:end if end >= 0 else len(section_text)]
-    return [m[1] for line in section.split("\n") if (m := _LINK_ITEM.match(line))]
-
-
-def hold_to_read(text: str, heading: str) -> str:
-    """The note's text with "## To read" under `heading` (the stored heading
-    is English), and its list of links held back for `draw_to_read`. A list
-    that holds no link stays as it is. The stored card is not changed."""
-    if not _links_of(text):
-        return text.replace(f"\n{TO_READ_HEADING}\n", f"\n## {heading}\n", 1)
-    start = text.find(f"\n{TO_READ_HEADING}\n")
+        return None
     end = text.find("\n## ", start + 1)
-    return text[:start] + f"\n## {heading}\n\n{_MARK}\n" + (text[end:] if end >= 0 else "")
+    return start, end if end >= 0 else len(text)
 
 
-def draw_to_read(html: str, text: str, label: str) -> str:
-    """The page's HTML with the held list drawn as one panel per link of
-    `text` (the note's stored text)."""
-    panels = "".join(panel(Outside(label, url, host(url), address(url))) for url in _links_of(text))
+def translate_heading(text: str, heading: str) -> str:
+    """The note's text with its stored heading `## To read` (English on
+    disk) as `## <heading>`, for the page only."""
+    return ("\n" + text).replace(f"\n{TO_READ_HEADING}\n", f"\n## {heading}\n", 1)[1:]
+
+
+def links_in(text: str, heading: str = TO_READ_HEADING.removeprefix("## ")) -> list[str]:
+    """The links of the list under `## <heading>`: the stored "To read" for
+    the note's stored text, or the page's translated heading."""
+    text = "\n" + text  # a heading on the first line has no newline before it
+    found = _section(text, heading)
+    if found is None:
+        return []
+    return [m[1] for line in text[found[0]:found[1]].split("\n") if (m := _LINK_ITEM.match(line))]
+
+
+def hold_links(text: str, heading: str) -> str:
+    """`text`, with its heading translated (`translate_heading`), with the
+    list's link lines replaced by the placeholder paragraph. Lines of the
+    list that are no link follow it. A list with no link stays as it is."""
+    text = "\n" + translate_heading(text, heading)
+    found = _section(text, heading)
+    if found is None or not links_in(text, heading):
+        return text[1:]
+    start, end = found
+    others = [line for line in text[start:end].split("\n")[2:] if line.strip() and not _LINK_ITEM.match(line)]
+    return (text[:start] + f"\n## {heading}\n\n{_MARK}\n\n" + "\n".join(others) + text[end:])[1:]
+
+
+def draw_panels(html: str, links: list[str], label: str) -> str:
+    """`html` with the placeholder paragraph replaced by one panel per link."""
+    panels = "".join(panel(Outside(label, url, host(url), address(url))) for url in links)
     return html.replace(f"<p>{_MARK}</p>", panels, 1) if panels else html

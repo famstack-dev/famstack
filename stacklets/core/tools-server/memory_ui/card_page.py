@@ -74,7 +74,7 @@ from memory_ui.addresses import diary_month, history_address, media_address, mem
 from memory_ui.file_notes import FileNote, file_of
 from memory_ui.frame import Frame, icon
 from memory_ui.lists import body as list_body
-from memory_ui.outside import draw_to_read, hold_to_read, panel
+from memory_ui.outside import draw_panels, hold_links, links_in, panel, translate_heading
 from memory_ui.preview import description
 from memory_ui.sources_clip import clip_sources
 from memory_ui.text import to_html
@@ -284,8 +284,8 @@ def _rendered(card: Mapping, names: Mapping[str, str], language: str, *,
     if card.get("type") == "diary" or narrative_only:
         text = narrative(text)
     # The note keeps "## To read" on disk (`stack.cards.to_read` reads that
-    # heading): the page translates it and draws each link as a panel.
-    text = hold_to_read(text, words(language)["to_read"])
+    # heading): the page translates it, and draws each link as a panel in `_body`.
+    text = translate_heading(text, words(language)["to_read"])
     return render(fields, text, names=names, language=language).body
 
 
@@ -302,9 +302,9 @@ def _body(card: Mapping, body: str, names: Mapping[str, str], now: datetime,
     # A to-do's day reads as the memory writes days, not as the file's
     # `📅 2026-11-30` (`due_days`).
     w = words(language)
-    html = due_days(to_html(body, here=str(card.get("path") or "")), today=now.date(),
-                    language=language)
-    html = draw_to_read(html, str(card.get("text") or ""), w["open"]["page"])
+    html = due_days(to_html(hold_links(body, w["to_read"]), here=str(card.get("path") or "")),
+                    today=now.date(), language=language)
+    html = draw_panels(html, links_in(str(card.get("text") or "")), w["open"]["page"])
     return clip_sources(html, more=w["show_all"], less=w["show_less"])
 
 
