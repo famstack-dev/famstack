@@ -107,8 +107,9 @@ def links_of(messages: list[HeldMessage]) -> list[Link]:
 
 
 def without_links(text: str) -> str:
-    """`text` with every link cut out, and the framing left at its ends."""
-    return " ".join(URL_IN_TEXT.sub(" ", text).split()).strip(_FRAMING)
+    """`text` with every link cut out, its line breaks kept and the framing left at its ends."""
+    return "\n".join(" ".join(URL_IN_TEXT.sub(" ", line).split())
+                     for line in text.splitlines()).strip(_FRAMING)
 
 
 def only_links(messages: list[HeldMessage], min_words: int) -> bool:

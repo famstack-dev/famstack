@@ -10,7 +10,8 @@ What is it?
 
     | Step        | What it does                                                        |
     |-------------|---------------------------------------------------------------------|
-    | `bookmark`  | files a link through the capture pipeline, quiet or with its notice |
+    | `file_single` | files one message as outside a group, with its reply              |
+    | `bookmark`  | files a link through the capture pipeline, with no notice           |
     | `part`      | downloads an upload and keeps it in the media archive               |
     | `file_note` | files the note of the group's parts in the room's topic             |
     | `announce`  | sets ✅ on the first message and posts the one filed notice         |
@@ -54,11 +55,10 @@ from stack.filing.vocabulary import RoomView
 from stack.matrix.messages import posted_for
 from stack.message_groups.counts import counts_of, event_ids_of
 from stack.message_groups.held import HeldMessage
-from stack.message_groups.links import Link
+from stack.message_groups.links import Link, links_of
 
 from ..archivist_captures import NO_MENTIONS, NOT_WRITTEN, ArchivistCaptures, guess_mime
 from ..capture_pipeline import CaptureOutcome
-from ..notifier import SilentNotifier
 from .filing import file_group
 from .notice import entry_link, filed_notice
 
@@ -80,7 +80,7 @@ class ArchivistDesk:
 
         desk = await ArchivistDesk.open(bot, room_id, "@marge:simpson", rooms=rooms,
                                         services=lambda: services, captures=captures)
-        await desk.bookmark(Link("$k1", "https://quilts.example/binding", "video"), quiet=True)
+        await desk.bookmark(Link("$k1", "https://quilts.example/binding", "video"))
     """
 
     def __init__(self, bot, room, sender: str, ctx: RoomContext, *, rooms,
@@ -106,29 +106,36 @@ class ArchivistDesk:
         ctx = await bot._message_context(room)
         return cls(bot, room, sender, ctx, rooms=rooms, services=services, captures=captures)
 
-    # ── The four steps ───────────────────────────────────────────────────
+    # ── The steps ────────────────────────────────────────────────────────
 
-    async def bookmark(self, link: Link, *, quiet: bool) -> bool:
-        """File one link as the topic's bookmark. True when it is filed or on file.
-
-        Its capture id is the message's event id and its hint the words
-        sent with the link, as for a link outside a group. A link that is
-        not `quiet` gets the answer of a link outside a group. It counts
-        as filed."""
-        if not quiet:
-            await self._captures.capture_url(
-                self._room.room_id, link.url, self._sender, link.event_id, ctx=self._ctx,
-                capture_id=link.event_id, user_hint=link.hint)
+    async def file_single(self, message: HeldMessage) -> bool:
+        """File one message as outside a group, with its reply. False when its upload cannot be downloaded."""
+        room_id, event_id = self._room.room_id, message.event_id
+        if links := links_of([message]):
+            for link in links:
+                await self._captures.capture_url(room_id, link.url, self._sender, event_id,
+                                                 ctx=self._ctx, capture_id=event_id, user_hint=link.hint)
             return True
-        binding = await self._topic()
-        outcome = await self._services().capture.capture_url(
-            url=link.url, sender_mxid=self._sender, notifier=SilentNotifier(),
-            capture_id=link.event_id, channel="chat",
-            seed_topics=binding.seed_topics if binding else None,
-            bucket=binding.bucket if binding else None,
-            user_hint=link.hint,
-            write_in=self._rooms.write_in(self._ctx), read_in=self._rooms.scope_bucket(self._room),
-        )
+        if message.kind not in ("image", "file"):
+            await self._captures.capture_text(
+                room_id, message.body, self._sender, event_id, ctx=self._ctx, capture_id=event_id,
+                transcribed=message.kind == "voice", sent_at=time_of_ms(message.ts),
+                caption=message.caption)
+            return True
+        if not (data := await self._bot._download_media(message.url)):
+            return False
+        mime = message.mime or guess_mime(message.filename, "m." + message.kind)
+        await self._captures.capture_binary(
+            ctx=self._ctx, room_id=room_id, file_data=data, mime=mime, filename=message.filename or "",
+            source_uri=message.url, sender_mxid=self._sender, capture_id=event_id, reply_to=event_id,
+            caption=message.caption, captured_ts=message.ts)
+        return True
+
+    async def bookmark(self, link: Link) -> bool:
+        """File one link as a bookmark without a reply, as outside a group. True when filed or on file."""
+        outcome = await self._captures.capture_url(
+            self._room.room_id, link.url, self._sender, link.event_id, ctx=self._ctx,
+            capture_id=link.event_id, user_hint=link.hint, quiet=True)
         if outcome.status in _NOT_FILED:
             logger.warning("[archivist] link {} of a topic group in {} not filed: {}",
                            link.event_id, self._room.room_id, outcome.status)
@@ -138,7 +145,6 @@ class ArchivistDesk:
     async def part(self, message: HeldMessage) -> Part | None:
         """One held message as a part of its note. None when its upload
         cannot be downloaded. An upload is kept in the media archive."""
-        await self._topic()
         sent_at = time_of_ms(message.ts)
         if message.kind not in ("image", "file"):
             return Part(message.event_id, message.kind, text=message.body, sent_at=sent_at,

@@ -105,14 +105,19 @@ class Model:
     """The classifier's script: a title from the words, a to-do when asked for.
 
     `asked_for_items` holds, for each answer, whether the pipeline asked
-    for to-dos. `hints` holds the words sent with each link."""
+    for to-dos. `hints` holds the words sent with each link. `tidied` holds
+    the text of each capture it was asked to write a clean version of."""
 
     def __init__(self):
         self.asked_for_items: list[bool] = []
         self.hints: list[str | None] = []
+        self.tidied: list[str] = []
 
-    async def classify_capture(self, *, text, extract_action_items=False, user_hint=None, **_):
+    async def classify_capture(self, *, text, extract_action_items=False, user_hint=None,
+                               clean_words=False, **_):
         self.hints.append(user_hint)
+        if clean_words:
+            self.tidied.append(text)
         self.asked_for_items.append(extract_action_items)
         answer = {"title": text.strip().split("\n")[0][:40] or "Capture", "summary": "s",
                   "tags": [], "persons": []}

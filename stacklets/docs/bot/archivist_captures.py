@@ -43,7 +43,7 @@ from stack.matrix.html import matrix_html
 
 from .capture_pipeline import CaptureOutcome
 from .email_correction import EMAIL_PROVENANCE_SLUGS
-from .notifier import MatrixNotifier
+from .notifier import MatrixNotifier, SilentNotifier
 from .reasons import why
 from .reply_presenter import render_capture_correction_reply, render_capture_reply, with_unknown_people
 
@@ -115,20 +115,22 @@ class ArchivistCaptures:
         self, room_id: str, url: str, sender_mxid: str,
         reply_to: str | None = None, *, ctx: RoomContext,
         capture_id: str | None = None,
-        user_hint: str | None = None,
-    ) -> None:
+        user_hint: str | None = None, quiet: bool = False,
+    ) -> CaptureOutcome:
         room = self._rooms.room_by_id(room_id)
         binding = await self._rooms.topic_binding(room, sender_mxid)
         outcome = await self._services().capture.capture_url(
             url=url, sender_mxid=sender_mxid,
-            notifier=self.notifier(room_id, reply_to),
+            notifier=SilentNotifier() if quiet else self.notifier(room_id, reply_to),
             capture_id=capture_id, channel="chat",
             seed_topics=binding.seed_topics if binding else None,
             bucket=binding.bucket if binding else None,
             user_hint=user_hint,
             write_in=self._rooms.write_in(ctx), read_in=self._rooms.scope_bucket(room),
         )
-        await self.reply(room_id, outcome, reply_to)
+        if not quiet:
+            await self.reply(room_id, outcome, reply_to)
+        return outcome
 
 
     async def capture_text(

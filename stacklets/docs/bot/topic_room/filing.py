@@ -11,7 +11,8 @@ What is it?
 
     | The group                               | What is filed                                   |
     |-----------------------------------------|-------------------------------------------------|
-    | only links and fewer than 4 other words | each link as a bookmark, with its own notice    |
+    | one message, or only links and fewer    | each message as outside a group, with its own   |
+    | than 4 other words                      | reply: a link is a bookmark                     |
     | anything else                           | each link as a quiet bookmark, then one note of |
     |                                         | every message, then the group's one notice      |
 
@@ -26,10 +27,9 @@ Why a port?
     I/O stays at the edge (ports and adapters).
 
 What happens when a step fails?
-    Three failures stop the filing: a bookmark that is not filed, an
-    upload that cannot be downloaded, a note that wrote nothing. The
-    filing then returns False. Nothing
-    is announced, and the collector tries the group again later. A bookmark
+    A bookmark that is not filed, an upload that cannot be downloaded or
+    a note that wrote nothing stops the filing with False. Nothing is
+    announced, and the collector tries the group again later. A bookmark
     filed before the stop is found on file then, because its link is its
     identity.
 """
@@ -50,19 +50,25 @@ __all__ = ["Desk", "file_group"]
 
 
 class Desk(Protocol):
-    """The four steps that file one group, for one room and one sender.
+    """The steps that file one group, for one room and one sender.
 
         class Desk:                      # a stand-in for a test
-            async def bookmark(self, link, *, quiet): return True
+            async def file_single(self, message): return True
+            async def bookmark(self, link): return True
             async def part(self, message): return Part(message.event_id, message.kind)
             async def file_note(self, parts): return outcome
             async def announce(self, outcome, messages): ...
     """
 
-    async def bookmark(self, link: Link, *, quiet: bool) -> bool:
-        """File one link as the topic's bookmark. `quiet` posts nothing,
-        because the group's notice answers for it. True when the bookmark
-        is filed or on file already."""
+    async def file_single(self, message: HeldMessage) -> bool:
+        """File one message as it is filed outside a group, with its reply.
+        False when its upload cannot be downloaded."""
+        ...
+
+    async def bookmark(self, link: Link) -> bool:
+        """File one link as the topic's bookmark. It posts nothing, because
+        the group's notice answers for it. True when the bookmark is filed
+        or on file already."""
         ...
 
     async def part(self, message: HeldMessage) -> Part | None:
@@ -82,21 +88,15 @@ class Desk(Protocol):
 async def file_group(messages: list[HeldMessage], desk: Desk) -> bool:
     """File one closed group through `desk`. True when it is done.
 
-    `messages` are the group's held messages, oldest first. A group of
-    only links (`only_links`) files each link with its own notice and no
-    note. Otherwise the links are filed first, as quiet bookmarks. Then
-    the note is filed, and then the one notice is posted. A step that fails returns False before the
-    notice. A notice that cannot be sent raises.
+    `messages` are the group's held messages, oldest first. A step that
+    fails returns False before the notice. A notice that cannot be sent raises.
 
         await file_group([line, photo, end], desk)   # True: one note, one notice
     """
-    links = links_of(messages)
-    if only_links(messages, MIN_WORDS):
-        for link in links:
-            await desk.bookmark(link, quiet=False)
-        return True
-    for link in links:
-        if not await desk.bookmark(link, quiet=True):
+    if len(messages) == 1 or only_links(messages, MIN_WORDS):
+        return all([await desk.file_single(message) for message in messages])
+    for link in links_of(messages):
+        if not await desk.bookmark(link):
             return False
     parts: list[Part] = []
     for message in messages:
