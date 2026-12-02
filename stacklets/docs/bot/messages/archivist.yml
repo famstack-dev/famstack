@@ -249,6 +249,8 @@ en:
     To keep several messages as one entry again: `!config entries grouped`
   topic_notice_filed: "Filed: **{title}** · {counts}"
   topic_notice_open: "[Open in {topic} ›]({link})"
+  topic_notice_open_entry: "[Open the entry ›]({link})"
+  entries_refused: "This setting works in a topic room or in a person's own room. This room has several people and no topic, so it files each message on its own."
   topic_notice_hint: "Reply in this thread to correct or add."
   topic_count_messages_one: "{n} message"
   topic_count_messages_other: "{n} messages"
@@ -546,6 +548,8 @@ de:
     Wieder mehrere Nachrichten als einen Eintrag ablegen: `!config entries grouped`
   topic_notice_filed: "Abgelegt: **{title}** · {counts}"
   topic_notice_open: "[In {topic} öffnen ›]({link})"
+  topic_notice_open_entry: "[Eintrag öffnen ›]({link})"
+  entries_refused: "Diese Einstellung gibt es in einem Themenraum oder im eigenen Raum einer Person. Dieser Raum hat mehrere Personen und kein Thema, deshalb legt er jede Nachricht einzeln ab."
   topic_notice_hint: "Antworte in diesem Thread, um zu korrigieren oder zu ergänzen."
   topic_count_messages_one: "{n} Nachricht"
   topic_count_messages_other: "{n} Nachrichten"

@@ -134,10 +134,12 @@ class ArchivistBot(MicroBot):
         self.CONFIG_OPTIONS = {
             **MicroBot.CONFIG_OPTIONS,
             "language": language_option(self.language),
-            # `!config entries`: whether a topic room files what a person sends
-            # in one go as one note. Other rooms ignore it.
+            # `!config entries`: whether a topic room or a person's own room
+            # files what a person sends in one go as one note. A shared room
+            # without a topic refuses it, because it cannot group.
             "entries": {
                 **entries_option(),
+                "refuse": self._refuse_entries,
                 # Each mode answers with what the room does now. The window is
                 # read when the answer is built, because settings load later.
                 "confirm": lambda value, lang: entries_switch_text(
@@ -872,15 +874,26 @@ class ArchivistBot(MicroBot):
             event, content, kind=kind, caption=_attachment_caption(content)))
         return True
 
+    async def _refuse_entries(self, room, value: str, sender: str) -> str | None:
+        """The answer that refuses `!config entries grouped` in a room that
+        cannot group (two or more people and no topic), else None."""
+        if value != "grouped" or self._rooms.count_humans(room) == 1:
+            return None
+        if await self._rooms.topic_binding(room, sender) is not None:
+            return None
+        return self.t("entries_refused")
+
     async def _holds_topics(self, room, event, ctx) -> bool:
         """Whether the room groups its messages (or still has a group that
-        waits, so its "--" closes that group) and is a topic room."""
+        waits, so its "--" closes that group) and can: it is a topic room or
+        a person's own room."""
         if self._rooms.is_documents_room(ctx):
             return False
         if not (self.room_option(ctx, "entries") == "grouped"
                 or self._topics.has_waiting(room.room_id)):
             return False
-        return await self._rooms.topic_binding(room, event.sender) is not None
+        return (self._rooms.count_humans(room) == 1
+                or await self._rooms.topic_binding(room, event.sender) is not None)
 
     async def _room_groups(self, room_id: str) -> bool:
         """Whether `room_id` has `!config entries grouped`; read fresh from the

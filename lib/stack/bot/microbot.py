@@ -1808,6 +1808,11 @@ class MicroBot:
             key, value = parts[1], parts[2]
             opt = self.CONFIG_OPTIONS.get(key)
             if opt and value in opt["describe"]:
+                # An option may refuse a value for this room, with its reason.
+                refusal = await opt["refuse"](room, value, getattr(event, "sender", "")) if "refuse" in opt else None
+                if refusal:
+                    await self._send(room.room_id, refusal, reply_to)
+                    return True
                 if await self.set_room_config(room.room_id, **{key: value}):
                     if "confirm" in opt:
                         ack = opt["confirm"](value, self.language)
