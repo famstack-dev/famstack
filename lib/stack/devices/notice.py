@@ -37,8 +37,9 @@ Mac sees waiting browsers on a profile, so a forwarded message shows
 nobody else a code. The tap on the link allows nothing: the page does.
 
 An admin without a paired device allows from the room instead: the notice
-says to reply `allow` to it, or `allow as <person>` for another person's device,, and the stacker bot
-then runs `stack devices allow` with the notice's code. The code reaches
+says to reply `allow` to it, or `allow as <person>` for another person's
+device, and the stacker bot then runs `stack devices allow` with the
+notice's code. The code reaches
 the bot in the notice's famstack envelope (`event`, type `device.waits`,
 sent with `stack messages send --event`), not in its text: the bot trusts
 the envelope only on a message the stack's own account sent, so a message
