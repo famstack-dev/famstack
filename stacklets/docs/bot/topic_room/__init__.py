@@ -1,7 +1,7 @@
 """topic_room: the archivist's parts that only a topic room has.
 
     from .topic_room.filing import file_group
-    from .topic_room.desk import ArchivistDesk, sign_collecting, lift_sign
+    from .topic_room.desk import ArchivistDesk
     from .topic_room.texts import topic_welcome, entries_switch_text
 
 What is in the package?

@@ -10,10 +10,7 @@ What is it?
     grouping room until the message's group closes. `HeldMessage` is what
     it keeps: who sent the message, when, what kind it is and its words.
     An upload also keeps its address, type and name, because it is
-    downloaded only when its group is filed. `sign` is the id of the
-    reaction that shows a group is being collected. The collector sets it
-    on a group's first message, and removes the reaction when the group is
-    done.
+    downloaded only when its group is filed.
 
     `stack.matrix.messages.held_message` makes one from a Matrix event.
     The grouping rule reads it as a `Groupable` (`grouping`).
@@ -21,14 +18,14 @@ What is it?
 Why is it frozen?
     A held message is shared by the collector's state, the open group and
     the filing. A change made in one place must not appear in another by
-    accident. An edit or a sign therefore makes a new record
+    accident. An edit therefore makes a new record
     (`dataclasses.replace`), and the collector puts it in the old one's
     place.
 
 Why a record with fixed keys?
     The collector saves its state as JSON (`store`). `to_record` writes the
     keys the state file has always had, and `from_record` reads them back.
-    A key that is not set (no upload, no sign) is left out of the record.
+    A key that is not set (no upload) is left out of the record.
 
         line.to_record()
         # {"event_id": "$l1", "sender": "@marge:simpson", "ts": 1700000000000,
@@ -41,8 +38,8 @@ from dataclasses import dataclass
 
 __all__ = ["HeldMessage"]
 
-# The keys a record has only when they are set: an upload's three, and the sign.
-_OPTIONAL = ("url", "mime", "filename", "sign")
+# The keys a record has only when they are set: an upload's three.
+_OPTIONAL = ("url", "mime", "filename")
 
 
 @dataclass(frozen=True)
@@ -66,7 +63,6 @@ class HeldMessage:
     url: str | None = None
     mime: str | None = None
     filename: str | None = None
-    sign: str | None = None
 
     @property
     def duration_ms(self) -> int | None:

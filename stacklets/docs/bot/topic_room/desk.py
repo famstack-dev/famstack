@@ -1,8 +1,6 @@
 """topic_room.desk: the archivist's `Desk`, which files a topic room's group through Matrix and the capture pipeline.
 
     done = await file_topic_group(bot, "!quilt:simpson", messages)  # False: try again later
-    sign = await sign_collecting(bot, "!quilt:simpson", first)     # 👀 on a waiting group
-    await lift_sign(bot, "!quilt:simpson", sign)
 
 What is it?
     `file_group` (`filing.py`) says in which order a group is filed. This
@@ -21,9 +19,6 @@ What is it?
 
     `file_topic_group` opens the desk for a group and files it through
     `file_group`. The collector calls it for each closed group.
-
-    `sign_collecting` and `lift_sign` set and remove the 👀 that shows a
-    group is being collected. The collector calls them.
 
 Why is the notice looked up in the room?
     A stop between the filing and the notice files the group again, and
@@ -47,7 +42,7 @@ from typing import TYPE_CHECKING, Callable
 
 from loguru import logger
 
-from stack.bot import CHECK, EYES, RoomContext
+from stack.bot import CHECK, RoomContext
 from stack.cards.sources import time_of_ms
 from stack.filing.group_note import Part
 from stack.filing.vocabulary import RoomView
@@ -65,7 +60,7 @@ from .notice import entry_link, filed_notice
 if TYPE_CHECKING:
     from ..archivist_services import ArchivistServices
 
-__all__ = ["ArchivistDesk", "file_topic_group", "lift_sign", "sign_collecting"]
+__all__ = ["ArchivistDesk", "file_topic_group",]
 
 # How many of the bot's latest messages a room is searched for the notice
 # of a filed group. A notice that is older than this was posted long ago.
@@ -176,7 +171,7 @@ class ArchivistDesk:
         The notice answers the group's first message and carries the
         filing's envelope with the id of every message of the entry. None
         is posted for an empty group, or when the room holds the notice
-        already. The collector lifts the 👀 when this returns."""
+        already."""
         room_id, first = self._room.room_id, messages[0].event_id
         if outcome.status == "empty":
             return
@@ -242,25 +237,3 @@ async def file_topic_group(bot, room_id: str, messages: list[HeldMessage]) -> bo
     desk = await ArchivistDesk.open(bot, room_id, messages[0].sender, rooms=bot._rooms,
                                     services=lambda: bot._services, captures=bot._captures)
     return desk is not None and await file_group(messages, desk)
-
-
-# ── The sign of a waiting group ──────────────────────────────────────────
-
-
-async def sign_collecting(bot, room_id: str, message: HeldMessage) -> str | None:
-    """Show that a group is being collected: 👀 on its first message.
-
-    Returns the reaction's id, which the collector keeps with the message.
-    The bot's own memory of a 👀 (`_eyes_reactions`) is not used here,
-    because it does not survive a restart and the id does.
-
-        sign = await sign_collecting(bot, "!quilt:simpson", first)   # "$r1"
-    """
-    sign = await bot._react(room_id, message.event_id, EYES)
-    bot._eyes_reactions.pop((room_id, message.event_id), None)
-    return sign
-
-
-async def lift_sign(bot, room_id: str, sign: str | None) -> None:
-    """Remove the 👀 that `sign_collecting` set."""
-    await bot._unreact(room_id, sign)

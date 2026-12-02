@@ -1,8 +1,8 @@
 """What a topic room shows while famstack collects and when it has filed.
 
-With `!config entries grouped`, the archivist reacts 👀 on the first message of a
-person's group, says nothing while the group is open, and at filing removes
-the 👀 and posts one notice: the title, the counts, a link to the topic page
+With `!config entries grouped`, the archivist puts no reaction on a
+person's group while it is open and says nothing. At filing it sets ✅ on the
+first message and posts one notice: the title, the counts, a link to the topic page
 at the entry and the hint to reply in its thread. Its envelope lists the
 event id of every message of the entry, so a notice that is in the room
 already is not posted again. The room's welcome explains the one-go entry
@@ -20,7 +20,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 
-from stack.bot import EYES
+from stack.bot import CHECK, EYES
 from stack.message_groups.held import HeldMessage
 from stacklets.docs.bot.topic_room.desk import file_topic_group
 from tests.unit.stacklets.topic_room_archivist import (  # noqa: F401  (fixtures)
@@ -100,30 +100,18 @@ async def marge_sends(bot, room) -> int:
     return T0 + 3 * MINUTE
 
 
-# ── 1, 2: the sign while the group is open ───────────────────────────────
+# ── 1, 2: nothing while the group is open ───────────────────────────────
 
 
-async def test_the_first_message_of_a_group_gets_a_sign_and_the_rest_nothing(
-        memory, tmp_path, bots):
+async def test_a_waiting_group_gets_no_reaction_and_no_notice(memory, tmp_path, bots):
     """Given a 30 minute window, when Marge sends 2 photos and 2 lines, then
-    famstack reacts 👀 on the first photo only, and posts nothing."""
+    famstack puts no reaction on any of them and posts nothing."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
 
     await marge_sends(bot, room)
 
-    assert posts.eyes_on() == ["$p1"]
+    assert posts.reactions == []
     assert posts.notices == []
-
-
-async def test_a_message_replayed_by_the_drain_gets_no_second_sign(memory, tmp_path, bots):
-    """Given the first message of a group that carries a 👀, when the drain
-    hands it over again, then no second 👀 is set."""
-    bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
-
-    await bot._on_text(room, said("$l1", MARGE, BLUE, T0))
-    await bot._on_text(room, said("$l1", MARGE, BLUE, T0))
-
-    assert posts.eyes_on() == ["$l1"]
 
 
 async def test_the_close_marker_alone_gets_no_sign(memory, tmp_path, bots):
@@ -138,10 +126,10 @@ async def test_the_close_marker_alone_gets_no_sign(memory, tmp_path, bots):
 # ── 3: the filed notice ──────────────────────────────────────────────────
 
 
-async def test_filing_removes_the_sign_and_posts_one_notice_with_counts_and_a_link(
+async def test_filing_marks_the_first_message_and_posts_one_notice_with_counts_and_a_link(
         memory, tmp_path, bots):
     """Given the group of 2 photos and 2 lines is open, when Marge sends
-    "--", then the 👀 is gone and one notice answers her first message: the
+    "--", then the first message has ✅, no 👀 was ever set, and one notice answers her first message: the
     title, "2 messages, 2 photos", the link to the topic page and
     the hint. Its envelope lists the four event ids."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
@@ -149,7 +137,8 @@ async def test_filing_removes_the_sign_and_posts_one_notice_with_counts_and_a_li
 
     await bot._on_text(room, said("$end", MARGE, "--", last + MINUTE))
 
-    assert posts.eyes_left() == []
+    assert posts.eyes_on() == []
+    assert [(event, emoji) for _, event, emoji in posts.reactions] == [("$p1", CHECK)]
     [notice] = posts.notices
     assert notice["to"] == "$p1"
     assert notice["text"].startswith("Filed: **Lisa wants the blue squares")
