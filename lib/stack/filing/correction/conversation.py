@@ -82,7 +82,7 @@ _TEXT_RULE = """
   - An event changes the point it is about, where the note makes it: its words replace the old ones in that sentence or list item, and the old value goes. An event is never appended as a sentence or list item of its own.
   - An event that adds something the note does not mention yet adds it where it belongs: as an item of the note's list, or in the sentence it belongs with.
   - Everything else stays as the note says it: every name, number, amount, date and time. Add nothing, drop nothing, do not summarise, interpret or resolve anything. Who wrote an event is not part of the note.
-  - Clean it up as you write it. """ + TIDY + """ No title, no headings.
+  - Clean it up as you write it. """ + TIDY + """ No title. Keep the headings, lists and tables the note already has, at their own levels, and add none.
   For example, the note "lunch fri w/ grandpa at 12, bring photos" with the event "Sam: it's at 1, and bring the cake too" has the text "Lunch on Friday with Grandpa at 1. Bring the photos and the cake." """
 
 _SHAPE = '{"title": "new title", "tags": {"add": [], "remove": []}, "persons": {"add": [], "remove": []}, "date": "YYYY-MM-DD"'

@@ -1341,8 +1341,8 @@ _DIGEST_FACTS_RULE = (
 _CLEAN_FIELD = (
     f"The note's own words, cleaned up and nothing else. {TIDY} Keep every "
     "name, number, amount, date and time as written. Add nothing, drop "
-    "nothing, do not summarise, interpret or resolve anything. No title, no "
-    "headings. An empty string when the note needs no change."
+    "nothing, do not summarise, interpret or resolve anything. No title. Keep "
+    "the headings, lists and tables the note already has, at their own levels, and add none. An empty string when the note needs no change."
 )
 _CLEAN_RULE = (
     "- clean: the writer's words in clean form, never a summary. It is in the "

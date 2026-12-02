@@ -151,3 +151,46 @@ class TestARebuiltTextKeepsTheNoteLessWhatWasReplaced:
     def test_an_empty_answer_is_refused(self):
         clean, why = kept_rebuilt("budget max 200", "", events="250")
         assert clean == "" and why
+
+
+PASTED = ("# Trip plan\n\nWe leave on Friday.\n\n## Packing\n\n- Towels\n- Sunscreen\n\n"
+          "| Day | Place |\n|---|---|\n| Fri | Beach |\n| Sat | Museum |")
+
+
+class TestAPastedTextKeepsItsHeadings:
+    """A heading the message already had stays, one level below the card's own."""
+
+    TIDIED = PASTED.replace("We leave on Friday.", "We leave early on Friday.")
+
+    def test_its_highest_heading_moves_to_level_three(self):
+        clean, why = kept(PASTED, self.TIDIED)
+        assert why == ""
+        assert "### Trip plan" in clean and "#### Packing" in clean
+        assert "\n# " not in "\n" + clean and "\n## " not in "\n" + clean
+
+    def test_its_list_and_table_stay(self):
+        clean, _ = kept(PASTED, self.TIDIED)
+        assert "- Sunscreen" in clean and "| Fri | Beach |" in clean
+
+    def test_a_heading_the_message_did_not_have_is_refused(self):
+        clean, why = kept(PASTED, PASTED + "\n\n## Summary\n\nx")
+        assert clean == "" and why
+
+    def test_a_quote_line_is_refused(self):
+        clean, why = kept(PASTED, self.TIDIED.replace("- Towels", "> Towels"))
+        assert clean == "" and why
+
+    def test_the_same_words_are_not_filed_twice(self):
+        assert kept(PASTED, PASTED) == ("", "")
+
+    def test_a_rebuild_keeps_the_headings(self):
+        words = PASTED.replace("Friday", "Friday at 4")
+        rebuilt = ("### Trip plan\n\nWe leave on Saturday at 4.\n\n#### Packing\n\n- Towels\n- Sunscreen\n\n"
+                   "| Day | Place |\n|---|---|\n| Fri | Beach |\n| Sat | Museum |")
+        clean, why = kept_rebuilt(words, rebuilt, events="Marge: Saturday, not Friday")
+        assert why == ""
+        assert clean == rebuilt, "levels already below the card's own stay as they are"
+
+    def test_a_rebuild_with_a_new_heading_is_refused(self):
+        clean, why = kept_rebuilt(PASTED, "### Other\n\nWe leave on Friday.", events="x")
+        assert clean == "" and why
