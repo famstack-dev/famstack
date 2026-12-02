@@ -66,7 +66,7 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from html import escape
 
-from memory_ui.card_types import Head, Outside, Part, head_of
+from memory_ui.card_types import Head, Part, head_of
 from memory_ui.due_days import due_days
 from memory_ui.entry import draw, narrative, sections_of
 from memory_ui.entry.made import ai_hint, correction, key_line, mark
@@ -74,13 +74,14 @@ from memory_ui.addresses import diary_month, history_address, media_address, mem
 from memory_ui.file_notes import FileNote, file_of
 from memory_ui.frame import Frame, icon
 from memory_ui.lists import body as list_body
+from memory_ui.outside import draw_to_read, hold_to_read, panel
 from memory_ui.preview import description
 from memory_ui.sources_clip import clip_sources
 from memory_ui.text import to_html
 from memory_ui.words import created, words
 from stack.card_render import render
 from stack.cards import ARCHIVE
-from stack.cards.sources import SOURCES_HEADING, TO_READ_HEADING
+from stack.cards.sources import SOURCES_HEADING
 
 __all__ = ["page", "description_of", "notice", "full_text"]
 
@@ -115,7 +116,7 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
         f'<article class="sheet card" data-type="{escape(str(card.get("type") or ""))}">',
         f'<div class="cardtop">{_created(card, now, language)}</div>',
         _head(head, title),
-        _outside(head.outside),
+        panel(head.outside),
         _photo(found, kept, title, w),
         _key(card, sections, language, route),
         (f'<div class="body">{_body(card, body, names, now, language)}</div>'
@@ -233,18 +234,6 @@ def _parts(parts: list[Part]) -> str:
     return " · ".join(one(p) for p in parts)
 
 
-def _outside(o: Outside | None) -> str:
-    """The outside link as the wiki's bookmark panel: the order, the site,
-    the address."""
-    if o is None:
-        return ""
-    return (f'<a class="target" href="{escape(o.href)}" target="_blank" rel="noopener noreferrer">'
-            f'<span class="bt-label">{escape(o.label)}</span>'
-            f'<span class="bt-site">{escape(o.site)}</span>'
-            f'<span class="bt-address">{escape(o.address)} <span class="bt-arrow" aria-hidden="true">↗</span>'
-            '</span></a>')
-
-
 # ── A note made from a file ────────────────────────────────────────────────
 
 def _photo(found: FileNote | None, kept: Mapping | None, title: str, w: dict) -> str:
@@ -295,8 +284,8 @@ def _rendered(card: Mapping, names: Mapping[str, str], language: str, *,
     if card.get("type") == "diary" or narrative_only:
         text = narrative(text)
     # The note keeps "## To read" on disk (`stack.cards.to_read` reads that
-    # heading), so it is translated here, for the page only.
-    text = text.replace(f"\n{TO_READ_HEADING}\n", f"\n## {words(language)['to_read']}\n")
+    # heading): the page translates it and draws each link as a panel.
+    text = hold_to_read(text, words(language)["to_read"])
     return render(fields, text, names=names, language=language).body
 
 
@@ -315,6 +304,7 @@ def _body(card: Mapping, body: str, names: Mapping[str, str], now: datetime,
     w = words(language)
     html = due_days(to_html(body, here=str(card.get("path") or "")), today=now.date(),
                     language=language)
+    html = draw_to_read(html, str(card.get("text") or ""), w["open"]["page"])
     return clip_sources(html, more=w["show_all"], less=w["show_less"])
 
 

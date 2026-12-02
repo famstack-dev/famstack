@@ -38,7 +38,9 @@ from memory_home.items import Context, person_name, row
 from memory_home.words import words
 from memory_ui.entry import article, draw, media_paths as card_media_paths, sections_of
 from memory_ui.entry.made import ai_hint, ai_made, mark
+from memory_ui.outside import draw_to_read, hold_to_read
 from memory_ui.text import to_html
+from memory_ui.words import words as card_words
 
 __all__ = ["section", "media_paths", "without_notes"]
 
@@ -93,9 +95,16 @@ def _entry(e: dict, context: Context, media: Mapping[str, Mapping | None], names
     head = (f'{avatar(who, person_name(who, context)) if who else ""}'
             f'<span class="entry-who">{escape(person_name(who, context)) if who else ""}</span>'
             f'<span class="entry-date">{escape(when)}</span>{ai}')
-    body = f'{_later(e, w)}<div class="entry-text">{to_html(e.get("text") or "")}{photos}</div>'
+    body = f'{_later(e, w)}<div class="entry-text">{_text(e, context.language)}{photos}</div>'
     return article(e["id"], head=head, title=e.get("title") or e["id"], body=body, foot=fold,
                    card_label=w["entry_card"])
+
+
+def _text(e: dict, language: str) -> str:
+    """The note's text as HTML, its "To read" list drawn as bookmark panels."""
+    text, said = str(e.get("text") or ""), card_words(language)
+    html = to_html(hold_to_read(text, said["to_read"]))
+    return draw_to_read(html, text, said["open"]["page"])
 
 
 def _later(e: dict, w: dict) -> str:
