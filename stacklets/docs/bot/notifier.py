@@ -54,3 +54,17 @@ class MatrixNotifier:
         flow), so callers never need to guard the call."""
         if self._react is not None and self._reply_to is not None:
             await self._react(self._room_id, self._reply_to)
+
+
+class SilentNotifier:
+    """A Notifier that posts nothing and reacts to nothing.
+
+    For a capture that is one part of a larger filing, such as a link in a
+    topic room's group: the group's one notice answers for all its parts,
+    so a 👀 or a status line on the link alone would be noise."""
+
+    async def status(self, key: str, **kwargs) -> None:
+        return None
+
+    async def acknowledge(self) -> None:
+        return None

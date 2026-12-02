@@ -147,42 +147,16 @@ class TestWelcomeTextFor:
     documents welcome -- so the message reads as something the room
     is actually for."""
 
-    def test_topic_welcome_carries_display_and_slug(self, tmp_path):
+    def test_topic_welcome_names_the_topic_and_no_folder(self, tmp_path):
+        """The topic welcome names the wiki page, not a bucket path or a tag."""
         bot = _bot(tmp_path)
         room = _room(
             name="Thema: Van Life",
             members=[BOT_ID, "@homer:server", "@marge:server"],
         )
-        ctx = bot._room_context(room)
-        text = bot._rooms.welcome_text_for(room, ctx)
-        assert "Van Life" in text
-        assert "`van-life`" in text  # slug appears in the tag explanation
-
-    def test_topic_welcome_carries_shared_bucket_path(self, tmp_path):
-        """Two-or-more humans → shared scope → bucket is
-        `<shared_bucket>/<slug>/`. The welcome doubles as a Forgejo
-        navigation hint."""
-        bot = _bot(tmp_path)
-        room = _room(
-            name="Thema: Camping",
-            members=[BOT_ID, "@homer:server", "@marge:server"],
-        )
-        ctx = bot._room_context(room)
-        text = bot._rooms.welcome_text_for(room, ctx)
-        assert "family/camping" in text
-
-    def test_topic_welcome_carries_personal_bucket_path(self, tmp_path):
-        """One human in the room → personal scope → bucket is
-        `<localpart>/<slug>/`. The bucket hint points at the family
-        member's own folder."""
-        bot = _bot(tmp_path)
-        room = _room(
-            name="Thema: Gravel",
-            members=[BOT_ID, "@homer:server"],
-        )
-        ctx = bot._room_context(room)
-        text = bot._rooms.welcome_text_for(room, ctx)
-        assert "homer/gravel" in text
+        text = bot._rooms.welcome_text_for(room, bot._room_context(room))
+        assert "**Van Life**" in text
+        assert "van-life" not in text and "family/" not in text
 
     def test_documents_welcome_carries_paperless_url(self, tmp_path):
         """The documents welcome ends with a link the user can click

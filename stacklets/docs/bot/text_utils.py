@@ -144,41 +144,6 @@ def join_captions(*parts: str) -> str:
     return "\n".join(p.strip() for p in parts if p and p.strip())
 
 
-def strip_reply_fallback(body: str) -> str:
-    """Drop Matrix's reply-quote fallback from a message body.
-
-    A reply in Element/most clients arrives as:
-
-        > <@homer:test.local> first line of the quoted message
-        > second line of the quoted message
-
-        the user's actual reply
-
-    The leading ``>``-prefixed block is the fallback Matrix injects so
-    clients without rich-reply support still show the context. We
-    want only the user's real text — what comes after the first
-    blank line that follows the quoted block.
-
-    >>> strip_reply_fallback("> <@homer:test.local> first line\\n> second line\\n\\nthe user's reply")
-    "the user's reply"
-    >>> strip_reply_fallback("just regular text, no reply")
-    'just regular text, no reply'
-    >>> strip_reply_fallback("> quoted line\\n\\n")
-    ''
-    >>> strip_reply_fallback("")
-    ''
-    >>> strip_reply_fallback("> line 1\\n> line 2\\n> line 3")
-    ''
-    """
-    lines = body.split("\n")
-    idx = 0
-    while idx < len(lines) and lines[idx].startswith(">"):
-        idx += 1
-    while idx < len(lines) and not lines[idx].strip():
-        idx += 1
-    return "\n".join(lines[idx:]).strip()
-
-
 def looks_like_paste(text: str) -> bool:
     """Heuristic: distinguish a paste from short chat in a capture room.
 
@@ -253,40 +218,3 @@ def is_just_url(text: str) -> bool:
     False
     """
     return bool(URL_PATTERN.match(text))
-
-
-# Permissive URL pattern for finding a link embedded in chat-shaped
-# prose. Excludes trailing sentence punctuation (`.` `,` `;` `:` `!`
-# `?` `)` `>`) so `https://example.com/x.` stops before the period;
-# permissive enough to keep query strings and fragments. Mirror of
-# the pattern `extractors._URL_IN_TEXT_RE` uses for pasted bodies --
-# the two stay in lockstep so capture and routing agree on what
-# counts as a URL.
-_URL_IN_TEXT_RE = re.compile(
-    r"https?://[^\s<>\"'\]]+[^\s<>\"'\]\.,;:!?\)]+", re.IGNORECASE,
-)
-
-
-def first_url(text: str) -> str | None:
-    """First URL found in the text, or None.
-
-    Used by the archivist's capture-room routing: a chat message like
-    "Interesting facts: <url>" should still file the URL as a bookmark
-    even though `is_just_url` rejects it. The surrounding text is
-    framing the user wrote for themselves; the URL is the payload.
-
-    >>> first_url("Interesting facts: https://example.com")
-    'https://example.com'
-    >>> first_url("https://example.com is cool")
-    'https://example.com'
-    >>> first_url("see https://example.com/path?q=1 for details")
-    'https://example.com/path?q=1'
-    >>> first_url("https://example.com.") == 'https://example.com'
-    True
-    >>> first_url("no link here") is None
-    True
-    >>> first_url("") is None
-    True
-    """
-    match = _URL_IN_TEXT_RE.search(text)
-    return match.group(0) if match else None

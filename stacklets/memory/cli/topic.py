@@ -153,8 +153,6 @@ def _told(report: dict) -> None:
         print(f"  {before} -> {after}")
     for path in changed:
         print(f"  {path}: carries {report['new']!r}")
-    if kept := report.get("list_kept"):
-        print(f"  {kept} stays: another bucket's topic {report['old']!r} has it too")
     if left := report.get("links_left"):
         print("Links into the old folder that stay as they are (change them by hand):")
         for found in left:

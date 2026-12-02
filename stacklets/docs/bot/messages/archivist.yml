@@ -205,21 +205,61 @@ en:
     ❓ Type **help** or **hilfe** to see this message again.
 
     **Ready to try? Drop a document here and let's see it in action!**
-  welcome_topic: |
-    📁 **Hi! I'm Archivist.** I file everything you drop in this room under the **{display}** topic.
+  welcome_topic_grouped: |
+    📁 **Hi! I'm Archivist.** This room is for everything about **{display}**: notes, links, photos and files. I keep it all sorted on one page for this topic, so you find it again later and can ask me about it.
 
-    **What I'll do here:**
+    **How it works:**
 
-    - 🔗 **Links:** paste a URL → filed under `{bucket}/` with the `{slug}` tag
-    - 📌 **Notes:** react 📌 to any message to keep it (in a room with just you, a long paste is kept on its own)
-    - 🎤 **Voice memos:** record straight from the chat → transcribed + filed
-    - 📷 **Photos & PDFs:** drop any file → text-extracted, summarised, and filed
-    - 📸 **Multi-page letters:** type `(`, send the pages as photos, then `)` → combined into one document
-    - 🔍 **Ask about this topic:** start with my name (e.g. `Archivist, how did we pack the trunk last trip?`) → I answer from this topic's folder only
+    - ✍️ Send a few messages in a row: text, links, photos, voice memos. I make one entry of them: a note with a title that holds all of them.
+    - ✅ Want the next messages as a separate entry? Send `--` (two dashes) to close this one. After {minutes} minutes without a new message, I close it myself.
+    - 👀 on your first message means I am still collecting. ✅ means the entry is filed.
+    - 🔍 Questions about this topic: start with my name, for example `Archivist, how did we pack the trunk last trip?`
 
-    Every capture in this room is tagged `{slug}` automatically, so the wiki's **{display}** page accumulates everything in one place.
+    {page}
 
-    Drop something to try it out!
+    Rather have each message filed immediately and on its own? Send `!config entries single`.
+  welcome_topic_single: |
+    📁 **Hi! I'm Archivist.** This room is for everything about **{display}**: notes, links, photos and files. I keep it all sorted on one page for this topic, so you find it again later and can ask me about it.
+
+    **How it works:**
+
+    - 🔗 **Links:** I save the page with a short summary.
+    - 📷 **Photos and PDFs:** I read them and keep a summary.
+    - 🎤 **Voice memos:** I write down what you said.
+    - 📌 **Text:** react with 📌 to keep a message. In a room with just you, I keep a long text by myself.
+    - 📸 **A letter with several pages:** send `(`, then the pages as photos, then `)`. I make one document of them.
+    - 🔍 **Questions about this topic:** start with my name, for example `Archivist, how did we pack the trunk last trip?`
+
+    {page}
+  welcome_topic_page: "📄 Here is the page for this topic: [{display}]({link}). It fills up with what you send here."
+  welcome_topic_wiki_grouped: "You find every entry on the wiki page **{display}**."
+  welcome_topic_wiki_single: "You find everything on the wiki page **{display}**."
+  welcome_topic_single_hint: "Want several messages kept as one entry? Send `!config entries grouped`."
+  entries_switched_grouped: |
+    ✅ **Done: this room now keeps several messages as one entry.**
+
+    Send a few messages in a row. When you are done, send `--` (two dashes), or wait {minutes} minutes. Then I file them as one entry: a note with a title that holds all of them.
+
+    To file each message on its own again: `!config entries single`
+  entries_switched_single: |
+    ✅ **Done: this room now files each message on its own, right away.**
+
+    Text is kept when you react with 📌. A letter with several pages: send `(`, then the pages as photos, then `)`.
+
+    To keep several messages as one entry again: `!config entries grouped`
+  topic_notice_filed: "Filed: **{title}** · {counts}"
+  topic_notice_open: "[Open in {topic} ›]({link})"
+  topic_notice_hint: "Reply in this thread to correct or add."
+  topic_count_messages_one: "{n} message"
+  topic_count_messages_other: "{n} messages"
+  topic_count_photos_one: "{n} photo"
+  topic_count_photos_other: "{n} photos"
+  topic_count_files_one: "{n} file"
+  topic_count_files_other: "{n} files"
+  topic_count_links_one: "{n} link"
+  topic_count_links_other: "{n} links"
+  topic_count_todos_one: "{n} to-do"
+  topic_count_todos_other: "{n} to-dos"
   welcome_personal: |
     📝 **Hi! I'm Archivist.** This is your personal capture surface.
 
@@ -267,6 +307,10 @@ en:
   show_no_text: "**{title}**: no text content available.\n\n  {link}"
   show_untitled: "Untitled"
   show_truncated: "[... truncated]"
+
+  # `!config entries`: the two meanings of the topic room option
+  entries_single: "each message on its own, right away"
+  entries_grouped: "several messages in a row become one entry; send `--` when you are done"
 
   # `!config language`
   language_household: "the household language ({name})"
@@ -458,21 +502,61 @@ de:
     ❓ **help** oder **hilfe** tippen für diese Nachricht.
 
     **Bereit zum Testen? Wirf einfach ein Dokument hier rein!**
-  welcome_topic: |
-    📁 **Hallo! Ich bin Archivist.** Hier sammle ich alles unter dem Thema **{display}**.
+  welcome_topic_grouped: |
+    📁 **Hallo, ich bin Archivist.** Dieser Raum ist für alles zum Thema **{display}**: Notizen, Links, Fotos und Dateien. Ich lege alles geordnet auf einer Seite zu diesem Thema ab. So findest du es später wieder und kannst mich danach fragen.
 
-    **Was ich hier mache:**
+    **So geht's:**
 
-    - 🔗 **Links:** URL einfügen → wird unter `{bucket}/` mit dem Tag `{slug}` abgelegt
-    - 📌 **Notizen:** mit 📌 auf eine Nachricht reagieren, dann merke ich sie mir (bist du allein im Raum, wird ein langer Text automatisch abgelegt)
-    - 🎤 **Sprachnachrichten:** direkt im Chat aufnehmen → wird transkribiert und abgelegt
-    - 📷 **Fotos & PDFs:** beliebige Datei droppen → Text wird extrahiert, zusammengefasst und abgelegt
-    - 📸 **Mehrseitige Briefe:** `(` tippen, die Seiten als Fotos senden, dann `)` → werden zu einem Dokument kombiniert
-    - 🔍 **Zu diesem Thema fragen:** mit meinem Namen beginnen (z.B. `Archivist, wie haben wir letztes Mal die Kisten gepackt?`) → ich antworte nur aus diesem Topic-Ordner
+    - ✍️ Schick ein paar Nachrichten hintereinander: Text, Links, Fotos, Sprachnachrichten. Ich mache daraus einen Eintrag: eine Notiz mit Titel, in der alles beisammen ist.
+    - ✅ Die nächsten Nachrichten sollen ein eigener Eintrag werden? Schick `--` (zwei Striche), dann schließe ich diesen ab. Nach {minutes} Minuten ohne neue Nachricht schließe ich ihn selbst.
+    - 👀 an deiner ersten Nachricht heißt: Ich sammle noch. ✅ heißt: Der Eintrag ist abgelegt.
+    - 🔍 Fragen zum Thema: Fang mit meinem Namen an, zum Beispiel `Archivist, wie haben wir letztes Mal die Kisten gepackt?`
 
-    Jeder Eintrag in diesem Raum wird automatisch mit `{slug}` getaggt, damit die **{display}**-Wiki-Seite alles an einem Ort sammelt.
+    {page}
 
-    Wirf was rein zum Ausprobieren!
+    Lieber jede Nachricht sofort und einzeln ablegen? Schick `!config entries single`.
+  welcome_topic_single: |
+    📁 **Hallo, ich bin Archivist.** Dieser Raum ist für alles zum Thema **{display}**: Notizen, Links, Fotos und Dateien. Ich lege alles geordnet auf einer Seite zu diesem Thema ab. So findest du es später wieder und kannst mich danach fragen.
+
+    **So geht's:**
+
+    - 🔗 **Links:** Ich speichere die Seite mit einer kurzen Zusammenfassung.
+    - 📷 **Fotos und PDFs:** Ich lese sie und fasse sie kurz zusammen.
+    - 🎤 **Sprachnachrichten:** Ich schreibe auf, was du gesagt hast.
+    - 📌 **Text:** Reagier mit 📌 auf eine Nachricht, dann behalte ich sie. Bist du allein im Raum, behalte ich lange Texte von selbst.
+    - 📸 **Ein Brief mit mehreren Seiten:** Schick `(`, dann die Seiten als Fotos, dann `)`. Ich mache ein Dokument daraus.
+    - 🔍 **Fragen zum Thema:** Fang mit meinem Namen an, zum Beispiel `Archivist, wie haben wir letztes Mal die Kisten gepackt?`
+
+    {page}
+  welcome_topic_page: "📄 Hier ist die Seite zu diesem Thema: [{display}]({link}). Sie füllt sich mit dem, was du hier schickst."
+  welcome_topic_wiki_grouped: "Alle Einträge findest du auf der Wiki-Seite **{display}**."
+  welcome_topic_wiki_single: "Alles findest du auf der Wiki-Seite **{display}**."
+  welcome_topic_single_hint: "Mehrere Nachrichten als einen Eintrag ablegen? Schick `!config entries grouped`."
+  entries_switched_grouped: |
+    ✅ **Erledigt: Dieser Raum fasst jetzt mehrere Nachrichten zu einem Eintrag zusammen.**
+
+    Schick ein paar Nachrichten hintereinander. Bist du fertig, schick `--` (zwei Striche) oder warte {minutes} Minuten. Dann lege ich sie als einen Eintrag ab: eine Notiz mit Titel, in der alles beisammen ist.
+
+    Wieder jede Nachricht einzeln ablegen: `!config entries single`
+  entries_switched_single: |
+    ✅ **Erledigt: Dieser Raum legt jetzt jede Nachricht sofort einzeln ab.**
+
+    Text behalte ich, wenn du mit 📌 darauf reagierst. Ein Brief mit mehreren Seiten: Schick `(`, dann die Seiten als Fotos, dann `)`.
+
+    Wieder mehrere Nachrichten als einen Eintrag ablegen: `!config entries grouped`
+  topic_notice_filed: "Abgelegt: **{title}** · {counts}"
+  topic_notice_open: "[In {topic} öffnen ›]({link})"
+  topic_notice_hint: "Antworte in diesem Thread, um zu korrigieren oder zu ergänzen."
+  topic_count_messages_one: "{n} Nachricht"
+  topic_count_messages_other: "{n} Nachrichten"
+  topic_count_photos_one: "{n} Foto"
+  topic_count_photos_other: "{n} Fotos"
+  topic_count_files_one: "{n} Datei"
+  topic_count_files_other: "{n} Dateien"
+  topic_count_links_one: "{n} Link"
+  topic_count_links_other: "{n} Links"
+  topic_count_todos_one: "{n} To-do"
+  topic_count_todos_other: "{n} To-dos"
   welcome_personal: |
     📝 **Hallo! Ich bin Archivist.** Das ist deine persönliche Capture-Fläche.
 
@@ -519,6 +603,9 @@ de:
   show_untitled: "Ohne Titel"
   show_truncated: "[... gekürzt]"
 
+  # `!config entries`: die zwei Bedeutungen der Option für Topic-Räume
+  entries_single: "jede Nachricht einzeln, sofort"
+  entries_grouped: "mehrere Nachrichten hintereinander werden ein Eintrag; schick `--`, wenn du fertig bist"
   language_household: "die Sprache eurer Familie ({name})"
   language_source: "die Sprache, in der der Inhalt geschrieben ist"
   # The `!config language` view names the languages in German.

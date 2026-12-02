@@ -46,6 +46,7 @@ from ..cards import card_identity
 from ..cards.fields import FieldOp, FieldValues, apply_ops
 from ..cards.links import About
 from ..cards.sources import Source, card_fields, render_sources, sidecar_text
+from ..cards.to_read import links_to_read, render_to_read
 from ..frontmatter import FrontmatterError
 from ..frontmatter import dump as frontmatter_dump
 from ..frontmatter import parse as frontmatter_parse
@@ -527,7 +528,9 @@ def render_note(
 ) -> str:
     """The card of a note (ADR-018 §2): what it is about, then its sources.
 
-    The title, the meta block, the interpretation, then `## Sources`, one
+    The title, the meta block, the interpretation, the links its text
+    messages carry under `## To read` (`stack.cards.to_read`, derived
+    from the sources, so a rebuild keeps them), then `## Sources`, one
     blockquote per source in the order of the sidecar's `sources`
     (`stack.cards.sources`). A photo is embedded inside its quote, followed
     by its caption.
@@ -550,4 +553,6 @@ def render_note(
             parts += [clean.strip(), ""]
     elif briefing := render_briefing(summary=summary, facts=facts, action_items=action_items):
         parts += [briefing, ""]
+    if to_read := render_to_read(links_to_read(sources)):
+        parts += [to_read, ""]
     return "\n".join([*parts, render_sources(sources), ""])

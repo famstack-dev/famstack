@@ -221,6 +221,27 @@ The room becomes the filing system. Plan the picnic in chat, drop the gear list,
 
 Questions asked inside a topic room automatically search just that topic. Ask "Archivist, what did Lenny suggest?" in the picnic room and the answer comes from the picnic material, not from your tax documents.
 
+### How do I file several messages as one note?
+
+A new topic room keeps several messages in a row as one note. The archivist says so in its welcome message. Send `!config entries single` to file each message on its own. Send `!config entries grouped` to go back.
+
+A topic room from before keeps filing each message on its own. Send `!config entries grouped` there to turn on notes of several messages.
+
+For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue squares in the middle", then "and a yellow border". The archivist files one note with the two photos and the two lines.
+
+- Send a message `--` to file the note now.
+- Without `--`, the note is filed 30 minutes after your last message. The admin can change the 30 minutes (`topic_window_minutes`).
+- While the archivist collects, it puts 👀 on your first message and says nothing else.
+- When the note is filed, the 👀 goes away and a ✅ marks your first message. One message says what was filed: the title and how many messages, photos, files, links and to-dos it holds. The message also links to the note on the topic page. Reply in its thread to correct or add.
+- With `!config entries single`, the archivist files each message by itself. It puts 👀 on the message while it files it, then ✅.
+- The topic room's welcome message (and `help`) explains the mode the room has now.
+- Each person's messages are their own note, also when two people write at the same time.
+- A link is part of the note. The archivist also keeps the link as a bookmark of the topic, with the words you sent with it. The note lists the link under "To read".
+- Links with only a few words ("and this one") are kept as bookmarks only, without a note.
+- A question that ends in "?", a message that names the archivist and a message in a thread are not part of a note. The archivist answers them at once, as before.
+- A few words alone ("ok", "thanks") are not filed. End them with `--` to keep them as a note.
+- To change a line before the note is filed, edit the message. The note gets the new words.
+
 ---
 
 ## Lists
@@ -253,7 +274,7 @@ More you can say:
   Only you see a date on your own calendar. It shows on your page and in Up next, together with the family's dates. Stacky also names it when you ask in your own chat what is on. Nobody else sees it, and Stacky does not show it in a room that you share with other people.
 - "Stacky, we don't need the hardware store list any more" deletes it. If it still has open items, Stacky names them and asks first. What was bought stays in the archive, so a list started again under the same name still knows where things go.
 
-**Letters and notes put their to-dos on lists too.** When a letter in the **Documents Room** asks you to do something ("sign the permission slip by 23 October"), the archivist puts it on the list of the letter's topic, with the day and a link back to the letter. A short note in your own words, pinned with 📌 in a [topic room](#topic-rooms) ("we should take out the trash by Friday"), does the same. Long pasted text and links never turn into to-dos: someone else's tips are not your chores. Tick these off with Stacky like anything else. A letter's dates (the parents' evening, the dentist, the school play) go on the family's calendar list the same way, with the child it names and a link back to the letter. If you have no calendar list yet, the archivist starts one called Dates.
+**Letters and notes put their to-dos on lists too.** When a letter in the **Documents Room** asks you to do something ("sign the permission slip by 23 October"), the archivist puts it on the list of the letter's topic, with the day and a link back to the letter. A short note in your own words, pinned with 📌 in a [topic room](#topic-rooms) ("we should take out the trash by Friday"), does the same. In a topic room of your own, the to-do goes on that topic's own list, and only you see it. The archivist starts no list under a name that a list of the family's or of another person has: the to-do then stays in the note. Long pasted text and links never turn into to-dos: someone else's tips are not your chores. Tick these off with Stacky like anything else. A letter's dates (the parents' evening, the dentist, the school play) go on the family's calendar list the same way, with the child it names and a link back to the letter. If you have no calendar list yet, the archivist starts one called Dates.
 
 **A list belongs to a topic.** In a topic room, Stacky uses that topic's lists. To tie an existing list to a room: "Stacky, the supermarket list belongs to this room."
 
