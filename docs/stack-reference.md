@@ -1945,6 +1945,19 @@ This makes the data directory discoverable and consistent:
 Named Docker volumes are avoided. Bind mounts are explicit, visible in
 the filesystem, and easy to back up.
 
+### Init
+
+```yaml
+init: true
+```
+
+Set `init: true` on each service whose image the stacklet builds and whose
+PID 1 is a program of the stacklet or a third-party runtime. Docker then
+runs a small init as PID 1. A process that detaches, such as `git`
+maintenance, is handed to PID 1 when its parent exits. Without an init, it
+stays a zombie, and enough of them fill the host's process limit.
+`tests/unit/framework/test_compose_init.py` checks the rule.
+
 ### Auto-Updates (Watchtower)
 
 ```yaml
