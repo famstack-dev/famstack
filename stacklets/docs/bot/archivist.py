@@ -139,7 +139,6 @@ class ArchivistBot(MicroBot):
             # without a topic refuses it, because it cannot group.
             "entries": {
                 **entries_option(),
-                "refuse": self._refuse_entries,
                 # Each mode answers with what the room does now. The window is
                 # read when the answer is built, because settings load later.
                 "confirm": lambda value, lang: entries_switch_text(
@@ -652,6 +651,8 @@ class ArchivistBot(MicroBot):
         # Room-config commands (`!config ...`) are handled before the
         # room-mode gate, so a room can always be switched back out of
         # react mode, and before routing so they never read as a capture.
+        if await self._refused_entries(room, event):
+            return
         if await self._maybe_handle_config_command(room, event):
             return
 
@@ -872,6 +873,17 @@ class ArchivistBot(MicroBot):
         kind = "image" if content.get("msgtype") == "m.image" else "file"
         await self._topics.add(room.room_id, held_message(
             event, content, kind=kind, caption=_attachment_caption(content)))
+        return True
+
+    async def _refused_entries(self, room, event) -> bool:
+        """Answer `!config entries grouped` with its refusal, when the room
+        cannot group. True when answered; the setting is then not saved."""
+        if event.body.strip().split() != ["!config", "entries", "grouped"]:
+            return False
+        refusal = await self._refuse_entries(room, "grouped", event.sender)
+        if not refusal:
+            return False
+        await self._send(room.room_id, refusal, event.event_id)
         return True
 
     async def _refuse_entries(self, room, value: str, sender: str) -> str | None:

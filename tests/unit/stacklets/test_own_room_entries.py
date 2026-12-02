@@ -96,11 +96,10 @@ async def test_a_shared_room_without_a_topic_refuses_the_setting(memory, tmp_pat
         return True
     bot.set_room_config = keep
 
-    handled = await bot._maybe_handle_config_command(
-        room, said("$cfg", HOMER, "!config entries grouped", T0))
+    await bot._on_text(room, said("$cfg", HOMER, "!config entries grouped", T0))
 
-    assert handled and saved == []
-    assert "in a topic room or in a person's own room" in chat.texts[-1]
+    assert saved == []
+    assert chat.notices == [(SHARED, "$cfg")]
 
 
 async def test_a_topic_room_still_takes_the_setting(memory, tmp_path, bots):
@@ -117,7 +116,7 @@ async def test_a_topic_room_still_takes_the_setting(memory, tmp_path, bots):
         return True
     bot.set_room_config = keep
 
-    await bot._maybe_handle_config_command(room, said("$cfg", HOMER, "!config entries grouped", T0))
+    await bot._on_text(room, said("$cfg", HOMER, "!config entries grouped", T0))
 
     assert saved == [{"entries": "grouped"}]
 
@@ -128,6 +127,19 @@ async def test_an_own_room_on_single_files_each_message_at_once(memory, tmp_path
     bot, _ = build(memory, tmp_path)
     bots.append(bot)
     room = _own_room(bot, grouped=False)
+
+    await bot._on_text(room, said("$l1", MARGE, BLUE, T0))
+
+    assert not bot._topics.holds(OWN, "$l1")
+
+
+async def test_an_own_room_with_no_config_files_each_message_at_once(memory, tmp_path, bots):
+    """Given Marge's own room that never got a `!config`, when she sends a
+    line, then nothing is held."""
+    bot, _ = build(memory, tmp_path)
+    bots.append(bot)
+    room = _own_room(bot)
+    bot.room_configs = {}
 
     await bot._on_text(room, said("$l1", MARGE, BLUE, T0))
 
