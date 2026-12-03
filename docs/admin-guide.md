@@ -372,7 +372,7 @@ This is the part that replaces iCloud Photos for the family.
 - **"Cannot reach server"**: phone is on a different Wi-Fi network than the Mac. Guest Wi-Fi often isolates clients. Switch to the same network.
 - **"Server not Matrix"**: `messages` stacklet not healthy. Check `./stack status`, restart with `./stack restart messages`.
 - **Notifications stop after a day**: phone killed Element X in the background. iOS: Background App Refresh on for Element X. Android: exempt it from battery optimization.
-- **Mac changed IP**: revisit [Before you start](#before-you-start-stable-lan-address). DHCP reservation on the router fixes this for good.
+- **Mac changed IP**: revisit [Before you start](#before-you-start-stable-iplan-address). DHCP reservation on the router fixes this for good.
 
 ---
 
@@ -2317,7 +2317,7 @@ ipconfig getifaddr en1     # Ethernet
 
 Use `http://<that-ip>:42031` for Element X, `http://<that-ip>:42010` for Immich.
 
-If the IP keeps moving, set a DHCP reservation on the router (see [Before you start](#before-you-start-stable-lan-address)).
+If the IP keeps moving, set a DHCP reservation on the router (see [Before you start](#before-you-start-stable-iplan-address)).
 
 ### AI install fails on whisper.cpp build
 

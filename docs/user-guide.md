@@ -198,6 +198,8 @@ What you can drop there:
 - **A `.md` or `.txt` file.** Becomes a note with the content kept word for word.
 - **A voice memo.** See [Voice memos](#voice-memos).
 
+To correct a note or a bookmark, reply in the thread of the archivist's filing message. The archivist files it again with your correction.
+
 Everything you capture is filed under your own name in the family archive: Homer's pastes land in Homer's notes and bookmarks, Marge's in hers. The bot replies with what it filed and where.
 
 **The title in the reply is a link.** Tap it to open the page of what was filed, on any phone or computer at home. The page shows the facts, the full text and the history: who filed it, who changed it and when. Under a filing, the history says what was sent and where, for example "a photo, in Marge's chat". Under a correction, it shows the words of the correction. The link stays the same, so it still opens the page months later.
@@ -329,7 +331,9 @@ A repeating reminder comes back at each time until you cancel it.
 
 > Needs the `ai` stacklet.
 
-Send a voice message in any capture room. The archivist transcribes it on your Mac, shows the transcript, and files it as a note. Each voice memo becomes a note of its own. In a topic room that keeps several messages as one note, a voice memo joins the note like any other message: see [How do I file several messages as one note?](#how-do-i-file-several-messages-as-one-note).
+Send a voice message in any capture room. The archivist transcribes it on your Mac. It shows you the transcript. Then it files the memo as a note of its own.
+
+A topic room can keep several messages as one note. A voice memo there joins the note like any other message. See [How do I file several messages as one note?](#how-do-i-file-several-messages-as-one-note).
 
 With speech off, the archivist answers a voice memo once: it cannot read voice messages now, and nothing is filed. Ask the admin to turn speech on.
 
@@ -339,13 +343,13 @@ With speech off, the archivist answers a voice memo once: it cannot read voice m
 
 > Needs the `core` stacklet, plus `docs` and `code` to file what arrives. Connected by the admin (see the admin guide).
 
-The admin points a mailbox at a room. The family then sees each new email as a message in that room, with its attachments, and the archivist files it like anything else you capture.
+The admin points a mailbox at a room. Each new email then appears as a message in that room, with its attachments. The archivist files it like anything else you capture.
 
-- **A room with several people** files under the shared family archive.
-- **A private room or a direct message** files under your name.
 - **A `Topic: ...` room** files under that subject.
+- **Any other room with several people** files under the shared family archive.
+- **A private room or a direct message** files under your name.
 
-Links in an email show as plain text, so nobody can tap a link in a phishing mail. Newsletters and automated mail are filtered out by default.
+Links in an email show as plain text. This stops anyone from tapping a phishing link. Newsletters and automated mail are filtered out by default.
 
 ---
 

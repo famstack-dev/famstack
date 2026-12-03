@@ -84,7 +84,7 @@ they are, and the original stays untouched.
 
 **Something wrong?** Reply in the thread: "this is Lisa's, not Bart's". The
 archivist reads the letter again with your correction and files it again. See
-[Correct bot mistakes](../user-guide.md#file-documents).
+[File documents](../user-guide.md#file-documents).
 
 ## 4. Forget about it
 
