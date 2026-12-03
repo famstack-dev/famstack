@@ -229,13 +229,15 @@ Available template variables:
 | `{admin_username}` | Tech admin username (`stackadmin`) |
 | `{admin_email}` | Tech admin email (`stackadmin@home.local`) |
 | `{admin_password}` | Tech admin password, generated and stored in `secrets.toml` |
+| `{parent_user_ids}` | Comma-separated user IDs of the parents with a chat account: the people whose `relation` is `parent` and who are admins or have `messages` in their `stacklets` list |
 | `{family_names}` | Comma-separated first names of everyone in `users.toml` |
 | `{ai_off}` | `"true"` while `[ai].provider = "none"` (no AI for now), else empty. The bot runner and the curator read it as `AI_OFF`: the archivist files without tags, the memory compiles without the model |
+| `{ai_speech_off}` | `"true"` while nothing speaks: `[ai].speech = false`, `[ai].provider = "none"`, or `STACK_AI_NO_VOICE=1` (`stack up ai --no-voice`); else empty. The agent reads it as `AGENT_SPEECH_OFF`: a reminder then has no spoken twin |
 | `{ai_openai_url}` | Derived from `stack.toml` → `[ai].openai_url`; empty while `[ai].provider = "none"`, as are the whisper and speech addresses and the upstreams |
 | `{ai_openai_url_docker}` | Same, as a container reaches it: `localhost`, `127.0.0.1`, `::1` and `0.0.0.0` become `host.docker.internal`. An unusable URL (no scheme, a bad port) stays unchanged, never empty. The other `_docker` variables follow the same rule |
 | `{ai_openai_key}` | `stack.toml` → `[ai].openai_key` |
-| `{ai_whisper_url_docker}` | Derived from `stack.toml` → `[ai].whisper_url`, or the AI server when unset |
-| `{ai_openai_upstream}`, `{ai_whisper_upstream}` | The AI server and the speech server as a proxy upstream: scheme, host and port, no path; `localhost` and `127.0.0.1` become `host.docker.internal`. Used by the ai stacklet's `caddy.snippet` |
+| `{ai_whisper_url_docker}` | Derived from `stack.toml` → `[ai].whisper_url`, or the AI server when unset. Empty while `[ai].speech = false`, and in a run with `STACK_AI_NO_VOICE=1` (`stack up ai --no-voice`), because no Whisper runs then. The archivist then answers that it cannot read voice messages, and the agent gets a voice message without its words |
+| `{ai_openai_upstream}`, `{ai_whisper_upstream}` | The AI server and the speech server as a proxy upstream: scheme, host and port, no path; `localhost` and `127.0.0.1` become `host.docker.internal`. Used by the ai stacklet's `caddy.snippet`. `{ai_whisper_upstream}` stays set while `[ai].speech = false`, because the snippet also routes `openai.<domain>` |
 | `{ai_speech_url}`, `{ai_speech_url_docker}` | The server that speaks, as its root (requests go to `/v1/audio/speech`): `stack.toml` → `[ai].speech_url`, or the AI server when unset |
 | `{ai_speech_key}` | `stack.toml` → `[ai].speech_key` with a speech server of its own, otherwise the AI key |
 | `{ai_speech_voices_json}` | The voice of each language as JSON: `stack.toml` → `[ai.voices.<lang>]` (`model`, `voice`, `clip`) over the stack's own voices; read back with `stack.ai.voice.voices` |
@@ -451,6 +453,7 @@ reformat = true
 | `name` | Display name in Matrix. |
 | `room` | Room alias to create/join. Optional — omit for bots that only respond to DMs/invites. |
 | `room_topic` | Topic set on auto-created room. |
+| `room_members` | Who the bot runner joins to `room` on every start. `"parents"`: the admins and every person whose `relation` is `parent` and who has a chat account (the Documents Room); inviting then takes the admins' power level, so only an admin invites. Omitted: the admins only (the Server Room). Any other value is logged as a warning and means the admins only. Anyone else joins when an admin invites them. People are only added, never removed, so an invited person stays. A parent who left the room or was banned from it is not joined again; the bot and the admins are. A room whose members are already right gets no new event. |
 | `join_rooms` | Aliases of rooms another stacklet owns that the bot takes part in. Joined on every start when they exist; never created, and no one else is joined to them. |
 | `settings` | Arbitrary key-value pairs passed as kwargs to the bot constructor. |
 | `module` | The code that answers as the account, when it is not the file named after the ID: `"<stem>"` in this stacklet's `bot/`, `"<stacklet>/<stem>"` in another stacklet's, shipped or extension. Empty: the runner only provisions the account, and something outside it answers (the agent's nanobot). Optional. |

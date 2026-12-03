@@ -34,6 +34,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.memory.unit.instance import running_memory
+
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 MEMORY_DIR = REPO_ROOT / "stacklets" / "memory"
 
@@ -268,6 +270,8 @@ def test_speaking_does_not_open_the_rest_of_the_ai_stacklet(api, command):
       "section": "Milchprodukte & Eier", "people": ["Marge"], "due": "2026-10-14"}),
     ("list_edit", "list",
      {"list": "einkaufsliste", "op": "move", "items": ["Eier"], "to": "markt"}),
+    ("list_edit", "list", {"op": "move", "items": ["Eier"], "to": "Milchprodukte & Eier"}),
+    ("list_edit", "list", {"op": "move", "items": ["Eier"], "section": "Milchprodukte & Eier"}),
     ("list_edit", "list", {"list": "packliste", "op": "reset", "items": ["ignored"]}),
     ("list_edit", "list",
      {"op": "add", "items": ["Joghurt"], "topic": "einkaeufe-besorgungen"}),
@@ -313,6 +317,30 @@ def test_the_flags_a_tool_sends_are_flags_the_cli_accepts(
         )
 
 
+def test_a_move_naming_no_list_moves_the_item_on_its_list(memory_cli, vault_tools, tmp_path):
+    """"Put the apples under fruit" names no list. The move the tool sends
+    then finds the list holding the item, and the store's answer, which the
+    tool relays, says where it went."""
+    lists = memory_cli["list"]
+    marge = {"family/people/marge.md": "---\ntype: person\ntitle: Marge Simpson\naccount: marge\n---\n"}
+    with running_memory(tmp_path, marge) as store:
+        lists.run(["create", "einkaufsliste", "--title", "Einkaufsliste",
+                   "--section", "Obst & Gemüse", "--as", "marge"], None, store.config)
+        lists.run(["add", "einkaufsliste", "Äpfel", "--as", "marge"], None, store.config)
+        argv = argv_of(vault_tools["list_edit"], op="move", items=["Äpfel"], to="Obst & Gemüse")
+        result = lists.run(argv[3:], None, store.config)
+        text = store.text("family/lists/einkaufsliste.md")
+    assert result["summary"] == "moved Äpfel to section Obst & Gemüse on Einkaufsliste"
+    assert "\n## Obst & Gemüse\n- [ ] Äpfel\n" in text
+
+
+def test_a_move_sends_the_section_it_is_given(vault_tools):
+    """A model that names the section in `section` instead of `to` gets the
+    same move: the store takes `--section` for a move within the list."""
+    argv = argv_of(vault_tools["list_edit"], op="move", items=["Äpfel"], section="Obst & Gemüse")
+    assert argv[3:7] == ["move", "Äpfel", "--section", "Obst & Gemüse"]
+
+
 class TestTheCalendarTool:
     """The model hands over an appointment's parts; the store gets one fixed entry."""
 
@@ -332,6 +360,16 @@ class TestTheCalendarTool:
 
     def test_show_without_a_span_is_the_week(self, vault_tools):
         assert argv_of(vault_tools["calendar"], op="show")[-2:] == ["--days", "7"]
+
+    def test_the_tool_hands_a_reminder_to_the_scheduler(self, vault_tools):
+        """Given the model reads the calendar tool, then its description and
+        its `op` name the scheduler as where a reminder goes, because a small
+        model follows the tool's own text more than the reminders skill."""
+        tool = vault_tools["calendar"]
+        op_text = tool.parameters_schema["op"].args[0]
+
+        assert "stack core schedule" in tool().description
+        assert "stack core schedule" in op_text
 
 
 def test_an_unknown_flag_would_be_caught(memory_cli):

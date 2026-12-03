@@ -23,7 +23,7 @@ import urllib.parse
 from pathlib import Path
 
 from . import caddy
-from .ai.voice import speech_server, voice_table
+from .ai.voice import speech_server, transcription_server, voice_table
 from .ai.server import openai_key
 from .config_file import read_stack_toml
 from .configure import FORMS, NOTHING, NOTHING_TO_ASK, asking, run_on_configure
@@ -34,6 +34,7 @@ from .host_address import for_containers
 from .live import follow
 from .migrations import ForgejoHistory, MigrationContext, MigrationError, Migrations, unmigrated
 from .output import SilentOutput
+from .profile import speech_is_off
 from .said import Said, fields
 from .secrets import TomlSecretStore
 
@@ -450,13 +451,9 @@ class Stack:
         # One rule for the AI's key, which the ai stacklet's own questions
         # to the AI follow too (`stack.ai.server`).
         ai_openai_key = openai_key(self.config.get("ai", {}), self.secrets.get("", "AI_API_KEY"))
-        # Voice messages go to the AI server, which answers transcription
-        # too on oMLX and the hosted providers, unless [ai] whisper_url
-        # names a dedicated speech server. The key follows the server.
-        dedicated_whisper = self._cfg("ai", "whisper_url")
-        ai_whisper_url = "" if off else (dedicated_whisper or ai_openai_url)
-        ai_whisper_key = ((self._cfg("ai", "whisper_key") or "local")
-                          if dedicated_whisper else ai_openai_key)
+        # Where voice messages go, and where not: one rule (stack.ai.voice).
+        heard = transcription_server(self.config.get("ai", {}), ai_openai_url, ai_openai_key,
+                                     ai_off=off, speech_off=speech_is_off(self.config))
 
         # What the stack speaks with: the AI server, which on oMLX speaks
         # too, unless [ai] speech_url names a server of its own. The key
@@ -483,6 +480,10 @@ class Stack:
             "wiki_nightly":          self._cfg("memory", "wiki_nightly", "03:30"),
             # "true" while the stack runs without an AI (`AI_OFF`), else "".
             "ai_off":                "true" if off else "",
+            # "true" while nothing speaks: `[ai] speech = false` or no AI
+            # (`stack.profile.speech_is_off`), else "". The agent drops the
+            # spoken twin of a reminder with it.
+            "ai_speech_off":         "true" if off or speech_is_off(self.config) else "",
             # AI service URLs — host-side for CLI, docker-side for containers.
             # An unusable URL reaches containers unchanged, never empty
             # (stack.host_address), so a hand-edited [ai] stops no command
@@ -491,16 +492,16 @@ class Stack:
             "ai_openai_url":         ai_openai_url,
             "ai_openai_url_docker":  for_containers(ai_openai_url),
             "ai_openai_key":         ai_openai_key,
-            "ai_whisper_url":        ai_whisper_url,
-            "ai_whisper_url_docker": for_containers(ai_whisper_url),
-            "ai_whisper_key":        ai_whisper_key,
+            "ai_whisper_url":        heard.url,
+            "ai_whisper_url_docker": for_containers(heard.url),
+            "ai_whisper_key":        heard.key,
             "ai_speech_url":         ai_speech_url,
             "ai_speech_url_docker":  for_containers(ai_speech_url),
             "ai_speech_key":         ai_speech_key,
             # Where the proxy sends `openai.<domain>` and `stt.<domain>`
             # (the ai stacklet's caddy.snippet): the servers above.
             "ai_openai_upstream":    caddy.upstream(ai_openai_url),
-            "ai_whisper_upstream":   caddy.upstream(ai_whisper_url),
+            "ai_whisper_upstream":   caddy.upstream(heard.upstream),
             # The voices in force, `[ai.voices]` over the stack's own, as
             # `stack.ai.voice.voices` reads them back in a container.
             "ai_speech_voices_json": json.dumps(voice_table(self.config.get("ai", {}).get("voices"))),
@@ -536,7 +537,7 @@ class Stack:
         # Tech admin — internal service account for all stacklets
         from .users import (
             TECH_ADMIN_USERNAME, TECH_ADMIN_EMAIL,
-            family_display_name, get_admin_password, load_users, user_id,
+            family_display_name, get_admin_password, load_users, parent_user_ids, user_ids_with_role,
         )
 
         # What the household calls itself ("The Simpsons"), for surfaces
@@ -554,17 +555,17 @@ class Stack:
         # "added to the todo list" reply). See _home_url.
         template_vars["home_url"] = self._home_url()
 
-        # Comma-separated user IDs of all admin-role users from users.toml
-        admin_ids = [
-            user_id(u) for u in load_users(self.instance_dir)
-            if u.get("role") == "admin"
-        ]
-        template_vars["admin_user_ids"] = ",".join(admin_ids)
+        # Comma-separated user IDs from users.toml: the admins, and the
+        # parents with a chat account (the bot runner joins them to a room
+        # for the parents).
+        all_users = load_users(self.instance_dir)
+        template_vars["admin_user_ids"] = user_ids_with_role(all_users, "admin")
+        template_vars["parent_user_ids"] = parent_user_ids(all_users)
 
         # Every family member's first name, account or not, for the bots
         # that have to recognise people before any filing has named them.
         template_vars["family_names"] = ",".join(
-            u["name"] for u in load_users(self.instance_dir) if u.get("name")
+            u["name"] for u in all_users if u.get("name")
         )
 
         # Mail accounts — stack.toml [mail] rendered into one JSON env var
