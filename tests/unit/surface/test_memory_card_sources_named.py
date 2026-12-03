@@ -74,3 +74,12 @@ def test_a_source_sent_late_in_utc_is_named_by_the_pages_zone(memory, monkeypatc
     History gives the same message."""
     found = page(memory, monkeypatch, "en", zone="Europe/Berlin", card_id=LATE_ID)
     assert found.texts("source-sender") == ["Marge · 12 November"]
+
+
+def test_a_source_with_an_unreadable_time_names_the_person_only():
+    from datetime import UTC, datetime
+
+    from memory_ui.source_line import source_html
+    line = source_html({"person": "marge", "time": "last Tuesday"}, name="Marge",
+                       now=datetime(2026, 11, 12, tzinfo=UTC), language="en")
+    assert line == '<p class="source-sender">Marge</p>'

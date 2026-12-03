@@ -28,10 +28,12 @@ def source_html(source: Mapping, *, name: str, now: datetime, language: str,
                 said: str | None = None) -> str:
     """The source's line (`name`, then its day in `now`'s zone, as History
     says it) and its quote, or `said` in the quote's place. A source with no
-    person or no time leaves that part out; one with neither has no line."""
+    person, no time or an unreadable one leaves that part out; one with neither has no line."""
     said = str(source.get("quote") or "") if said is None else said
-    when = plain_day(in_zone(str(source["time"]), now=now).date(), today=now.date(),
-                     language=language) if source.get("time") else ""
+    try:
+        when = plain_day(in_zone(str(source["time"]), now=now).date(), today=now.date(), language=language)
+    except (KeyError, ValueError):   # no time, or one that is no ISO time: the line says no day
+        when = ""
     by = " · ".join(part for part in (name, when) if part)
     return (f'<p class="source-sender">{escape(by)}</p>' if by else "") + \
         (f"<blockquote>{to_html(said)}</blockquote>" if said else "")
