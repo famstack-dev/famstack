@@ -1,17 +1,12 @@
 """chips.py: the marks and chips every memory page draws one way.
 
-    type_icon("topic")                      # the type's icon on the type's colour
-    avatar("Homer", "0")                    # the initial on the person's tone
-    chip("Homer", href="/memory/person/homer", lead=avatar("Homer", "0"), count=3)
-    chip_row("People", [chip(...), ...])    # the labelled row of chips under a card
+    chip("Homer", lead=avatar("Homer", "0"), href="/memory/person/homer", count=3)
+    chip_row("People", [chip(...)])    # the labelled row under a card, or on home
 
-A person is an avatar and a topic is its icon, whichever page shows them
-(the memory's home, a card's page, a topic's links), so a reader knows a
-kind of thing by its mark. Home and the card page both draw through here
-because two drawings of one chip drift apart. `count` is the number
-beside a chip on a page that counts (home); a card's page passes none.
-
-Pure: no I/O. `tone` is a person's avatar tone (`person_tone`).
+A person is an avatar on their tone (`person_tone`) and a topic is its
+icon, on home, a card's page and a topic's links, so one kind of thing
+looks the same everywhere. `count` is the number beside a chip on a page
+that counts (home). Pure: no I/O.
 """
 
 from __future__ import annotations
@@ -22,11 +17,8 @@ from memory_ui.frame import ICONS, icon
 
 __all__ = ["type_icon", "avatar", "chip", "chip_row"]
 
-# The icon of a card type that has no icon of its own name: a diary entry
-# by its text, which is what every entry has.
+# A type without an icon of its own name: a diary entry is drawn by its text, any other as a note.
 TYPE_ICONS = {"diary": "diary-text"}
-# Any other type without an icon is drawn as a note, so no chip or line is
-# left with an empty mark.
 FALLBACK_ICON = "note"
 
 
@@ -47,14 +39,17 @@ def avatar(name: str, tone: str) -> str:
             f'{escape(name[:1].upper())}</span>')
 
 
-def chip(text: str, *, lead: str, href: str = "", count: int | None = None) -> str:
+def chip(text: str, *, lead: str, href: str = "", count: int | None = None, cls: str = "",
+         attrs: str = "") -> str:
     """One chip: `lead` (an icon or avatar, HTML), `text`, and `count` when
-    the page counts. With `href` it is a link; without, a plain label."""
+    the page counts. With `href` it is a link; without, a plain label.
+    `cls` adds a class, `attrs` adds attributes (HTML, already escaped)."""
     number = f' <span class="n">{count}</span>' if count is not None else ""
     inside = f"{lead}{escape(text)}{number}"
+    mark = f'class="chip{" " + cls if cls else ""}"{attrs}'
     if href:
-        return f'<a class="chip" href="{escape(href)}">{inside}</a>'
-    return f'<span class="chip">{inside}</span>'
+        return f'<a {mark} href="{escape(href)}">{inside}</a>'
+    return f'<span {mark}>{inside}</span>'
 
 
 def chip_row(label: str, chips: list[str]) -> str:

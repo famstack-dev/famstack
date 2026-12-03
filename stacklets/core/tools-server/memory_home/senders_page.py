@@ -20,8 +20,9 @@ from html import escape
 
 from memory_home import addresses, sections
 from memory_home.frame import HEADING_ID, page_head
-from memory_home.items import Context, type_icon
+from memory_home.items import Context
 from memory_home.words import counted, words
+from memory_ui.chips import type_icon
 
 __all__ = ["sheet"]
 

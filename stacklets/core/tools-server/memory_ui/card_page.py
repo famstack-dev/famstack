@@ -67,8 +67,8 @@ from datetime import date, datetime
 from html import escape
 
 import person_tone
-from memory_ui.chips import avatar, chip, chip_row, type_icon
 from memory_ui.card_types import Head, Part, head_of
+from memory_ui.chips import avatar, chip, chip_row, type_icon
 from memory_ui.due_days import due_days
 from memory_ui.entry import draw, narrative, sections_of
 from memory_ui.entry.made import ai_hint, correction, key_line, mark
@@ -89,7 +89,7 @@ __all__ = ["page", "description_of", "notice", "full_text"]
 
 
 def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: str, frame: Frame,
-         tones: Mapping[str, str] | None = None, kept: Mapping | None = None, paperless: str = "",
+         tones: dict[str, str], kept: Mapping | None = None, paperless: str = "",
          media: Mapping[str, Mapping | None] | None = None, route: str = "") -> str:
     """The whole page of `card`, its sheet in `frame` (the memory's header
     and menu for the device, `frame.Frame`). `names` maps a person id to the name a
@@ -107,7 +107,6 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
              names={}, now=now, language="en", frame=frame)
         # an HTML document whose sheet says "Note", "Grill", "Buy charcoal."
     """
-    tones = tones or {}
     w = words(language)
     head = head_of(card, names=names, today=now.date(), language=language, kept=kept,
                    paperless=paperless, route=route)
@@ -316,12 +315,12 @@ def _body(card: Mapping, body: str, names: Mapping[str, str], now: datetime,
 _LISTS = ("list", ARCHIVE)
 
 
-def _people(card: Mapping, names: Mapping[str, str], tones: Mapping[str, str]) -> list[str]:
+def _people(card: Mapping, names: Mapping[str, str], tones: dict[str, str]) -> list[str]:
     """The people the card names as chips on their avatar, each opening the
     page the memory names for them (`person_pages`); a name without one has
     no link."""
     pages = card.get("person_pages") or {}
-    return [chip(name := _name(p, names), lead=avatar(name, person_tone.tone(dict(tones), p)),
+    return [chip(name := _name(p, names), lead=avatar(name, person_tone.tone(tones, p)),
                  href=memory_page("person", page) if (page := pages.get(p)) else "")
             for p in _strings(card.get("persons"))]
 

@@ -19,8 +19,9 @@ from __future__ import annotations
 from html import escape
 
 from memory_home import sections
-from memory_home.items import Context, card_link, person_name, type_icon
+from memory_home.items import Context, card_link, person_name
 from memory_home.words import counted, words
+from memory_ui.chips import type_icon
 
 __all__ = ["chips", "panels", "main_list", "main_kind"]
 

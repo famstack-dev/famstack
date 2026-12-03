@@ -33,9 +33,9 @@ from datetime import datetime
 from html import escape
 
 from memory_home import sections
-from memory_home.frame import avatar
 from memory_home.items import Context, person_name, row
 from memory_home.words import words
+from memory_ui.chips import avatar
 from memory_ui.entry import article, draw, media_paths as card_media_paths, sections_of
 from memory_ui.entry.made import ai_hint, ai_made, mark
 from memory_ui.outside import draw_panels, hold_links, links_in

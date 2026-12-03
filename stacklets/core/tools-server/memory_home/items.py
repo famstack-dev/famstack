@@ -40,8 +40,7 @@ from memory_ui.addresses import card_address
 from memory_ui.chips import type_icon
 from memory_ui.words import day_of, plain_day
 
-__all__ = ["Context", "row", "card_link", "type_icon", "person_name", "by_line"]
-
+__all__ = ["Context", "row", "card_link", "person_name", "by_line"]
 
 
 @dataclass(frozen=True)

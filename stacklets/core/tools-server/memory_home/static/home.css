@@ -181,8 +181,7 @@
 .chip { min-height: var(--tap); }
 .chip .n { font: 500 0.72rem var(--codeFont); color: var(--gray); }
 .filters .chip { padding: 0 0.8rem 0 0.35rem; }
-.filters .chip .ti, .kinds .chip .ti, .chiprow .chip .ti { width: 1.45rem; height: 1.45rem; border-radius: 999px; }
-.chiprow .chip .avatar { width: 1.45rem; height: 1.45rem; font-size: 0.68rem; }
+.filters .chip .ti, .kinds .chip .ti, .chiprow .chip .ti, .chiprow .chip .avatar { width: 1.45rem; height: 1.45rem; border-radius: 999px; }
 
 .fl-section h2 {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; margin: 2rem 0 0.5rem; font-size: 1.3rem;

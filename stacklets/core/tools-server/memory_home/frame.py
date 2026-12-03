@@ -51,14 +51,13 @@ from html import escape
 
 from access import DASHBOARD_PREFIX
 from memory_home import addresses
-from memory_home.items import type_icon
-from memory_ui.chips import avatar
 from memory_home.menu import Menu
 from memory_home.words import words
+from memory_ui.chips import avatar, type_icon
 from memory_ui.frame import document as card_frame
 from memory_ui.frame import icon, wordmark
 
-__all__ = ["document", "avatar", "page_head"]
+__all__ = ["document", "page_head"]
 
 # The heading a page opens with, which takes the focus (`static/home.js`).
 HEADING_ID = "page-title"

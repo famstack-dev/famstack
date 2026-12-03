@@ -32,8 +32,8 @@ from html import escape
 from urllib.parse import urlsplit
 
 from memory_home import addresses
-from memory_ui.chips import avatar, chip, chip_row
-from memory_home.items import Context, by_line, card_link, person_name, row, type_icon
+from memory_home.items import Context, by_line, card_link, person_name, row
+from memory_ui.chips import avatar, chip, chip_row, type_icon
 from memory_home.words import counted, words
 from memory_ui.addresses import card_address
 
@@ -137,9 +137,8 @@ def documents(answer: dict, context: Context) -> str:
     kinds = part.get("kinds", [])
     w = words(context.language)
     chips = "".join(
-        f'<a class="chip" href="{escape(addresses.documents(k["kind"]))}">'
-        f'{type_icon("document", kind=k["kind"], size=12)}{escape(k["kind"])}'
-        f' <span class="n">{k.get("count", 0)}</span></a>'
+        chip(k["kind"], lead=type_icon("document", kind=k["kind"], size=12),
+             href=addresses.documents(k["kind"]), count=k.get("count", 0))
         for k in kinds if k.get("kind"))
     more = (f'<a class="more-link" href="{escape(addresses.documents())}">{escape(w["all_documents"])} ›</a>'
             if kinds else "")
@@ -175,8 +174,8 @@ def type_chips(answer: dict, context: Context) -> str:
     counts = answer.get("counts") or {}
     w = words(context.language)
     chips = "".join(
-        f'<a class="chip type-chip" data-type="{escape(t)}" href="{escape(addresses.kind(t, person=context.me))}">'
-        f'{type_icon(t, size=12)}{escape(w["types"].get(t, t))} <span class="n">{n}</span></a>'
+        chip(w["types"].get(t, t), lead=type_icon(t, size=12), href=addresses.kind(t, person=context.me),
+             count=n, cls="type-chip", attrs=f' data-type="{escape(t)}"')
         for t, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])) if t != "diary")
     return (f'<nav class="filters" data-chips="types" aria-label="{escape(w["show_only"])}">{chips}</nav>'
             if chips else "")

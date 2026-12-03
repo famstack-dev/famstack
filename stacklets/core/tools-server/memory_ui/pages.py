@@ -92,8 +92,7 @@ class Answer:
 
 
 async def open_card(ref: str, reads: Reads, *, now: datetime, language: str, paperless: str,
-                    never_set_up: NeverSetUp, framing: Framing, ai_plan: AiPlan | None = None,
-                    tones: dict[str, str] | None = None) -> Answer:
+                    never_set_up: NeverSetUp, framing: Framing, tones: dict[str, str], ai_plan: AiPlan | None = None) -> Answer:
     """The page of the card `ref` names (`/card/<ref>`), in the frame
     `framing` gives, which is asked only for a page, never for a redirect.
     `ai_plan` reads the AI's route for ✦'s words (`ai_route.read`); none
