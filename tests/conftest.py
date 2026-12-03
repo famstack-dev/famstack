@@ -39,6 +39,24 @@ from pathlib import Path
 import pytest
 
 
+# ── Git as a fresh machine has it ──────────────────────────────────────
+#
+# Tests run git in throwaway repositories, and git reads the config of
+# whoever runs them: `pull.rebase = true` in ~/.gitconfig makes the
+# curator's `git pull --ff-only` refuse a dirty index, and a harness that
+# passes `safe.bareRepository = explicit` in GIT_CONFIG_* refuses every
+# bare stand-in for Forgejo. So git here reads no global or system config
+# and no config from the environment; each test repository sets what it
+# needs. Set at import, so every worker and every subprocess inherits it.
+
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+for _name in [n for n in os.environ
+              if n == "GIT_CONFIG_PARAMETERS" or n.startswith(("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_",
+                                                              "GIT_CONFIG_VALUE_"))]:
+    del os.environ[_name]
+
+
 # ── One run, many workers ──────────────────────────────────────────────
 #
 # Memory's prompt measurement (`tests/memory/unit/compile_prompts.py`) runs
