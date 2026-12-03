@@ -388,7 +388,7 @@ def _details(card: Mapping, found: FileNote | None, w: dict, *, names: Mapping[s
               else [s for s in card.get("sources") or [] if isinstance(s, Mapping)])
     # A file's source is named by the file: its words wait behind "Full
     # text", and a photo and its caption show above.
-    sources = "".join(source_html(s, name=_name(str(s.get("person") or ""), names), today=now.date(),
+    sources = "".join(source_html(s, name=_name(str(s.get("person") or ""), names), now=now,
                                   language=language, said=found.name if found and i == 0 else None)
                       for i, s in enumerate(listed))
     sources_html = (f'<h3 class="label subhead">{escape(w["sources"])}</h3>{sources}' if sources else "")

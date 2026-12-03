@@ -1,4 +1,4 @@
-"""Clip a long quote under Sources on a note's card page.
+"""Label the Sources heading and clip a long quote under it on a card page.
 
 A note shows its text, then `## Sources` with the message as sent. A long
 message repeats the whole text below the card's own, so each quote past
@@ -8,8 +8,14 @@ message repeats the whole text below the card's own, so each quote past
 The server only marks the quote. Without the script nothing is cut, so
 every quote shows in full.
 
+    html = label_sources_heading(html, "Sources")
     clip_sources(html, more="Show all", less="Show less")
-    # '<h3>Sources</h3><div class="quoteclip" data-more="Show all" ...><blockquote>…'
+    # '<h3 class="label subhead sources-heading">Sources</h3><div class="quoteclip" data-more="Show all" ...><blockquote>…'
+
+`label_sources_heading` runs first. It swaps the stored heading for the
+small label in the page's language, the one Details uses, and
+`clip_sources` finds the heading only in that form: called without the
+label first, it clips nothing.
 
 A card with no text of its own, nothing before its Sources heading, keeps
 every quote in full, because the quote is all the card has.

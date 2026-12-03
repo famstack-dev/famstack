@@ -40,7 +40,7 @@ from datetime import datetime
 from html import escape
 
 from memory_ui.history_lines import lines
-from memory_ui.words import plain_day, words
+from memory_ui.words import in_zone, plain_day, words
 from stack.cards.commits import is_machine, kind_of
 
 __all__ = ["Event", "events", "fragment", "SHOWN"]
@@ -112,7 +112,7 @@ def fragment(versions: list[Mapping], card: Mapping | None = None, *, names: Map
 
 def _row(e: Event, w: dict, now: datetime, language: str, *, hidden: bool) -> str:
     who = w["famstack"] if e.machine else e.who
-    when = plain_day(e.at.astimezone(now.tzinfo).date(), today=now.date(), language=language)
+    when = plain_day(in_zone(e.at, now=now).date(), today=now.date(), language=language)
     what = w["did"].get(e.kind, w["did"]["changed"])
     return (f'<li class="{"machine" if e.machine else "person"}"{" hidden" if hidden else ""}>'
             f'<b>{escape(who)}</b> {escape(what)}'

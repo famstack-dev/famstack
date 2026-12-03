@@ -24,6 +24,8 @@ from .dsl import Browser
 CARDS_PORT = tools_server("access").CARDS_PORT
 NOTE_ID = "bookmark-d1d1d1d1d1"
 AT = "family/bookmarks/charcoal"
+# Sent at 23:30 UTC: on the Berlin clock it is already the next day.
+LATE_ID, LATE_AT, LATE = "bookmark-d2d2d2d2d2", "family/bookmarks/late", "2026-11-11T23:30:00+00:00"
 
 
 @pytest.fixture(scope="module")
@@ -34,24 +36,26 @@ def memory(tmp_path_factory):
         sidecar = {"card_id": NOTE_ID, "filed_by": "marge", "made": {"model": ""}, "sources": [
             {"role": "original", "person": "marge", "time": "2026-11-11T08:30:00+00:00",
              "channel": "chat", "kind": "text", "id": "$c"}]}
-        running.edited_in_forgejo({f"{AT}.md": card, f"{AT}.json": json.dumps(sidecar)},
+        late = {"role": "original", "person": "marge", "time": LATE, "channel": "chat", "kind": "text", "id": "$d"}
+        running.edited_in_forgejo({f"{AT}.md": card, f"{AT}.json": json.dumps(sidecar),
+                                   f"{LATE_AT}.md": card.replace(NOTE_ID, LATE_ID).replace("Charcoal", "Late"),
+                                   f"{LATE_AT}.json": json.dumps({**sidecar, "card_id": LATE_ID, "sources": [late]})},
                                   by="marge", subject="capture: Notes", committer="archivist-bot")
         yield running
 
 
-def page(memory, monkeypatch, language: str):
+def page(memory, monkeypatch, language: str, *, zone: str = "UTC", card_id: str = NOTE_ID):
     monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
-    monkeypatch.setenv("TIMEZONE", "UTC")
+    monkeypatch.setenv("TIMEZONE", zone)
     browser = Browser(tools_server("server").app, listener=CARDS_PORT, host="127.0.0.1:42002",
                       language=language)
-    found = browser.opens(f"/card/{NOTE_ID}")
+    found = browser.opens(f"/card/{card_id}")
     assert found.status == 200, found
     return found
 
 
-@pytest.mark.parametrize("language, day, label", [("en", "11 November", "Sources"),
-                                                  ("de", "11. November", "Quellen")])
-def test_a_source_names_the_person_and_the_day(memory, monkeypatch, language, day, label):
+@pytest.mark.parametrize("language, day", [("en", "11 November"), ("de", "11. November")])
+def test_a_source_names_the_person_and_the_day(memory, monkeypatch, language, day):
     found = page(memory, monkeypatch, language)
     assert found.texts("source-sender") == [f"Marge · {day}"]
     assert "2026-11-11T08:30" not in found.body
@@ -62,3 +66,11 @@ def test_the_sources_heading_is_the_small_label_in_the_pages_language(memory, mo
     found = page(memory, monkeypatch, language)
     assert found.body.count(f">{label}</h3>") == 2   # the text's and Details'
     assert "<h2>Sources</h2>" not in found.body and ">Sources</h2>" not in found.body
+
+
+def test_a_source_sent_late_in_utc_is_named_by_the_pages_zone(memory, monkeypatch):
+    """Given a source sent at 23:30 UTC and a page in Berlin, when the page
+    opens, then the source names the Berlin day, 12 November, the day
+    History gives the same message."""
+    found = page(memory, monkeypatch, "en", zone="Europe/Berlin", card_id=LATE_ID)
+    assert found.texts("source-sender") == ["Marge · 12 November"]
