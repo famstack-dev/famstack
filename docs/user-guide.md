@@ -119,7 +119,7 @@ You need two values:
 | Be reminded of something | [Reminders](#reminders) |
 | Get email into the family chat | [Email](#email) |
 | Capture a thought without typing | [Voice memos](#voice-memos) |
-| Fix a wrong tag or title | [Correct bot mistakes](#correct-bot-mistakes) |
+| Fix a wrong tag or title | [File documents](#file-documents) |
 | Browse what the family knows | [The family wiki](#the-family-wiki) |
 
 ---
@@ -322,6 +322,30 @@ A repeating reminder comes back at each time until you cancel it.
 - A reminder says only what you wrote. It reads no notes, because it runs later when nobody is in the room.
 - Stacky cancels only reminders that it set. A reminder that the admin set up by hand stays.
 - A reminder that is due while the Mac is off runs when the Mac is back, if the time passed less than 15 minutes ago. A later one is skipped.
+
+---
+
+## Voice memos
+
+> Needs the `ai` stacklet.
+
+Send a voice message in any capture room. The archivist transcribes it on your Mac, shows the transcript, and files it as a note. Each voice memo becomes a note of its own.
+
+With speech off, the archivist answers a voice memo once: it cannot read voice messages now, and nothing is filed. Ask the admin to turn speech on.
+
+---
+
+## Email
+
+> Needs the `docs` and `code` stacklets. The admin connects the mailbox (see the admin guide).
+
+The admin points a mailbox at a room. The family then sees each new email as a message in that room, with its attachments, and the archivist files it like anything else you capture.
+
+- **A room with several people** files under the shared family archive.
+- **A private room or a direct message** files under your name.
+- **A `Topic: ...` room** files under that subject.
+
+Links in an email show as plain text, so nobody can tap a link in a phishing mail. Newsletters and automated mail are filtered out by default.
 
 ---
 
