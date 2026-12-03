@@ -76,7 +76,8 @@ from memory_ui.frame import Frame, icon
 from memory_ui.lists import body as list_body
 from memory_ui.outside import draw_panels, hold_links, links_in, panel, translate_heading
 from memory_ui.preview import description
-from memory_ui.sources_clip import clip_sources
+from memory_ui.source_line import source_html
+from memory_ui.sources_clip import clip_sources, label_sources_heading
 from memory_ui.text import to_html
 from memory_ui.words import created, words
 from stack.card_render import render
@@ -128,7 +129,7 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
         _chips(w["tags"], _tags(card)),
         _diary_line(card, w) if card.get("type") == "diary" else _wiki(card, w),
         _history(card, w),
-        _details(card, found, w),
+        _details(card, found, w, names=names, now=now, language=language),
         "</article>"])
     # A chat app previews a link to the card by this description.
     return frame(sheet, title=title, description=_described(body, head))
@@ -305,6 +306,7 @@ def _body(card: Mapping, body: str, names: Mapping[str, str], now: datetime,
     html = due_days(to_html(hold_links(body, w["to_read"]), here=str(card.get("path") or "")),
                     today=now.date(), language=language)
     html = draw_panels(html, links_in(str(card.get("text") or "")), w["open"]["page"])
+    html = label_sources_heading(html, w["sources"])
     return clip_sources(html, more=w["show_all"], less=w["show_less"])
 
 
@@ -376,7 +378,8 @@ def _history(card: Mapping, w: dict) -> str:
             f'<p class="loading" role="status">{escape(w["loading"])}</p></details>')
 
 
-def _details(card: Mapping, found: FileNote | None, w: dict) -> str:
+def _details(card: Mapping, found: FileNote | None, w: dict, *, names: Mapping[str, str],
+             now: datetime, language: str) -> str:
     rows = (f'<dt>{escape(w["card_id"])}</dt><dd><code>{escape(str(card.get("id") or ""))}</code></dd>'
             f'<dt>{escape(w["lives"])}</dt><dd><code>{escape(str(card.get("path") or ""))}</code></dd>')
     # An entry's sources are its sections (`entry/`); listing them again
@@ -385,20 +388,12 @@ def _details(card: Mapping, found: FileNote | None, w: dict) -> str:
               else [s for s in card.get("sources") or [] if isinstance(s, Mapping)])
     # A file's source is named by the file: its words wait behind "Full
     # text", and a photo and its caption show above.
-    sources = "".join(_source(s, said=found.name if found and i == 0 else None)
+    sources = "".join(source_html(s, name=_name(str(s.get("person") or ""), names), today=now.date(),
+                                  language=language, said=found.name if found and i == 0 else None)
                       for i, s in enumerate(listed))
     sources_html = (f'<h3 class="label subhead">{escape(w["sources"])}</h3>{sources}' if sources else "")
     return (f'<details class="more details"><summary><span class="label">{escape(w["details"])}</span>'
             f'</summary><dl class="facts-grid">{rows}</dl>{sources_html}</details>')
-
-
-def _source(source: Mapping, *, said: str | None = None) -> str:
-    """One source as the card's sidecar shows it: who and when, then its
-    quote, or `said` in its place."""
-    said = str(source.get("quote") or "") if said is None else said
-    by = " · ".join(str(source.get(k)) for k in ("person", "time") if source.get(k))
-    return (f'<p class="source-sender">{escape(by)}</p>' if by else "") + \
-        (f"<blockquote>{to_html(said)}</blockquote>" if said else "")
 
 
 # ── Small readers ──────────────────────────────────────────────────────────

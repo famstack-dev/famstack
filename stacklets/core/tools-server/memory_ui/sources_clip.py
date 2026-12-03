@@ -24,7 +24,7 @@ from html import escape
 
 from stack.cards.sources import SOURCES_HEADING
 
-__all__ = ["clip_sources", "LONG_QUOTE_CHARS"]
+__all__ = ["clip_sources", "label_sources_heading", "LONG_QUOTE_CHARS"]
 
 # About six lines of a phone's width at the sheet's type size: a quote
 # longer than this would push the card's own parts far down the page.
@@ -32,9 +32,19 @@ LONG_QUOTE_CHARS = 400   # the script also checks the quote is taller than its b
 
 # The heading as the card file writes it, in every language; the page's
 # renderer sets its level.
-_SOURCES_HEADING = re.compile(rf"<h([1-6])[^>]*>\s*{re.escape(SOURCES_HEADING.lstrip('# '))}\s*</h\1>")
+_STORED_HEADING = re.compile(rf"<h([1-6])[^>]*>\s*{re.escape(SOURCES_HEADING.lstrip('# '))}\s*</h\1>")
+# The page's own form of the heading: Details labels its sources the same way.
+_LABELLED = '<h3 class="label subhead sources-heading">'
+_SOURCES_HEADING = re.compile(rf"{re.escape(_LABELLED)}[^<]*</h3>")
 _QUOTE_TAG = re.compile(r"<(/?)blockquote\b")
 _TAG = re.compile(r"<[^>]+>")
+
+
+def label_sources_heading(html: str, label: str) -> str:
+    """`html` with the stored `Sources` heading as the small label `label`
+    in the page's language, as Details writes it. Without the heading the
+    html comes back unchanged."""
+    return _STORED_HEADING.sub(lambda _: f"{_LABELLED}{escape(label)}</h3>", html, count=1)
 
 
 def clip_sources(html: str, *, more: str, less: str) -> str:
