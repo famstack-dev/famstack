@@ -67,6 +67,7 @@ from memory_ui.entry.made import ai_hint, ai_made
 from memory_ui.addresses import card_address, media_address, memory_page, paperless_page
 from memory_ui.file_notes import FileNote, file_of, kind_label, size_label
 from memory_ui.lists import coming, open_count
+from memory_ui.outside import Outside, address, host
 from memory_ui.text import vault_path
 from memory_ui.words import day_of, long_day, plain_day, words
 
@@ -87,22 +88,6 @@ class Part:
     href: str = ""
     clip: bool = False
     ai_hint: str = ""
-
-
-@dataclass(frozen=True)
-class Outside:
-    """The card's link to the outside, drawn as the wiki's bookmark panel:
-    what pressing it does (`label`), where it goes, the site's name and the
-    address as a reader sees it.
-
-        Outside("Open the page", "https://krusty.example/menu", "krusty.example",
-                "krusty.example/menu")
-    """
-
-    label: str
-    href: str
-    site: str
-    address: str
 
 
 @dataclass(frozen=True)
@@ -207,10 +192,10 @@ def _document(c: _Context) -> Facts:
 
 def _bookmark(c: _Context) -> Facts:
     url = c.text("resource") or c.text("url")
-    host = _host(url)
+    site = host(url)
     by = c.text("filed_by")
-    facts = [Part(host), Part(c.w["saved_by"].format(name=c.name(by)) if by else ""), Part(c.day())]
-    outside = Outside(c.w["open"]["page"], url, host, _address(url)) if host else None
+    facts = [Part(site), Part(c.w["saved_by"].format(name=c.name(by)) if by else ""), Part(c.day())]
+    outside = Outside(c.w["open"]["page"], url, site, address(url)) if site else None
     return facts, [], outside
 
 
@@ -313,7 +298,7 @@ def _person(c: _Context) -> Facts:
 def _correspondent(c: _Context) -> Facts:
     aliases = ", ".join(_strings(c.meta.get("aliases")))
     website = c.text("website")
-    outside = (Outside(c.w["open"]["web"], website, _host(website), _address(website))
+    outside = (Outside(c.w["open"]["web"], website, host(website), address(website))
                if website.startswith("http") else None)
     return [Part(c.w["also"].format(names=aliases) if aliases else "")], [Part(c.text("phone"))], outside
 
@@ -352,16 +337,6 @@ def _diary_icon(c: _Context) -> str:
 
 
 # ── Small readers ──────────────────────────────────────────────────────────
-
-def _host(url: str) -> str:
-    return urlsplit(url).netloc.removeprefix("www.") if url.startswith("http") else ""
-
-
-def _address(url: str) -> str:
-    """The address as a reader sees it: no scheme, no `www.`."""
-    split = urlsplit(url)
-    return (split.netloc.removeprefix("www.") + split.path.rstrip("/")) or url
-
 
 def _short(url: str) -> str:
     """An address shortened to its path, `…/<path>`: the site is named beside it."""

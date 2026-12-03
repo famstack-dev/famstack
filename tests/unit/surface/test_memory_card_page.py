@@ -35,6 +35,7 @@ POLICY = "document-3f9a0c1b2d"
 MENU = "bookmark-5c4d3e2f1a"
 GRILL = "note-0b6e2d91aa"
 NOBODYS = "note-ffffffffff"
+SQUIRREL = "bookmark-7d6e5f4a3b"
 # A photo on Homer's own grill note, kept by the media store.
 GRILL_PNG = "2026/11/grill.png"
 # A person only Homer keeps a card for, in his own folder, and a shared
@@ -45,6 +46,8 @@ GRAMPA_VISIT = "note-a1b2c3d4e5"
 # the name from the person card, not capitalise the folder's name.
 GRANDMA_NOTE = "note-9a8b7c6d5e"
 CARDS = {**VAULT,
+    "family/bookmarks/squirrel.md": ("---\ntype: bookmark\ncard_id: " + SQUIRREL + "\ntitle: Chipmunk\n"
+        "resource: \"https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen\"\n---\n\n# Chipmunk\n"),
     "family/people/mona.md": ("---\ntype: person\ncard_id: person-mona\ntitle: Grandma Simpson\n"
                              "---\n\n# Grandma Simpson\n"),
     "mona/notes/recipe.md": (f"---\ntype: note\ncard_id: {GRANDMA_NOTE}\ntitle: Recipe\n---\n"
@@ -161,6 +164,13 @@ def test_a_bookmark_opens_its_page(tools):
     assert page.texts("facts") == ["krusty.example · saved by Bart · 11 October"]
     assert page.links("target")[0][1] == "https://krusty.example/menu"
     assert page.texts("bt-label") == ["Open the page"]
+
+
+def test_a_bookmarks_address_shows_encoded_letters_as_letters(tools):
+    page = opens(tools, f"/card/{SQUIRREL}")
+
+    assert page.texts("bt-address")[0].startswith("de.wikipedia.org/wiki/Streifenhörnchen")
+    assert page.links("target")[0][1] == "https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen"
 
 
 def test_a_cards_text_is_shown_and_nothing_in_it_runs(tools):
