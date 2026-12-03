@@ -329,7 +329,7 @@ A repeating reminder comes back at each time until you cancel it.
 
 > Needs the `ai` stacklet.
 
-Send a voice message in any capture room. The archivist transcribes it on your Mac, shows the transcript, and files it as a note. Each voice memo becomes a note of its own.
+Send a voice message in any capture room. The archivist transcribes it on your Mac, shows the transcript, and files it as a note. Each voice memo becomes a note of its own. In a topic room that keeps several messages as one note, a voice memo joins the note like any other message: see [How do I file several messages as one note?](#how-do-i-file-several-messages-as-one-note).
 
 With speech off, the archivist answers a voice memo once: it cannot read voice messages now, and nothing is filed. Ask the admin to turn speech on.
 
@@ -337,7 +337,7 @@ With speech off, the archivist answers a voice memo once: it cannot read voice m
 
 ## Email
 
-> Needs the `docs` and `code` stacklets. The admin connects the mailbox (see the admin guide).
+> Needs the `core` stacklet, plus `docs` and `code` to file what arrives. Connected by the admin (see the admin guide).
 
 The admin points a mailbox at a room. The family then sees each new email as a message in that room, with its attachments, and the archivist files it like anything else you capture.
 
