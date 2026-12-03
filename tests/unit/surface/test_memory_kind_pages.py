@@ -6,11 +6,12 @@ with its count, and "Senders" with how many there are:
 
     Documents 2   -> /memory/documents          (the documents keep their page)
     Notes 2       -> /memory/kind/note          that kind's cards, newest first
-    Diary 1       -> /memory/kind/diary
     Emails 1      -> /memory/kind/email
     Bookmarks 1   -> /memory/kind/bookmark
     Senders 2     -> /memory/senders            every sender, with its documents
 
+The diary is not in "Everything": the menu's own "Diary" link leads to
+it, and `/memory/kind/diary` keeps its address without a menu link.
 A kind the device has no card of is not in the menu, and its address is
 the same "not found" page as one that does not exist. The counts and rows
 are the memory's answer for the device's audience: nothing of another
@@ -167,7 +168,7 @@ def test_the_menu_lists_every_kind_marge_may_read_and_the_senders_with_counts(to
 
     for path in ("/memory", "/memory/family", "/memory/kind/note", "/memory/senders"):
         assert everything(opens(marge, path)) == [
-            ("/memory/documents", "2"), ("/memory/kind/note", "2"), ("/memory/kind/diary", "1"),
+            ("/memory/documents", "2"), ("/memory/kind/note", "2"),
             ("/memory/kind/email", "1"), ("/memory/kind/bookmark", "1"), ("/memory/senders", "2")], path
 
 
@@ -177,7 +178,7 @@ def test_homers_menu_counts_his_own_cards_too(tools):
     homer = opens(phone(tools, person="homer"), "/memory/family")
 
     assert everything(homer) == [
-        ("/memory/documents", "3"), ("/memory/kind/note", "2"), ("/memory/kind/diary", "2"),
+        ("/memory/documents", "3"), ("/memory/kind/note", "2"),
         ("/memory/kind/email", "1"), ("/memory/kind/bookmark", "1"), ("/memory/kind/list", "1"),
         ("/memory/senders", "3")]
 
@@ -192,9 +193,9 @@ def test_a_household_device_has_everything_in_its_menu(tools):
 
 
 def test_the_menu_marks_the_kind_shown(tools):
-    page = opens(phone(tools, person="marge"), "/memory/kind/diary")
+    page = opens(phone(tools, person="marge"), "/memory/kind/note")
 
-    assert page.links_marked("aria-current") == ["/memory/kind/diary"]
+    assert page.links_marked("aria-current") == ["/memory/kind/note"]
 
 
 # ── A kind's page ─────────────────────────────────────────────────────────

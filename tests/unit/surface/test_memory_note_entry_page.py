@@ -28,6 +28,7 @@ from .conftest import tools_server
 from .dsl import Browser, Page
 
 CARDS_PORT = tools_server("access").CARDS_PORT
+words = tools_server("memory_ui.words").words
 QUILT, AS_SENT, SENT_ONLY = "note-9a1c3e5f70", "note-2b4d6f8a10", "note-3c5e7a9b21"
 SENT = "2026-11-15T20:31:00+00:00"
 
@@ -66,7 +67,32 @@ _QUILT = _note(
 _AS_SENT = _note(AS_SENT, "Lunch list", "Bread and cheese.", ["Bread and cheese."],
                  [_source(1, "text")], {"model": ""})
 
-NOTES = {**_QUILT, **_AS_SENT}
+# A grouped topic entry: the note's words, then the links its messages carried
+# under "## To read" (the heading stays English on disk), and one with links only.
+LINKED, LINKS_ONLY = "note-4d6f8a1b32", "note-5e7a9b2c43"
+_LINKED = _note(
+    LINKED, "Binding link", "Cut the strips two inches wide.\n\n## To read\n\n- <https://quilts.example/binding>",
+    ["Cut the strips two inches wide https://quilts.example/binding"], [_source(1, "text")],
+    {"model": "qwen3", "prompt_template": "7c2e91a4"})
+_LINKS_ONLY = _note(
+    LINKS_ONLY, "Only links", "## To read\n\n- <https://quilts.example/binding>",
+    ["https://quilts.example/binding"], [_source(1, "text")],
+    {"model": "qwen3", "prompt_template": "7c2e91a4"})
+
+HAND_EDITED, SPOOFED = "note-7a9c1d4e65", "note-8b0d2e5f76"
+_HAND_EDITED = _note(
+    HAND_EDITED, "Hand edited", "## To read\n\n- <https://quilts.example/binding>\nRead this one first",
+    ["https://quilts.example/binding"], [_source(1, "text")], {"model": "qwen3", "prompt_template": "7c2e91a4"})
+_SPOOFED = _note(
+    SPOOFED, "Spoofed", "## To read\n\n- <https://x.example/%E2%80%AEtxt.exe>",
+    ["https://x.example/%E2%80%AEtxt.exe"], [_source(1, "text")], {"model": "qwen3", "prompt_template": "7c2e91a4"})
+ENCODED = "note-6f8b0c3d54"
+_ENCODED = _note(
+    ENCODED, "Squirrel link", "## To read\n\n- <https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen>",
+    ["https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen"], [_source(1, "text")],
+    {"model": "qwen3", "prompt_template": "7c2e91a4"})
+
+NOTES = {**_HAND_EDITED, **_SPOOFED, **_ENCODED, **_QUILT, **_AS_SENT, **_LINKED, **_LINKS_ONLY}
 
 
 @pytest.fixture(scope="module")
@@ -153,6 +179,71 @@ def test_a_note_filed_from_a_room_says_how_to_correct_it_with_its_own_words(tool
     assert "Something wrong?" in page.text
     assert re.search(r"Reply in the thread of its notice in the room, for example: .{0,5}Cut the "
                      r"binding strips", page.text)
+
+
+def test_a_topic_entrys_links_have_a_heading_in_the_familys_language(tools, memory):
+    de = words("de")["to_read"]
+    english = words("en")["to_read"]
+
+    assert f"<h3>{de}</h3>" in opens(tools, LINKED, "de").body
+    assert opens(tools, LINKED, "de").texts("bt-label") == [words("de")["open"]["page"]]
+    assert f"<h3>{english}</h3>" not in opens(tools, LINKED, "de").body
+    assert f"<h3>{english}</h3>" in opens(tools, LINKED).body
+    # Rendering the page leaves the stored note as it was: the heading the
+    # filing code reads.
+    assert "\n## To read\n" in memory.forgejo.file("marge/notes/2026/11/binding-link.md")
+
+
+def test_a_notes_links_to_read_draw_as_the_bookmark_panel(tools):
+    """Given a note with a link under "To read", when its page opens, then the link is the
+    bookmark panel (the order, the site, the address and an arrow), opening in a new tab."""
+    page = opens(tools, LINKED)
+
+    assert page.texts("bt-label") == ["Open the page"]
+    assert page.texts("bt-site") == ["quilts.example"]
+    assert 'href="https://quilts.example/binding" target="_blank"' in page.body
+    assert "<li>" not in page.body.split(f"<h3>{words('en')['to_read']}</h3>")[1].split("<h3")[0]
+
+
+def test_the_preview_of_a_note_with_only_links_never_names_the_placeholder(tools):
+    """Given a note whose text is only its links, when the chat previews its page, then the
+    description is not an internal word, and the page still draws the panel."""
+    page = opens(tools, LINKS_ONLY)
+
+    assert "FSTOREADPANELS" not in page.body
+    assert page.texts("bt-site") == ["quilts.example"]
+
+
+def test_a_line_under_to_read_that_is_no_link_stays_after_the_panels(tools):
+    page = opens(tools, HAND_EDITED)
+
+    body = page.body
+    assert body.index("bt-label") < body.index("Read this one first")
+
+
+def test_the_panel_drops_direction_marks_from_the_address(tools):
+    page = opens(tools, SPOOFED)
+
+    assert page.texts("bt-address")[0].startswith("x.example/txt.exe")
+    assert "\u202e" not in page.body
+
+
+def test_the_panel_shows_an_encoded_address_as_letters_and_keeps_the_link(tools, memory):
+    """Given a link with encoded letters, then the address reads as letters; the link is as sent."""
+    page = opens(tools, ENCODED)
+
+    assert page.texts("bt-address")[0].startswith("de.wikipedia.org/wiki/Streifenhörnchen")
+    assert 'href="https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen"' in page.body
+
+
+def test_the_correction_example_starts_with_the_notes_own_words(tools):
+    example = words("de")["correct_example"].format(start="Cut the strips two inches")
+
+    assert example in opens(tools, LINKED, "de").text
+
+
+def test_an_entry_of_only_links_gets_the_plain_correction_example(tools):
+    assert words("de")["correct_example_plain"] in opens(tools, LINKS_ONLY, "de").text
 
 
 # ── The resting state ─────────────────────────────────────────────────────

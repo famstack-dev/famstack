@@ -178,6 +178,7 @@ Key points:
 - **Ports**: Use `PORT_BIND_IP` so port binding works in both dev and production
 - **env_file**: `.env` — the framework renders this from your `[env.defaults]`
 - **Volumes**: Use env vars, not hardcoded paths
+- **Init**: Set `init: true` on a service whose image you build, so finished child processes are reaped
 
 ## Hooks
 

@@ -16,7 +16,7 @@ it with its own parts:
   own page and the family's, then "Your topics": the person's topics, each
   with how many cards it holds, the count its page shows. Then
   "Everything": each kind of card the device may read (Documents, Notes,
-  Diary, Emails, Bookmarks, Lists), each with its count, and "Senders"
+  Emails, Bookmarks, Lists), each with its count, and "Senders"
   with how many there are (`menu.py` reads both). The link to the page
   that is open carries `aria-current="page"`. A household device has no
   topics of its own, so its menu has no such group, but it has
@@ -68,7 +68,7 @@ TOKENS = f"{DASHBOARD_PREFIX}/static/tokens.css"
 
 
 def document(sheet: str, *, title: str, language: str, here: str,
-             person: tuple[str, str] | None = None, menu: Menu | None = None,
+             person: tuple[str, str, str] | None = None, menu: Menu | None = None,
              query: str = "", description: str = "", assets: tuple[str, ...] = ()) -> str:
     """A whole memory page: the header, the menu and `sheet` (HTML) in the
     card pages' frame. `title` names the browser tab, `here` is the address
@@ -95,9 +95,10 @@ def document(sheet: str, *, title: str, language: str, here: str,
                                *(addresses.asset(a) for a in assets if a.endswith(".js"))))
 
 
-def avatar(person_id: str, name: str) -> str:
-    """The person's initial on their colour, as the dashboard draws people."""
-    return (f'<span class="avatar" data-person="{escape(person_id)}" aria-hidden="true">'
+def avatar(name: str, tone: str) -> str:
+    """The person's initial on their `tone` (`person_tone`), as the dashboard
+    draws people."""
+    return (f'<span class="avatar" data-tone="{tone}" aria-hidden="true">'
             f'{escape(name[:1].upper())}</span>')
 
 
@@ -116,9 +117,9 @@ def page_head(card_type: str, kicker: str, title: str, facts: str = "", *, kind:
 
 # ── The header ───────────────────────────────────────────────────────────
 
-def _header(language: str, person: tuple[str, str] | None, query: str) -> str:
+def _header(language: str, person: tuple[str, str, str] | None, query: str) -> str:
     w = words(language)
-    me = (f'<span class="me">{avatar(*person)}{escape(person[1])} '
+    me = (f'<span class="me">{avatar(person[1], person[2])}{escape(person[1])} '
           f'<small>· {escape(w["this_device"])}</small></span>' if person else "")
     return (f'<a class="skip" href="#main">{escape(w["skip"])}</a>'
             f'<header class="mhead">'
@@ -150,24 +151,32 @@ def _search(w: dict, query: str) -> str:
 
 # ── The menu ─────────────────────────────────────────────────────────────
 
-def _menu(language: str, here: str, person: tuple[str, str] | None, menu: Menu) -> str:
+def _menu(language: str, here: str, person: tuple[str, str, str] | None, menu: Menu) -> str:
     """The column's links: back to the dashboard, the person's page, the
-    family's page, the person's topics, every kind of card and the
-    senders. Only the link that leads to `here`,
+    family's page, the family diary (`/memory/diary`), the person's topics,
+    every kind of card and the senders. Only the link that leads to `here`,
     the address shown, is marked current: on a household device `/memory`
-    shows the family's page, and no link of the menu leads there."""
+    shows the family's page, and no link of the menu leads there. The
+    diary link is the exception: it is marked on every page of the diary,
+    because a month's page has its own address (`/memory/diary/2026/11`).
+    "Everything" has no "Diary": the diary link above is the one way into
+    the diary, and the plain list (`/memory/kind/diary`) keeps its address
+    without a menu link."""
     w = words(language)
 
-    def link(href: str, label: str, mark: str = "", kind: str = "fn-link", count: str = "") -> str:
-        current = ' aria-current="page"' if href == here else ""
+    def link(href: str, label: str, mark: str = "", kind: str = "fn-link", count: str = "",
+             current_at: str = here) -> str:
+        current = ' aria-current="page"' if href == current_at else ""
         return f'<a class="{kind}" href="{escape(href)}"{current}>{mark}{escape(label)}{count}</a>'
 
-    own = link(addresses.home(), person[1], avatar(*person)) if person else ""
+    own = link(addresses.home(), person[1], avatar(person[1], person[2])) if person else ""
     family = link(addresses.family(), w["the_family"],
                   f'<span class="ti" data-type="family">{icon("family")}</span>')
+    diary = link(addresses.diary(), w["types"]["diary"], type_icon("diary", size=16),
+                 current_at=addresses.diary() if here.startswith(addresses.diary()) else "")
     return (f'<nav class="memory-menu" id="{MENU_ID}" aria-label="{escape(w["menu_label"])}">'
             f'<a class="fn-link back" href="{DASHBOARD_PREFIX}">{escape(w["card"]["dashboard"])}</a>'
-            f'{own}{family}{_topic_group(w, menu.topics, link)}{_everything_group(w, menu, link)}</nav>')
+            f'{own}{family}{diary}{_topic_group(w, menu.topics, link)}{_everything_group(w, menu, link)}</nav>')
 
 
 def _topic_group(w: dict, topics, link) -> str:
@@ -184,11 +193,12 @@ def _topic_group(w: dict, topics, link) -> str:
 
 def _everything_group(w: dict, menu: Menu, link) -> str:
     """"Everything" in the menu: each kind of card with its count, in the
-    memory's order, then the senders with theirs; "" with none of them."""
+    memory's order, then the senders with theirs; "" with none of them.
+    The diary is left out, because the menu's own "Diary" link leads to it."""
     found = "".join(
         link(addresses.kind(k["type"]), w["types"].get(k["type"], k["type"]),
              type_icon(k["type"], size=12), kind="fn-sub", count=f'<span class="n">{int(k["count"])}</span>')
-        for k in menu.kinds)
+        for k in menu.kinds if k["type"] != "diary")
     if menu.senders:
         found += link(addresses.senders(), w["senders"], type_icon("correspondent", size=12), kind="fn-sub",
                       count=f'<span class="n">{menu.senders}</span>')

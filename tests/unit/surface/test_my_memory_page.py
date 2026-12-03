@@ -197,14 +197,22 @@ def test_each_section_holds_her_cards_and_links_each_to_its_page(tools):
 
 
 def test_every_type_chip_has_its_icon(tools):
-    """Given the Mac's address, whose page holds Homer's diary entry, then
-    every type chip draws its type's icon, the diary's too: a chip with an
-    empty mark tells nobody what it counts."""
+    """Given the Mac's address, then every type chip draws its type's
+    icon: a chip with an empty mark tells nobody what it counts."""
     page = opens(this_mac(tools), "/memory")
 
     types = page.attributes("type-chip", "data-type")
-    assert "diary" in types
+    assert types
     assert [t for t in types if f'data-type="{t}"><svg' not in page.body] == []
+
+
+def test_the_diary_has_no_type_chip(tools):
+    """Given the Mac's address, whose page holds Homer's diary entry, then
+    no type chip opens the diary: the menu's "Diary" is the one way in."""
+    page = opens(this_mac(tools), "/memory")
+
+    assert "diary" not in page.attributes("type-chip", "data-type")
+    assert "/memory/kind/diary" not in page.body
 
 
 def test_a_sender_and_a_person_link_to_their_memory_pages(tools):

@@ -48,6 +48,7 @@ These requests do not show a card:
 | `/card` (no card named) | 404, with the page of a missing card |
 | A former id or a card's file path | A redirect to the card's current id |
 | An id that no card has | 404 |
+| A card in another person's own folder | 403, with a notice that says whose card it is: "This card belongs to Marge." The notice names the owner and nothing of the card |
 | The old address `/cards#card=<id>` on that port | A redirect to `/card/<id>` |
 
 Every card page sits in the frame of the [memory's pages](#what-do-the-memorys-pages-show). The header holds the
@@ -55,12 +56,12 @@ famstack mark, the one search and the device's person. The side bar holds the me
 These pages have the same frame:
 
 - the page of a missing card;
-- the page of a card that the device may not read;
+- the notice of a card that belongs to another person;
 - the page of a removed card;
 - the page of a memory that does not answer.
 
-Core reads the frame for the device and never for the card. Thus a card that the device may not read and a missing
-card answer the same page.
+Core reads the frame for the device and never for the card. The notice of a card that the device may not read names
+the owner, from the name of the folder, and shows no field of the card. It answers 403. A missing card answers 404.
 
 The pages render on the server. A browser reads only their media at `/card/api/media/<path>` and their fonts at
 `/card/api/fonts/<file>`. Every other route under `/card/api` answers 404.
@@ -83,6 +84,8 @@ The memory's pages are read only. Each address shows one page:
 | `/memory/kind/<type>` | The cards of one card type, newest first |
 | `/memory/kind/<type>/<id>` | The cards of one card type that the page of the person `<id>` counts. The type chips on `/memory` and `/memory/person/<id>` open it. |
 | `/memory/kind/document` | A redirect to `/memory/documents`. `/memory/kind/document/<id>` is not redirected. |
+| `/memory/diary` | The newest month of the family diary that has an entry. An empty diary shows how to start one, with a button that opens the Memories room. |
+| `/memory/diary/<year>/<month>` | One month of the family diary, for example `/memory/diary/2026/11`. It shows the month's facts, the months to step through, the box "The month in short" when the answer's `box` (`{text, written, newer}`) holds a text (the stamp names the AI and the day, or reads "+N newer entries" with a one-line tip above it when `newer` is above 0; no `box`, no box), and the days with their entries, each read in full. An entry shows who recorded it and for whom ("FOR YOU" on the addressee's own device), the kind with its length and time, the recording before the words, the gist and the verified quotes of a long recording with the whole transcript folded, photos, videos and files, replies, and two links: into the Memories room (by kind) and to the card. Its HTML `id` is the card id, so `/memory/diary/2026/11#<card id>` lands on it. The topic page draws its entries with the same frame (`memory_ui.entry.article`). A month without an entry shows none. A name that is no month gives "not found". The side menu of the memory pages links `/memory/diary` as "Diary", after "The family", and marks it on every page of the diary. A diary card's page links to its entry on its month, as `/memory/diary/<year>/<month>#<card id>`. A diary card with no date has no such link. |
 | `/memory/senders` | Every sender, with the number of its documents |
 | `/memory/search?q=<words>` | The search results |
 | `/memory/preview/<card id>` | A card link's preview, as JSON |
@@ -165,7 +168,7 @@ set up the family in the browser. The page posts the family to `POST /dashboard/
 through the host API's `family` set, as `stack family set` does. It answers with the family (200), or with every
 problem by its field (422).
 
-`GET /dashboard/api/family` is what the pills read. The first run is on the Mac's address only. "Start your journey" on the first run's last moment opens the setup page.
+`GET /dashboard/api/family` is what the pills read. Each person in its answer has a `tone` field, from `"0"` to `"6"`. The tone is the person's place in the family list, wrapped after seven people. The same tone colours the person's avatar on every page: the pills, the profile, the activity list and the memory's pages. A person the list does not name, and a machine, get the grey tone `machine`. The scripts draw the tone as sent. The first run counts the tone itself, from the order of the people typed so far. The first run is on the Mac's address only. "Start your journey" on the first run's last moment opens the setup page.
 
 **Health.** `GET /dashboard/api/health` answers `{"ok": true}`. It asks the host API and the memory nothing, because
 it is core's health check. `stack up core` counts core as up only once the dashboard answers. The installer does the

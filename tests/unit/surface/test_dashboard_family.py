@@ -17,6 +17,7 @@ stand-in, at its edge: `stack.live.client.call` answers `family` as
 
 from __future__ import annotations
 
+import json
 import sys
 
 import pytest
@@ -92,6 +93,32 @@ def test_the_page_opens_with_the_family_as_pills(api):
     assert "/dashboard/static/family-bar.js" in page.scripts()
 
 
+def test_a_persons_avatar_colour_is_their_place_in_the_family_list(api):
+    """Given Homer and Lisa in that order, when the page opens, then Homer's
+    pill has tone 0 and Lisa's tone 1; when the list is reversed they swap,
+    and the family's answer for the scripts carries the same tones."""
+    def tones(page):
+        return dict(zip(page.texts("fs-pill-name"), page.attributes("fs-avatar", "data-tone")))
+
+    assert tones(phone().opens("/dashboard")) == {"Homer": "0", "Lisa": "1"}
+    answered = json.loads(phone().opens("/dashboard/api/family").body)
+    assert {p["id"]: p["tone"] for p in answered["people"]} == {"homer": "0", "lisa": "1"}
+
+    api.family = {**SIMPSONS, "people": list(reversed(SIMPSONS["people"]))}
+    assert tones(phone().opens("/dashboard")) == {"Lisa": "0", "Homer": "1"}
+
+
+def test_the_ninth_person_starts_the_colours_again(api):
+    """Given nine people, when the page opens, then the first seven have
+    seven tones and the eighth and ninth wear the first two again."""
+    api.family = {**SIMPSONS, "people": [{**SIMPSONS["people"][0], "id": f"p{n}", "name": f"P{n}"}
+                                         for n in range(9)]}
+
+    page = phone().opens("/dashboard")
+
+    assert page.attributes("fs-avatar", "data-tone") == ["0", "1", "2", "3", "4", "5", "6", "0", "1"]
+
+
 def test_in_german_the_pills_say_it_in_german(api):
     page = phone("de").opens("/dashboard")
 
@@ -142,7 +169,10 @@ def test_when_the_stack_does_not_answer_there_is_no_first_run_on_a_guess(api):
 # ── GET /dashboard/api/family ────────────────────────────────────────────
 
 def test_the_family_reads_with_how_the_page_calls_it(api):
-    assert phone().reads("/dashboard/api/family") == (200, {**SIMPSONS, "called": "Simpsons"})
+    status, family = phone().reads("/dashboard/api/family")
+
+    assert status == 200 and family["called"] == "Simpsons"
+    assert [{k: v for k, v in p.items() if k != "tone"} for p in family["people"]] == SIMPSONS["people"]
     assert phone("de").reads("/dashboard/api/family")[1]["called"] == "Familie Simpson"
 
 

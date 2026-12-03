@@ -224,6 +224,29 @@ The room becomes the filing system. Plan the picnic in chat, drop the gear list,
 
 Questions asked inside a topic room automatically search just that topic. Ask "Archivist, what did Lenny suggest?" in the picnic room and the answer comes from the picnic material, not from your tax documents.
 
+### How do I file several messages as one note?
+
+A new topic room keeps several messages in a row as one note. The archivist says so in its welcome message. Send `!config entries single` to file each message on its own. Send `!config entries grouped` to go back.
+
+A topic room from before keeps filing each message on its own. Send `!config entries grouped` there to turn on notes of several messages.
+
+Your own capture room works the same way. It starts with `!config entries single`. Send `!config entries grouped` there, then send `--` when you are done. A room with several people and no topic refuses the setting.
+
+For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue squares in the middle", then "and a yellow border". The archivist files one note with the two photos and the two lines.
+
+- Send a message `--` to file the note now.
+- Without `--`, the note is filed 30 minutes after your last message. The admin can change the 30 minutes (`topic_window_minutes`).
+- While the archivist collects, it puts 📥 on your first message and says nothing else.
+- When the note is filed, the 📥 goes away and a ✅ marks your first message. One message says what was filed: the title and how many messages, photos, files, links and to-dos it holds. The message also links to the note on the topic page. Reply in its thread to correct or add.
+- With `!config entries single`, the archivist files each message by itself. It puts 👀 on the message while it files it, then ✅.
+- The topic room's welcome message (and `help`) explains the mode the room has now.
+- Each person's messages are their own note, also when two people write at the same time.
+- A link is part of the note. The archivist also keeps the link as a bookmark of the topic, with the words you sent with it. The note lists the link under "To read".
+- Links with only a few words ("and this one") are kept as bookmarks only, without a note.
+- A question that ends in "?", a message that names the archivist and a message in a thread are not part of a note. The archivist answers them at once, as before.
+- A few words alone ("ok", "thanks") are not filed. End them with `--` to keep them as a note.
+- To change a line before the note is filed, edit the message. The note gets the new words.
+
 ---
 
 ## Lists
@@ -256,7 +279,7 @@ More you can say:
   Only you see a date on your own calendar. It shows on your page and in Up next, together with the family's dates. Stacky also names it when you ask in your own chat what is on. Nobody else sees it, and Stacky does not show it in a room that you share with other people.
 - "Stacky, we don't need the hardware store list any more" deletes it. If it still has open items, Stacky names them and asks first. What was bought stays in the archive, so a list started again under the same name still knows where things go.
 
-**Letters and notes put their to-dos on lists too.** When a letter in the **Documents Room** asks you to do something ("sign the permission slip by 23 October"), the archivist puts it on the list of the letter's topic, with the day and a link back to the letter. A short note in your own words, pinned with 📌 in a [topic room](#topic-rooms) ("we should take out the trash by Friday"), does the same. Long pasted text and links never turn into to-dos: someone else's tips are not your chores. Tick these off with Stacky like anything else. A letter's dates (the parents' evening, the dentist, the school play) go on the family's calendar list the same way, with the child it names and a link back to the letter. If you have no calendar list yet, the archivist starts one called Dates.
+**Letters and notes put their to-dos on lists too.** When a letter in the **Documents Room** asks you to do something ("sign the permission slip by 23 October"), the archivist puts it on the list of the letter's topic, with the day and a link back to the letter. A short note in your own words, pinned with 📌 in a [topic room](#topic-rooms) ("we should take out the trash by Friday"), does the same. In a topic room of your own, the to-do goes on that topic's own list, and only you see it. The archivist starts no list under a name that a list of the family's or of another person has: the to-do then stays in the note. Long pasted text and links never turn into to-dos: someone else's tips are not your chores. Tick these off with Stacky like anything else. A letter's dates (the parents' evening, the dentist, the school play) go on the family's calendar list the same way, with the child it names and a link back to the letter. If you have no calendar list yet, the archivist starts one called Dates.
 
 **A list belongs to a topic.** In a topic room, Stacky uses that topic's lists. To tie an existing list to a room: "Stacky, the supermarket list belongs to this room."
 
@@ -381,7 +404,8 @@ A few habits help:
 - **Send a memory in one go.** Photos, voice messages and a few lines that you send within minutes of each other are one memory. A pause of 5 minutes starts the next one. To start the next one sooner, send a message with only "--".
 - **Write under your photos, not in reply to them.** A line you send after your photos is part of the memory. A reply to your own photo shows as a reply that you added.
 - **Say the date.** Start a recording with "Today is the third of March", or write "on Halloween" under your photos, and famstack files the memory on that day, even if your phone uploads it a week later. Without a date, the day a photo was taken counts, if the photo still carries it. Otherwise the day you sent it counts.
-- **Say who it is for.** Start with "Hi Bart, ..." and famstack files the memory as a message to Bart. The diary shows it whole, as a letter.
+- **Say who it is for.** Start with "Hi Bart, ..." and famstack files the memory as a message to Bart. The diary shows it whole, as a letter, and marks it **FOR YOU** on that person's phone.
+- **Read it all on one page.** Each month shows every memory in full. A voice note has its player first. A long one shows a short summary marked ✦, the quotes in the speaker's words and the full transcript, folded. Each memory links to the Memories room and to its card.
 - **Reply to add to a memory.** The diary keeps your reply, or a caption under a photo, with the memory.
 
 The archivist does not reply to anything you post there.
@@ -409,7 +433,15 @@ famstack saves your correction in the family's archive under your name, and the 
 
 ### The family diary
 
-Open it from the note's link, or from the family wiki's home page (**Family Diary**). You read it month by month: a short opening for each month, then every memory under its day, with its title, who recorded it, a short summary, the words as they were said, the photos, and the recordings to play. For a long recording you see a few lines worth keeping, and the full transcript is one click away. A message spoken to one person appears whole.
+Open it from the note's link, or from **Diary** in the menu of the memory pages. The menu lists **Diary** after **The family**. A diary entry's page has a line "In the diary: November 2026". Select it to go back to that month. You read it month by month: a short opening for each month, then every memory under its day, with its title, who recorded it, a short summary, the words as they were said, the photos, and the recordings to play. For a long recording you see a few lines worth keeping, and the full transcript is one click away. A message spoken to one person appears whole.
+
+**The month in short.** A month with 3 or more entries has a box at its top, "The month in short". The box holds a short text about the month. The AI on your own server writes it. The box says that an AI wrote it and on which day.
+
+On a phone, a long text shows 6 lines. Tap "Show all" to read the rest. Tap "Show less" to close it again.
+
+The text uses only entries that the whole family can read. An entry that only one person can read is not in it and is not counted. A month with fewer than 3 such entries has no box.
+
+When entries come in or change after the text, the box says "+N newer entries". The AI updates the text a few minutes after the last new entry, and each night.
 
 Transcription and reading run on your household's own AI, so nothing leaves your home. Your memories are just yours.
 

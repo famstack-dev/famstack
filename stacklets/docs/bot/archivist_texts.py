@@ -27,7 +27,7 @@ from stack.ai.language import LANGUAGES, language_name
 
 from .pipeline import DEFAULT_LANGUAGE, SOURCE_LANGUAGE
 
-__all__ = ["HELP_COMMANDS", "MESSAGES", "SCAN_BEGIN", "SCAN_END", "language_option", "t"]
+__all__ = ["HELP_COMMANDS", "MESSAGES", "SCAN_BEGIN", "SCAN_END", "entries_option", "language_option", "t"]
 
 
 # ── Commands people type ────────────────────────────────────────────────────
@@ -60,6 +60,19 @@ def t(lang: str, key: str, **kwargs) -> str:
     if kwargs:
         text = text.format(**kwargs)
     return text.rstrip("\n")
+
+
+def entries_option() -> dict:
+    """The `!config entries` entry: `single` files each message of a topic
+    room at once, `grouped` files what a person sends in a row as one entry.
+    `single` is the default for a room the archivist already posted in; a
+    new topic room is set to `grouped` when it is welcomed.
+
+        entries_option()["default"]   # "single"
+    """
+    return {"default": "single",
+            "describe": {value: {lang: t(lang, f"entries_{value}") for lang in MESSAGES}
+                         for value in ("single", "grouped")}}
 
 
 def language_option(household: str) -> dict:

@@ -1,0 +1,18 @@
+/* The frame of an entry (.entry, .entry-head, .entry-foot), one rule set for the topic page and the diary month, loaded before the page's own sheet. Each note is in full, with no box. ✦ beside the date marks the AI's text. */
+.entry { padding: 1rem 0 1.1rem; border-bottom: 1px solid var(--fs-border-light); }
+.entry:last-of-type { border-bottom: 0; }
+.entry-head { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--gray); }
+/* The name keeps its width: on a phone the date, kind and time beside it wrap instead of breaking the name. */
+.entry-who { flex-shrink: 0; font-weight: 600; color: var(--dark); }
+.entry-title { margin: 0.35rem 0 0.2rem; font-size: 1.15rem; }
+.entry-title a { color: var(--dark); text-decoration: none; }
+.entry-later { margin: 0.2rem 0; font-size: 0.85rem; color: var(--secondary); }
+.entry-text { overflow-wrap: anywhere; }
+.entry-text > :first-child { margin-top: 0.3rem; }
+.entry-foot { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.4rem 1rem; margin-top: 0.6rem; font-size: 0.9rem; }
+.entry-messages { min-width: 0; }
+.entry-messages[open] { flex: 1 1 100%; order: 2; }
+.show-messages { min-height: var(--tap); display: inline-flex; align-items: center; color: var(--secondary); cursor: pointer; }
+/* The link to the card sits at the foot's right end, small and grey like the head, because the title already links the card. The selector outranks the shared `a.internal`, which would make it dark and bold. */
+.entry-foot a.entry-card { margin-left: auto; min-height: var(--tap); display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; font-weight: 400; color: var(--gray); text-decoration: none; }
+.entry-foot a.entry-card:hover { text-decoration: underline; }

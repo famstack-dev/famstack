@@ -120,6 +120,7 @@ Optional, all convention-named:
 - **Ports:** declared in `stacklet.toml` (`port = 420xx`), bound in compose as `${PORT_BIND_IP:-0.0.0.0}:<host>:<container>`. Framework sets `PORT_BIND_IP` (0.0.0.0 in port mode, 127.0.0.1 in domain mode).
 - **Volumes:** bind mounts only, paths from env vars rendered by `[env.defaults]`. No named Docker volumes.
 - **Restart:** `unless-stopped` everywhere.
+- **Init:** a service whose image the stacklet builds and whose PID 1 is its own program sets `init: true`, because a git process that detaches is handed to PID 1 and stays a zombie until PID 1 reaps it.
 - **Watchtower label:** every container gets `com.centurylinklabs.watchtower.enable=${WATCHTOWER_ENABLE:-true}`.
 - **No `build:` in compose** unless `stacklet.toml` sets `build = true`.
 

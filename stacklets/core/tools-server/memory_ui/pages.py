@@ -122,6 +122,10 @@ async def open_card(ref: str, reads: Reads, *, now: datetime, language: str, pap
     if card is None:
         if where.status == 404 and (removal := await reads.removal(ref)):
             return await _gone(removal, reads, today=now.date(), language=language, framing=framing)
+        if where.status == 404 and (owner := await reads.owner(ref)):
+            names, frame = await asyncio.gather(reads.names(), framing())
+            line = words(language)["owner_line"].format(who=names.get(owner, owner.capitalize()))
+            return Answer(403, card_page.notice(line, frame=frame))
         if where.status != 404 and await never_set_up():
             return Answer(404, notices.not_set_up(language=language, frame=await framing()))
         said = words(language)["missing" if where.status == 404 else "unreachable"]

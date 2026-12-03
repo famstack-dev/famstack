@@ -69,7 +69,10 @@ from resolver import build_redirect  # noqa: E402
 
 
 # The cards a device may read, by their path in the brain, and their ids.
-_CARD_IDS = {"homer/gravel/topic.md": "topic-gravel", "homer/lists/gravel.md": "list-gravel"}
+_CARD_IDS = {
+    "homer/gravel/topic.md": "topic-gravel", "homer/lists/gravel.md": "list-gravel",
+    "family/quilt/topic.md": "topic-quilt", "family/lists/quilt.md": "list-quilt",
+}
 
 
 def _b(kind, *rest, docs="https://docs.home.tld", wiki="https://wiki.home.tld"):
@@ -90,11 +93,20 @@ class TestBuildRedirect:
     def test_docs_extra_segments(self):
         assert _b("docs", "1", "2") is None
 
-    def test_topic_shared(self):
+    def test_topic_shared_without_a_card_opens_the_wiki(self):
         assert _b("topic", "camping") == "https://wiki.home.tld/family/camping/about"
 
-    def test_topic_shared_by_its_bucket_stays_on_the_wiki(self):
+    def test_topic_shared_by_its_bucket_without_a_card_opens_the_wiki(self):
         assert _b("topic", "family", "camping") == "https://wiki.home.tld/family/camping/about"
+
+    def test_topic_shared(self):
+        assert _b("topic", "quilt") == "/memory/topic/topic-quilt"
+
+    def test_topic_shared_by_its_bucket(self):
+        assert _b("topic", "family", "quilt") == "/memory/topic/topic-quilt"
+
+    def test_topic_shared_todos_open_its_list(self):
+        assert _b("topic", "quilt", "todo") == "/card/list-quilt"
 
     def test_topic_todos(self):
         assert _b("topic", "camping", "todo") == "https://wiki.home.tld/family/lists/camping"

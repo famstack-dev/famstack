@@ -122,13 +122,14 @@ WORDS = {
                        "file": "File"},
         "full_text": "Full text", "loading_text": "Loading the full text…",
         "no_text": "The full text could not be read.",
-        "people": "People", "tags": "Tags", "wiki": "Read it in the wiki",
-        "history": "History", "loading": "Loading the history…", "show_all": "Show all",
+        "people": "People", "tags": "Tags", "wiki": "Read it in the wiki", "in_diary": "In the diary: {month} ›",
+        "history": "History", "loading": "Loading the history…", "show_all": "Show all", "show_less": "Show less",
         "details": "Details", "card_id": "Card", "lives": "Where it lives", "sources": "Sources",
         "nothing": "Nothing written here yet.",
         "unreachable": "The family memory does not answer. Is the memory stacklet running? "
                        "(stack up memory)",
         "missing": "No card has this address.",
+        "owner_line": "This card belongs to {who}.",
         "no_history": "The history could not be read.",
         # A removed card and a memory that is not set up (`notices.py`).
         "gone_title": "This card is gone", "gone_line": "{who} removed it on {day}.",
@@ -172,6 +173,7 @@ WORDS = {
         "something_wrong": "Something wrong?",
         "correct_line": "Reply in the thread of its notice in the room, for example: {example}. "
                         "famstack files the entry again.",
+        "to_read": "To read",
         "correct_example": "\u201c{start} \u2026 was wrong, it was \u2026\u201d",
         "correct_example_plain": "\u201cthe second line was wrong, it was \u2026\u201d",
         "list_kinds": {"todo": "To-do list", "checklist": "Checklist", "calendar": "Calendar list",
@@ -212,13 +214,16 @@ WORDS = {
                        "file": "Datei"},
         "full_text": "Volltext", "loading_text": "Volltext wird geladen…",
         "no_text": "Der Volltext ließ sich nicht lesen.",
-        "people": "Personen", "tags": "Schlagwörter", "wiki": "Im Wiki lesen",
-        "history": "Verlauf", "loading": "Verlauf wird geladen…", "show_all": "Alle anzeigen",
+        "people": "Personen", "tags": "Schlagwörter", "wiki": "Im Wiki lesen", "in_diary": "Im Tagebuch: {month} ›",
+        "history": "Verlauf", "loading": "Verlauf wird geladen…", "show_all": "Alle anzeigen", "show_less": "Weniger anzeigen",
         "details": "Details", "card_id": "Karte", "lives": "Wo sie liegt", "sources": "Quellen",
         "nothing": "Hier steht noch nichts.",
         "unreachable": "Das Familiengedächtnis antwortet nicht. Läuft das memory-Stacklet? "
                        "(stack up memory)",
         "missing": "Unter dieser Adresse gibt es keine Erinnerung.",
+        # "Karte", not "Erinnerung": the card can be a bookmark or a letter, and
+        # the line names whose it is, not what it holds.
+        "owner_line": "Diese Karte gehört {who}.",
         "no_history": "Der Verlauf ließ sich nicht lesen.",
         "gone_title": "Diese Erinnerung gibt es nicht mehr", "gone_line": "{who} hat sie am {day} entfernt.",
         "off_title": "Euer Familiengedächtnis ist noch nicht eingerichtet",
@@ -257,6 +262,7 @@ WORDS = {
         "something_wrong": "Stimmt etwas nicht?",
         "correct_line": "Antworte im Thread der Meldung im Raum, zum Beispiel: {example}. "
                         "famstack legt den Eintrag neu ab.",
+        "to_read": "Lesezeichen",
         "correct_example": "\u201e{start} \u2026 war falsch, es war \u2026\u201c",
         "correct_example_plain": "\u201edie zweite Zeile war falsch, es war \u2026\u201c",
         "list_kinds": {"todo": "To-do-Liste", "checklist": "Checkliste", "calendar": "Terminliste",

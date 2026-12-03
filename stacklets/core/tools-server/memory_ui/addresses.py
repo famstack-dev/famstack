@@ -148,6 +148,17 @@ def memory_page(kind: str = "", ref: str = "") -> str:
     return f"{MEMORY_PREFIX}/{kind}" + (f"/{_part(ref)}" if ref else "")
 
 
+def diary_month(month: str = "", entry: str = "") -> str:
+    """The family diary's page of `month` (`2026-11`), or its newest month's
+    with no month; `entry` (a card id) is the place on it.
+
+        >>> diary_month("2026-11", "diary-2f8c6d0e7b")
+        '/memory/diary/2026/11#diary-2f8c6d0e7b'
+    """
+    page = f"{memory_page('diary')}/{month[:4]}/{month[5:7]}" if month else memory_page("diary")
+    return f"{page}#{_part(entry)}" if entry else page
+
+
 def memory_search(query: str = "") -> str:
     """The memory's search, with `query` filled in when there is one.
 

@@ -19,7 +19,12 @@ Where each link lands:
     /go/diary/<entry id>        the card's page        /card/<card id>
     /go/docs/<n>                the document's card,   /card/<card id>
                                 else Paperless         <docs>/documents/<n>/details
-    /go/topic/camping[/todo]    the wiki               <wiki>/family/camping/about
+    /go/topic/diary             the diary's month      /memory/diary
+                                page (the newest month)
+    /go/topic/camping           the topic's memory     /memory/topic/<card id>
+                                page, else the wiki    <wiki>/family/camping/about
+    /go/topic/camping/todo      the list's page,       /card/<card id>
+                                else the wiki          <wiki>/family/lists/camping
     /go/topic/homer/gravel      the topic's memory     /memory/topic/<card id>
                                 page
     /go/topic/homer/gravel/todo the list's page        /card/<card id>
@@ -43,9 +48,11 @@ Paperless number, a list's name) needs a lookup to find the card. The
 lookup answers the card's id, so the link lands on the card's address in
 one redirect (`memory_ui.addresses.card_address`); a card without an id
 lands on its file path, which the page sends on. The pages compiled from
-many cards of the family (a shared topic) stay in the wiki, which compiles
-them. A list is one card, so its link lands on its page too, the family's list
-first and else a person's own of that name.
+many cards of the family stay in the wiki, which compiles them; a shared
+topic's link opens its memory page, and the wiki only when the folder has
+no topic card (or no list, for `todo`). A list is one card, so its link
+lands on its page too, the family's list first and else a person's own of
+that name.
 
 This module is the *pure* half: a logical path → a target. The HTTP layer
 (`server.py`) passes in the lookups (`stack.cards.lookup`) and the public
@@ -58,10 +65,16 @@ from __future__ import annotations
 
 from typing import Callable
 
-from memory_ui.addresses import card_address as address, memory_page, paperless_page
+from memory_ui.addresses import card_address as address, diary_month, memory_page, paperless_page
 from stack.cards import CARD_ID_FIELDS
 from stack.lists import LISTS_DIR
 from stack.vault import TOPIC_CARD
+
+# The Memories room's "Open the diary" link, posted into chat before the
+# diary had pages of its own. The name stays the link's, so those messages
+# still open; only a lone name is the diary, so the wiki's `family/diary`
+# folder and its todo leaf resolve as any shared topic does.
+DIARY_TOPIC = "diary"
 
 __all__ = ["resolve_topic_target", "build_redirect"]
 
@@ -126,8 +139,8 @@ def build_redirect(
 
     `find_card_id(path)` answers the card id of the card at a brain path,
     None when there is no card there or the device may not read it. A
-    person's own topic is found by it (`homer/gravel/topic.md`), and so is
-    its list. A person's page needs no lookup: its address is the slug.
+    topic is found by it (`homer/gravel/topic.md`, `family/quilt/topic.md`),
+    and so is its list. For a shared topic, None sends the link to the wiki. A person's page needs no lookup: its address is the slug.
 
         >>> build_redirect("docs", ["72"], docs_base="http://mac.lan:42020", wiki_base="",
         ...                shared_bucket="family", find_document=lambda n: "document-3f9a0c1b2d")
@@ -153,9 +166,14 @@ def build_redirect(
         return _person_page(rest)
     if kind != "topic":
         return None
+    if rest == [DIARY_TOPIC]:
+        return diary_month()
+    page = _topic_memory_page(rest, shared_bucket, find_card_id)
+    if page:
+        return page
     scope, _ = _split_leaf(rest)
     if len(scope) == 2 and scope[0] != shared_bucket:
-        return _own_topic_page(rest, find_card_id)
+        return None  # a person's own topic is never on the wiki
     target = resolve_topic_target(rest, shared_bucket=shared_bucket)
     return f"{wiki_base.rstrip('/')}/{target}" if target else None
 
@@ -175,18 +193,21 @@ def _person_page(segments: list[str]) -> str | None:
     return memory_page("person", scope[0])
 
 
-def _own_topic_page(segments: list[str],
-                    find_card_id: "Callable[[str], str | None] | None") -> str | None:
-    """`/topic/<member>/<slug>[/todo]` → the topic's memory page, or its list's card page.
+def _topic_memory_page(segments: list[str], shared_bucket: str,
+                       find_card_id: "Callable[[str], str | None] | None") -> str | None:
+    """`/topic/[<bucket>/]<slug>[/todo]` → the topic's memory page, or its list's card page.
 
-    The memory page takes the topic's card id, so the topic card
-    (`<member>/<slug>/topic.md`) is looked up; the todo leaf opens the list
-    named after the topic (`<member>/lists/<slug>.md`). None when there is
-    no card or the device may not read it.
+    A lone slug is a shared topic, so it is in the shared bucket; a pair
+    names the bucket (a member's own, or the shared one). The memory page
+    takes the topic's card id, so the topic card (`<bucket>/<slug>/topic.md`)
+    is looked up; the todo leaf opens the list named after the topic
+    (`<bucket>/lists/<slug>.md`). None when there is no card or the device
+    may not read it; the caller falls back to the wiki for a shared topic.
     """
-    (member, slug), page = _split_leaf(segments)
-    if find_card_id is None:
+    scope, page = _split_leaf(segments)
+    if find_card_id is None or not 1 <= len(scope) <= 2:
         return None
+    member, slug = (shared_bucket, scope[0]) if len(scope) == 1 else scope
     if page == "todos":
         card_id = find_card_id(f"{member}/{LISTS_DIR}/{slug}.md")
         return address(card_id) if card_id else None

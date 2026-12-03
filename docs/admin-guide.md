@@ -443,13 +443,21 @@ A **shared device** belongs to the household, for example the screen in the livi
 Every admin's phone rings when a device asks to join. famstack sends a message to the Server room that mentions each admin:
 
 ```
-A browser waits to join famstack: Chrome on a Mac, since 21:14, code K7MP-4XQD. If it belongs to the family: Allow it or dismiss it
-Or reply allow, only if this browser is in front of you and shows code K7MP-4XQD: it will be signed in as you and see what you may see. For someone else: allow as <name>. Not yours: dismiss.
+**A browser wants to join famstack**
+Chrome on a Mac, since 21:14, code **K7MP-4XQD**
+
+If it is you: Allow or dismiss it
+
+If it is someone from your family, reply to this message with the Reply function:
+- `allow as homer`
+- `allow as marge`
+- `allow as bart`
+- `allow as lisa`
 ```
 
-Tap **Allow it or dismiss it** on your own paired phone. The link opens **Devices waiting to join** on your own profile, with the browser, the time and the code. The tap alone allows nothing. Compare the code with the screen in front of you, or with what the family member tells you. Then tap the person, or **Shared**, under **Allow as**: the tap only chooses, and the page says whom the browser will be signed in as. Tap **Allow** to let the browser in, or **Dismiss** to end the request. Only an admin's paired device and the Mac show the waiting browsers.
+Tap **Allow or dismiss it** on your own paired phone. The link opens **Devices waiting to join** on your own profile, with the browser, the time and the code. The tap alone allows nothing. Compare the code with the screen in front of you, or with what the family member tells you. Then tap the person, or **Shared**, under **Allow as**: the tap only chooses, and the page says whom the browser will be signed in as. Tap **Allow** to let the browser in, or **Dismiss** to end the request. Only an admin's paired device and the Mac show the waiting browsers.
 
-If you have no paired device yet, allow the browser from the Server room. Reply to the message with one of these words:
+If you have no paired device yet, allow the browser from the Server room. The message lists a line `allow as <person>` for each person. Reply to it with one of these lines. A reply `allow` and a reply `dismiss` work too, although the message does not list them:
 
 | Reply | The browser becomes |
 |---|---|
@@ -1088,6 +1096,16 @@ Each `./stack up memory` adds a file for every account in `users.toml` that has 
 
 **The family diary.** Everything posted in the Memories room becomes a diary entry. What one person sends in one go is one entry: a pause of 5 minutes, or a message "--", starts the next. A reply in an entry's thread adds to it. An entry already on a card keeps its messages; a later run never regroups it. A go that has not ended when the curator runs (no pause of 5 minutes yet, no "--") is filed on the next run. Each night the curator transcribes the new recordings, has the AI read each entry (a title, a summary, the people, topics from the ontology, facts), writes one card per entry to the vault under `family/diary/entries/`, and rebuilds the diary pages in the wiki from those cards. At 07:30 local time the archivist posts each new card as a quiet notice in the thread under its memory; the first time, one notice in the room says how to correct a card, and after two weeks without a new memory one notice invites the next, once per quiet stretch (`diary_job_at` in the archivist's `bot.toml` sets the time; it catches up after a night the Mac slept through). A family member corrects a card by replying in its thread, typed or spoken; the correction is committed to the vault under their name, and a corrected or hand-edited card is never overwritten by a later run. The archivist says nothing else in the Memories room. The user guide has the family's side: [The Memories room](user-guide.md#the-memories-room).
 
+**Where the AI's texts on the memory pages are kept.** The curator writes a short text for some pages, such as the top of a diary month. It keeps these texts in `~/famstack-data/memory/aibox/boxes.json`. Forgejo holds no copy, because the folder is outside the family's memory. Deleting the memory's data folder deletes the texts, and the curator then writes them again. No diary entry is lost.
+
+**Notes of several messages in a topic room or a person's own room.** The archivist can file what one person sends in one go in a topic room as one note. A new topic room starts with `!config entries grouped`: the archivist sets it when it greets the room. A person's own room (one person, no topic) starts with `!config entries single` and takes the same setting. A room with several people and no topic refuses it. A topic room from before keeps filing each message on its own until a member sends `!config entries grouped`. A member turns it off for one room with `!config entries single`. With `topic_window_minutes = 0`, no room starts grouped. A group that is still open when a room goes back to `single` is filed once. One setting in the archivist's `bot.toml` sets the pause for every room:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `topic_window_minutes` | `30` | The pause after a person's last message that closes the group. A message "--" closes it earlier. With `0`, each message is its own note. |
+
+Run `./stack restart core` after you change a setting. The user guide has the family's side.
+
 **Renaming a topic.** The archivist names a topic after its room. For example, the room "Thema: Nähprojekte" makes the folder `nahprojekte`. To give the topic another id and title, run:
 
 ```bash
@@ -1097,7 +1115,7 @@ Each `./stack up memory` adds a file for every account in `users.toml` that has 
 - The title is optional. Without it, the topic keeps its title.
 - The command moves the topic's folder, its list and the list's archive in one commit. Every card of the bucket that had the old id gets the new id.
 - The topic room continues to work. The archivist files into the new folder, and the agent knows the room's topic.
-- `--bucket homer` renames a topic of Homer's own. Its list and the list's archive are in the family's lists, and they move with it. If the family has its own topic with the same id, the list stays with the family's topic. `--dry-run` shows the change and writes nothing.
+- `--bucket homer` renames a topic of Homer's own. Its list and the list's archive are in Homer's own lists (`homer/lists/`), and they move with it. A list of the family's with the same id stays with the family. `--dry-run` shows the change and writes nothing.
 - The command lists the links into the old folder that people wrote by hand. Correct these links yourself, because the command does not change text that people wrote.
 
 | | |
@@ -2085,6 +2103,8 @@ To go back to an older snapshot, name it: `./stack rollback 2026-11-01T0900Z`. T
 
 The rollback does not restore the configuration. A password, a paired phone or a person added since the snapshot
 stays.
+The snapshot keeps a copy of the configuration in `~/famstack-data/.snapshots/<snapshot>/stack/`. To use an old
+setting again, copy it from there by hand.
 
 A host stacklet, such as `ai`, gets its data folder back. Its Homebrew packages and its LaunchAgents stay as they are,
 because they are outside the data folder.

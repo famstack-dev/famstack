@@ -54,12 +54,11 @@ __all__ = ["card_looking", "open_card", "no_card"]
 
 
 async def card_looking(request: Request) -> Looking:
-    """Who looks at a card's page, as the gate found them. The family is
-    asked of the host only for the Mac's address, whose header and topics
-    are the admin's (`looking.py`); a person's phone names its person, and
-    a household device's frame names no one, so neither asks the host."""
+    """Who looks at a card's page, as the gate found them, with the family:
+    the Mac's header and topics are the admin's (`looking.py`), and its order
+    gives each person a colour."""
     looking = devices.who(request)
-    family = await devices.host.family() if looking.kind == "mac" else None
+    family = await devices.host.family()
     return Looking(looking.kind, looking.person, family)
 
 

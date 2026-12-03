@@ -38,13 +38,16 @@ from collections.abc import Callable
 from datetime import date
 from math import ceil
 
+from ..aibox import BoxStore
 from ..graph import Card, Graph
 from .items import item, listed
+from .diary_view import diary_view
 from .scope import (KINDS, Person, document_kind, entries, in_topic, is_about, own_folder, person_of,
                     sender_of, sent_by, topic_of)
 from .sections import (ListCard, changed, documents, lists_of, open_lists, people, senders, topics,
                        up_next)
 from .tally import counts, links
+from .timeline import is_month
 from .topic_view import topic_view
 
 __all__ = ["NoSuchPage", "overview"]
@@ -60,7 +63,7 @@ class NoSuchPage(LookupError):
 
 
 def overview(graph: Graph, view: str, *, audience: frozenset[str] | None, today: date,
-             part: int = 1) -> dict:
+             part: int = 1, boxes: Callable[[], BoxStore] | None = None) -> dict:
     """The sections of the page `view` names, from the cards of `graph`.
 
     `graph` holds only what `audience` may read (`load_graph(audience=...)`);
@@ -71,7 +74,8 @@ def overview(graph: Graph, view: str, *, audience: frozenset[str] | None, today:
     as the package's docstring describes; raises `NoSuchPage` for a view
     that is no page, or names something the graph does not hold. `part`
     picks the part of a page of one list; any part but 1 of another page,
-    and a part past the list, raises `NoSuchPage` too.
+    and a part past the list, raises `NoSuchPage` too. `boxes` opens the
+    store of the AI's kept texts, which only the diary's month reads.
 
     Example: `overview(graph, "person/bart", ...)` for Marge answers Bart's
     person, up next, lists, topics, what changed, documents, cards, links
@@ -82,6 +86,8 @@ def overview(graph: Graph, view: str, *, audience: frozenset[str] | None, today:
         sections = _LISTS[kind](graph, about, audience, today, part)
     elif part != 1 or kind not in _VIEWS:
         raise NoSuchPage(f"no page {view!r} part {part}")
+    elif kind == "diary":
+        sections = _diary(graph, about, audience, today, boxes)
     else:
         sections = _VIEWS[kind](graph, about, audience, today)
     return {"view": view, "today": today.isoformat(), "total": sum(sections["counts"].values()),
@@ -250,6 +256,18 @@ def _senders(graph: Graph, about: str, audience: frozenset[str] | None, today: d
     return {"senders": senders(graph, docs), "counts": counts(docs)}
 
 
+def _diary(graph: Graph, about: str, audience: frozenset[str] | None, today: date,
+           boxes: Callable[[], BoxStore] | None = None) -> dict:
+    """The family diary: one month (`diary/2026-11`, the newest with an entry
+    for `diary`), its entries in full, the counts of every month and the
+    month's AI box. A name that is no month is no page; a month with no
+    entry is one."""
+    if about and not is_month(about):
+        raise NoSuchPage(f"no diary month {about!r}")
+    cards = [c for c in entries(graph) if c.type == "diary"]
+    return diary_view(cards, about, boxes)
+
+
 def _everything(graph: Graph, about: str, audience: frozenset[str] | None, today: date) -> dict:
     """The menu's "Everything": each kind of card the audience has cards
     of, in the order of `KINDS`, with its count, and how many senders
@@ -284,7 +302,7 @@ def _part(cards: list[Card], part: int) -> dict:
 # The pages of a few of many things, and the pages with a long list of
 # cards, whose list comes in parts.
 _VIEWS: dict[str, Callable[[Graph, str, frozenset[str] | None, date], dict]] = {
-    "me": _me, "family": _family, "senders": _senders, "everything": _everything,
+    "me": _me, "family": _family, "senders": _senders, "everything": _everything, "diary": _diary,
 }
 _LISTS: dict[str, Callable[[Graph, str, frozenset[str] | None, date, int], dict]] = {
     "person": _person, "topic": _topic, "sender": _sender, "documents": _documents, "kind": _kind,

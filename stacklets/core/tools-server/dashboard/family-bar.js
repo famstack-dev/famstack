@@ -62,7 +62,7 @@ async function start() {
 
 /** Draw the pills for `family` (as the API answers it) and greet. */
 function draw(family) {
-  const people = family.people.map((p, i) => ({ ...p, name: firstName(p.name), tone: i }));
+  const people = family.people.map((p) => ({ ...p, name: firstName(p.name) }));
   const looking = lookingId();
   const me = people.some((p) => p.id === looking) ? looking : null;
   const bar = barElement(family);

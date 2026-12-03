@@ -33,6 +33,7 @@ from access import DASHBOARD_PREFIX
 from devices import host, joining
 from devices.sign_in import own_password
 from devices.who import who
+import person_tone
 from stack import clock
 
 from .sees import Sees, sees
@@ -56,7 +57,8 @@ class Profile:
     wait to join) is; None when the host API could not list them, so the
     page says so instead of "no device yet". `this` is the id of the device that looks, "" on the
     Mac and a shared device. `password` is the person's own password, on
-    their own device only.
+    their own device only. `tone` is their avatar colour, their place in
+    the family list (`person_tone`).
 
         Profile(person=HOMER, relation="partner", sees=..., today=date(2026, 11, 20))
     """
@@ -69,6 +71,7 @@ class Profile:
     waiting: list[dict] = field(default_factory=list)
     this: str = ""
     password: str | None = None
+    tone: str = person_tone.MACHINE
 
     @property
     def id(self) -> str:
@@ -96,7 +99,7 @@ async def profile_of(request: Request, person_id: str, *, language: str) -> Prof
     return Profile(
         person=person,
         relation=family_view.kin(viewer, person, (family or {}).get("people", []), language),
-        sees=shown, today=today,
+        sees=shown, today=today, tone=person_tone.tone(person_tone.tones(family), person_id),
         devices=await _devices_of(person_id, today) if shown.devices else [],
         waiting=joining.waiting_list() if shown.waiting else [],
         this=looking.device.id if looking.device else "",
@@ -114,7 +117,7 @@ def answer(profile: Profile) -> dict:
     """
     shown = profile.sees
     listed = profile.devices if shown.devices else None
-    said = {"id": profile.id, "name": profile.person.get("name", ""),
+    said = {"id": profile.id, "name": profile.person.get("name", ""), "tone": profile.tone,
             "relation": profile.relation[:1].upper() + profile.relation[1:],
             "admin": profile.person.get("role") == "admin",
             "memory": f"/memory/person/{profile.id}", "profile": address(profile.id),

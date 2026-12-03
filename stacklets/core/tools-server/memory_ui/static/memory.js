@@ -54,6 +54,29 @@ document.addEventListener("click", (event) => {
   button.remove();
 });
 
+// ---- A long quote under Sources ----
+
+// The server wraps a long quote as <div class="quoteclip" data-more="Show all"
+// data-less="Show less"> (memory_ui/sources_clip.py). Here it is cut to its
+// first lines, faded out, with a button that unfolds it. Without this script
+// the quote shows in full.
+document.querySelectorAll(".quoteclip").forEach((clip) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "quoteclip-toggle";
+  button.textContent = clip.dataset.more;
+  button.addEventListener("click", () => {
+    const open = clip.classList.toggle("open");
+    button.textContent = open ? clip.dataset.less : clip.dataset.more;
+  });
+  clip.classList.add("clipped");
+  if (clip.scrollHeight <= clip.clientHeight + 1) {   // nothing is hidden: no button
+    clip.classList.remove("clipped");
+    return;
+  }
+  clip.after(button);
+});
+
 // ---- A diary entry's photos: the mosaic and one photo full size ----
 
 // A swipe shorter than this is a tap.

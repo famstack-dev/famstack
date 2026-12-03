@@ -468,6 +468,12 @@ Bot passwords are declared in the stacklet's `[env].generate` (e.g.
 `"ARCHIVIST_BOT_PASSWORD"` in `docs/stacklet.toml`). The bot runner reads
 passwords from `.stack/secrets.toml` on startup.
 
+The archivist's `[settings]` for topic rooms. The room option `!config entries` (`single` by default, or `grouped`) turns the notes of several messages on for one room. Each message is filed on its own when it is `single`.
+
+| Setting | Default | Description |
+|---|---|---|
+| `topic_window_minutes` | `30` | The pause after a person's last message that closes the group. A message "--" closes it earlier. `0` makes each message its own note. |
+
 ### The room of a message, and per-room settings
 
 A handler gets the room a message came from as a `RoomContext`
@@ -1941,6 +1947,19 @@ This makes the data directory discoverable and consistent:
 
 Named Docker volumes are avoided. Bind mounts are explicit, visible in
 the filesystem, and easy to back up.
+
+### Init
+
+```yaml
+init: true
+```
+
+Set `init: true` on each service whose image the stacklet builds and whose
+PID 1 is a program of the stacklet or a third-party runtime. Docker then
+runs a small init as PID 1. A process that detaches, such as `git`
+maintenance, is handed to PID 1 when its parent exits. Without an init, it
+stays a zombie, and enough of them fill the host's process limit.
+`tests/unit/framework/test_compose_init.py` checks the rule.
 
 ### Auto-Updates (Watchtower)
 

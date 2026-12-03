@@ -28,6 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import family_view
+import person_tone
 from memory_ui.reads import Reads
 
 __all__ = ["Looking", "view_of", "mine", "own_topics", "device_person"]
@@ -46,6 +47,11 @@ class Looking:
     kind: str
     person: str = ""
     family: dict | None = None
+
+    @property
+    def tones(self) -> dict[str, str]:
+        """Each person's avatar tone (`person_tone.tones`); empty when the family is not known."""
+        return person_tone.tones(self.family)
 
 
 def view_of(looking: Looking) -> str:
@@ -81,11 +87,13 @@ async def own_topics(reads: Reads, looking: Looking) -> list[dict]:
     return (answer or {}).get("topics", [])
 
 
-def device_person(looking: Looking, names: dict[str, str]) -> tuple[str, str] | None:
+def device_person(looking: Looking, names: dict[str, str]) -> tuple[str, str, str] | None:
     """The person the device is paired to, or the admin on the Mac's
-    address, as (id, first name); None for a household device."""
+    address, as (id, first name, avatar tone); None for a household device."""
     person_id = _person_of(looking)
-    return (person_id, family_name(person_id, names, looking)) if person_id else None
+    if not person_id:
+        return None
+    return person_id, family_name(person_id, names, looking), person_tone.tone(looking.tones, person_id)
 
 
 def family_name(person_id: str, names: dict[str, str], looking: Looking) -> str:

@@ -38,6 +38,11 @@ const GREETING_MS = 1400;
 // The languages the stack speaks (stack.family.LANGUAGES).
 const SPOKEN = ["en", "de"];
 // A domain name, as stack.family.HOSTNAME checks it.
+// The number of avatar colours (`person_tone.TONES`): the people typed so far
+// have no list on the server yet, so each takes its place in the typed order,
+// wrapped as the server wraps it.
+const TONES = 7;
+
 const HOSTNAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 const data = JSON.parse(document.getElementById("fs-page-data").textContent);
@@ -163,7 +168,7 @@ function drawPeople() {
   const { people, editor } = parts;
   people.replaceChildren(...draft.people.map((person, i) => {
     const label = (i === 0 ? `${W.setup.you} · ` : "") + kin(null, person, draft.people);
-    const button = pill({ ...person, tone: i }, { label, you: editing === person.id });
+    const button = pill({ ...person, tone: i % TONES }, { label, you: editing === person.id });
     button.setAttribute("aria-expanded", String(editing === person.id));
     button.addEventListener("click", () => {
       editing = editing === person.id ? null : person.id;

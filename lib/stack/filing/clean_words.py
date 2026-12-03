@@ -37,6 +37,10 @@ A rebuild is not refused for its wording (ADR-018 §7).
     ...      corrections="Marge: budget is 250 now")
     ('Budget: at most 250. Ask Homer.', '')
 
+A pasted text keeps the headings it had (`below_the_card` moves them to
+level 3 and lower, where no reader of the card takes them for its own). A
+heading the text did not have is refused.
+
 The module holds pure functions and has no I/O.
 """
 
@@ -69,8 +73,16 @@ _LEAD = " \t-*•\"'(["
 _SENTENCE_END = ".!?:\n"
 # The card file ends with the words as a quote and the replies under a
 # heading. Both are read back from those lines. A clean version with a
-# heading or a quote line is refused, because it would be read as one.
-_STRUCTURE = re.compile(r"^\s*[#>]", re.MULTILINE)
+# quote line is refused, because it would be read as one.
+_QUOTE = re.compile(r"^\s*>", re.MULTILINE)
+# The card's readers take a heading of level 1 for the title and one of level
+# 2 for a section (`## Sources`). A heading of level 3 or lower is never read
+# as the card's own, so a text's own headings sit there.
+# CommonMark allows up to three spaces before the marks.
+_HEADING = re.compile(r"^[ ]{0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$")
+# A line inside a fenced code block is code, whatever it starts with.
+_FENCE = re.compile(r"^[ ]{0,3}(```|~~~)")
+_HIGHEST_LEVEL = 3
 
 
 def is_cleanable(words: str) -> bool:
@@ -96,10 +108,10 @@ def kept(words: str, clean: str, *, corrections: str = "") -> tuple[str, str]:
     clean = (clean or "").strip()
     if not clean or same_words(words, clean):
         return "", ""
-    if _STRUCTURE.search(clean):
-        return "", "has a heading or a quote, which the card's own would take it for"
+    if why := _structure_problem(words, clean, corrections):
+        return "", why
     found = problems(words, clean, corrections=corrections)
-    return ("", "; ".join(found)) if found else (clean, "")
+    return ("", "; ".join(found)) if found else (below_the_card(clean), "")
 
 
 def starting_point(words: str, answered: str) -> str:
@@ -143,12 +155,12 @@ def kept_rebuilt(words: str, clean: str, *, events: str) -> tuple[str, str]:
     clean = (clean or "").strip()
     if not clean:
         return "", "is empty"
-    if _STRUCTURE.search(clean):
-        return "", "has a heading or a quote, which the card's own would take it for"
+    if why := _structure_problem(words, clean, events):
+        return "", why
     found = rebuild_problems(words, clean, events=events)
     if found:
         return "", "; ".join(found)
-    return ("", "") if same_words(words, clean) else (clean, "")
+    return ("", "") if same_words(words, clean) else (below_the_card(clean), "")
 
 
 def rebuild_problems(words: str, clean: str, *, events: str) -> list[str]:
@@ -176,6 +188,58 @@ def rebuild_problems(words: str, clean: str, *, events: str) -> list[str]:
     added = [n for n in dict.fromkeys(_numbers(clean))
              if not _has(words, n) and not _has(events, n)]
     return [*(f"lost {t}" for t in lost), *(f"added {n}" for n in added)]
+
+
+def below_the_card(clean: str) -> str:
+    r"""`clean` with its headings moved so the highest is at level 3.
+
+    Moving is idempotent: a text whose highest heading is at level 3 or
+    lower stays as it is, so a rebuild of a filed text does not move it
+    again. Levels stay in order, to at most level 6: past it, deeper
+    levels merge into level 6. A line in a fenced code block is not a
+    heading and stays as it is.
+
+        >>> below_the_card("# Plan\n\n## Packing\n\n- Towels")
+        '### Plan\n\n#### Packing\n\n- Towels'
+        >>> below_the_card("### Plan")
+        '### Plan'
+    """
+    lines = clean.split("\n")
+    found = list(_headings(lines))
+    shift = max(0, _HIGHEST_LEVEL - min((m.group(1).__len__() for _, m in found), default=_HIGHEST_LEVEL))
+    if not shift:
+        return clean
+    for at, m in found:
+        marks = len(m.group(1))
+        lines[at] = lines[at].replace("#" * marks, "#" * min(6, marks + shift), 1)
+    return "\n".join(lines)
+
+
+def _headings(lines: list[str]):
+    """Each heading line outside a fenced code block, as (line index, match)."""
+    fence = ""
+    for at, line in enumerate(lines):
+        if opening := _FENCE.match(line):
+            fence = "" if fence == opening.group(1) else (fence or opening.group(1))
+        elif not fence and (m := _HEADING.match(line)):
+            yield at, m
+
+
+def _structure_problem(words: str, clean: str, extra: str) -> str:
+    """Why `clean` has a line that the card would read as its own, or "".
+
+    A quote line is refused. A heading is kept only when the words (or
+    their corrections and edits, `extra`) had it.
+    """
+    if _QUOTE.search(clean):
+        return "has a quote line, which the card's own would take it for"
+    allowed = {_heading_text(m) for text in (words, extra) for _, m in _headings(text.split("\n"))}
+    new = [m.group(2) for _, m in _headings(clean.split("\n")) if _heading_text(m) not in allowed]
+    return f"has a heading the note did not have: {new[0]}" if new else ""
+
+
+def _heading_text(m: re.Match) -> str:
+    return " ".join(m.group(2).casefold().split())
 
 
 def same_words(words: str, clean: str) -> bool:

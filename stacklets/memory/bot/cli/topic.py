@@ -16,23 +16,21 @@ what moves where, and the links it leaves alone.
     planned.changes     # every put and remove, made from the versions read
     planned.moved       # [(old path, new path), ...]
     planned.left        # [(card, link)]: links into the old folder it did not rewrite
-    planned.kept        # a list left with another bucket's topic of the same id, or ""
 
 What a topic of a bucket is:
 
 - its folder `<bucket>/<id>/`, with its card `topic.md` and what was filed
   into it; every file moves, and the card keeps its `card_id`;
-- its list and the list's archive, which live in the shared bucket for
-  every topic, a personal one too (the archivist starts them there):
-  `<shared>/lists/<id>.md` and `<shared>/lists/archive/<id>/`. They move,
+- its list and the list's archive, in the same bucket as the topic (the
+  archivist starts a topic's list in the topic's own bucket):
+  `<bucket>/lists/<id>.md` and `<bucket>/lists/archive/<id>/`. They move,
   the list's `topics` carry the new id, and every list item that links a
   moved card links its new path (`stack.lists.relink`);
 - its id in the `tags` of the bucket's cards and the `topics` of its lists.
 
-A topic whose id another bucket's topic also has shares its list with
-that topic. The list stays then, with the other topic, and `kept` names
-it. Any list of the shared bucket whose items link a moved card, a kept
-one too, links the card's new path.
+A list of the shared bucket is never a personal topic's, also when it has
+the same id: it stays as it is. Any list of the shared bucket whose items
+link a moved card links the card's new path.
 
 The topic card gets the new title, when one is given, and lists the old id
 in `former_topic_ids`. That is how a room bound to the old id, or named the
@@ -99,7 +97,6 @@ class Planned:
     moved: list[tuple[str, str]] = field(default_factory=list)
     changed: list[str] = field(default_factory=list)
     left: list[tuple[str, str]] = field(default_factory=list)
-    kept: str = ""
 
 
 # ── The command ──────────────────────────────────────────────────────────
@@ -121,8 +118,7 @@ async def run(llm, argv: list[str]) -> int:
                        ontology_topics=_ontology_topics(everything.get("ontology.toml")))
         report = {"ok": True, "committed": False, "bucket": bucket, "old": old, "new": new,
                   "moved": [list(m) for m in planned.moved], "changed": planned.changed,
-                  "links_left": [{"path": p, "link": link} for p, link in planned.left],
-                  "list_kept": planned.kept}
+                  "links_left": [{"path": p, "link": link} for p, link in planned.left]}
         if dry_run:
             return _report(report)
         written = memory.commit(planned.changes, by=MEMORY_BOT, kind="rename",
@@ -176,7 +172,7 @@ def plan(memory: Mapping[str, File], *, bucket: str, old: str, new: str, title: 
     """The rename of topic `old` in `bucket` to `new`, from the memory's files by path.
 
     `title` is the topic's new title, "" to keep it. `shared` is the shared
-    bucket, where every topic's list lives; `bucket` when not given. The
+    bucket, whose lists follow the moved cards; `bucket` when not given. The
     files outside the rename are read only to name the links into the old
     folder that stay as they are. `ontology_topics` are the ontology's
     topic ids, which the classifier tags documents with and a rename leaves
@@ -186,16 +182,10 @@ def plan(memory: Mapping[str, File], *, bucket: str, old: str, new: str, title: 
     shared = shared or bucket
     _check(memory, bucket=bucket, shared=shared, old=old, new=new,
            ontology_topics=ontology_topics)
-    moves = _Moves(bucket, shared, old, new)
+    moves = _Moves(bucket, old, new)
     planned = Planned()
+    # The topic's list and archive are under `<bucket>/` too, so they are here.
     files = {p: f for p, f in memory.items() if p.startswith(f"{bucket}/")}
-    if shared != bucket:
-        topic_list = {p: f for p, f in memory.items() if moves.list_of(p)}
-        others = {p.split("/", 1)[0] for p in memory if "/" in p} - {bucket}
-        if topic_list and any(_has_folder(memory, other, old) for other in others):
-            planned.kept = list_path(old, bucket=shared)
-        else:
-            files.update(topic_list)
     texts: dict[str, str] = {}
     targets = {o: n for o, n in ((p, moves.of(p)) for p in files) if n and o.endswith(".md")}
     for path, file in sorted(files.items()):
@@ -208,7 +198,7 @@ def plan(memory: Mapping[str, File], *, bucket: str, old: str, new: str, title: 
         elif text != file.text:
             planned.changed.append(path)
             planned.changes.append(put(path, text, base=file.version))
-    # The shared bucket's other lists, a kept one among them: their items
+    # The shared bucket's lists, one of the same id among them: their items
     # follow the moved cards, and nothing else in them changes.
     for path, file in sorted(memory.items()):
         if path in files or not path.startswith(f"{shared}/{LISTS_DIR}/"):
@@ -255,27 +245,37 @@ def _check(memory: Mapping[str, File], *, bucket: str, shared: str, old: str, ne
                           "under an id of their own")
     # A list in the shared bucket alone is a topic of the shared bucket:
     # nothing says which person's it would be.
-    if not (_has_folder(memory, bucket, old)
-            or bucket == shared and list_path(old, bucket=shared) in memory):
+    # has_folder: the topic has its card in the bucket, or a record filed into its folder.
+    folder = f"{bucket}/{old}/"
+    has_folder = (topic_card_path(bucket, old) in memory
+                  or any(p.startswith(f"{folder}{kind}/") for p in memory for kind in CAPTURE_FOLDERS))
+    if not (has_folder or bucket == shared and list_path(old, bucket=shared) in memory):
         raise Refusal(f"{bucket} has no topic {old!r}: no topic card {bucket}/{old}/{TOPIC_CARD}, "
                       f"nothing filed in {bucket}/{old}/"
                       + (f" and no list {list_path(old, bucket=shared)}" if bucket == shared else ""))
-    if _held(memory, bucket, shared, new):
-        raise Refusal(f"{new!r} is taken: a folder {bucket}/{new}/, or the list "
-                      f"{list_path(new, bucket=shared)} or its archive, is there already")
+    if _held(memory, bucket, new):
+        raise Refusal(f"{new!r} is taken: a folder {bucket}/{new}/, the list "
+                      f"{list_path(new, bucket=bucket)} or its archive, or a list "
+                      f"*/{LISTS_DIR}/{new}.md in another folder is there already")
 
 
-def _has_folder(memory: Mapping[str, File], bucket: str, topic: str) -> bool:
-    """Whether `topic` has its folder in `bucket`: its card, or a record filed into it."""
-    folder = f"{bucket}/{topic}/"
-    return topic_card_path(bucket, topic) in memory \
-        or any(p.startswith(f"{folder}{kind}/") for p in memory for kind in CAPTURE_FOLDERS)
+def _held(memory: Mapping[str, File], bucket: str, topic: str) -> bool:
+    """Whether a rename onto `topic` would meet a file: in its folder, its list or
+    the archive, or a list of its name in any folder.
+
+    SAFETY: a list's name is unique over every folder, as the list command's
+    `create` and the archivist require: "add to the camping list" names a
+    list by its name alone, so a second camping list could put a person's
+    private to-do on the family's list.
+    """
+    return any(p.startswith(f"{bucket}/{topic}/") or p.startswith(_archive(bucket, topic))
+               or _is_list_named(p, topic) for p in memory)
 
 
-def _held(memory: Mapping[str, File], bucket: str, shared: str, topic: str) -> bool:
-    """Whether a rename onto `topic` would meet a file: in its folder, its list or the archive."""
-    return any(p.startswith(f"{bucket}/{topic}/") or p.startswith(_archive(shared, topic))
-               for p in memory) or list_path(topic, bucket=shared) in memory
+def _is_list_named(path: str, topic: str) -> bool:
+    """Whether `path` is `<folder>/lists/<topic>.md`, a list of that name in any folder."""
+    folder, _, rest = path.partition("/")
+    return bool(folder) and rest == f"{LISTS_DIR}/{topic}.md"
 
 
 def _archive(bucket: str, topic: str) -> str:
@@ -283,13 +283,13 @@ def _archive(bucket: str, topic: str) -> str:
 
 
 class _Moves:
-    """Where each file of the topic goes: its folder in `bucket`, its list
-    and the list's archive in the shared bucket."""
+    """Where each file of the topic goes: its folder, its list and the
+    list's archive, all in `bucket`."""
 
-    def __init__(self, bucket: str, shared: str, old: str, new: str):
+    def __init__(self, bucket: str, old: str, new: str):
         self._folder = (f"{bucket}/{old}/", f"{bucket}/{new}/")
-        self._archive = (_archive(shared, old), _archive(shared, new))
-        self._list = (list_path(old, bucket=shared), list_path(new, bucket=shared))
+        self._archive = (_archive(bucket, old), _archive(bucket, new))
+        self._list = (list_path(old, bucket=bucket), list_path(new, bucket=bucket))
 
     def list_of(self, path: str) -> str:
         """The new path of `path` when it is the topic's list or of its archive; else ""."""

@@ -6,10 +6,12 @@ it mentions, written on the host from fields only.
 
     waits(root, {"browser": "Chrome", "system": "Mac", "code": "K7MP4XQD", "since": "21:14"},
           home="http://simpson.local:42000")
-    # {"text": "A browser waits to join famstack: Chrome on a Mac, since 21:14,
-    #           code K7MP-4XQD. If it belongs to the family: Allow it or dismiss it
-    #           (http://simpson.local:42000/dashboard/me#waiting)",
-    #  "html": "... <a href=\"http://...\">Allow it or dismiss it</a>", "mentions": ["homer"],
+    # {"text": "**A browser wants to join famstack**\nChrome on a Mac, since 21:14, code **K7MP-4XQD**\n\n
+    #           If it is you: Allow or dismiss it (http://simpson.local:42000/dashboard/me#waiting)\n\n
+    #           If it is someone from your family, reply to this message with the Reply function:\n
+    #           - `allow as homer`\n- `allow as marge`",
+    #  "html": "<strong>A browser wants ...</strong><br />... <a href=\"http://...\">Allow or dismiss it</a>
+    #           ... <ul><li><code>allow as homer</code></li></ul>", "mentions": ["homer"],
     #  "event": {"source": "core", "type": "device.waits", "data": {"code": "K7MP4XQD"}, ...}}
 
 Every admin hears of every new device: a browser that waits to join, and
@@ -37,12 +39,15 @@ Mac sees waiting browsers on a profile, so a forwarded message shows
 nobody else a code. The tap on the link allows nothing: the page does.
 
 An admin without a paired device allows from the room instead: the notice
-says to reply `allow` (or `allow as <name>`) to it, and the stacker bot
-then runs `stack devices allow` with the notice's code. The code reaches
-the bot in the notice's famstack envelope (`event`, type `device.waits`,
-sent with `stack messages send --event`), not in its text: the bot trusts
-the envelope only on a message the stack's own account sent, so a message
-someone else wrote, or a copy of the notice, allows nothing.
+lists `allow as <person>` for another person's device. A reply `allow` or
+`dismiss` works too, and the link covers both. The stacker bot then runs
+`stack devices allow` with the notice's code. The notice lists every person, the admins too, because
+one notice goes to every admin and each reads it as their own. The code
+reaches the bot in the notice's famstack envelope (`event`, type
+`device.waits`, sent with `stack messages send --event`), not in its
+text: the bot trusts the envelope only on a message the stack's own
+account sent, so a message someone else wrote, or a copy of the notice,
+allows nothing.
 
 What it does not do: send the message (the command does, with `stack
 messages send`), or count notices: at most one "waits" in 10 minutes is
@@ -82,12 +87,13 @@ _SYSTEMS_DE = {"Mac": "auf einem Mac", "Windows": "unter Windows", "Linux": "unt
 _WORDS = {
     "en": {
         "a_browser": "A browser", "systems": SYSTEMS,
-        "waits": ("A browser waits to join famstack: {device}, since {since}, code {code}. "
-                  "If it belongs to the family:"),
-        "allow": "Allow it or dismiss it",
-        "reply": ("Or reply allow, only if this browser is in front of you and shows code {code}: "
-                  "it will be signed in as you and see what you may see. "
-                  "For someone else: allow as <name>. Not yours: dismiss."),
+        "headline": "A browser wants to join famstack",
+        "detail": "{device}, since {since}, code {code}",
+        "summary": "A browser wants to join famstack: {device}, since {since}, code {code}.",
+        "allow": "Allow or dismiss it",
+        "you": "If it is you: ",
+        "others": ("If it is someone from your family, reply to this message with the Reply "
+                   "function:"),
         "allowed_from": "allowed from {by}'s {device}",
         "shared_by": "{by} added a shared device, {source}.",
         "own_by": "{by} added a device: {device}, {source}.",
@@ -98,12 +104,13 @@ _WORDS = {
     },
     "de": {
         "a_browser": "Ein Browser", "systems": _SYSTEMS_DE,
-        "waits": ("Ein Browser möchte zu famstack: {device}, seit {since}, Code {code}. "
-                  "Wenn er zur Familie gehört:"),
+        "headline": "Ein Browser möchte sich bei famstack anmelden",
+        "detail": "{device}, seit {since}, Code {code}",
+        "summary": "Ein Browser möchte sich bei famstack anmelden: {device}, seit {since}, Code {code}.",
         "allow": "Zulassen oder ablehnen",
-        "reply": ("Oder antworte mit allow, nur wenn dieser Browser vor dir steht und den Code "
-                  "{code} zeigt: Er wird als du angemeldet und sieht, was du sehen darfst. "
-                  "Für jemand anderen: allow as <Name>. Nicht deiner: dismiss."),
+        "you": "Wenn du es selbst bist: ",
+        "others": ("Wenn es jemand aus deiner Familie ist, antworte auf diese Nachricht mit der "
+                   "Antworten-Funktion:"),
         "allowed_from": "zugelassen über das Gerät „{device}“ von {by}",
         "shared_by": "{by} hat ein gemeinsames Gerät hinzugefügt, {source}.",
         "own_by": "{by} hat ein Gerät hinzugefügt: {device}, {source}.",
@@ -128,7 +135,7 @@ _SINCE = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 
 def waits(instance_dir: Path, fields: dict, *, home: str, language: str = "en") -> dict:
     """The notice that a browser waits to join: `text` (the body, the
-    link written out), `html` (the link as "Allow it or dismiss it"), `mentions`
+    link written out), `html` (the link as "Allow or dismiss it"), `mentions`
     (each admin's user id) and `event`, the famstack envelope that
     carries the code for a reply `allow` (type `WAITS_EVENT`). `fields` are `browser` and `system` (from
     `BROWSERS` and `SYSTEMS`, or ""), `code` and `since`; `home` is the
@@ -138,7 +145,7 @@ def waits(instance_dir: Path, fields: dict, *, home: str, language: str = "en") 
 
         waits(root, {"browser": "Firefox", "system": "Linux", "code": "K7MP4XQD",
                      "since": "09:05"}, home="http://simpson.local:42000")["text"]
-        # "A browser waits to join famstack: Firefox on Linux, since 09:05, code K7MP-4XQD. ..."
+        # "**A browser wants to join famstack**\nFirefox on Linux, since 09:05, code **K7MP-4XQD**\n..."
         waits(root, {"browser": "<b>Hi</b>", ...}, home=...)
         # {"error": "The browser is one of: Chrome, Edge, Firefox, Opera, Safari."}
     """
@@ -151,15 +158,25 @@ def waits(instance_dir: Path, fields: dict, *, home: str, language: str = "en") 
     link = f"{home.rstrip('/')}{WAITING_PATH}"
     words = _words(language)
     shown = f"{code[:4]}-{code[4:]}"
-    said = words["waits"].format(device=_device(fields["browser"], fields["system"], words),
-                                 since=fields["since"], code=shown)
-    # What a reply `allow` does, and when to give it, so the room's
-    # shortest way in explains itself before anyone uses it.
-    reply = words["reply"].format(code=shown)
-    return {"text": f"{said} {words['allow']} ({link})\n{reply}",
-            "html": (f'{html.escape(said)} <a href="{html.escape(link)}">{words["allow"]}</a>'
-                     f'<br />{html.escape(reply)}'),
-            "mentions": admins(instance_dir),
+    device = _device(fields["browser"], fields["system"], words)
+    said = words["summary"].format(device=device, since=fields["since"], code=shown)
+    since = fields["since"]
+    # One line per person: the command as the stacker bot takes it, with the id. `allow` and
+    # `dismiss` stay valid replies, but the notice leaves them to the link.
+    commands = [f"allow as {user_id(u)}" for u in load_users(instance_dir)]
+    text = "\n".join([
+        f"**{words['headline']}**",
+        words["detail"].format(device=device, since=since, code=f"**{shown}**"), "",
+        f"{words['you']}{words['allow']} ({link})", "", words["others"],
+        *(f"- `{command}`" for command in commands)])
+    page = (f"<strong>{html.escape(words['headline'])}</strong><br />"
+            + words["detail"].format(device=html.escape(device), since=html.escape(since),
+                                     code=f"<strong>{shown}</strong>")
+            + f'<br /><br />{words["you"]}<a href="{html.escape(link)}">{words["allow"]}</a>'
+            + f'<br /><br />{html.escape(words["others"])}<ul>'
+            + "".join(f"<li><code>{html.escape(command)}</code></li>" for command in commands)
+            + "</ul>")
+    return {"text": text, "html": page, "mentions": admins(instance_dir),
             "event": {"source": "core", "type": WAITS_EVENT, "summary": said,
                       "data": {"code": code}, "actor": "", "ts": _now()}}
 

@@ -11,6 +11,8 @@ name: stack-agent
 services:
   stack-agent:
     container_name: stack-agent
+    # PID 1 is famstack's own program; an init reaps the orphans it inherits.
+    init: true
     build:
       context: .
       dockerfile: Dockerfile

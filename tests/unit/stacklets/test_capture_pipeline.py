@@ -1144,17 +1144,6 @@ class TestOnlyTheWritersOwnWordsBecomeTodos:
             notifier=FakeNotifier())
         assert classifier.saw_extract_action_items is False
 
-    @pytest.mark.asyncio
-    async def test_a_topic_rooms_note_is_shown_the_topics_list(self):
-        """Seeing the list keeps a re-posted list from growing in new wordings."""
-        mirror = FakeMirror()
-        mirror._stored = {"family/lists/camping.md": "- [ ] Kühlbox\n"}
-        classifier = FakeClassifier()
-        await _pipeline(mirror=mirror, classifier=classifier).capture_text(
-            text="Kühlbox mitnehmen", sender_mxid="@marge:s", bucket="family/camping")
-        assert classifier.saw_current_list == "- [ ] Kühlbox\n"
-
-
 
 class TestANoteIsFiledAsACleanVersionOfItsWords:
     """A note in its writer's own words is filed as a clean version of

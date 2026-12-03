@@ -1,8 +1,7 @@
 """Message groups: what one person sends in one go.
 
-A message group is one person's messages in a room, sent in one go. famstack
-forms one card from it: a diary entry in the Memories room, later a topic's
-card in a topic room.
+A message group is one person's messages in a room, sent in one go. A
+stacklet forms one card from it, for example one diary entry.
 
     from stack.message_groups import group_messages, is_queued
 
@@ -15,9 +14,8 @@ The rule, as the family learns it: what you send in one go is one memory. A
 pause of 5 minutes, or a message "--", starts the next one. A reply in a
 memory's thread adds to it, at any time.
 
-Why it is in the framework: the diary (memory) and the topic rooms (the
-archivist, docs) apply the same rule, and one stacklet never imports another
-stacklet's code. The module is pure and stdlib only. It reads messages that
+Why is it in the framework? Two stacklets (memory and docs) apply the same
+rule, and one stacklet never imports another stacklet's code. The module is pure and stdlib only. It reads messages that
 have the fields of `Groupable` and does no I/O, so each caller keeps its own
 message type.
 

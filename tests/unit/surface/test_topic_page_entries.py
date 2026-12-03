@@ -24,6 +24,7 @@ from .test_memory_graph_pages import opens, phone, sections
 
 QUILT, MANY, LINKS, LONG = "topic-quilt", "topic-many", "topic-links", "topic-long"
 UNPROMPTED = "topic-unprompted"
+READING = "topic-reading"
 FILED = "2026-09-04T10:00:00Z"
 MADE = "2026-09-04T10:30:00Z"
 LATER = "2026-09-05T08:00:00Z"
@@ -84,6 +85,10 @@ def _files() -> dict[str, str]:
     files["marge/links/bookmarks/b.md"] = (
         "---\ntype: bookmark\ncard_id: bookmark-one\ntitle: A place\ndate: \"2026-10-01\"\n"
         "persons:\n  - marge\nresource: \"https://site.example/page\"\n---\n\n# A place\n")
+    files |= _topic("marge/reading", READING, "Squirrels")
+    files |= _note("marge/reading", "stripes", "Chipmunk link", "2026-09-07",
+                   "Watch for the stripes.\n\n## To read\n\n- <https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen>",
+                   ["Watch for the stripes https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen"], AI)
     return files
 
 
@@ -130,6 +135,7 @@ def test_the_quilts_notes_read_in_full_newest_first(tools):
     assert entries.texts("entry-title") == ["Binding corners", "Quilting plan", "Fabric run", "Batting"]
     first = entry(page, "binding")
     assert first.texts("entry-who") == ["Marge"] and first.texts("entry-date") == ["4 September"]
+    assert first.attributes("avatar", "data-tone") != [""], "Marge's initial wears her colour"
     assert "Cut the strips 2.5 inches wide" in first.texts("entry-text")[0]
     assert "Steps" in first.texts("entry-text")[0], "the heading stays a heading of the text"
 
@@ -238,13 +244,13 @@ def test_a_model_without_a_prompt_template_gets_no_mark_and_no_key(tools):
 
 
 def test_each_foot_folds_the_messages_and_opens_the_entry(tools):
-    """Criterion 3: "show the original messages" opens the messages in place, "Open the entry ›"
-    links the card's page."""
+    """Criterion 3: "show the original messages" opens the messages in place, "Card" links the
+    card's page."""
     page = marge(tools, QUILT)
     plan = entry(page, "plan")
 
     assert plan.texts("show-messages") == ["show the original messages"]
-    assert [href for text, href in plan.links("entry-foot") if text == "Open the entry ›"] == ["/card/note-plan"]
+    assert [href for text, href in plan.links("entry-foot") if text == "Card"] == ["/card/note-plan"]
     assert plan.texts("words") == ["Stitch in the ditch first."], "the message as sent, folded in the entry"
     assert entry(page, "fabric").texts("show-messages") == ["show the original messages"]
 
@@ -299,3 +305,21 @@ def test_the_entries_are_german_in_german(tools):
 
     assert page.within("data-section", "entries").texts("section-title") == ["Einträge"]
     assert entry(page, "plan").texts("show-messages") == ["Originalnachrichten anzeigen"]
+
+
+def test_a_links_to_read_list_shows_as_the_bookmark_panel_on_the_topic_page(tools):
+    """Given a note with a link under "To read", when its topic page opens, then the entry shows
+    the bookmark panel with the address as letters, and the link as sent."""
+    topic = marge(tools, READING)
+    page = entry(topic, "stripes")
+
+    assert page.texts("bt-label") == ["Open the page"]
+    assert page.texts("bt-site") == ["de.wikipedia.org"]
+    assert page.texts("bt-address")[0].startswith("de.wikipedia.org/wiki/Streifenhörnchen")
+    assert 'href="https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen" target="_blank"' in topic.body
+
+
+def test_the_topic_entrys_panel_is_german_in_german(tools):
+    page = entry(marge(tools, READING, language="de"), "stripes")
+
+    assert page.texts("bt-label") == ["Seite öffnen"]

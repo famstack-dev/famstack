@@ -66,15 +66,17 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from html import escape
 
-from memory_ui.card_types import Head, Outside, Part, head_of
+from memory_ui.card_types import Head, Part, head_of
 from memory_ui.due_days import due_days
 from memory_ui.entry import draw, narrative, sections_of
 from memory_ui.entry.made import ai_hint, correction, key_line, mark
-from memory_ui.addresses import history_address, media_address, memory_page, memory_search, text_address
+from memory_ui.addresses import diary_month, history_address, media_address, memory_page, memory_search, text_address
 from memory_ui.file_notes import FileNote, file_of
 from memory_ui.frame import Frame, icon
 from memory_ui.lists import body as list_body
+from memory_ui.outside import draw_panels, hold_links, links_in, panel, translate_heading
 from memory_ui.preview import description
+from memory_ui.sources_clip import clip_sources
 from memory_ui.text import to_html
 from memory_ui.words import created, words
 from stack.card_render import render
@@ -114,7 +116,7 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
         f'<article class="sheet card" data-type="{escape(str(card.get("type") or ""))}">',
         f'<div class="cardtop">{_created(card, now, language)}</div>',
         _head(head, title),
-        _outside(head.outside),
+        panel(head.outside),
         _photo(found, kept, title, w),
         _key(card, sections, language, route),
         (f'<div class="body">{_body(card, body, names, now, language)}</div>'
@@ -124,7 +126,7 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
         _full_text(card, found, w),
         _chips(w["people"], _people(card, names)),
         _chips(w["tags"], _tags(card)),
-        _wiki(card, w),
+        _diary_line(card, w) if card.get("type") == "diary" else _wiki(card, w),
         _history(card, w),
         _details(card, found, w),
         "</article>"])
@@ -232,18 +234,6 @@ def _parts(parts: list[Part]) -> str:
     return " · ".join(one(p) for p in parts)
 
 
-def _outside(o: Outside | None) -> str:
-    """The outside link as the wiki's bookmark panel: the order, the site,
-    the address."""
-    if o is None:
-        return ""
-    return (f'<a class="target" href="{escape(o.href)}" target="_blank" rel="noopener noreferrer">'
-            f'<span class="bt-label">{escape(o.label)}</span>'
-            f'<span class="bt-site">{escape(o.site)}</span>'
-            f'<span class="bt-address">{escape(o.address)} <span class="bt-arrow" aria-hidden="true">↗</span>'
-            '</span></a>')
-
-
 # ── A note made from a file ────────────────────────────────────────────────
 
 def _photo(found: FileNote | None, kept: Mapping | None, title: str, w: dict) -> str:
@@ -293,6 +283,9 @@ def _rendered(card: Mapping, names: Mapping[str, str], language: str, *,
         text = text.split(f"\n{SOURCES_HEADING}\n", 1)[0]
     if card.get("type") == "diary" or narrative_only:
         text = narrative(text)
+    # The note keeps "## To read" on disk (`stack.cards.to_read` reads that
+    # heading): the page translates it, and draws each link as a panel in `_body`.
+    text = translate_heading(text, words(language)["to_read"])
     return render(fields, text, names=names, language=language).body
 
 
@@ -308,8 +301,11 @@ def _body(card: Mapping, body: str, names: Mapping[str, str], now: datetime,
         return f'<p class="empty-text">{escape(words(language)["nothing"])}</p>'
     # A to-do's day reads as the memory writes days, not as the file's
     # `📅 2026-11-30` (`due_days`).
-    return due_days(to_html(body, here=str(card.get("path") or "")), today=now.date(),
-                    language=language)
+    w = words(language)
+    html = due_days(to_html(hold_links(body, w["to_read"]), here=str(card.get("path") or "")),
+                    today=now.date(), language=language)
+    html = draw_panels(html, links_in(str(card.get("text") or "")), w["open"]["page"])
+    return clip_sources(html, more=w["show_all"], less=w["show_less"])
 
 
 # A list and a month of its archive (the graph's card type for it).
@@ -345,6 +341,19 @@ def _tags(card: Mapping) -> list[Part]:
     return [Part(f"#{label}", memory_page("topic", topic) if (topic := topics.get(t))
                  else memory_search(label))
             for t in tags for label in [str(labels.get(t, t))]]
+
+
+def _diary_line(card: Mapping, w: dict) -> str:
+    """"In the diary: November 2026 ›", the card's entry on its month page;
+    "" for a card with no date, which has no month."""
+    day = str((card.get("meta") or {}).get("date") or "")[:10]
+    try:
+        month = date.fromisoformat(day)
+    except ValueError:
+        return ""
+    name = f'{w["months"][month.month - 1]} {month.year}'
+    return (f'<p class="diary-line"><a class="internal" href="{escape(diary_month(day[:7], str(card.get("id") or "")))}">'
+            f'{escape(w["in_diary"].format(month=name))}</a></p>')
 
 
 def _wiki(card: Mapping, w: dict) -> str:

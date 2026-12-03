@@ -107,9 +107,11 @@ by another id opens the card's page at its id, in one redirect. These links are 
 - `/go/docs/<paperless_id>`, when a document card has that number;
 - `/go/list/<slug>`.
 
-A shared topic's link opens the wiki. A person's link (`/go/person/<slug>`) opens their memory page. A link to a
-person's own topic (`/go/topic/<member>/<slug>`) opens the topic's memory page, and its `todo` link opens the list
-named after it. The wiki holds only what the family shares, because every paired device reads the same wiki.
+A link to a topic (`/go/topic/<slug>` for a shared topic, `/go/topic/<member>/<slug>` for a person's own) opens the
+topic's memory page, and its `todo` link opens the list named after it. A shared folder without a topic card, or
+without that list, opens the wiki. A person's link (`/go/person/<slug>`) opens their memory page. The link
+`/go/topic/diary` is the exception: it opens the diary's page, `/memory/diary`. The wiki holds only what the family
+shares, because every paired device reads the same wiki.
 
 **Lists.** A list's name with `*`, `?` or `[` in it names no list. A list's page shows these things:
 
@@ -455,6 +457,16 @@ read. A new model served under the same name rewrites nothing until one of the c
 **The nightly sweep.** The nightly sweep asks the model for the home page every night, because the home page's prompt
 contains the date. On a night with nothing filed, the person and topic pages do not ask the model.
 
+**The AI boxes.** The curator writes the due AI boxes in two quiet periods. The first is the quiet window: the compile with the model has ended and the memory has stood still. The second is the end of the nightly sweep.
+
+The curator writes one box at a time. In the quiet window, a new filing stops the writer after the current box. The other boxes wait for the next quiet period. The curator starts no compile with the model while it writes boxes.
+
+A box with no new entry since its last writing makes no call. With `wiki_nightly` empty, only the quiet window writes boxes. With `wiki_auto_rebuild` set to false, the curator neither writes nor drops a box.
+
+A box is dropped with its conversation in two cases. One of its entries is changed, deleted or replied to. Or its month has fewer entries than the minimum. The page then shows no box until the writer writes it again. An instance without an AI drops boxes in the same way. A writing that fails keeps the text that is kept at that time, and starts again with the next filing or the night.
+
+**Where the kept texts live.** The curator keeps the box texts and their conversations in `boxes.json`. The file is in `~/famstack-data/memory/aibox/`, which the curator's container reads as `AIBOX_STATE_DIR`. Forgejo holds no copy, because the folder is outside the vault. Deleting the memory's data folder deletes the texts, and the curator then writes the boxes again. `BoxStore.open()` in `aibox/store.py` is the only code that names the file.
+
 ### What if the home prompt is too long?
 
 The home prompt stays inside the model's context window. The compile asks the AI server for the window once
@@ -590,7 +602,8 @@ no model call (`stacklets/memory/overview/`). These are the views:
 - `topic/<card_id>`, `sender/<card_id>`;
 - `documents`, `documents/<kind>`, `kind/<type>`, `kind/<type>/<person>` (the cards of that type that the person's
   page counts), `senders`;
-- `everything` (the menu's counts).
+- `everything` (the menu's counts);
+- `diary`, `diary/<year>-<month>` (one month of the family diary, for example `diary/2026-11`).
 
 Each view gives only the sections that its page shows. These are the sections:
 
@@ -610,6 +623,13 @@ not read. A list gives its title and how many items are open, not its items.
 | `person/<id>` | Also the person's topics and the cards about the person |
 | A person, topic or sender that the audience may not read, or that does not exist | `404` |
 | A document kind with no document that the audience may read | `404` |
+| `diary` | The newest month with an entry. An empty diary answers no entries and no months. |
+| `diary/<month>` | The month's `entries` in full, oldest day first, a day's entries in the order sent. A month with no entry answers its name and no entries. A name that is no month is `404`. |
+
+The diary's answer also holds `months`, the entries of every month by year (newest year first), and `recorded_by`,
+the senders of the month in the order they first appear. It holds `box` too: the month's AI text with the day it was
+written and `newer`, the count of entries the whole family may read that came in or changed since, or `null`. A diary card in another person's own folder is in no entry
+and no count.
 
 ---
 

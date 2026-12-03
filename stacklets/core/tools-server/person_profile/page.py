@@ -97,7 +97,7 @@ def _header(profile: Profile, language: str) -> str:
               else w["memory_other"].format(name=first, genitive=genitive(first)))
     relation = profile.relation[:1].upper() + profile.relation[1:]
     badge = f'<span class="badge">{_e(w["admin"])}</span>' if person.get("role") == "admin" else ""
-    return (f'<header class="p-head"><span class="fs-avatar" aria-hidden="true">'
+    return (f'<header class="p-head"><span class="fs-avatar" data-tone="{profile.tone}" aria-hidden="true">'
             f'{_e(first[:1].upper())}</span><div><h1 class="p-name">{_e(person.get("name", ""))}</h1>'
             f'<p class="p-meta"><span class="p-relation">{_e(relation)}</span>{badge}'
             f'<a class="p-link" href="/memory/person/{_e(profile.id)}">{_e(memory)}</a></p>'

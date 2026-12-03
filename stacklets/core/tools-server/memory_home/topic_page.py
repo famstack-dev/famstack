@@ -39,7 +39,7 @@ __all__ = ["sheet", "ASSETS"]
 
 # The page's own style and script (`static/`): the frame loads them on a
 # topic's pages only, its refusal included.
-ASSETS = ("topic.css", "topic.js")
+ASSETS = ("entry.css", "topic.css", "topic.js")
 
 
 def sheet(answer: dict, context: Context, *, about: int | None, media: Mapping | None = None,

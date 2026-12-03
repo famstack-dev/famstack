@@ -36,10 +36,11 @@ from memory_home import sections
 from memory_home.frame import avatar
 from memory_home.items import Context, person_name, row
 from memory_home.words import words
-from memory_ui.addresses import card_address
-from memory_ui.entry import draw, media_paths as card_media_paths, sections_of
+from memory_ui.entry import article, draw, media_paths as card_media_paths, sections_of
 from memory_ui.entry.made import ai_hint, ai_made, mark
+from memory_ui.outside import draw_panels, hold_links, links_in
 from memory_ui.text import to_html
+from memory_ui.words import words as card_words
 
 __all__ = ["section", "media_paths", "without_notes"]
 
@@ -91,15 +92,19 @@ def _entry(e: dict, context: Context, media: Mapping[str, Mapping | None], names
     fold = (f'<details class="entry-messages"><summary class="show-messages">{escape(w["entry_show"])}'
             f'</summary>{draw(parts, media=media, names=names, language=context.language)}</details>'
             if parts else "")
-    return (f'<article class="entry" data-entry="{escape(e["id"])}">'
-            f'<header class="entry-head">{avatar(who, person_name(who, context)) if who else ""}'
+    head = (f'{avatar(person_name(who, context), context.tone(who)) if who else ""}'
             f'<span class="entry-who">{escape(person_name(who, context)) if who else ""}</span>'
-            f'<span class="entry-date">{escape(when)}</span>{ai}</header>'
-            f'<h3 class="entry-title"><a class="internal" href="{escape(card_address(e["id"]))}">'
-            f'{escape(e.get("title") or e["id"])}</a></h3>'
-            f'{_later(e, w)}<div class="entry-text">{to_html(e.get("text") or "")}{photos}</div>'
-            f'<div class="entry-foot">{fold}<a class="entry-open internal" '
-            f'href="{escape(card_address(e["id"]))}">{escape(w["entry_open"])}</a></div></article>')
+            f'<span class="entry-date">{escape(when)}</span>{ai}')
+    body = f'{_later(e, w)}<div class="entry-text">{_text(e, context.language)}{photos}</div>'
+    return article(e["id"], head=head, title=e.get("title") or e["id"], body=body, foot=fold,
+                   card_label=w["entry_card"])
+
+
+def _text(e: dict, language: str) -> str:
+    """The note's text as HTML, its "To read" list drawn as bookmark panels."""
+    text, said = str(e.get("text") or ""), card_words(language)
+    html = to_html(hold_links(text, said["to_read"]))
+    return draw_panels(html, links_in(text), said["open"]["page"])
 
 
 def _later(e: dict, w: dict) -> str:

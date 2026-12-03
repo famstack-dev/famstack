@@ -33,6 +33,7 @@ import asyncio
 from typing import Callable
 from urllib.parse import urlsplit
 
+
 from stack import media
 from stack.bot import CHECK, CROSS, EYES, RoomContext
 from stack.cards.sources import time_of_ms
@@ -158,7 +159,7 @@ class ArchivistCaptures:
         await self.reply(room_id, outcome, reply_to)
 
 
-    def _keep_original(
+    def keep_original(
         self, *, file_data: bytes, mime: str, filename: str,
         event_id: str | None, room_id: str, sender_mxid: str, ts_ms: int,
     ) -> dict | None:
@@ -297,7 +298,7 @@ class ArchivistCaptures:
             bucket=bucket,
             default_person=default_person,
             kept_media=await asyncio.to_thread(
-                self._keep_original,
+                self.keep_original,
                 file_data=file_data, mime=mime, filename=filename,
                 event_id=capture_id, room_id=room_id,
                 sender_mxid=sender_mxid, ts_ms=captured_ts,

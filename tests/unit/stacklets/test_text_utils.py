@@ -18,8 +18,8 @@ from stacklets.docs.bot.text_utils import (
     join_captions,
     looks_like_paste,
     split_scan_command,
-    strip_reply_fallback,
 )
+from stack.matrix.messages import strip_reply_fallback
 
 
 # ── Filename cleaning ──────────────────────────────────────────────────

@@ -17,6 +17,7 @@ answers. The cards API serves it:
     GET /overview/kind/<type>/<person>?audience=marge  that kind among the person's cards
     GET /overview/senders?audience=marge
     GET /overview/everything?audience=marge          the menu's counts
+    GET /overview/diary[/<year>-<month>]?audience=marge   one month of the family diary
 
 In code:
 
@@ -55,6 +56,7 @@ about, its `counts` together) and the sections the view's page shows.
 | `kind/<type>`, `kind/<type>/<person>` | cards, links, counts |
 | `senders` | senders, counts |
 | `everything` | kinds, senders, counts |
+| `diary`, `diary/<month>` | month, entries, months, recorded_by, box, counts |
 
 `me` is the one person of the audience; `family` is everything the audience
 may read. A person, topic or sender the audience may not read, or that does
@@ -142,6 +144,13 @@ The sections:
   audience has cards of, in a fixed order (documents, notes, diary,
   emails, bookmarks, lists); `count` is what `kind/<type>` answers.
 - `cards`: the view's cards as items.
+- `month`, `entries`, `months`, `recorded_by`: the diary's month (`diary_view.py`),
+  its entries in full oldest day first, the counts of every month by year
+  (`timeline.py`) and who recorded in the month. `box` is the month's AI text,
+  `{"text": "...", "written": "2026-11-26", "newer": 2}`, or `null`: `newer`
+  counts the entries the whole family may read that came after the text, and
+  no text kept, or fewer than 3 such entries, is `null`. It is read from the
+  store the writer keeps; asking makes no AI call and writes nothing.
 - `links`: `{"people": [...], "topics": [...], "senders": [...]}`, each
   `{"id", "title", "count"}`, tallied over the view's cards, most first.
   A person's `id` is their id (`bart`), the others' their card id. The

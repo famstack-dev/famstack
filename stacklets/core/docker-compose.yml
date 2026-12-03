@@ -28,6 +28,8 @@ services:
   stack-core-bot-runner:
     build: ./bot-runner
     container_name: stack-core-bot-runner
+    # PID 1 is famstack's own program; an init reaps the orphans it inherits.
+    init: true
     labels:
       - "com.centurylinklabs.watchtower.enable=false"
       - "stack.commit=${STACK_COMMIT:-unknown}"
@@ -70,6 +72,8 @@ services:
   stack-core-tools:
     build: ./tools-server
     container_name: stack-core-tools
+    # PID 1 is famstack's own program; an init reaps the orphans it inherits.
+    init: true
     labels:
       - "com.centurylinklabs.watchtower.enable=false"
       - "stack.commit=${STACK_COMMIT:-unknown}"
@@ -131,6 +135,7 @@ services:
       - ./tools-server/dashboard_page.py:/app/dashboard_page.py:ro
       - ./tools-server/family_view.py:/app/family_view.py:ro
       - ./tools-server/activity_widget.py:/app/activity_widget.py:ro
+      - ./tools-server/person_tone.py:/app/person_tone.py:ro
       - ./tools-server/stack_widget.py:/app/stack_widget.py:ro
       - ./tools-server/run_words.py:/app/run_words.py:ro
       - ./tools-server/setup_page.py:/app/setup_page.py:ro
