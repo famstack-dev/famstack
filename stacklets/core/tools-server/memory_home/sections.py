@@ -32,6 +32,7 @@ from html import escape
 from urllib.parse import urlsplit
 
 from memory_home import addresses
+from memory_ui.chips import avatar, chip, chip_row
 from memory_home.items import Context, by_line, card_link, person_name, row, type_icon
 from memory_home.words import counted, words
 from memory_ui.addresses import card_address
@@ -221,11 +222,11 @@ def _topic_tile(topic: dict, w: dict, whose: str) -> str:
 
 
 def _field(label: str, kind: str, address, found: list[dict], context: Context) -> str:
-    chips = "".join(
-        f'<a class="chip" href="{escape(address(f["id"]))}">{type_icon(kind, size=11)}'
-        f'{escape(_link_title(f, kind, context))} <span class="n">{f.get("count", 0)}</span></a>'
-        for f in found)
-    return f'<div class="field"><p class="label">{escape(label)}</p><div class="chiprow">{chips}</div></div>'
+    def one(f: dict) -> str:
+        title = _link_title(f, kind, context)
+        lead = avatar(title, context.tone(f["id"])) if kind == "person" else type_icon(kind, size=11)
+        return chip(title, lead=lead, href=address(f["id"]), count=f.get("count", 0))
+    return chip_row(label, [one(f) for f in found])
 
 
 def _link_title(found: dict, kind: str, context: Context) -> str:

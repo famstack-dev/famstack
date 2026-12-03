@@ -142,12 +142,24 @@ def test_a_card_page_shows_no_links_between_cards_and_nothing_to_edit(tools):
 def test_people_and_tags_show_as_chips(tools):
     page = opens(tools, f"/card/{POLICY}")
 
-    assert page.texts("chip") == ["Homer", "#Medical", "#car-insurance"]
+    # The avatar's initial leads a person's chip (the next test).
+    assert page.texts("chip") == ["HHomer", "#Medical", "#car-insurance"]
     # Each chip leads on into the memory: a person's page, the search for a
     # tag that names no topic card (test_memory_links has the cases).
-    assert page.links("chip") == [("Homer", "/memory/person/homer"),
+    assert page.links("chip") == [("HHomer", "/memory/person/homer"),
                                   ("#Medical", "/memory/search?q=Medical"),
                                   ("#car-insurance", "/memory/search?q=car-insurance")]
+
+
+def test_a_card_draws_its_people_and_topics_as_the_chips_of_home(tools):
+    page = opens(tools, f"/card/{POLICY}")
+
+    # A person is an avatar on their tone, as next to an entry; each topic
+    # keeps the topic icon.
+    assert page.texts("avatar") == ["H"]
+    assert page.attributes("avatar", "data-tone") != [""]
+    assert page.body.count('class="chip" href="/memory/search?q=') == 2
+    assert page.body.count('<span class="ti" data-type="topic">') >= 2
 
 
 def test_the_creation_date_says_the_day_and_the_time_on_hover(tools):
@@ -362,8 +374,8 @@ def test_a_person_card_in_anothers_folder_lends_its_name_to_nobody_else(tools):
     text, which only Homer's phone and the Mac's address read."""
     path = f"/card/{GRAMPA_VISIT}"
 
-    assert phone(tools, person="marge").opens(path).texts("chip") == ["Grampa"]
-    assert phone(tools, person="homer").opens(path).texts("chip") == ["Abe"]
+    assert phone(tools, person="marge").opens(path).texts("chip") == ["GGrampa"]
+    assert phone(tools, person="homer").opens(path).texts("chip") == ["AAbe"]
 
 
 def test_the_macs_address_opens_every_card(tools):

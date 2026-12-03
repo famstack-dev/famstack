@@ -92,7 +92,8 @@ class Answer:
 
 
 async def open_card(ref: str, reads: Reads, *, now: datetime, language: str, paperless: str,
-                    never_set_up: NeverSetUp, framing: Framing, ai_plan: AiPlan | None = None) -> Answer:
+                    never_set_up: NeverSetUp, framing: Framing, ai_plan: AiPlan | None = None,
+                    tones: dict[str, str] | None = None) -> Answer:
     """The page of the card `ref` names (`/card/<ref>`), in the frame
     `framing` gives, which is asked only for a page, never for a redirect.
     `ai_plan` reads the AI's route for ✦'s words (`ai_route.read`); none
@@ -136,7 +137,7 @@ async def open_card(ref: str, reads: Reads, *, now: datetime, language: str, pap
         *(reads.kept(p) for p in paths))
     return Answer(200, card_page.page(card, names=names, now=now, language=language, frame=frame,
                                       kept=kept, paperless=paperless, media=dict(zip(paths, records)),
-                                      route=route))
+                                      route=route, tones=tones))
 
 
 async def open_history(card_id: str, reads: Reads, *, now: datetime, language: str) -> Answer:

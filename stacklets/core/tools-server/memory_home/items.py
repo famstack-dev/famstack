@@ -37,17 +37,11 @@ import person_tone
 from memory_home import addresses
 from memory_home.words import words
 from memory_ui.addresses import card_address
-from memory_ui.frame import ICONS, icon
+from memory_ui.chips import type_icon
 from memory_ui.words import day_of, plain_day
 
 __all__ = ["Context", "row", "card_link", "type_icon", "person_name", "by_line"]
 
-# The icon of a card type that has no icon of its own name, as the card
-# pages draw it: a diary entry by its text, which is what every entry has.
-TYPE_ICONS = {"diary": "diary-text"}
-# Any other type without an icon is drawn as a note, as the card pages draw
-# an unknown type, so no chip or line is left with an empty mark.
-FALLBACK_ICON = "note"
 
 
 @dataclass(frozen=True)
@@ -117,16 +111,6 @@ def card_link(item: dict, text: str = "") -> str:
     """A link to the item's card page, with its title or `text`."""
     return (f'<a class="internal" href="{escape(card_address(item["id"]))}">'
             f'{escape(text or item.get("title") or item["id"])}</a>')
-
-
-def type_icon(card_type: str, *, kind: str = "", size: int = 14) -> str:
-    """The type's icon on the type's colour; a document is drawn by the
-    icon of its kind when there is one (`Receipt`), else as a document."""
-    if card_type == "document" and kind.lower() in ICONS:
-        name = kind.lower()
-    else:
-        name = card_type if card_type in ICONS else TYPE_ICONS.get(card_type, FALLBACK_ICON)
-    return f'<span class="ti" data-type="{escape(card_type)}">{icon(name, size)}</span>'
 
 
 def person_name(person_id: str, context: Context) -> str:
