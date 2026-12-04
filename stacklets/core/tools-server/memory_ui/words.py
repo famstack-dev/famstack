@@ -86,10 +86,27 @@ def created(at: datetime, *, now: datetime, language: str) -> tuple[str, str]:
         ('yesterday', 'Created 9 November 2026, 14:32')
     """
     w = words(language)
-    local = at.astimezone(now.tzinfo) if at.tzinfo else at
+    local = in_zone(at, now=now)
     full = w["date"].format(day=local.day, month=w["months"][local.month - 1])
     return (plain_day(local.date(), today=now.date(), language=language),
             w["created"].format(day=f"{full} {local.year}", time=f"{local:%H:%M}"))
+
+
+def in_zone(at: datetime | str, *, now: datetime) -> datetime:
+    """`at` (a time, or an ISO time) read in `now`'s time zone, which is the
+    zone every page names a day in. A time with no zone is taken as it is.
+    The one place this rule lives: a message sent at 23:30 UTC is "today"
+    on every page for a family whose clock says 00:30.
+
+        >>> from datetime import timezone, timedelta
+        >>> now = datetime(2026, 11, 12, 9, tzinfo=timezone(timedelta(hours=1)))
+        >>> in_zone("2026-11-11T23:30:00+00:00", now=now).date()
+        datetime.date(2026, 11, 12)
+
+    A string that is no ISO time raises `ValueError`."""
+    if isinstance(at, str):
+        at = datetime.fromisoformat(at)
+    return at.astimezone(now.tzinfo) if at.tzinfo else at
 
 
 def day_of(value: object) -> date | None:
