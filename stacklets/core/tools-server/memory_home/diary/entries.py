@@ -11,7 +11,7 @@ as the mock draws an entry:
 |---|---|
 | head | who, "for Bart", "FOR YOU" on the addressee's phone, the kind with its length, the time, the day it was recorded on |
 | unknown-day box | when the AI could not tell the day: why, and how to fix it |
-| recording | the player, photos or video, before the words; another file as "The file itself" after them |
+| recording | the player, photos or video, before the words; another file as the card page's file row (name, kind, Open) after them |
 | words | a long recording: the gist with ✦, the quotes and the transcript folded; any other entry: the whole body alone, with no gist |
 | replies | each reply after the entry, as the card page draws it: who added it and the day |
 | foot | the link to the card only |
@@ -36,11 +36,9 @@ from html import escape
 
 from memory_home.items import Context, person_name
 from memory_home.words import words
-from memory_ui.addresses import media_address
 from memory_ui.chips import avatar
 from memory_ui.entry import Section, article, draw, sections_of
 from memory_ui.entry.made import mark
-from memory_ui.frame import icon
 from memory_ui.text import to_html
 
 __all__ = ["entry"]
@@ -60,10 +58,7 @@ def entry(item: dict, context: Context, *, media: Mapping[str, Mapping | None],
     names = context.names
     files = _files(item)
     recording = draw([s for s in files if s.kind == "voice"], media=media, names=names, language=context.language)
-    others = (draw([s for s in files if s.kind not in ("voice", "file")], media=media, names=names,
-                   language=context.language)
-              + "".join(_file_link(m.path, w) for s in files if s.kind == "file" for m in s.media
-                        if media.get(m.path)))
+    others = draw([s for s in files if s.kind != "voice"], media=media, names=names, language=context.language)
     body = (_unknown_day(item, w) + (recording if item.get("kind") in HEARD else "")
             + _words(item, context, w, empty_hint=bool(files)) + _replies(item, context, media)
             + ("" if item.get("kind") in HEARD else recording) + others)
@@ -187,9 +182,3 @@ def _files(item: dict) -> list[Section]:
     card = {"type": "diary", "sources": item.get("sources") or []}
     return [replace(s, words="") for s in sections_of(card) if s.kind not in ("text", "added")]
 
-
-def _file_link(path: str, w: dict) -> str:
-    """"The file itself": any other file is a download, because an embedded document
-    would push the rest of the day off the screen."""
-    return (f'<a class="filelink" href="{escape(media_address(path))}" target="_blank" rel="noopener">'
-            f'{icon("document", 15)}{escape(w["file_itself"])}</a>')

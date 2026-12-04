@@ -246,13 +246,14 @@ def test_an_entry_with_no_known_day_says_why_and_what_to_do(lisa):
 
 # ── 5. Photos, a video, a file ────────────────────────────────────────────
 
-def test_photos_show_as_a_grid_a_video_as_a_player_and_a_file_as_a_link(lisa):
-    """Given two photos, a video and a pdf, then they show as the mosaic, the video player and "The file itself"."""
+def test_photos_show_as_a_grid_a_video_as_a_player_and_a_file_as_the_file_row(lisa):
+    """Given two photos, a video and a pdf, then they show as the mosaic, the video player and the file row of the card page: name, kind and Open."""
     photos, video, document = entry(lisa, "diary-v5"), entry(lisa, "diary-v6"), entry(lisa, "diary-v7")
 
     assert len(photos.attributes("tile", "href")) == 2
     assert video.texts("playover") == ["▶ 0:12"]
-    assert [text for text, href in document.links() if href.endswith("/media/2026/11/v7.pdf")] == ["The file itself"]
+    assert document.texts("filename") == ["v7.pdf"]
+    assert document.links("filerow") == [("Open", "/card/api/media/2026/11/v7.pdf")]
 
 
 # ── 6. Replies ────────────────────────────────────────────────────────────
