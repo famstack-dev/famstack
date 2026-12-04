@@ -119,7 +119,7 @@ You need two values:
 | Be reminded of something | [Reminders](#reminders) |
 | Get email into the family chat | [Email](#email) |
 | Capture a thought without typing | [Voice memos](#voice-memos) |
-| Fix a wrong tag or title | [Correct bot mistakes](#correct-bot-mistakes) |
+| Fix a wrong tag or title | [File documents](#file-documents) |
 | Browse what the family knows | [The family wiki](#the-family-wiki) |
 
 ---
@@ -197,6 +197,8 @@ What you can drop there:
 - **A photo or image.** Becomes a note with the picture, your caption and a description of the picture. famstack writes the description.
 - **A `.md` or `.txt` file.** Becomes a note with the content kept word for word.
 - **A voice memo.** See [Voice memos](#voice-memos).
+
+To correct a note or a bookmark, reply in the thread of the archivist's filing message. The archivist files it again with your correction.
 
 Everything you capture is filed under your own name in the family archive: Homer's pastes land in Homer's notes and bookmarks, Marge's in hers. The bot replies with what it filed and where.
 
@@ -322,6 +324,32 @@ A repeating reminder comes back at each time until you cancel it.
 - A reminder says only what you wrote. It reads no notes, because it runs later when nobody is in the room.
 - Stacky cancels only reminders that it set. A reminder that the admin set up by hand stays.
 - A reminder that is due while the Mac is off runs when the Mac is back, if the time passed less than 15 minutes ago. A later one is skipped.
+
+---
+
+## Voice memos
+
+> Needs the `ai` stacklet.
+
+Send a voice message in any capture room. The archivist transcribes it on your Mac. It shows you the transcript. Then it files the memo as a note of its own.
+
+A topic room can keep several messages as one note. A voice memo there joins the note like any other message. See [How do I file several messages as one note?](#how-do-i-file-several-messages-as-one-note).
+
+With speech off, the archivist answers a voice memo once: it cannot read voice messages now, and nothing is filed. Ask the admin to turn speech on.
+
+---
+
+## Email
+
+> Needs the `core` stacklet, plus `docs` and `code` to file what arrives. Connected by the admin (see the admin guide).
+
+The admin points a mailbox at a room. Each new email then appears as a message in that room, with its attachments. The archivist files it like anything else you capture.
+
+- **A `Topic: ...` room** files under that subject.
+- **Any other room with several people** files under the shared family archive.
+- **A private room or a direct message** files under your name.
+
+Links in an email show as plain text. This stops anyone from tapping a phishing link. Newsletters and automated mail are filtered out by default.
 
 ---
 

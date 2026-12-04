@@ -90,7 +90,7 @@ Nebenkosten und so weiter.
 
 **Etwas falsch?** Antworte im Thread: „Das ist für Lisa, nicht für Bart.“ Der
 Archivist liest den Brief mit deiner Korrektur noch einmal und legt ihn neu ab.
-Mehr unter [Fehler der Bots korrigieren](../../user-guide.md#correct-bot-mistakes).
+Mehr unter [File documents](../../user-guide.md#file-documents).
 
 ## 4. Und dann vergessen
 
