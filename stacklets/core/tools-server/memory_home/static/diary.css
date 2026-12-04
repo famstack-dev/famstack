@@ -38,4 +38,3 @@
 .diary .transcript { margin: 0.8rem 0; }
 .diary .transcript summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .diary .quiet { color: var(--gray); }
-.diary .filelink { display: inline-flex; align-items: center; gap: 0.4rem; min-height: var(--tap); }

@@ -154,7 +154,7 @@ WORDS = {
             "unsure_fix": "Reply to its morning card in the Memories room with the day, and it moves.",
             "in_words": "In {name}'s words", "in_their_words": "In their words", "transcript": "Full transcript",
             "unwritten": "This recording could not be written out. Listen to it above.",
-            "file_itself": "The file itself", "card": "Card",
+            "card": "Card",
         },
     },
     "de": {
@@ -262,7 +262,7 @@ WORDS = {
             "unsure_fix": "Antwortet auf die Morgenkarte im Memories-Raum mit dem Tag, dann wandert der Eintrag.",
             "in_words": "In Worten von {name}", "in_their_words": "In ihren Worten", "transcript": "Vollständiges Transkript",
             "unwritten": "Diese Aufnahme konnte nicht ausgeschrieben werden. Hört sie oben an.",
-            "file_itself": "Die Datei selbst", "card": "Karte",
+            "card": "Karte",
         },
     },
 }
