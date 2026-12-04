@@ -94,6 +94,18 @@ def test_one_person_has_one_colour_on_every_page_and_two_people_have_two(marge):
     assert on_pill["Homer"] != on_pill["Marge"]
 
 
+def test_a_person_chip_wears_the_persons_tone_on_a_card_page_and_on_a_topic(marge):
+    """Given Homer's note in the picnic topic, when Marge opens the note and
+    the topic, then the chip that names Homer carries Homer's tone ("0"),
+    not the machine's grey."""
+    card = marge.opens("/card/note-by-homer")
+    topic = marge.opens(f"/memory/topic/{TOPIC}")
+
+    in_chip = card.within("class", "chiprow").attributes("avatar", "data-tone")
+    assert in_chip == ["0"]
+    assert "0" in topic.within("class", "chiprow").attributes("avatar", "data-tone")
+
+
 def test_the_machine_is_grey_and_the_tones_wrap_after_seven_people():
     """Given eight people and a machine, then the first seven have seven
     tones, the eighth starts again at the first, and a machine, or anyone the

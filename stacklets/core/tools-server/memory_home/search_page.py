@@ -31,8 +31,9 @@ from html import escape
 
 from memory_home import addresses
 from memory_home.frame import HEADING_ID
-from memory_home.items import Context, row, type_icon
+from memory_home.items import Context, row
 from memory_home.words import counted, words
+from memory_ui.chips import type_icon
 
 __all__ = ["sheet", "LAYER_HEADING_ID"]
 

@@ -31,9 +31,10 @@ from __future__ import annotations
 from html import escape
 
 from memory_home import sections
-from memory_home.items import Context, by_line, card_link, type_icon
+from memory_home.items import Context, by_line, card_link
 from memory_home.words import counted, words
 from memory_ui.addresses import card_address
+from memory_ui.chips import type_icon
 
 __all__ = ["rail"]
 

@@ -66,7 +66,9 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from html import escape
 
+import person_tone
 from memory_ui.card_types import Head, Part, head_of
+from memory_ui.chips import avatar, chip, chip_row, type_icon
 from memory_ui.due_days import due_days
 from memory_ui.entry import draw, narrative, sections_of
 from memory_ui.entry.made import ai_hint, correction, key_line, mark
@@ -88,13 +90,14 @@ __all__ = ["page", "description_of", "notice", "full_text"]
 
 
 def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: str, frame: Frame,
-         kept: Mapping | None = None, paperless: str = "",
+         tones: dict[str, str], kept: Mapping | None = None, paperless: str = "",
          media: Mapping[str, Mapping | None] | None = None, route: str = "") -> str:
     """The whole page of `card`, its sheet in `frame` (the memory's header
     and menu for the device, `frame.Frame`). `names` maps a person id to the name a
     reader knows; `now` is aware, in the instance's time zone; `kept` is
     the media store's record of the file a note was made from, None when
-    the store has none (then the page shows no panel for it); `paperless`
+    the store has none (then the page shows no panel for it); `tones` is
+    each person's avatar tone (`person_tone.tones`); `paperless`
     is Paperless's public address today, for a document's "Open in
     Paperless" (`card_types`); `media` is the store's record of each file
     of a diary entry, by its path (`entry.media_paths`); `route` is the
@@ -125,8 +128,8 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
         draw(sections, media=media or {}, names=names, language=language, now=now),
         _correction(card, sections, language),
         _full_text(card, found, w),
-        _chips(w["people"], _people(card, names)),
-        _chips(w["tags"], _tags(card)),
+        chip_row(w["people"], _people(card, names, tones)),
+        chip_row(w["tags"], [chip(t.text, lead=type_icon("topic", size=11), href=t.href) for t in _tags(card)]),
         _diary_line(card, w) if card.get("type") == "diary" else _wiki(card, w),
         _history(card, w),
         _details(card, found, w, names=names, now=now, language=language),
@@ -314,19 +317,13 @@ def _body(card: Mapping, body: str, names: Mapping[str, str], now: datetime,
 _LISTS = ("list", ARCHIVE)
 
 
-def _chips(label: str, parts: list[Part]) -> str:
-    if not parts:
-        return ""
-    chips = "".join(f'<a class="chip" href="{escape(p.href)}">{escape(p.text)}</a>' if p.href
-                    else f'<span class="chip">{escape(p.text)}</span>' for p in parts)
-    return f'<div class="field"><p class="label">{escape(label)}</p><div class="chiprow">{chips}</div></div>'
-
-
-def _people(card: Mapping, names: Mapping[str, str]) -> list[Part]:
-    """The people the card names, each opening the page the memory names
-    for them (`person_pages`); a name without one has no link."""
+def _people(card: Mapping, names: Mapping[str, str], tones: dict[str, str]) -> list[str]:
+    """The people the card names as chips on their avatar, each opening the
+    page the memory names for them (`person_pages`); a name without one has
+    no link."""
     pages = card.get("person_pages") or {}
-    return [Part(_name(p, names), memory_page("person", page) if (page := pages.get(p)) else "")
+    return [chip(name := _name(p, names), lead=avatar(name, person_tone.tone(tones, p)),
+                 href=memory_page("person", page) if (page := pages.get(p)) else "")
             for p in _strings(card.get("persons"))]
 
 

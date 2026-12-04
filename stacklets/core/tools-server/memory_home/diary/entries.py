@@ -34,10 +34,10 @@ from dataclasses import replace
 from datetime import datetime, tzinfo
 from html import escape
 
-from memory_home.frame import avatar
 from memory_home.items import Context, person_name
 from memory_home.words import words
 from memory_ui.addresses import media_address
+from memory_ui.chips import avatar
 from memory_ui.entry import Section, article, draw, sections_of
 from memory_ui.entry.made import mark
 from memory_ui.frame import icon

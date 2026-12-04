@@ -51,13 +51,13 @@ from html import escape
 
 from access import DASHBOARD_PREFIX
 from memory_home import addresses
-from memory_home.items import type_icon
 from memory_home.menu import Menu
 from memory_home.words import words
+from memory_ui.chips import avatar, type_icon
 from memory_ui.frame import document as card_frame
 from memory_ui.frame import icon, wordmark
 
-__all__ = ["document", "avatar", "page_head"]
+__all__ = ["document", "page_head"]
 
 # The heading a page opens with, which takes the focus (`static/home.js`).
 HEADING_ID = "page-title"
@@ -93,13 +93,6 @@ def document(sheet: str, *, title: str, language: str, here: str,
                       scripts=(addresses.asset("home.js"), addresses.asset("preview.js"),
                                addresses.asset("search_layer.js"), addresses.asset("search_toggle.js"),
                                *(addresses.asset(a) for a in assets if a.endswith(".js"))))
-
-
-def avatar(name: str, tone: str) -> str:
-    """The person's initial on their `tone` (`person_tone`), as the dashboard
-    draws people."""
-    return (f'<span class="avatar" data-tone="{tone}" aria-hidden="true">'
-            f'{escape(name[:1].upper())}</span>')
 
 
 def page_head(card_type: str, kicker: str, title: str, facts: str = "", *, kind: str = "") -> str:

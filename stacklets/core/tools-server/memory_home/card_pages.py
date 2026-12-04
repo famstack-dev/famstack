@@ -70,7 +70,8 @@ async def open_card(ref: str, reads: Reads, looking: Looking, *, now: datetime, 
     redirect and reads no frame; every page, a notice included, has it."""
     return await pages.open_card(ref, reads, now=now, language=language, paperless=paperless,
                                  never_set_up=never_set_up, ai_plan=ai_plan,
-                                 framing=_framing(reads, looking, language=language))
+                                 framing=_framing(reads, looking, language=language),
+                                 tones=looking.tones)
 
 
 async def no_card(reads: Reads, looking: Looking, *, language: str, never_set_up: NeverSetUp) -> Answer:
