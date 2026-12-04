@@ -147,7 +147,7 @@ def test_a_bookmark_row_names_its_title_its_site_who_and_when(tools):
     page = marge(tools, QUILT)
     rows = page.within("data-panel", "bookmarks")
 
-    assert ("Place 2", "https://www.site2.example/page") in rows.links()
+    assert ("Place 2", "/card/bookmark-quilt-2") in rows.links()
     assert rows.texts("mark-site")[0] == "site2.example"
     assert "Marge" in rows.texts("mark-by")[0]
     assert "Oct" in rows.texts("mark-by")[0]

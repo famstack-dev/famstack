@@ -22,6 +22,7 @@ from memory_home import sections
 from memory_home.items import Context, card_link, person_name
 from memory_home.words import counted, words
 from memory_ui.chips import type_icon
+from memory_ui.outside import host
 
 __all__ = ["chips", "panels", "main_list", "main_kind"]
 
@@ -83,17 +84,15 @@ def _panel(answer: dict, context: Context, kind: str, *, main: bool) -> str:
 
 
 def _row(item: dict, context: Context, *, said: bool, folded: bool) -> str:
-    """A bookmark (its title opens the site, then the site) or a document
+    """A bookmark (its title opens its card, then its site) or a document
     (its kind's icon, its title, its kind), then who and when."""
     if item.get("type") == "bookmark":
         icon = type_icon("bookmark")
-        title = (f'<a class="external mark-title" href="{escape(item.get("resource", ""))}">'
-                 f'{escape(item.get("title") or item["id"])}</a>')
-        under = item.get("site", "")
+        under = host(item.get("resource", ""))
     else:
         icon = type_icon("document", kind=item.get("kind", ""))
-        title = card_link(item).replace('class="internal"', 'class="internal mark-title"')
         under = item.get("kind", "")
+    title = card_link(item).replace('class="internal"', 'class="internal mark-title"')
     words_sent = (f'<blockquote class="said"><p class="mark-said">{escape(item["words"])}</p></blockquote>'
                   if said and item.get("words") else "")
     return (f'<li class="mark{" mark-more" if folded else ""}"{" hidden" if folded else ""}>{icon}<div>'
