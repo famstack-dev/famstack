@@ -36,6 +36,7 @@ from __future__ import annotations
 import asyncio
 import os
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -229,8 +230,8 @@ async def _open(view: str, here: str, draw: Draw, reads: Reads, looking: Looking
     if answer is None:
         return await no_answer(looking, language=language, never_set_up=never_set_up)
     me = (answer.get("person") or {}).get("id", "")
-    context = Context.of(answer, names, language=language, me=me, looker=person[0] if person else "",
-                         tones=looking.tones)
+    context = replace(Context.of(answer, names, language=language, me=me, looker=person[0] if person else "",
+                                 tones=looking.tones), zone=_zone())
     if after:
         await after(answer)
     if records:

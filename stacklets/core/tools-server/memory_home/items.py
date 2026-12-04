@@ -30,7 +30,7 @@ Pure: no I/O.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, time, tzinfo
 from html import escape
 
 import person_tone
@@ -56,8 +56,8 @@ class Context:
     `language`, the memory's `today` (from its answer), whose page it is
     (`me`, a person id, "" for any page but a person's), who looks at it
     (`looker`, the device's person, "" for a household device) and each
-    person's first name (`names`, id to name) and avatar tone (`tones`, id
-    to tone, `person_tone.tones`).
+    person's first name (`names`, id to name), avatar tone (`tones`, id
+    to tone, `person_tone.tones`) and the instance's time zone (`zone`).
 
     `me` and `looker` are one person on "My memory" and two on Lisa's page
     opened on Marge's phone: Lisa is left out of its rows, and Marge's own
@@ -72,6 +72,7 @@ class Context:
     looker: str = ""
     names: dict[str, str] = field(default_factory=dict)
     tones: dict[str, str] = field(default_factory=dict)
+    zone: tzinfo | None = None
 
     @classmethod
     def of(cls, answer: dict, names: dict[str, str], *, language: str, me: str = "",
@@ -87,6 +88,12 @@ class Context:
     def tone(self, person_id: str) -> str:
         """The avatar tone of `person_id` on this page (`person_tone`)."""
         return person_tone.tone(self.tones, person_id)
+
+    @property
+    def now(self) -> datetime:
+        """The memory's `today` as a moment in the instance's time zone (`zone`, naive when
+        unset), the `now` that `memory_ui.entry.draw` tells a reply's day against."""
+        return datetime.combine(self.today, time(12), tzinfo=self.zone)
 
     def day_words(self, value: object) -> str:
         """A card's day (`"2026-11-17"` or a date) in plain words for this

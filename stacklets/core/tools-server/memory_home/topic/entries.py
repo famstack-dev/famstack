@@ -90,7 +90,7 @@ def _entry(e: dict, context: Context, media: Mapping[str, Mapping | None], names
     photos = draw([p for p in parts if p.kind in PHOTO_KINDS], media=media, names=names,
                   language=context.language)
     fold = (f'<details class="entry-messages"><summary class="show-messages">{escape(w["entry_show"])}'
-            f'</summary>{draw(parts, media=media, names=names, language=context.language)}</details>'
+            f'</summary>{draw(parts, media=media, names=names, language=context.language, now=context.now)}</details>'
             if parts else "")
     head = (f'{avatar(person_name(who, context), context.tone(who)) if who else ""}'
             f'<span class="entry-who">{escape(person_name(who, context)) if who else ""}</span>'
