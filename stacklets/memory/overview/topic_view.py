@@ -15,7 +15,7 @@ The parts come from the overview's own section builders (`sections.py`),
 so a topic's "What changed" reads the same rule as the person page: a bot's
 change does not count, and a filing the archivist committed with a person
 as author is that person's. This module only picks what a topic shows and
-adds the two parts no other page has: a bookmark's site and words, and a
+adds the two parts no other page has: a bookmark's words, and a
 note in full (an entry).
 
 The entries are the newest notes, which the first part of the page shows
