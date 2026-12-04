@@ -70,13 +70,13 @@ def trip(tmp_path_factory) -> Iterator[RunningMemory]:
 
 def test_a_topics_answer_holds_bookmarks_newest_first_documents_by_kind_and_counts(trip):
     """Given a topic with 12 bookmarks, 3 documents and 4 notes, then the answer has
-    the bookmarks newest first with site and words, the documents by kind, and 12, 3, 4."""
+    the bookmarks newest first with address and words, the documents by kind, and 12, 3, 4."""
     page = overview(trip, "topic/topic-trip")
 
     assert page["bookmarks"]["count"] == 12
     first = page["bookmarks"]["items"][0]
-    assert (first["id"], first["site"], first["words"]) == (
-        "bookmark-11", "site11.example", "Why it was kept: number 11.")
+    assert (first["id"], first["resource"], first["words"]) == (
+        "bookmark-11", "https://www.site11.example/page", "Why it was kept: number 11.")
     assert [(k["kind"], k["count"]) for k in page["documents"]["kinds"]] == [("Receipt", 2), ("Policy", 1)]
     assert page["counts"] == {"bookmark": 12, "note": 4, "document": 3, "list": 2}
 

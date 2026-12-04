@@ -1,7 +1,7 @@
 """The answer for one topic: everything the topic's page draws, in one reply.
 
     topic_view(topic, cards, today, part=1)
-    # {"bookmarks": {"count": 12, "items": [{"id": ..., "site": "example.org", "words": "..."}]},
+    # {"bookmarks": {"count": 12, "items": [{"id": ..., "words": "..."}]},
     #  "documents": {"kinds": [...], "total": 3, ...},
     #  "lists": [{"id": "list-packing", "open": 7, "items": [the first 5 open]}],
     #  "changed": {"count": 1, "items": [...]},
@@ -15,7 +15,7 @@ The parts come from the overview's own section builders (`sections.py`),
 so a topic's "What changed" reads the same rule as the person page: a bot's
 change does not count, and a filing the archivist committed with a person
 as author is that person's. This module only picks what a topic shows and
-adds the two parts no other page has: a bookmark's site and words, and a
+adds the two parts no other page has: a bookmark's words, and a
 note in full (an entry).
 
 The entries are the newest notes, which the first part of the page shows
@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from urllib.parse import urlparse
 
 from stack.cards.sources import SourcesMismatch
 from stack.card_render import split_body
@@ -44,7 +43,7 @@ from ..note_card import card_sources
 from .items import item
 from .sections import ListCard, changed, documents, lists_of, open_lists
 
-__all__ = ["ENTRIES", "OPEN_ITEMS", "BOOKMARKS", "DOCUMENTS", "topic_view", "entry", "site_of", "words_of"]
+__all__ = ["ENTRIES", "OPEN_ITEMS", "BOOKMARKS", "DOCUMENTS", "topic_view", "entry", "words_of"]
 
 # How many notes come in full, and how many open items a to-do list names.
 # Older notes stay in the paged `cards`. A topic names its newest bookmarks
@@ -73,14 +72,9 @@ def topic_view(topic: Card, cards: list[Card], today: date, *, part: int = 1) ->
 # ── Bookmarks ─────────────────────────────────────────────────────────────
 
 def _bookmarks(cards: list[Card]) -> dict:
-    """The bookmarks, newest first, each with its `site` and the `words` sent with it."""
+    """The bookmarks, newest first, each with the `words` sent with it."""
     return {"count": len(cards),
-            "items": [item(c, site=site_of(c), words=words_of(c)) for c in cards[:BOOKMARKS]]}
-
-
-def site_of(card: Card) -> str:
-    """The address's host without `www.` (`example.org`), "" for an address with none."""
-    return (urlparse(str(card.meta.get("resource") or "")).hostname or "").removeprefix("www.")
+            "items": [item(c, words=words_of(c)) for c in cards[:BOOKMARKS]]}
 
 
 def words_of(card: Card) -> str:

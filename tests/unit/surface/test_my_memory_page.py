@@ -192,6 +192,7 @@ def test_each_section_holds_her_cards_and_links_each_to_its_page(tools):
     assert f"/card/{GROCERIES}" in hrefs(page, "lists")
     assert "/memory/topic/topic-camping" in hrefs(page, "topics")
     assert f"/card/{PIE}" in hrefs(page, "bookmarks")
+    assert page.within("data-section", "bookmarks").texts("site") == ["pie.example"]
     assert "/memory/documents/Receipt" in hrefs(page, "documents")
     assert f"/card/{RECEIPT}" in hrefs(page, "changed")
 
