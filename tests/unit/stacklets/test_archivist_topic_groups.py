@@ -688,6 +688,24 @@ async def test_a_link_in_a_group_is_a_bookmark_and_the_note_lists_it_to_read(
     assert "$link" not in archivist.chat.reactions
 
 
+async def test_a_link_with_a_bracket_in_its_address_is_one_bookmark_and_no_note(
+        archivist, memory):
+    """Given Marge sends "test", an address that ends in a bracket, "interesting ship"
+    and "--", then the one bookmark has the whole address and no note is filed,
+    because the bracket is not a word."""
+    ship = "https://en.wikipedia.org/wiki/Chilean_cruiser_Esmeralda_(1883)"
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await archivist._on_text(room, said("$a", MARGE, "test", T0))
+    await archivist._on_text(room, said("$b", MARGE, ship, T0 + MINUTE))
+    await archivist._on_text(room, said("$c", MARGE, "interesting ship", T0 + 2 * MINUTE))
+    await archivist._on_text(room, said("$end", MARGE, "--", T0 + 3 * MINUTE))
+
+    [bookmark] = files_in(memory, QUILT_BOOKMARKS)
+    assert ship in memory.text(bookmark)
+    assert archivist.web.fetched == [ship]
+    assert files_in(memory, QUILT_NOTES) == []
+
+
 async def test_a_group_of_only_links_files_each_bookmark_with_its_notice_and_no_note(
         archivist, memory):
     """Given Marge sends a bare link and "and this one" with another link,

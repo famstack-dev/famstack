@@ -6,7 +6,7 @@ A group is the collector's held messages in order (`stack.message_groups.held`).
 from __future__ import annotations
 
 from stack.message_groups.held import HeldMessage
-from stack.message_groups.links import Link, link_of, links_of, only_links, without_links
+from stack.message_groups.links import Link, first_url, link_of, links_of, only_links, without_links
 
 BINDING = "https://quilts.example/binding-corners"
 CORNERS = "https://quilts.example/mitred-corners"
@@ -53,3 +53,17 @@ def test_a_line_without_its_links_keeps_its_words():
 def test_a_text_keeps_its_line_breaks_without_its_links():
     assert without_links(f"Fabric list:\n- blue squares {BINDING}\n- yellow border") == (
         "Fabric list:\n- blue squares\n- yellow border")
+
+
+SHIP = "https://en.wikipedia.org/wiki/Chilean_cruiser_Esmeralda_(1883)"
+
+
+def test_a_link_keeps_the_bracket_that_belongs_to_it():
+    assert first_url(f"see {SHIP}") == SHIP
+    assert first_url(f"({SHIP})") == SHIP
+    assert without_links(f"test {SHIP} interesting ship") == "test interesting ship"
+
+
+def test_a_link_in_brackets_loses_the_bracket_that_closes_the_text():
+    assert first_url("(see https://x.example/a)") == "https://x.example/a"
+    assert first_url("https://x.example/a).") == "https://x.example/a"
