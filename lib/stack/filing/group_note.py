@@ -43,7 +43,7 @@ from ..message_groups.links import without_links
 from ..web import SourceContent
 from .capture import Capture, Origin, original_of
 
-__all__ = ["GroupNote", "OwnWords", "Part", "note_of"]
+__all__ = ["GroupNote", "Part", "note_of"]
 
 # Reads one upload: `(content or None, page pictures, card kind)`.
 ReadBinary = Callable[..., "tuple[SourceContent | None, list[LLMImage], str]"]
@@ -74,42 +74,29 @@ class Part:
 
 
 @dataclass(frozen=True)
-class OwnWords:
-    """The person's own words of one text or voice message of a group.
-
-        OwnWords(text="buy batting by Saturday", spoken=False)
-    """
-
-    text: str
-    spoken: bool
-
-
-@dataclass(frozen=True)
 class GroupNote:
     """What the capture pipeline files for a group.
 
     `content` is the words the model reads: every text, transcript, file
     text and caption, in order. `images` are the photos and page pictures.
     `sources` are one original per message. `spoken` says a voice message
-    is among them, `words` holds the person's own words only (no file
-    text, and no link a text message carries, which is filed as a
-    bookmark of its own), for the clean version. `own` holds the same
-    words per message, for the to-dos: whether a note is in the person's
-    own words is decided per message, because the blank line that joins
-    two messages in `words` is not a pasted paragraph. A message whose
-    words were only a link has no entry.
+    is among them, `typed` says no message is a photo or a file, so
+    the note is words alone and gets a clean version. `own` holds
+    `(words, spoken)` per message, without the links a text carries (they
+    are bookmarks of their own). The to-dos are decided per message,
+    because the blank line that joins two messages in `content` is not a
+    pasted paragraph. A message of only a link has no entry.
 
         GroupNote(content=SourceContent(text="blue squares"), images=[], sources=[...],
-                  spoken=False, words="blue squares",
-                  own=[OwnWords(text="blue squares", spoken=False)])
+                  spoken=False, typed=True, own=[("blue squares", False)])
     """
 
     content: SourceContent
     images: list[LLMImage]
     sources: list[Source]
     spoken: bool
-    words: str
-    own: list[OwnWords]
+    typed: bool
+    own: list[tuple[str, bool]]
 
 
 def note_of(parts: list[Part], *, person: str, account: str,
@@ -122,11 +109,11 @@ def note_of(parts: list[Part], *, person: str, account: str,
     `parts` is the order of the sources and of the words.
 
         note_of([Part("$l1", "text", text="blue squares")], person="marge",
-                account="@marge:simpson", read_binary=reader).words
-        # "blue squares"
+                account="@marge:simpson", read_binary=reader).typed
+        # True
     """
     texts: list[str] = []
-    own: list[OwnWords] = []
+    own: list[tuple[str, bool]] = []
     images: list[LLMImage] = []
     sources: list[Source] = []
     for part in parts:
@@ -134,13 +121,13 @@ def note_of(parts: list[Part], *, person: str, account: str,
         if content is None:
             return None
         if part.kind in ("text", "voice") and (words := _own_words(part, content.text)):
-            own.append(OwnWords(text=words, spoken=part.kind == "voice"))
+            own.append((words, part.kind == "voice"))
         texts.extend(t for t in (content.text.strip(), part.caption.strip()) if t)
         sources.append(_original(part, content, person=person, account=account))
     return GroupNote(
         content=SourceContent(text="\n\n".join(texts)), images=images, sources=sources,
         spoken=any(p.kind == "voice" for p in parts),
-        words="\n\n".join(o.text for o in own), own=own,
+        typed=all(p.file_data is None for p in parts), own=own,
     )
 
 
@@ -148,7 +135,7 @@ def note_of(parts: list[Part], *, person: str, account: str,
 
 
 def _own_words(part: Part, text: str) -> str:
-    """The words a text or voice message adds to the person's own words.
+    """The words a text or voice message adds to the person's own words, line breaks kept.
 
     A typed link is left out: it is filed as a bookmark of its own, and a
     link among the own words would count the whole note as copied text,

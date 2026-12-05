@@ -228,7 +228,7 @@ Questions asked inside a topic room automatically search just that topic. Ask "A
 
 ### How do I file several messages as one note?
 
-A new topic room keeps several messages in a row as one note. The archivist says so in its welcome message. Send `!config entries single` to file each message on its own. Send `!config entries grouped` to go back.
+A new topic room keeps several messages in a row as one note. The archivist says so in its welcome message. A single message before the `--` is filed as in a room without grouping. Send `!config entries single` to file each message on its own. Send `!config entries grouped` to go back.
 
 A topic room from before keeps filing each message on its own. Send `!config entries grouped` there to turn on notes of several messages.
 
@@ -239,7 +239,7 @@ For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue 
 - Send a message `--` to file the note now.
 - Without `--`, the note is filed 30 minutes after your last message. The admin can change the 30 minutes (`topic_window_minutes`).
 - While the archivist collects, it puts 📥 on your first message and says nothing else.
-- When the note is filed, the 📥 goes away and a ✅ marks your first message. One message says what was filed: the title and how many messages, photos, files, links and to-dos it holds. The message also links to the note on the topic page. Reply in its thread to correct or add.
+- When the group ends, 👀 appears on the message that closed it while the archivist files. When the note is filed, the 📥 goes away and a ✅ marks the message that closed the group: your `--`, or your last message when the wait closed it. The reply to that message is the same as for a single message: the card with its title, tags and a link. Reply in its thread to correct or add.
 - With `!config entries single`, the archivist files each message by itself. It puts 👀 on the message while it files it, then ✅.
 - The topic room's welcome message (and `help`) explains the mode the room has now.
 - Each person's messages are their own note, also when two people write at the same time.
