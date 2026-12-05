@@ -2,15 +2,14 @@
 
 With `!config entries grouped`, the archivist reacts 📥 on the first message of a
 person's group, says nothing while the group is open, and at filing removes
-the 📥, sets ✅ and posts one notice: the title, the counts, a link to the topic page
-at the entry and the hint to reply in its thread. Its envelope lists the
-event id of every message of the entry, so a notice that is in the room
+the 📥, sets ✅ and posts one reply, the one a single capture gets. Its envelope lists the
+event id of every message of the entry, so a reply that is in the room
 already is not posted again. The room's welcome explains the one-go entry
 and "--".
 
 The archivist is built as in `test_archivist_topic_groups.py`, over a real
 memory. The chat port here keeps the text, the envelope and the reactions
-the bot sent, and the room's history serves those notices back, as the
+the bot sent, and the room's history serves those replies back, as the
 homeserver does.
 """
 
@@ -45,17 +44,17 @@ class Room(Matrix):
 
 
 class Posts:
-    """What the bot sent: its notices with their envelopes, its reactions."""
+    """What the bot sent: its replies with their envelopes, its reactions."""
 
     def __init__(self, matrix: Room, eyes: dict):
         self._matrix = matrix
         self._eyes = eyes   # the bot's own record of its 👀, as `_react` keeps it
-        self.notices: list[dict] = []
+        self.replies: list[dict] = []
         self.reactions: list[tuple[str, str, str]] = []   # (reaction id, event id, emoji)
         self.removed: list[str] = []
 
     async def send(self, room_id, text, reply_to=None, *, metadata=None, html=None, **_):
-        self.notices.append({"room": room_id, "to": reply_to, "text": text, "html": html,
+        self.replies.append({"room": room_id, "to": reply_to, "text": text, "html": html,
                              "event": (metadata or {}).get("dev.famstack.event")})
         self._matrix.posted.append(SimpleNamespace(
             sender="@archivist-bot:simpson",
@@ -121,7 +120,7 @@ async def test_the_first_message_of_a_group_gets_a_sign_and_the_rest_nothing(
 
     assert posts.waiting_on() == ["$p1"]
     assert posts.eyes_on() == []
-    assert posts.notices == []
+    assert posts.replies == []
 
 
 async def test_a_message_replayed_by_the_drain_gets_no_second_sign(memory, tmp_path, bots):
@@ -144,7 +143,7 @@ async def test_the_close_marker_alone_gets_no_sign(memory, tmp_path, bots):
     assert posts.reactions == []
 
 
-# ── 3: the filed notice ──────────────────────────────────────────────────
+# ── 3: the filed reply ──────────────────────────────────────────────────
 
 
 async def test_filing_answers_the_marker_as_a_single_capture_is_answered(
@@ -161,12 +160,11 @@ async def test_filing_answers_the_marker_as_a_single_capture_is_answered(
     assert posts.waiting_left() == []
     assert [(e, k) for _, e, k in posts.reactions if e == "$end"] == [("$end", EYES), ("$end", CHECK)]
     assert posts.eyes_left() == []
-    [notice] = posts.notices
-    assert notice["to"] == "$end"
-    assert notice["text"].startswith("📝 [Lisa wants the blue squares")
-    assert "Filed:" not in notice["text"]
-    assert notice["event"]["type"] == "capture.filed"
-    assert notice["event"]["data"]["event_ids"] == ["$p1", "$p2", "$l1", "$l2"]
+    [reply] = posts.replies
+    assert reply["to"] == "$end"
+    assert "/card/" in reply["text"]
+    assert reply["event"]["type"] == "capture.filed"
+    assert reply["event"]["data"]["event_ids"] == ["$p1", "$p2", "$l1", "$l2"]
 
 
 async def test_a_group_closed_by_the_wait_is_answered_at_its_last_message(
@@ -179,14 +177,14 @@ async def test_a_group_closed_by_the_wait_is_answered_at_its_last_message(
     await bot._topics.run(last + 31 * MINUTE)
 
     assert [(e, k) for _, e, k in posts.reactions if e == "$l2"] == [("$l2", EYES), ("$l2", CHECK)]
-    [notice] = posts.notices
-    assert notice["to"] == "$l2"
+    [reply] = posts.replies
+    assert reply["to"] == "$l2"
 
 
-async def test_a_notice_that_is_in_the_room_is_not_posted_again(memory, tmp_path, bots):
-    """Given the notice of a filed group is in the room, when the filing is
-    handed over again (a stop between the write and the notice), then the
-    room holds that one notice only."""
+async def test_a_reply_that_is_in_the_room_is_not_posted_again(memory, tmp_path, bots):
+    """Given the reply of a filed group is in the room, when the filing is
+    handed over again (a stop between the write and the reply), then the
+    room holds that one reply only."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
     last = await marge_sends(bot, room)
     await bot._on_text(room, said("$end", MARGE, "--", last + MINUTE))
@@ -195,12 +193,12 @@ async def test_a_notice_that_is_in_the_room_is_not_posted_again(memory, tmp_path
 
     await file_topic_group(bot, QUILT, held, "$end")
 
-    assert len(posts.notices) == 1
+    assert len(posts.replies) == 1
 
 
-async def test_a_failed_history_read_posts_the_notice_and_warns(memory, tmp_path, bots):
+async def test_a_failed_history_read_posts_the_reply_and_warns(memory, tmp_path, bots):
     """Given the room's history cannot be read, when a group is filed, then
-    the notice is posted anyway (a second one is better than none) and the
+    the reply is posted anyway (a second one is better than none) and the
     failed read is logged as a warning."""
     from loguru import logger
 
@@ -217,23 +215,22 @@ async def test_a_failed_history_read_posts_the_notice_and_warns(memory, tmp_path
     finally:
         logger.remove(sink)
 
-    assert len(posts.notices) == 1
+    assert len(posts.replies) == 1
     assert any("homeserver away" in w for w in warnings)
 
 
-async def test_a_group_of_only_links_keeps_the_notice_of_each_bookmark(
+async def test_a_group_of_only_links_keeps_the_reply_of_each_bookmark(
         memory, tmp_path, bots):
-    """Given Marge sends one link and "--", then the bookmark's own notice
-    is posted as for a link outside a group, not the filed notice."""
+    """Given Marge sends one link and "--", then the bookmark's own reply
+    is posted as for a link outside a group, not the filed reply."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
     link = said("$k1", MARGE, "https://quilting-corner.example/binding", T0)
 
     await bot._on_text(room, link)
     await bot._on_text(room, said("$end", MARGE, "--", T0 + MINUTE))
 
-    assert len(posts.notices) == 1
-    assert not posts.notices[0]["text"].startswith("Filed:")
-    assert posts.notices[0]["to"] == "$k1"
+    assert len(posts.replies) == 1
+    assert posts.replies[0]["to"] == "$k1"
     assert posts.waiting_on() == ["$k1"]
     assert posts.waiting_left() == []   # let go without a note: no reaction stays
     assert posts.eyes_left() == []
@@ -242,15 +239,15 @@ async def test_a_group_of_only_links_keeps_the_notice_of_each_bookmark(
 async def test_a_group_of_only_links_files_no_note_for_the_words_between(
         memory, tmp_path, bots):
     """Given Marge sends "look", then a link, then "--", then the link is
-    filed as a bookmark and the word is dropped: no note, one notice."""
+    filed as a bookmark and the word is dropped: no note, one reply."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
 
     await bot._on_text(room, said("$w1", MARGE, "look", T0))
     await bot._on_text(room, said("$k1", MARGE, "https://quilting-corner.example/binding", T0 + 1000))
     await bot._on_text(room, said("$end", MARGE, "--", T0 + MINUTE))
 
-    assert len(posts.notices) == 1
-    assert posts.notices[0]["to"] == "$k1"
+    assert len(posts.replies) == 1
+    assert posts.replies[0]["to"] == "$k1"
     assert not files_in(memory, r"^marge/quilt-for-lisa/notes/")
 
 
@@ -260,16 +257,17 @@ async def test_a_group_of_only_links_files_no_note_for_the_words_between(
 async def test_with_no_window_a_message_is_answered_as_outside_a_group(memory, tmp_path, bots):
     """Given a window of 0, when Marge sends one line, then it is filed at
     once and answered as in a room without grouping: its 👀 gives way to
-    the result, and the notice names the card."""
+    the result, and the reply names the card."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots, window=0)
 
     await bot._on_text(room, said("$l1", MARGE, BLUE, T0))
 
     assert posts.waiting_on() == []
     assert posts.eyes_left() == []
-    [notice] = posts.notices
-    assert notice["text"].startswith("📝 [Lisa wants the blue squares")
-    assert notice["event"]["data"]["capture_id"] == "$l1"
+    [reply] = posts.replies
+    assert "/card/" in reply["text"]
+    assert reply["event"]["type"] == "capture.filed"
+    assert reply["event"]["data"]["capture_id"] == "$l1"
 
 
 # ── 5: the welcome ───────────────────────────────────────────────────────
@@ -320,5 +318,6 @@ async def test_a_held_message_with_an_old_eyes_sign_is_filed_and_the_sign_remove
     await bot._on_text(room, said("$end", MARGE, "--", T0 + MINUTE))
 
     assert "$old-eyes" in posts.removed
-    [notice] = posts.notices
-    assert notice["text"].startswith("📝 [Lisa wants the blue squares")
+    [reply] = posts.replies
+    assert "/card/" in reply["text"]
+    assert reply["event"]["type"] == "capture.filed"

@@ -49,7 +49,7 @@ from tests.e2e.test_archivist_e2e import (
     _wait_for_bot_membership,
 )
 
-EYES, CHECK = "👀", "✅"
+WAITING, CHECK = "📥", "✅"
 BOT_TOML = Path(__file__).resolve().parents[2] / "stacklets/docs/bot/bot.toml"
 SHORT_WINDOW_MINUTES = 1
 MEMORY_OWNER, MEMORY_REPO = "family", "memory"
@@ -246,8 +246,8 @@ async def test_new_topic_room_starts_grouped(bdd, openai, paperless, code, homer
 
 async def test_dashes_close_an_entry(bdd, openai, paperless, code, homer):
     """Given a grouped room, when Homer sends a sentence, a link and `--`,
-    then 👀 marks the first message while it waits, one notice follows, ✅
-    marks the first message, and one entry holds both."""
+    then 📥 marks the first message while it waits, one reply follows, ✅
+    marks the `--`, and one entry holds both."""
     bdd.scenario("`--` closes one entry holding a sentence and a link")
     marker = _unique()
     # The link is classified as a page, then the entry as a note.
@@ -259,19 +259,19 @@ async def test_dashes_close_an_entry(bdd, openai, paperless, code, homer):
     first = await _send(homer, room_id, f"We need planks for the treehouse {marker}")
     await _send(homer, room_id, "https://en.wikipedia.org/wiki/Tree_house")
     waiting = await _wait_history(
-        homer, room_id, lambda evs: _reacted(evs, EYES, first), timeout=20,
+        homer, room_id, lambda evs: _reacted(evs, WAITING, first), timeout=20,
     )
-    bdd.then("the first message has 👀 while the entry is open")
-    assert _reacted(waiting, EYES, first), "no 👀 on the first message"
+    bdd.then("the first message has 📥 while the entry is open")
+    assert _reacted(waiting, WAITING, first), "no 📥 on the first message"
     assert not _said(waiting, "📝"), "filed before `--`"
-    await _send(homer, room_id, "--")
+    end = await _send(homer, room_id, "--")
 
-    bdd.then("one notice follows and the first message has ✅")
+    bdd.then("one reply follows and the `--` has ✅")
     notices = await _filed_notices(homer, room_id, want=1)
     done = await _wait_history(
-        homer, room_id, lambda evs: _reacted(evs, CHECK, first), timeout=60,
+        homer, room_id, lambda evs: _reacted(evs, CHECK, end), timeout=60,
     )
-    assert _reacted(done, CHECK, first), "no ✅ on the first message"
+    assert _reacted(done, CHECK, end), "no ✅ on the `--`"
     assert len(notices) == 1, [n.body for n in notices]
 
     bdd.and_("one entry in the memory holds the sentence and the link")
