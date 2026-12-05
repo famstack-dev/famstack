@@ -14,7 +14,7 @@ What is it?
     | `bookmark`  | files a link through the capture pipeline, with no notice           |
     | `part`      | downloads an upload and keeps it in the media archive               |
     | `file_note` | files the note of the group's parts in the room's topic             |
-    | `announce`  | sets ✅ on the first message and posts the one filed notice         |
+    | `announce`  | sets ✅ on the ending message and posts the one filed notice        |
 
     A desk is opened for one group: one room, one sender. It asks for the
     room's topic binding once, on the first step that files something, so
@@ -161,17 +161,18 @@ class ArchivistDesk:
             return None
         return outcome
 
-    async def announce(self, outcome: CaptureOutcome, messages: list[HeldMessage]) -> None:
+    async def announce(self, outcome: CaptureOutcome, messages: list[HeldMessage],
+                       ended_by: str) -> None:
         """Mark a filed group with ✅ and post the one filed notice.
 
-        The notice answers the group's first message and carries the
+        The notice answers the message that ended the group and carries the
         filing's envelope with the id of every message of the entry. None
         is posted for an empty group, or when the room holds the notice
         already. The collector lifts the 📥 when this returns."""
-        room_id, first = self._room.room_id, messages[0].event_id
+        room_id = self._room.room_id
         if outcome.status == "empty":
             return
-        await self._bot._react(room_id, first, CHECK)
+        await self._bot._react(room_id, ended_by, CHECK)
         ids = event_ids_of(messages)
         if await self._notice_posted(ids):
             return
@@ -192,7 +193,7 @@ class ArchivistDesk:
             envelope = view.event(outcome.envelope)
             metadata["dev.famstack.event"] = {
                 **envelope, "data": {**(envelope.get("data") or {}), "event_ids": ids}}
-        await self._bot._answer(room_id, body, first, metadata=metadata, html=html)
+        await self._bot._answer(room_id, body, ended_by, metadata=metadata, html=html)
 
     # ── Helpers ──────────────────────────────────────────────────────────
 
@@ -222,17 +223,18 @@ class ArchivistDesk:
 # ── Filing a closed group ────────────────────────────────────────────────
 
 
-async def file_topic_group(bot, room_id: str, messages: list[HeldMessage]) -> bool:
+async def file_topic_group(bot, room_id: str, messages: list[HeldMessage], ended_by: str) -> bool:
     """File one closed group of a topic room through the bot's desk.
 
-    False when the bot is not in the room or a step failed, because the
-    collector then tries the group again later.
+    `ended_by` is the event that ended the group: its "--", or its last
+    message when the wait ended it. False when the bot is not in the room
+    or a step failed, because the collector then tries the group again later.
 
-        done = await file_topic_group(bot, "!quilt:simpson", [line, photo, end])
+        done = await file_topic_group(bot, "!quilt:simpson", [line, photo], "$end")
     """
     desk = await ArchivistDesk.open(bot, room_id, messages[0].sender, rooms=bot._rooms,
                                     services=lambda: bot._services, captures=bot._captures)
-    return desk is not None and await file_group(messages, desk)
+    return desk is not None and await file_group(messages, desk, ended_by)
 
 
 # ── The sign of a waiting group ──────────────────────────────────────────

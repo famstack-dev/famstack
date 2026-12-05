@@ -156,7 +156,7 @@ async def test_photos_and_lines_closed_by_the_marker_are_one_note(archivist, mem
     assert ids_of(memory, path) == ["$p1", "$p2", "$l1", "$l2"]
     assert card(memory, path)["tags"][0] == "quilt-for-lisa"
     assert memory.text(path).count("![[") == 2
-    assert archivist.chat.notices == [(QUILT, "$p1")]
+    assert archivist.chat.notices == [(QUILT, "$end")]
     assert not archivist._topics.holds(QUILT, "$p1")
 
 
@@ -440,7 +440,7 @@ async def test_a_stop_after_the_write_gets_the_card_on_file_on_the_next_run(
     await archivist._topics.run(T0 + 120 * MINUTE)
 
     assert memory.forgejo.new_commits() == written
-    assert archivist.chat.notices == [(QUILT, "$l1")]
+    assert archivist.chat.notices == [(QUILT, "$end")]
     assert not archivist._topics.holds(QUILT, "$l1")
 
 
@@ -666,7 +666,7 @@ async def test_a_link_in_a_group_is_a_bookmark_and_the_note_lists_it_to_read(
     then the link is the topic's bookmark, fetched once, with the words sent
     with it as its hint, and the note of all four messages lists it under
     "To read". The link gets no 👀 and no notice of its own: the group's one
-    notice answers its first message."""
+    notice answers the "--"."""
     room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
     await archivist._on_file(room, photo("$p1", MARGE, T0))
     await archivist._on_file(room, photo("$p2", MARGE, T0 + MINUTE))
@@ -684,7 +684,7 @@ async def test_a_link_in_a_group_is_a_bookmark_and_the_note_lists_it_to_read(
     [note] = files_in(memory, QUILT_NOTES)
     assert ids_of(memory, note) == ["$p1", "$p2", "$l1", "$link"]
     assert to_read(memory.text(note)) == [BINDING]
-    assert archivist.chat.notices == [(QUILT, "$p1")]
+    assert archivist.chat.notices == [(QUILT, "$end")]
     assert "$link" not in archivist.chat.reactions
 
 
@@ -747,7 +747,7 @@ async def test_a_group_filed_again_after_its_bookmark_keeps_one_bookmark_and_one
     [note] = files_in(memory, QUILT_NOTES)
     assert ids_of(memory, note) == ["$p1", "$l1", "$link"]
     assert to_read(memory.text(note)) == [BINDING]
-    assert archivist.chat.notices == [(QUILT, "$p1")]
+    assert archivist.chat.notices == [(QUILT, "$end")]
 
 
 async def test_the_same_link_in_two_groups_is_one_bookmark_and_two_notes(archivist, memory):

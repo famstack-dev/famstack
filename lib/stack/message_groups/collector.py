@@ -114,7 +114,7 @@ LOOP_S = 60
 
 # Called with the room and a closed group's messages, oldest first.
 # Returns whether the group is done: filed, on file already, or nothing to file.
-FileGroup = Callable[[str, list[HeldMessage]], Awaitable[bool]]
+FileGroup = Callable[[str, list[HeldMessage], str], Awaitable[bool]]
 
 # Called with the room and the record of a message that starts a group
 # that waits for its window. Returns the id of the sign it set on the
@@ -147,7 +147,7 @@ class GroupCollector:
                  enabled: Enabled = _always, behind: Callable[[], Iterable[str]] = lambda: (),
                  present: Callable[[str], bool] = lambda _room_id: True,
                  sign_first: SignFirst | None = None, lift_sign: LiftSign | None = None):
-        """`file_group(room_id, messages)` files one closed group and returns
+        """`file_group(room_id, messages, ended_by)` files one closed group and returns
         whether it is done (filed, on file already, or nothing to file).
         `enabled(room_id)` says whether the room groups its messages; asked
         for a room only while it has a waiting message, because the answer
@@ -328,7 +328,7 @@ class GroupCollector:
         kept = bool(set(group["ids"]) - {m.event_id for m in messages})  # the "--" is in ids only
         if not too_little(messages, kept=kept):
             try:
-                done = await self._file_group(room_id, messages)
+                done = await self._file_group(room_id, messages, group["ids"][-1])
             except Exception as e:
                 logger.warning("message groups: filing {} failed: {}", first, e)
                 done = False

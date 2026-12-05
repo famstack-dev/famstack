@@ -53,7 +53,7 @@ class Filings:
     def __init__(self):
         self.groups: list[list[str]] = []
 
-    async def __call__(self, room_id: str, messages: list[HeldMessage]) -> bool:
+    async def __call__(self, room_id: str, messages: list[HeldMessage], ended_by: str) -> bool:
         self.groups.append([m.event_id for m in messages])
         return True
 
