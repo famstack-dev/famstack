@@ -146,7 +146,7 @@ class Matrix:
 
     async def room_messages(self, room_id, **_):
         content = self.bound.get(room_id)
-        return SimpleNamespace(chunk=[SimpleNamespace(source={"content": content})]
+        return SimpleNamespace(chunk=[SimpleNamespace(sender=BOT, source={"type": "dev.famstack.capture", "content": content})]
                                if content else [])
 
     async def room_send(self, room_id, message_type, content, **_):
