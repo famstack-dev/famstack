@@ -551,24 +551,6 @@ class ArchivistRooms:
         )
 
 
-    async def _start_topic_room_grouped(self, room, ctx) -> str:
-        """The `entries` mode a first welcome describes. A topic room whose
-        config holds no `entries` yet starts `grouped`, so people get one entry
-        from a few messages without a command; the mode is written before the
-        welcome says so. A stored mode wins, because a failed history read can
-        make a configured room look new. Other rooms, and an instance with
-        window 0 (each message is its own note), stay `single`. A failed write
-        stays `single` too, so the welcome never promises what the room does
-        not do."""
-        if self.welcome_kind_for(room, ctx) != "topic" or self._bot.topic_window_minutes <= 0:
-            return "single"
-        stored = (await self._bot.get_room_config(room.room_id)).get("entries")
-        if stored:
-            return stored
-        if await self._bot.set_room_config(room.room_id, entries="grouped"):
-            return "grouped"
-        return "single"
-
     async def welcome_if_needed(self, room, ctx) -> None:
         """Post the room-appropriate welcome on first encounter.
 
@@ -592,6 +574,6 @@ class ArchivistRooms:
             self._welcomed_rooms.add(room_id)
             return
         self._welcomed_rooms.add(room_id)
-        entries = await self._start_topic_room_grouped(room, ctx)
+        entries = await self._bot.room_entries(room_id)
         text = self.welcome_text_for(room, ctx, entries, await self.topic_page_link(room))
         await self._bot._send(room_id, text)

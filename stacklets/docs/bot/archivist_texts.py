@@ -65,8 +65,7 @@ def t(lang: str, key: str, **kwargs) -> str:
 def entries_option() -> dict:
     """The `!config entries` entry: `single` files each message of a topic
     room at once, `grouped` files what a person sends in a row as one entry.
-    `single` is the default for a room the archivist already posted in; a
-    new topic room is set to `grouped` when it is welcomed.
+    `single` is the default for every room.
 
         entries_option()["default"]   # "single"
     """
