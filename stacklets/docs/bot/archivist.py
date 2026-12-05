@@ -303,7 +303,8 @@ class ArchivistBot(MicroBot):
         # were open when a room was turned back to `single`.
         self._topics = GroupCollector(
             Path(self._session_dir) / "topic-groups.json",
-            file_group=lambda room_id, messages: file_topic_group(self, room_id, messages),
+            file_group=lambda room_id, messages, ended_by: file_topic_group(
+                self, room_id, messages, ended_by),
             window_minutes=self.topic_window_minutes, enabled=self._room_groups,
             behind=lambda: self._due.due(),
             present=lambda room_id: self._rooms.room_by_id(room_id) is not None,

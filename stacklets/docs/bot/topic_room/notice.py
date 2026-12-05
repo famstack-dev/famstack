@@ -16,7 +16,7 @@ What is it?
     holds, a link to the topic page at the entry, and where to correct it.
 
 Why does the envelope list every event id?
-    The notice answers the group's first message and carries the
+    The notice answers the message that closed the group and carries the
     `capture.filed` envelope, so a reply in its thread corrects the entry.
     A stop between the write and the notice files the group again, and the
     filing then finds the card on file. `posted_for`

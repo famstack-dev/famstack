@@ -58,7 +58,7 @@ class Desk(Protocol):
             async def bookmark(self, link): return True
             async def part(self, message): return Part(message.event_id, message.kind)
             async def file_note(self, parts): return outcome
-            async def announce(self, outcome, messages): ...
+            async def announce(self, outcome, messages, ended_by): ...
     """
 
     async def file_single(self, message: HeldMessage) -> bool:
@@ -81,18 +81,19 @@ class Desk(Protocol):
         """File the note of the group's parts. None when it wrote nothing."""
         ...
 
-    async def announce(self, outcome: "CaptureOutcome", messages: list[HeldMessage]) -> None:
-        """Mark the filed group and post its one notice."""
+    async def announce(self, outcome: "CaptureOutcome", messages: list[HeldMessage],
+                       ended_by: str) -> None:
+        """Mark the filed group and post its one notice, both at `ended_by`."""
         ...
 
 
-async def file_group(messages: list[HeldMessage], desk: Desk) -> bool:
+async def file_group(messages: list[HeldMessage], desk: Desk, ended_by: str) -> bool:
     """File one closed group through `desk`. True when it is done.
 
     `messages` are the group's held messages, oldest first. A step that
     fails returns False before the notice. A notice that cannot be sent raises.
 
-        await file_group([line, photo, end], desk)   # True: one note, one notice
+        await file_group([line, photo], desk, "$end")   # True: one note, one notice
     """
     if len(messages) == 1 or only_links(messages, MIN_WORDS):
         return all([await desk.file_single(m) for m in messages if len(messages) == 1 or links_of([m])])
@@ -106,5 +107,5 @@ async def file_group(messages: list[HeldMessage], desk: Desk) -> bool:
         parts.append(part)
     if (outcome := await desk.file_note(parts)) is None:
         return False
-    await desk.announce(outcome, messages)
+    await desk.announce(outcome, messages, ended_by)
     return True
