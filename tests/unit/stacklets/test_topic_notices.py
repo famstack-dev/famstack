@@ -150,8 +150,8 @@ async def test_the_close_marker_alone_gets_no_sign(memory, tmp_path, bots):
 async def test_filing_removes_the_sign_and_posts_one_notice_with_counts_and_a_link(
         memory, tmp_path, bots):
     """Given the group of 2 photos and 2 lines is open, when Marge sends
-    "--", then the 📥 is lifted, the first message has ✅ and no 👀 was set,
-    and one notice answers her first message: the
+    "--", then the 📥 is lifted, her "--" has ✅ and no 👀 was set,
+    and one notice answers her "--": the
     title, "2 messages, 2 photos", the link to the topic page and
     the hint. Its envelope lists the four event ids."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
@@ -161,9 +161,9 @@ async def test_filing_removes_the_sign_and_posts_one_notice_with_counts_and_a_li
 
     assert posts.waiting_left() == []
     assert posts.eyes_on() == []
-    assert ("$p1", CHECK) in [(event, emoji) for _, event, emoji in posts.reactions]
+    assert ("$end", CHECK) in [(event, emoji) for _, event, emoji in posts.reactions]
     [notice] = posts.notices
-    assert notice["to"] == "$p1"
+    assert notice["to"] == "$end"
     assert notice["text"].startswith("Filed: **Lisa wants the blue squares")
     assert "2 messages, 2 photos" in notice["text"]
     assert "Open in Quilt for Lisa ›" in notice["text"]
@@ -171,6 +171,20 @@ async def test_filing_removes_the_sign_and_posts_one_notice_with_counts_and_a_li
     assert notice["text"].rstrip().endswith("Reply in this thread to correct or add.")
     assert notice["event"]["type"] == "capture.filed"
     assert notice["event"]["data"]["event_ids"] == ["$p1", "$p2", "$l1", "$l2"]
+
+
+async def test_a_group_closed_by_the_wait_is_answered_at_its_last_message(
+        memory, tmp_path, bots):
+    """Given Marge sends 2 photos and 2 lines and no "--", when the window
+    ends, then the ✅ and the notice go to her last line."""
+    bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
+    last = await marge_sends(bot, room)
+
+    await bot._topics.run(last + 31 * MINUTE)
+
+    assert ("$l2", CHECK) in [(event, emoji) for _, event, emoji in posts.reactions]
+    [notice] = posts.notices
+    assert notice["to"] == "$l2"
 
 
 async def test_a_notice_that_is_in_the_room_is_not_posted_again(memory, tmp_path, bots):
@@ -183,7 +197,7 @@ async def test_a_notice_that_is_in_the_room_is_not_posted_again(memory, tmp_path
     held = [HeldMessage(e, MARGE, T0 + n, "text", BLUE)
             for n, e in enumerate(["$p1", "$p2", "$l1", "$l2"])]
 
-    await file_topic_group(bot, QUILT, held)
+    await file_topic_group(bot, QUILT, held, "$end")
 
     assert len(posts.notices) == 1
 
