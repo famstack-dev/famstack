@@ -1,6 +1,6 @@
 """topic_room.desk: the archivist's `Desk`, which files a topic room's group through Matrix and the capture pipeline.
 
-    done = await file_topic_group(bot, "!quilt:simpson", messages)  # False: try again later
+    done = await file_topic_group(bot, "!quilt:simpson", messages, ended_by)  # False: try again later
     sign = await sign_collecting(bot, "!quilt:simpson", first)     # 📥 on a waiting group
     await lift_sign(bot, "!quilt:simpson", sign)
 
