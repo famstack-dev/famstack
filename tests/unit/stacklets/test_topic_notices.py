@@ -147,28 +147,24 @@ async def test_the_close_marker_alone_gets_no_sign(memory, tmp_path, bots):
 # ── 3: the filed notice ──────────────────────────────────────────────────
 
 
-async def test_filing_removes_the_sign_and_posts_one_notice_with_counts_and_a_link(
+async def test_filing_answers_the_marker_as_a_single_capture_is_answered(
         memory, tmp_path, bots):
     """Given the group of 2 photos and 2 lines is open, when Marge sends
-    "--", then the 📥 is lifted, her "--" has ✅ and no 👀 was set,
-    and one notice answers her "--": the
-    title, "2 messages, 2 photos", the link to the topic page and
-    the hint. Its envelope lists the four event ids."""
+    "--", then the 📥 is lifted, her "--" gets 👀 at once and ✅ when the
+    entry is filed, and the one reply to it is the reply a single capture
+    gets. Its envelope lists the four event ids."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
     last = await marge_sends(bot, room)
 
     await bot._on_text(room, said("$end", MARGE, "--", last + MINUTE))
 
     assert posts.waiting_left() == []
-    assert posts.eyes_on() == []
-    assert ("$end", CHECK) in [(event, emoji) for _, event, emoji in posts.reactions]
+    assert [(e, k) for _, e, k in posts.reactions if e == "$end"] == [("$end", EYES), ("$end", CHECK)]
+    assert posts.eyes_left() == []
     [notice] = posts.notices
     assert notice["to"] == "$end"
-    assert notice["text"].startswith("Filed: **Lisa wants the blue squares")
-    assert "2 messages, 2 photos" in notice["text"]
-    assert "Open in Quilt for Lisa ›" in notice["text"]
-    assert "/topic/marge/quilt-for-lisa#note-" in notice["text"]
-    assert notice["text"].rstrip().endswith("Reply in this thread to correct or add.")
+    assert notice["text"].startswith("📝 [Lisa wants the blue squares")
+    assert "Filed:" not in notice["text"]
     assert notice["event"]["type"] == "capture.filed"
     assert notice["event"]["data"]["event_ids"] == ["$p1", "$p2", "$l1", "$l2"]
 
@@ -176,13 +172,13 @@ async def test_filing_removes_the_sign_and_posts_one_notice_with_counts_and_a_li
 async def test_a_group_closed_by_the_wait_is_answered_at_its_last_message(
         memory, tmp_path, bots):
     """Given Marge sends 2 photos and 2 lines and no "--", when the window
-    ends, then the ✅ and the notice go to her last line."""
+    ends, then her last line gets 👀, then ✅, and the reply."""
     bot, room, posts = archivist_in_quilt(memory, tmp_path, bots)
     last = await marge_sends(bot, room)
 
     await bot._topics.run(last + 31 * MINUTE)
 
-    assert ("$l2", CHECK) in [(event, emoji) for _, event, emoji in posts.reactions]
+    assert [(e, k) for _, e, k in posts.reactions if e == "$l2"] == [("$l2", EYES), ("$l2", CHECK)]
     [notice] = posts.notices
     assert notice["to"] == "$l2"
 
