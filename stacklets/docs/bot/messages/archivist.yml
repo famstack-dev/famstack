@@ -247,21 +247,7 @@ en:
     Text is kept when you react with 📌. A letter with several pages: send `(`, then the pages as photos, then `)`.
 
     To keep several messages as one entry again: `!config entries grouped`
-  topic_notice_filed: "Filed: **{title}** · {counts}"
-  topic_notice_open: "[Open in {topic} ›]({link})"
-  topic_notice_open_entry: "[Open the entry ›]({link})"
   entries_refused: "This setting works in a topic room or in a person's own room. This room has several people and no topic, so it files each message on its own."
-  topic_notice_hint: "Reply in this thread to correct or add."
-  topic_count_messages_one: "{n} message"
-  topic_count_messages_other: "{n} messages"
-  topic_count_photos_one: "{n} photo"
-  topic_count_photos_other: "{n} photos"
-  topic_count_files_one: "{n} file"
-  topic_count_files_other: "{n} files"
-  topic_count_links_one: "{n} link"
-  topic_count_links_other: "{n} links"
-  topic_count_todos_one: "{n} to-do"
-  topic_count_todos_other: "{n} to-dos"
   welcome_personal: |
     📝 **Hi! I'm Archivist.** This is your personal capture surface.
 
@@ -546,21 +532,7 @@ de:
     Text behalte ich, wenn du mit 📌 darauf reagierst. Ein Brief mit mehreren Seiten: Schick `(`, dann die Seiten als Fotos, dann `)`.
 
     Wieder mehrere Nachrichten als einen Eintrag ablegen: `!config entries grouped`
-  topic_notice_filed: "Abgelegt: **{title}** · {counts}"
-  topic_notice_open: "[In {topic} öffnen ›]({link})"
-  topic_notice_open_entry: "[Eintrag öffnen ›]({link})"
   entries_refused: "Diese Einstellung gibt es in einem Themenraum oder im eigenen Raum einer Person. Dieser Raum hat mehrere Personen und kein Thema, deshalb legt er jede Nachricht einzeln ab."
-  topic_notice_hint: "Antworte in diesem Thread, um zu korrigieren oder zu ergänzen."
-  topic_count_messages_one: "{n} Nachricht"
-  topic_count_messages_other: "{n} Nachrichten"
-  topic_count_photos_one: "{n} Foto"
-  topic_count_photos_other: "{n} Fotos"
-  topic_count_files_one: "{n} Datei"
-  topic_count_files_other: "{n} Dateien"
-  topic_count_links_one: "{n} Link"
-  topic_count_links_other: "{n} Links"
-  topic_count_todos_one: "{n} To-do"
-  topic_count_todos_other: "{n} To-dos"
   welcome_personal: |
     📝 **Hallo! Ich bin Archivist.** Das ist deine persönliche Capture-Fläche.
 
