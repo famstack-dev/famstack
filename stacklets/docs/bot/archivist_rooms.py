@@ -574,6 +574,6 @@ class ArchivistRooms:
             self._welcomed_rooms.add(room_id)
             return
         self._welcomed_rooms.add(room_id)
-        entries = (await self._bot.get_room_config(room_id)).get("entries", "single")
+        entries = await self._bot.room_entries(room_id)
         text = self.welcome_text_for(room, ctx, entries, await self.topic_page_link(room))
         await self._bot._send(room_id, text)

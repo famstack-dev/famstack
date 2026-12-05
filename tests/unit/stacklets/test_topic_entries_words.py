@@ -1,7 +1,7 @@
 """The words of a topic room's `entries` mode, as the archivist posts them.
 
 A new topic room starts `single` and the welcome says how to turn on
-`grouped`. A room the archivist already posted in keeps its stored mode. `help` and the answer to
+`grouped`. A room with a stored mode keeps it. `help` and the answer to
 `!config entries <mode>` describe the mode the room is in. The tests drive the
 archivist's own handlers (`welcome_if_needed`, `_route_command`, the `!config`
 command) with the room config held in a dict, and read what it posted.
@@ -188,3 +188,73 @@ async def test_the_single_welcome_says_what_the_room_is_for_and_how_to_group(tmp
     [welcome] = bot.sent
     assert "This room is for everything about **Quilt for Lisa**" in welcome
     assert "`!config entries grouped`" in welcome
+
+
+async def test_help_in_a_single_room_opens_with_the_room_purpose(tmp_path, monkeypatch):
+    bot = make_bot(tmp_path, monkeypatch, posted_in=(QUILT,))
+    await say_help(bot, topic_room())
+    assert "This room is for everything about **Quilt for Lisa**" in bot.sent[0]
+
+
+async def test_switching_to_grouped_says_what_one_entry_is(tmp_path, monkeypatch):
+    bot = make_bot(tmp_path, monkeypatch, posted_in=(QUILT,))
+    await config_command(bot, topic_room(), "!config entries grouped")
+    assert "as one entry: a note with a title that holds all of them" in bot.sent[0]
+
+
+async def test_the_german_texts_say_what_the_room_is_for_and_what_an_entry_is(tmp_path, monkeypatch):
+    bot = make_bot(tmp_path, monkeypatch, language="de", posted_in=(QUILT,))
+    bot.room_configs[QUILT] = {"entries": "grouped"}
+    room = topic_room("Thema: Quilt für Lisa")
+    await say_help(bot, room, "hilfe")
+    await config_command(bot, room, "!config entries single")
+    await config_command(bot, room, "!config entries grouped")
+    welcome, _, switched = bot.sent
+    assert "Dieser Raum ist für alles zum Thema" in welcome
+    assert "eine Notiz mit Titel, in der alles beisammen ist" in welcome
+    assert "sofort und einzeln ablegen" in welcome
+    assert "eine Notiz mit Titel, in der alles beisammen ist" in switched
+
+
+HOME = "https://home.example.org/go"
+
+
+async def test_the_welcomes_link_the_topic_page_when_the_home_address_is_known(tmp_path, monkeypatch):
+    """Given a home address, then the grouped welcome and the single `help` link the topic
+    page, the address the filed notice opens."""
+    bot = make_bot(tmp_path, monkeypatch, posted_in=())
+    bot.link_base_url = HOME
+    await join(bot, topic_room())
+    [welcome] = bot.sent
+    assert f"[Quilt for Lisa]({HOME}/topic/marge/quilt-for-lisa)" in welcome
+    assert "wiki page" not in welcome
+
+    single = make_bot(tmp_path, monkeypatch, posted_in=(QUILT,))
+    single.link_base_url = HOME
+    await say_help(single, topic_room())
+    assert f"[Quilt for Lisa]({HOME}/topic/marge/quilt-for-lisa)" in single.sent[0]
+    assert "wiki page" not in single.sent[0]
+
+
+async def test_the_welcomes_name_the_wiki_page_when_no_home_address_is_known(tmp_path, monkeypatch):
+    bot = make_bot(tmp_path, monkeypatch)
+    await join(bot, topic_room())
+    assert "wiki page **Quilt for Lisa**" in bot.sent[0] and "](" not in bot.sent[0]
+
+
+async def test_the_german_welcome_links_the_topic_page(tmp_path, monkeypatch):
+    bot = make_bot(tmp_path, monkeypatch, language="de")
+    bot.link_base_url = HOME
+    await join(bot, topic_room("Thema: Quilt für Lisa"))
+    welcome = bot.sent[0]
+    assert f"Hier ist die Seite zu diesem Thema: [Quilt für Lisa]({HOME}/topic/marge/quilt-fur-lisa)" in welcome
+
+
+async def test_the_welcome_of_a_two_person_room_links_the_shared_topic_page(tmp_path, monkeypatch):
+    """Given a topic room with two people, then the link is the shared topic's page."""
+    bot = make_bot(tmp_path, monkeypatch)
+    bot.link_base_url = HOME
+    room = topic_room()
+    room.users = {BOT: 0, MARGE: 0, "@homer:simpson": 0}
+    await join(bot, room)
+    assert f"[Quilt for Lisa]({HOME}/topic/family/quilt-for-lisa)" in bot.sent[0]

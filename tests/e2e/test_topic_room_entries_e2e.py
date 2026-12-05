@@ -340,7 +340,7 @@ async def test_two_closed_groups_are_two_entries(bdd, openai, paperless, code, h
 # ── 5. Switch to single ───────────────────────────────────────────────────
 
 
-async def test_switch_to_single_files_each_message(bdd, openai, paperless, code, homer):
+async def test_a_new_topic_room_files_each_message_on_its_own(bdd, openai, paperless, code, homer):
     """Given a new topic room, when Homer sends one message with no `--`,
     then it is filed at once as its own note."""
     bdd.scenario("A new topic room files each message on its own")

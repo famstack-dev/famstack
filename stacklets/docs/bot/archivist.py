@@ -736,7 +736,7 @@ class ArchivistBot(MicroBot):
         if query_lower in HELP_COMMANDS:
             # Same per-room welcome the bot posted on first encounter
             # -- the user re-reads exactly what fits where they asked.
-            entries = (await self.get_room_config(room.room_id)).get("entries", "single")
+            entries = await self.room_entries(room.room_id)
             link = await self._rooms.topic_page_link(room)
             await self._send(
                 room.room_id, self._rooms.welcome_text_for(room, ctx, entries, link), reply_to)
@@ -906,6 +906,10 @@ class ArchivistBot(MicroBot):
             return False
         return (self._rooms.count_humans(room) == 1
                 or await self._rooms.topic_binding(room, event.sender) is not None)
+
+    async def room_entries(self, room_id: str) -> str:
+        """The room's `entries` mode, `single` when none is stored."""
+        return (await self.get_room_config(room_id)).get("entries", "single")
 
     async def _room_groups(self, room_id: str) -> bool:
         """Whether `room_id` has `!config entries grouped`; read fresh from the
