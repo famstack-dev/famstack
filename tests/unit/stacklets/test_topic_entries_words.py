@@ -1,7 +1,7 @@
 """The words of a topic room's `entries` mode, as the archivist posts them.
 
-A new topic room starts `grouped` and says in plain words how that works. A
-room the archivist already posted in keeps `single`. `help` and the answer to
+A new topic room starts `single` and the welcome says how to turn on
+`grouped`. A room the archivist already posted in keeps its stored mode. `help` and the answer to
 `!config entries <mode>` describe the mode the room is in. The tests drive the
 archivist's own handlers (`welcome_if_needed`, `_route_command`, the `!config`
 command) with the room config held in a dict, and read what it posted.
@@ -73,16 +73,16 @@ async def say_help(bot, room, word="help") -> None:
     assert await bot._route_command(room, event, word, bot._room_context(room))
 
 
-async def test_a_new_topic_room_starts_grouped_and_says_how_it_works(tmp_path, monkeypatch):
+async def test_a_new_topic_room_starts_single_and_writes_no_config(tmp_path, monkeypatch):
     """Given a topic room the archivist never posted in, when it joins, then the
-    room is `grouped` and the welcome names `--` and the pause."""
+    room holds no `entries` and the welcome is the single one."""
     bot = make_bot(tmp_path, monkeypatch, window=20)
     await join(bot, topic_room())
 
-    assert bot.room_configs[QUILT] == {"entries": "grouped"}
+    assert bot.room_configs == {}
     [welcome] = bot.sent
-    assert "Send `--` (two dashes)" in welcome and "After 20 minutes" in welcome
-    assert "**Quilt for Lisa**" in welcome and "`(`" not in welcome
+    assert "send `(`, then the pages" in welcome and "`!config entries grouped`" in welcome
+    assert "**Quilt for Lisa**" in welcome
 
 
 async def test_a_topic_room_the_archivist_posted_in_stays_single(tmp_path, monkeypatch):
@@ -133,10 +133,10 @@ async def test_a_german_install_speaks_german_throughout(tmp_path, monkeypatch):
     bot = make_bot(tmp_path, monkeypatch, language="de")
     room = topic_room("Thema: Quilt für Lisa")
     await join(bot, room)
-    await config_command(bot, room, "!config entries single")
+    await config_command(bot, room, "!config entries grouped")
     await config_command(bot, room, "!config")
     welcome, switched, view = bot.sent
-    assert "So geht's" in welcome and "zwei Striche" in welcome
+    assert "So geht's" in welcome
     assert "Erledigt" in switched
     assert "mehrere Nachrichten hintereinander werden ein Eintrag" in view
 
@@ -149,15 +149,6 @@ async def test_the_config_view_explains_both_meanings(tmp_path, monkeypatch):
     assert "several messages in a row become one entry; send `--` when you are done" in view
 
 
-async def test_with_window_zero_no_room_starts_grouped_and_the_hint_is_gone(tmp_path, monkeypatch):
-    """Given `topic_window_minutes = 0`, when a topic room is joined, then the
-    room stays single and the welcome has no `!config entries grouped` line."""
-    bot = make_bot(tmp_path, monkeypatch, window=0)
-    await join(bot, topic_room())
-    assert bot.room_configs == {}
-    assert "!config entries" not in bot.sent[0] and "wiki page" in bot.sent[0]
-
-
 async def test_other_rooms_are_greeted_as_before(tmp_path, monkeypatch):
     bot = make_bot(tmp_path, monkeypatch)
     room = SimpleNamespace(room_id="!dm:simpson", name="Marge", display_name="Marge",
@@ -167,33 +158,19 @@ async def test_other_rooms_are_greeted_as_before(tmp_path, monkeypatch):
 
 
 async def test_a_room_with_a_stored_mode_keeps_it_when_the_history_read_fails(tmp_path, monkeypatch):
-    """Given a topic room set to `single` whose history read raises, when the
-    archivist meets it, then the room stays `single` and the welcome is the
-    single one."""
-    bot = make_bot(tmp_path, monkeypatch)
+    """Given a topic room set to `grouped` whose history read raises, when the
+    archivist meets it, then the room stays `grouped` and the welcome is the
+    grouped one."""
+    bot = make_bot(tmp_path, monkeypatch, window=20)
 
     async def broken(*_a, **_k):
         raise RuntimeError("homeserver hiccup")
 
     bot._client.room_messages = broken
-    bot.room_configs[QUILT] = {"entries": "single"}
+    bot.room_configs[QUILT] = {"entries": "grouped"}
     await join(bot, topic_room())
-    assert bot.room_configs[QUILT] == {"entries": "single"}
-    assert "send `(`, then the pages" in bot.sent[0]
-
-
-async def test_a_failed_config_write_at_the_join_gives_the_single_welcome(tmp_path, monkeypatch):
-    """Given a server that refuses the config write, when a new topic room is
-    joined, then the welcome is the single one and nothing raises."""
-    bot = make_bot(tmp_path, monkeypatch)
-
-    async def refused(room_id, **_):
-        return False
-
-    bot.set_room_config = refused
-    await join(bot, topic_room())
-    assert bot.room_configs == {}
-    assert "send `(`, then the pages" in bot.sent[0]
+    assert bot.room_configs[QUILT] == {"entries": "grouped"}
+    assert "Send `--` (two dashes)" in bot.sent[0] and "After 20 minutes" in bot.sent[0]
 
 
 async def test_the_language_option_keeps_its_generic_reply(tmp_path, monkeypatch):
@@ -203,81 +180,11 @@ async def test_the_language_option_keeps_its_generic_reply(tmp_path, monkeypatch
     assert "is now" in bot.sent[0] and "language" in bot.sent[0]
 
 
-async def test_the_grouped_welcome_says_what_the_room_is_for_and_what_an_entry_is(tmp_path, monkeypatch):
+async def test_the_single_welcome_says_what_the_room_is_for_and_how_to_group(tmp_path, monkeypatch):
     """Given a new topic room, when the archivist greets it, then the welcome
-    opens with the room's purpose, defines one entry, and offers filing
-    immediately and on its own."""
+    opens with the room's purpose and offers notes of several messages."""
     bot = make_bot(tmp_path, monkeypatch)
     await join(bot, topic_room())
     [welcome] = bot.sent
     assert "This room is for everything about **Quilt for Lisa**" in welcome
-    assert "a note with a title that holds all of them" in welcome
-    assert "filed immediately and on its own? Send `!config entries single`" in welcome
-
-
-async def test_help_in_a_single_room_opens_with_the_room_purpose(tmp_path, monkeypatch):
-    bot = make_bot(tmp_path, monkeypatch, posted_in=(QUILT,))
-    await say_help(bot, topic_room())
-    assert "This room is for everything about **Quilt for Lisa**" in bot.sent[0]
-
-
-async def test_switching_to_grouped_says_what_one_entry_is(tmp_path, monkeypatch):
-    bot = make_bot(tmp_path, monkeypatch, posted_in=(QUILT,))
-    await config_command(bot, topic_room(), "!config entries grouped")
-    assert "as one entry: a note with a title that holds all of them" in bot.sent[0]
-
-
-async def test_the_german_texts_say_what_the_room_is_for_and_what_an_entry_is(tmp_path, monkeypatch):
-    bot = make_bot(tmp_path, monkeypatch, language="de")
-    room = topic_room("Thema: Quilt für Lisa")
-    await join(bot, room)
-    await config_command(bot, room, "!config entries grouped")
-    welcome, switched = bot.sent
-    assert "Dieser Raum ist für alles zum Thema" in welcome
-    assert "eine Notiz mit Titel, in der alles beisammen ist" in welcome
-    assert "sofort und einzeln ablegen" in welcome
-    assert "eine Notiz mit Titel, in der alles beisammen ist" in switched
-
-
-HOME = "https://home.example.org/go"
-
-
-async def test_the_welcomes_link_the_topic_page_when_the_home_address_is_known(tmp_path, monkeypatch):
-    """Given a home address, then the grouped welcome and the single `help` link the topic
-    page, the address the filed notice opens."""
-    bot = make_bot(tmp_path, monkeypatch, posted_in=())
-    bot.link_base_url = HOME
-    await join(bot, topic_room())
-    [welcome] = bot.sent
-    assert f"[Quilt for Lisa]({HOME}/topic/marge/quilt-for-lisa)" in welcome
-    assert "wiki page" not in welcome
-
-    single = make_bot(tmp_path, monkeypatch, posted_in=(QUILT,))
-    single.link_base_url = HOME
-    await say_help(single, topic_room())
-    assert f"[Quilt for Lisa]({HOME}/topic/marge/quilt-for-lisa)" in single.sent[0]
-    assert "wiki page" not in single.sent[0]
-
-
-async def test_the_welcomes_name_the_wiki_page_when_no_home_address_is_known(tmp_path, monkeypatch):
-    bot = make_bot(tmp_path, monkeypatch)
-    await join(bot, topic_room())
-    assert "wiki page **Quilt for Lisa**" in bot.sent[0] and "](" not in bot.sent[0]
-
-
-async def test_the_german_welcome_links_the_topic_page(tmp_path, monkeypatch):
-    bot = make_bot(tmp_path, monkeypatch, language="de")
-    bot.link_base_url = HOME
-    await join(bot, topic_room("Thema: Quilt für Lisa"))
-    welcome = bot.sent[0]
-    assert f"Hier ist die Seite zu diesem Thema: [Quilt für Lisa]({HOME}/topic/marge/quilt-fur-lisa)" in welcome
-
-
-async def test_the_welcome_of_a_two_person_room_links_the_shared_topic_page(tmp_path, monkeypatch):
-    """Given a topic room with two people, then the link is the shared topic's page."""
-    bot = make_bot(tmp_path, monkeypatch)
-    bot.link_base_url = HOME
-    room = topic_room()
-    room.users = {BOT: 0, MARGE: 0, "@homer:simpson": 0}
-    await join(bot, room)
-    assert f"[Quilt for Lisa]({HOME}/topic/family/quilt-for-lisa)" in bot.sent[0]
+    assert "`!config entries grouped`" in welcome

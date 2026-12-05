@@ -1,9 +1,9 @@
 """End-to-end tests of topic room entries: grouped and single mode.
 
-A topic room (`Topic: <name>`) starts in `entries: grouped`: what a person
-sends in one go becomes one entry, closed by a message `--` or by a pause
-of `topic_window_minutes`. `!config entries single` files each message on
-its own. These tests drive that through the real stack: Synapse, the
+A topic room (`Topic: <name>`) starts in `entries: single`: each message is
+its own entry. After `!config entries grouped`, what a person sends in one go
+becomes one entry, closed by a message `--` or by a pause of
+`topic_window_minutes`. These tests drive that through the real stack: Synapse, the
 archivist in the bot runner and the memory. The AI is the `openai` stand-in.
 
 Run on the e2e laptop:
@@ -103,11 +103,12 @@ async def _send(client, room_id: str, body: str) -> str:
     return resp.event_id
 
 
-async def _topic_room(homer, name: str) -> tuple[str, object]:
+async def _topic_room(homer, name: str, *, grouped: bool = False) -> tuple[str, object]:
     """Create `Topic: <name>`, invite the archivist, wait for its welcome.
 
     Returns the room id and the welcome event. The welcome is the bot's
-    signal that it listens, so nothing is sent before it.
+    signal that it listens, so nothing is sent before it. With `grouped`,
+    the room is then switched to `!config entries grouped`.
     """
     create = await homer.room_create(
         name=f"Topic: {name}", visibility=RoomVisibility.private,
@@ -124,6 +125,8 @@ async def _topic_room(homer, name: str) -> tuple[str, object]:
         timeout=130,
     )
     assert welcome, "the archivist never posted its welcome"
+    if grouped:
+        await _ask_config(homer, room_id, "!config entries grouped", expect="!config entries single")
     return room_id, welcome
 
 
@@ -222,23 +225,21 @@ def _short_window(test_stack):
         test_stack.run("restart", "core", timeout=180)
 
 
-# ── 1. A new room starts grouped ──────────────────────────────────────────
+# ── 1. A new room starts single ──────────────────────────────────────────
 
 
-async def test_new_topic_room_starts_grouped(bdd, openai, paperless, code, homer):
+async def test_new_topic_room_starts_single(bdd, openai, paperless, code, homer):
     """Given a new topic room, when the archivist joins, then its welcome is
-    the grouped welcome and `!config` shows `entries: grouped`."""
-    bdd.scenario("A new topic room starts grouped")
-    room_id, welcome = await _topic_room(homer, f"Grouped {_unique()}")
+    the single welcome and `!config` shows `entries: single`."""
+    bdd.scenario("A new topic room starts single")
+    room_id, welcome = await _topic_room(homer, f"Single start {_unique()}")
 
-    bdd.then("the welcome explains `--`, and names the way to single mode")
-    body = welcome.body
-    assert "--" in body, body
-    assert "!config entries single" in body, body
+    bdd.then("the welcome names the way to grouped mode")
+    assert "!config entries grouped" in welcome.body, welcome.body
 
-    bdd.and_("`!config` shows entries: grouped")
+    bdd.and_("`!config` shows entries: single")
     shown = await _ask_config(homer, room_id, "!config", expect="entries")
-    assert re.search(r"entries\W+grouped", shown.body), shown.body
+    assert re.search(r"entries\W+single", shown.body), shown.body
 
 
 # ── 2. `--` closes an entry ───────────────────────────────────────────────
@@ -253,7 +254,7 @@ async def test_dashes_close_an_entry(bdd, openai, paperless, code, homer):
     # The link is classified as a page, then the entry as a note.
     _classify_stub(openai, f"Treehouse link {marker}")
     _classify_stub(openai, f"Treehouse plan {marker}")
-    room_id, _ = await _topic_room(homer, f"Dashes {marker}")
+    room_id, _ = await _topic_room(homer, f"Dashes {marker}", grouped=True)
 
     bdd.when("Homer sends a sentence, a link and `--`")
     first = await _send(homer, room_id, f"We need planks for the treehouse {marker}")
@@ -292,7 +293,7 @@ async def test_pause_closes_an_entry(bdd, openai, paperless, code, test_stack, h
     marker = _unique()
     _classify_stub(openai, f"Pause plan {marker}")
     with _short_window(test_stack):
-        room_id, _ = await _topic_room(homer, f"Pause {marker}")
+        room_id, _ = await _topic_room(homer, f"Pause {marker}", grouped=True)
 
         bdd.when("Homer sends two messages and stops")
         await _send(homer, room_id, f"Paint the door green {marker}")
@@ -319,7 +320,7 @@ async def test_two_closed_groups_are_two_entries(bdd, openai, paperless, code, h
     marker = _unique()
     _classify_stub(openai, f"First plan {marker}")
     _classify_stub(openai, f"Second plan {marker}")
-    room_id, _ = await _topic_room(homer, f"Separate {marker}")
+    room_id, _ = await _topic_room(homer, f"Separate {marker}", grouped=True)
 
     bdd.when("Homer sends two groups, each closed with `--`")
     await _send(homer, room_id, f"Buy rope {marker}one. {_PLAN_TEXT}")
@@ -340,19 +341,12 @@ async def test_two_closed_groups_are_two_entries(bdd, openai, paperless, code, h
 
 
 async def test_switch_to_single_files_each_message(bdd, openai, paperless, code, homer):
-    """Given a grouped room, when a member sends `!config entries single`,
-    then the reply is the switch text and the next message is filed at once
-    as its own note."""
-    bdd.scenario("Switch a topic room to single")
+    """Given a new topic room, when Homer sends one message with no `--`,
+    then it is filed at once as its own note."""
+    bdd.scenario("A new topic room files each message on its own")
     marker = _unique()
     _classify_stub(openai, f"Single note {marker}")
     room_id, _ = await _topic_room(homer, f"Single {marker}")
-
-    bdd.when("a member sends `!config entries single`")
-    await _ask_config(
-        homer, room_id, "!config entries single", expect="!config entries grouped",
-    )
-    bdd.then("the reply names the way back")  # checked by `expect` above
 
     bdd.when("Homer sends one long message, with no `--`")
     long_text = (
@@ -377,8 +371,6 @@ async def test_switch_to_grouped_collects_messages(bdd, openai, paperless, code,
     marker = _unique()
     _classify_stub(openai, f"Grouped again {marker}")
     room_id, _ = await _topic_room(homer, f"Regroup {marker}")
-    await _ask_config(homer, room_id, "!config entries single",
-                      expect="!config entries grouped")
 
     bdd.when("a member sends `!config entries grouped`")
     reply = await _ask_config(
