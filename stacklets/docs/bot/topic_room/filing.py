@@ -1,7 +1,7 @@
 """topic_room.filing: how a closed group of a topic room becomes the topic's entry.
 
     desk = await ArchivistDesk.open(bot, "!quilt:simpson", "@marge:simpson", ...)  # desk.py
-    done = await file_group(messages, desk)   # False: the collector tries again later
+    done = await file_group(messages, desk, ended_by)   # False: the collector tries again later
 
 What is it?
     A person sends a few lines, photos and links to a topic room. The
