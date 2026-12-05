@@ -36,6 +36,7 @@ from stack.bot import RoomContext
 from stack.cards.links import topic_card
 from stack.cards.lookup import renamed_topic
 from stack.links import go_topic, public
+from stack.matrix.history import own_events
 from stack.vault import RESERVED_TOPIC_IDS
 
 from .topic_room.texts import topic_welcome
@@ -167,21 +168,15 @@ class ArchivistRooms:
         if self._bot._client is None:
             return None
         try:
-            resp = await self._bot._client.room_messages(
-                room_id,
-                limit=3,
-                message_filter={
-                    "senders": [self._bot.user_id],
-                    "types": ["dev.famstack.capture"],
-                },
-            )
+            events = await own_events(
+                self._bot._client, room_id, self._bot.user_id, ["dev.famstack.capture"])
         except Exception as e:
             logger.debug(
                 "[archivist] topic binding read failed for {}: {}",
                 room_id, e,
             )
             return None
-        for ev in getattr(resp, "chunk", None) or []:
+        for ev in events:
             source = getattr(ev, "source", None) or {}
             content = source.get("content")
             if isinstance(content, dict):
@@ -531,24 +526,14 @@ class ArchivistRooms:
         if self._bot._client is None:
             return False
         try:
-            resp = await self._bot._client.room_messages(
-                room_id,
-                limit=3,
-                message_filter={
-                    "senders": [self._bot.user_id],
-                    "types": ["m.room.message"],
-                },
-            )
+            return bool(await own_events(
+                self._bot._client, room_id, self._bot.user_id, ["m.room.message"]))
         except Exception as e:
             logger.debug(
                 "[archivist] welcome history check failed for {}: {}",
                 room_id, e,
             )
             return False
-        chunk = getattr(resp, "chunk", None) or []
-        return any(
-            getattr(ev, "sender", None) == self._bot.user_id for ev in chunk
-        )
 
 
     async def _start_topic_room_grouped(self, room, ctx) -> str:
