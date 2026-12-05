@@ -24,8 +24,7 @@ def topic_welcome(lang: str, mode: str, *, display: str, minutes: int, link: str
     """The welcome of a topic room in `mode` ("single" or "grouped").
 
     With a `link` to the topic's page the welcome shows it. Without one (the
-    home address is not known yet) it names the wiki page, as the filed
-    notice leaves out its "Open in" line.
+    home address is not known yet) it names the wiki page.
 
     A `single` welcome ends with the line that offers `grouped`, unless
     `minutes` is 0, because then grouping is off for the whole instance.

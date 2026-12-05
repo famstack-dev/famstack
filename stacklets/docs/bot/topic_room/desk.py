@@ -11,10 +11,11 @@ What is it?
     | Step        | What it does                                                        |
     |-------------|---------------------------------------------------------------------|
     | `file_single` | files one message as outside a group, with its reply              |
-    | `bookmark`  | files a link through the capture pipeline, with no notice           |
+    | `bookmark`  | files a link through the capture pipeline, with no reply            |
     | `part`      | downloads an upload and keeps it in the media archive               |
     | `file_note` | files the note of the group's parts in the room's topic             |
-    | `announce`  | sets ✅ on the ending message and posts the one filed notice        |
+    | `acknowledge` | sets 👀 on the ending message when a group's filing starts        |
+    | `announce`  | answers the ending message as a single capture is answered          |
 
     A desk is opened for one group: one room, one sender. It asks for the
     room's topic binding once, on the first step that files something, so
@@ -26,18 +27,18 @@ What is it?
     `sign_collecting` and `lift_sign` set and remove the 📥 that shows a
     group is being collected. The collector calls them.
 
-Why is the notice looked up in the room?
-    A stop between the filing and the notice files the group again, and
+Why is the reply looked up in the room?
+    A stop between the filing and the reply files the group again, and
     the filing finds the card on file. The room never gets a second
-    notice, because the room's own history says whether the notice is
+    reply, because the room's own history says whether the reply is
     there already (`stack.matrix.messages.posted_for`). A read that fails posts the
-    notice anyway, because a second notice is better than none.
+    reply anyway, because a second reply is better than none.
 
 Debt: a group of a topic room that is filed again fetches and classifies
-each of its links again. A group of only links posts its notices again
+each of its links again. A group of only links posts its replies again
 after a stop between two of them. Both happen because nothing remembers
 which bookmarks of a group are filed. Trigger: a group that stays in back-off
-for a day, or a second report of a repeated notice. The fix is to
+for a day, or a second report of a repeated reply. The fix is to
 remember which bookmarks of a group are filed.
 """
 
@@ -48,27 +49,24 @@ from typing import TYPE_CHECKING, Callable
 
 from loguru import logger
 
-from stack.bot import CHECK, RoomContext
+from stack.bot import CHECK, EYES, RoomContext
 from stack.cards.sources import time_of_ms
 from stack.filing.group_note import Part
-from stack.filing.vocabulary import RoomView
 from stack.matrix.messages import posted_for
-from stack.message_groups.counts import counts_of, event_ids_of
 from stack.message_groups.held import HeldMessage
 from stack.message_groups.links import Link
 
-from ..archivist_captures import NO_MENTIONS, NOT_WRITTEN, ArchivistCaptures
+from ..archivist_captures import NOT_WRITTEN, ArchivistCaptures
 from ..capture_pipeline import CaptureOutcome
 from .filing import file_group
-from .notice import entry_link, filed_notice
 
 if TYPE_CHECKING:
     from ..archivist_services import ArchivistServices
 
 __all__ = ["ArchivistDesk", "WAITING", "file_topic_group", "lift_sign", "sign_collecting"]
 
-# How many of the bot's latest messages a room is searched for the notice
-# of a filed group. A notice that is older than this was posted long ago.
+# How many of the bot's latest messages a room is searched for the reply
+# of a filed group. A reply that is older than this was posted long ago.
 NOTICE_LOOKBACK = 50
 
 # Capture statuses after which a step of a group stops: nothing was written.
@@ -161,38 +159,28 @@ class ArchivistDesk:
             return None
         return outcome
 
-    async def announce(self, outcome: CaptureOutcome, messages: list[HeldMessage], ended_by: str) -> None:
-        """Mark a filed group with ✅ and post the one filed notice.
+    async def acknowledge(self, ended_by: str) -> None:
+        """Show with 👀 on the message that ended the group that filing has started,
+        as a single capture does. The ✅ of the reply replaces it."""
+        await self._bot._react(self._room.room_id, ended_by, EYES)
 
-        The notice answers the message that ended the group and carries the
-        filing's envelope with the id of every message of the entry. None
-        is posted for an empty group, or when the room holds the notice
-        already. The collector lifts the 📥 when this returns."""
-        room_id = self._room.room_id
+    async def announce(self, outcome: CaptureOutcome, messages: list[HeldMessage], ended_by: str) -> None:
+        """Answer the message that ended the group with the reply a single capture gets.
+
+        ✅ and the reply go to `ended_by`. The reply's envelope lists the
+        id of every message of the entry, so a reply to it corrects the whole
+        entry. Nothing is posted for an empty group, or when the room holds
+        the reply already, and then only the ✅ is set. The collector lifts
+        the 📥 when this returns."""
         if outcome.status == "empty":
             return
-        await self._bot._react(room_id, ended_by, CHECK)
-        ids = event_ids_of(messages)
+        ids = [m.event_id for m in messages]
         if await self._notice_posted(ids):
+            await self._bot._react(self._room.room_id, ended_by, CHECK)
             return
-        binding = await self._topic()
-        classification = outcome.classification
-        data = (outcome.envelope or {}).get("data") or {}
-        counts = counts_of(messages, todos=len(classification.get("action_items") or []))
-        body, html = filed_notice(
-            self._bot.t, title=classification.get("title") or "", counts=counts,
-            topic=binding.display_name if binding else "",
-            link=entry_link(binding, data.get("card_id", ""), self._bot.link_base_url))
-        services = self._services()
-        view = RoomView.between(services.vault, outcome.vault_path or "",
-                                language=services.vault.language,
-                                room=self._rooms.scope_bucket(self._room))
-        metadata = {**NO_MENTIONS}
         if outcome.envelope:
-            envelope = view.event(outcome.envelope)
-            metadata["dev.famstack.event"] = {
-                **envelope, "data": {**(envelope.get("data") or {}), "event_ids": ids}}
-        await self._bot._answer(room_id, body, ended_by, metadata=metadata, html=html)
+            outcome.envelope["data"] = {**(outcome.envelope.get("data") or {}), "event_ids": ids}
+        await self._captures.reply(self._room.room_id, outcome, ended_by)
 
     # ── Helpers ──────────────────────────────────────────────────────────
 
@@ -204,17 +192,17 @@ class ArchivistDesk:
         return self._binding
 
     async def _notice_posted(self, event_ids: list[str]) -> bool:
-        """Whether the room holds the notice of an entry with these messages.
+        """Whether the room holds the reply of an entry with these messages.
 
         One page of the bot's own messages, filtered by the homeserver. A
-        read that fails answers False: a second notice is better than none."""
+        read that fails answers False: a second reply is better than none."""
         room_id = self._room.room_id
         try:
             resp = await self._bot._client.room_messages(
                 room_id, limit=NOTICE_LOOKBACK,
                 message_filter={"senders": [self._bot.user_id], "types": ["m.room.message"]})
         except Exception as e:
-            logger.warning("[archivist] notice lookup failed for {}: {}", room_id, e)
+            logger.warning("[archivist] reply lookup failed for {}: {}", room_id, e)
             return False
         return posted_for(getattr(resp, "chunk", None) or [], event_ids)
 

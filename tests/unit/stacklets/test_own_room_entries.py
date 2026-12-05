@@ -34,8 +34,8 @@ def _own_room(bot, *, grouped: bool = True):
 
 async def test_a_line_a_photo_and_a_marker_are_one_note_with_a_link(memory, tmp_path, bots):
     """Given Marge's own room with `entries grouped`, when she sends a line, a
-    photo and `--`, then one note is filed in her memory and one notice in the
-    first message's thread links to its card."""
+    photo and `--`, then one note is filed in her memory and one notice
+    answering her `--` links to its card."""
     bot, chat = build(memory, tmp_path)
     bots.append(bot)
     room = _own_room(bot)
@@ -47,7 +47,7 @@ async def test_a_line_a_photo_and_a_marker_are_one_note_with_a_link(memory, tmp_
 
     [path] = files_in(memory, OWN_NOTES)
     assert ids_of(memory, path) == ["$l1", "$p1"]
-    assert chat.notices == [(OWN, "$l1")]
+    assert chat.notices == [(OWN, "$end")]
     assert "https://home.simpson/go/card/note-" in chat.texts[-1]
 
 

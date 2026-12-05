@@ -159,18 +159,18 @@ async def _wait_history(client, room_id: str, predicate, *, timeout: int) -> lis
 
 
 async def _filed_notices(homer, room_id: str, *, want: int, timeout: int = 150):
-    """The bot's "Filed:" notices, once at least `want` exist."""
+    """The bot's filed-note replies, once at least `want` exist."""
     events = await _wait_history(
-        homer, room_id, lambda evs: len(_said(evs, "Filed:")) >= want,
+        homer, room_id, lambda evs: len(_said(evs, "📝")) >= want,
         timeout=timeout,
     )
-    return _said(events, "Filed:")
+    return _said(events, "📝")
 
 
 async def _no_more_notices(homer, room_id: str, *, seconds: float = 25.0) -> list:
     """The notices after a quiet stretch, to prove none follows."""
     await asyncio.sleep(seconds)
-    return _said(await _history(homer, room_id), "Filed:")
+    return _said(await _history(homer, room_id), "📝")
 
 
 def _entry_files_with(code, marker: str, timeout: int = 90) -> list[str]:
@@ -263,7 +263,7 @@ async def test_dashes_close_an_entry(bdd, openai, paperless, code, homer):
     )
     bdd.then("the first message has 👀 while the entry is open")
     assert _reacted(waiting, EYES, first), "no 👀 on the first message"
-    assert not _said(waiting, "Filed:"), "filed before `--`"
+    assert not _said(waiting, "📝"), "filed before `--`"
     await _send(homer, room_id, "--")
 
     bdd.then("one notice follows and the first message has ✅")

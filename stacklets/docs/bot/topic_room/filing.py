@@ -14,11 +14,11 @@ What is it?
     | one message, or only links and fewer    | each message as outside a group, with its own   |
     | than 4 other words                      | reply: a link is a bookmark                     |
     | anything else                           | each link as a quiet bookmark, then one note of |
-    |                                         | every message, then the group's one notice      |
+    |                                         | every message, then the group's one reply       |
 
     For example, "Binding corners video: https://quilts.example/binding",
     a photo of the quilt and "--" file one quiet bookmark, then one note
-    with the line, the photo and the link to read, then one notice.
+    with the line, the photo and the link to read, then one reply.
 
 Why a port?
     The rule names the steps, and the `Desk` does them: it reaches Matrix,
@@ -58,6 +58,7 @@ class Desk(Protocol):
             async def bookmark(self, link): return True
             async def part(self, message): return Part(message.event_id, message.kind)
             async def file_note(self, parts): return outcome
+            async def acknowledge(self, ended_by): ...
             async def announce(self, outcome, messages, ended_by): ...
     """
 
@@ -68,7 +69,7 @@ class Desk(Protocol):
 
     async def bookmark(self, link: Link) -> bool:
         """File one link as the topic's bookmark. It posts nothing, because
-        the group's notice answers for it. True when the bookmark is filed
+        the group's reply answers for it. True when the bookmark is filed
         or on file already."""
         ...
 
@@ -81,8 +82,12 @@ class Desk(Protocol):
         """File the note of the group's parts. None when it wrote nothing."""
         ...
 
+    async def acknowledge(self, ended_by: str) -> None:
+        """Show that filing has started, with 👀 on `ended_by`."""
+        ...
+
     async def announce(self, outcome: "CaptureOutcome", messages: list[HeldMessage], ended_by: str) -> None:
-        """Mark the filed group and post its one notice, both at `ended_by`."""
+        """Mark the filed group and post its one reply, both at `ended_by`."""
         ...
 
 
@@ -90,12 +95,13 @@ async def file_group(messages: list[HeldMessage], desk: Desk, ended_by: str) -> 
     """File one closed group through `desk`. True when it is done.
 
     `messages` are the group's held messages, oldest first. A step that
-    fails returns False before the notice. A notice that cannot be sent raises.
+    fails returns False before the reply. A reply that cannot be sent raises.
 
-        await file_group([line, photo], desk, "$end")   # True: one note, one notice
+        await file_group([line, photo], desk, "$end")   # True: one note, one reply
     """
     if len(messages) == 1 or only_links(messages, MIN_WORDS):
         return all([await desk.file_single(m) for m in messages if len(messages) == 1 or links_of([m])])
+    await desk.acknowledge(ended_by)
     for link in links_of(messages):
         if not await desk.bookmark(link):
             return False
