@@ -13,9 +13,8 @@ What is it?
     person in a state file (`store`), in the order the caller hands them
     over. A group closes when its person sends "--" (`is_close_marker`),
     or when the window has passed since the person's last message. A
-    closed group is handed to `file_group` as one list, with `ended_by`,
-    the id of the message that ended it: the "--", else the group's last
-    message. `file_group` files the list as one entry. With a window of 0, each message closes its own group at
+    closed group is handed to `file_group` as one list, with `ended_by`
+    (the "--", else its last message), and filed as one entry. With a window of 0, each message closes its own group at
     once. A room then files each message through the same path.
 
 How is a group made?
@@ -113,9 +112,8 @@ FILED_KEPT = 500
 # The minute loop's pause, in seconds.
 LOOP_S = 60
 
-# Called with the room, a closed group's messages, oldest first, and
-# `ended_by`: the "--" marker, else the group's last message. It is the last
-# id of the closed group's `ids`, which the marker is in and the messages are not.
+# Called with the room, a closed group's messages, oldest first, and `ended_by`:
+# the "--" marker, else the group's last message (the last id of its `ids`).
 # Returns whether the group is done: filed, on file already, or nothing to file.
 FileGroup = Callable[[str, list[HeldMessage], str], Awaitable[bool]]
 
