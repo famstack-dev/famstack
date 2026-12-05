@@ -67,7 +67,7 @@ __all__ = ["ArchivistDesk", "WAITING", "file_topic_group", "lift_sign", "sign_co
 
 # How many of the bot's latest messages a room is searched for the reply
 # of a filed group. A reply that is older than this was posted long ago.
-NOTICE_LOOKBACK = 50
+REPLY_LOOKBACK = 50
 
 # Capture statuses after which a step of a group stops: nothing was written.
 _NOT_FILED = ("extract_failed", "no_mirror", *NOT_WRITTEN)
@@ -175,7 +175,7 @@ class ArchivistDesk:
         if outcome.status == "empty":
             return
         ids = [m.event_id for m in messages]
-        if await self._notice_posted(ids):
+        if await self._reply_posted(ids):
             await self._bot._react(self._room.room_id, ended_by, CHECK)
             return
         if outcome.envelope:
@@ -191,7 +191,7 @@ class ArchivistDesk:
             self._binding_read = True
         return self._binding
 
-    async def _notice_posted(self, event_ids: list[str]) -> bool:
+    async def _reply_posted(self, event_ids: list[str]) -> bool:
         """Whether the room holds the reply of an entry with these messages.
 
         One page of the bot's own messages, filtered by the homeserver. A
@@ -199,7 +199,7 @@ class ArchivistDesk:
         room_id = self._room.room_id
         try:
             resp = await self._bot._client.room_messages(
-                room_id, limit=NOTICE_LOOKBACK,
+                room_id, limit=REPLY_LOOKBACK,
                 message_filter={"senders": [self._bot.user_id], "types": ["m.room.message"]})
         except Exception as e:
             logger.warning("[archivist] reply lookup failed for {}: {}", room_id, e)

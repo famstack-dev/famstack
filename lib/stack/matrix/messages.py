@@ -2,13 +2,13 @@
 
     held_message(event, content, kind="image")   # the record a collector holds
     replaced_words(content)                      # ("$l1", "green") for an edit
-    posted_for(events, ["$a", "$b"])             # a notice for these ids is there
+    posted_for(events, ["$a", "$b"])             # a reply for these ids is there
     strip_reply_fallback("> <@marge> hi\n\nyes") # "yes"
 
 What is it?
     The few reads of a Matrix event that code outside a bot needs: the
     record of one message that waits in a group, the new words of an edit,
-    whether a bot's own notice for some messages is in the room already,
+    whether a bot's own reply for some messages is in the room already,
     and a reply's words without the quoted fallback. Each takes the event
     or its content and returns plain data, so the code that holds or files
     messages never handles a Matrix object.
@@ -110,10 +110,10 @@ def replaced_words(content: dict) -> tuple[str, str] | None:
 
 
 def posted_for(events: Iterable, event_ids: list[str]) -> bool:
-    """Whether one of the bot's own `events` is the notice of these messages.
+    """Whether one of the bot's own `events` is the reply to these messages.
 
-    An event is that notice when the `dev.famstack.event` in its content
-    lists exactly these ids. Events without one, and the notices of other
+    An event is that reply when the `dev.famstack.event` in its content
+    lists exactly these ids. Events without one, and the replies to other
     entries, do not count."""
     wanted = list(event_ids)
     for event in events:
