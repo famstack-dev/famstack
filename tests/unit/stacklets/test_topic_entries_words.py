@@ -28,7 +28,7 @@ class Server:
         self.posted_in = posted_in
 
     async def room_messages(self, room_id, **_):
-        mine = [SimpleNamespace(sender=BOT)] if room_id in self.posted_in else []
+        mine = [SimpleNamespace(sender=BOT, source={"type": "m.room.message"})] if room_id in self.posted_in else []
         return SimpleNamespace(chunk=mine)
 
 

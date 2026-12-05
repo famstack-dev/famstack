@@ -36,6 +36,7 @@ from stack.bot import RoomContext
 from stack.cards.links import topic_card
 from stack.cards.lookup import renamed_topic
 from stack.links import go_topic, public
+from stack.matrix.history import own_events
 from stack.vault import RESERVED_TOPIC_IDS
 
 from .topic_room.texts import topic_welcome
@@ -158,30 +159,25 @@ class ArchivistRooms:
         need PL 50 — which the bot never has in a user-created topic
         room, so a state-event binding silently failed to persist and
         the scope re-derived (and could flap) on every capture. Read
-        back via a sender+type-filtered `/messages` page, newest
-        first, so the latest binding wins if the room is ever rebound
-        (future promotion handler). None on miss or any nio error;
+        back with `own_events`, newest first, so the latest binding wins
+        if the room is ever rebound (future promotion handler). In an
+        encrypted room `own_events` reads on past other own events until
+        it finds one. None on miss or any nio error;
         bootstrap treats both as "no binding yet".
         """
 
         if self._bot._client is None:
             return None
         try:
-            resp = await self._bot._client.room_messages(
-                room_id,
-                limit=3,
-                message_filter={
-                    "senders": [self._bot.user_id],
-                    "types": ["dev.famstack.capture"],
-                },
-            )
+            events = await own_events(
+                self._bot._client, room_id, self._bot.user_id, ["dev.famstack.capture"])
         except Exception as e:
             logger.debug(
                 "[archivist] topic binding read failed for {}: {}",
                 room_id, e,
             )
             return None
-        for ev in getattr(resp, "chunk", None) or []:
+        for ev in events:
             source = getattr(ev, "source", None) or {}
             content = source.get("content")
             if isinstance(content, dict):
@@ -520,10 +516,9 @@ class ArchivistRooms:
     async def _bot_has_posted_in(self, room_id: str) -> bool:
         """True when the bot's own messages already exist in the room.
 
-        One sender-filtered `/messages` page, scanned backwards from
-        the latest event — the homeserver does the filtering, so an
-        active room does not force deep pagination. Returns False on
-        any nio error: a transient hiccup then re-welcomes (rare,
+        Read with `own_events`: the homeserver filters by sender, and
+        in an encrypted room `own_events` reads on past other own events
+        until it finds a message. Returns False on any nio error: a transient hiccup then re-welcomes (rare,
         visible, recoverable), which beats silently never greeting a
         brand-new room.
         """
@@ -531,24 +526,14 @@ class ArchivistRooms:
         if self._bot._client is None:
             return False
         try:
-            resp = await self._bot._client.room_messages(
-                room_id,
-                limit=3,
-                message_filter={
-                    "senders": [self._bot.user_id],
-                    "types": ["m.room.message"],
-                },
-            )
+            return bool(await own_events(
+                self._bot._client, room_id, self._bot.user_id, ["m.room.message"]))
         except Exception as e:
             logger.debug(
                 "[archivist] welcome history check failed for {}: {}",
                 room_id, e,
             )
             return False
-        chunk = getattr(resp, "chunk", None) or []
-        return any(
-            getattr(ev, "sender", None) == self._bot.user_id for ev in chunk
-        )
 
 
     async def _start_topic_room_grouped(self, room, ctx) -> str:

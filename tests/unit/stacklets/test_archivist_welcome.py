@@ -57,7 +57,7 @@ class FakeHistoryClient:
         self.queries.append(room_id)
         if self._raises:
             raise RuntimeError("network burp")
-        chunk = [SimpleNamespace(sender=BOT_ID) for _ in range(self._own)]
+        chunk = [SimpleNamespace(sender=BOT_ID, source={"type": "m.room.message"}) for _ in range(self._own)]
         return SimpleNamespace(chunk=chunk)
 
 
