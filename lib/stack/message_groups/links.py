@@ -47,9 +47,13 @@ __all__ = ["URL_IN_TEXT", "Link", "first_url", "link_of", "links_of", "only_link
            "without_links"]
 
 # A URL inside running text. Trailing punctuation that closes a sentence
-# or a bracket is not part of it ("see https://example.com.").
+# or a bracket is not part of it ("see https://example.com."), while a
+# bracket pair inside the address is ("/wiki/Esmeralda_(1883)").
+_URL_CHAR = r"[^\s<>\"'\]()]"
+_URL_PAIR = r"\(" + _URL_CHAR + r"*\)"
 URL_IN_TEXT = re.compile(
-    r"https?://[^\s<>\"'\]]+[^\s<>\"'\]\.,;:!?\)]+", re.IGNORECASE,
+    rf"https?://(?:{_URL_CHAR}|{_URL_PAIR})*(?:[^\s<>\"'\]\.,;:!?()]|{_URL_PAIR})",
+    re.IGNORECASE,
 )
 
 # The characters left around the hint once the link is cut out of a line,
