@@ -60,3 +60,20 @@ async def test_a_restart_reads_the_topic_binding_it_posted(tmp_path, memory, htt
         assert len(bot_events(chat, "dev.famstack.capture")) == 1
     finally:
         await chat.close()
+
+
+async def test_a_binding_far_back_is_still_read(tmp_path, memory, httpserver):
+    """Given an encrypted topic room where the archivist sent 40 events after its
+    binding, when it starts again, then it reads that binding and posts no second one."""
+    chat = ChatRoom(tmp_path, memory, httpserver, ModelAnswers({}), encrypted=True)
+    chat.room.name = "Topic: Quilt for Lisa"
+    try:
+        first = await chat.bot._rooms.topic_binding(chat.room, MARGE)
+        for n in range(40):
+            chat.homeserver.add(f"$other-{n}", BOT_ID, {"msgtype": "m.notice", "body": f"answer {n}"})
+        chat.restarts()
+        again = await chat.bot._rooms.topic_binding(chat.room, MARGE)
+        assert first is not None and again == first
+        assert len(bot_events(chat, "dev.famstack.capture")) == 1
+    finally:
+        await chat.close()

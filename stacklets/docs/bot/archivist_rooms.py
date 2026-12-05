@@ -159,9 +159,10 @@ class ArchivistRooms:
         need PL 50 — which the bot never has in a user-created topic
         room, so a state-event binding silently failed to persist and
         the scope re-derived (and could flap) on every capture. Read
-        back via a sender+type-filtered `/messages` page, newest
-        first, so the latest binding wins if the room is ever rebound
-        (future promotion handler). None on miss or any nio error;
+        back with `own_events`, newest first, so the latest binding wins
+        if the room is ever rebound (future promotion handler). In an
+        encrypted room `own_events` reads on past other own events until
+        it finds one. None on miss or any nio error;
         bootstrap treats both as "no binding yet".
         """
 
@@ -515,10 +516,9 @@ class ArchivistRooms:
     async def _bot_has_posted_in(self, room_id: str) -> bool:
         """True when the bot's own messages already exist in the room.
 
-        One sender-filtered `/messages` page, scanned backwards from
-        the latest event — the homeserver does the filtering, so an
-        active room does not force deep pagination. Returns False on
-        any nio error: a transient hiccup then re-welcomes (rare,
+        Read with `own_events`: the homeserver filters by sender, and
+        in an encrypted room `own_events` reads on past other own events
+        until it finds a message. Returns False on any nio error: a transient hiccup then re-welcomes (rare,
         visible, recoverable), which beats silently never greeting a
         brand-new room.
         """

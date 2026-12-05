@@ -17,8 +17,8 @@ Why does it ask for `m.room.encrypted` too?
     is dropped.
 
 What does it not do?
-    It reads one page and does not paginate. A client error is the caller's
-    to handle: it propagates.
+    It reads at most `MAX_PAGES` pages. A client error is the caller's to
+    handle: it propagates.
 """
 
 from __future__ import annotations
@@ -30,22 +30,31 @@ __all__ = ["own_events"]
 ENCRYPTED = "m.room.encrypted"
 
 # An encrypted room's page holds every kind of event the account sent (acks,
-# reactions, answers), so it must reach back further than a clear room's page.
+# reactions, answers), so the wanted one can lie several pages back.
 PAGE = 30
+MAX_PAGES = 10
 
 
 async def own_events(client, room_id: str, user_id: str, types: Iterable[str]) -> list:
     """The account's own events of `types` in the room, newest first.
 
-    The events are those of the first page the server returns for the
-    account's events of `types` and of the encrypted type.
+    Reads pages from the newest, each from where the last one ended, and
+    stops at the first page that holds a wanted event, at an empty page or
+    after `MAX_PAGES`. A room that is not encrypted costs one call.
     """
     wanted = set(types)
-    response = await client.room_messages(
-        room_id, limit=PAGE,
-        message_filter={"senders": [user_id], "types": [*wanted, ENCRYPTED]})
-    return [event for event in getattr(response, "chunk", None) or []
-            if getattr(event, "sender", None) == user_id and _type_of(event) in wanted]
+    message_filter = {"senders": [user_id], "types": [*wanted, ENCRYPTED]}
+    start = None
+    for _ in range(MAX_PAGES):
+        response = await client.room_messages(
+            room_id, limit=PAGE, message_filter=message_filter, **({"start": start} if start else {}))
+        chunk = getattr(response, "chunk", None) or []
+        found = [event for event in chunk
+                 if getattr(event, "sender", None) == user_id and _type_of(event) in wanted]
+        start = getattr(response, "end", None)
+        if found or not chunk or not start:
+            return found
+    return []
 
 
 def _type_of(event) -> str | None:

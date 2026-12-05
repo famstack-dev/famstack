@@ -144,13 +144,19 @@ class Homeserver:
     def _seen_by_server(self, event_type: str) -> str:
         return "m.room.encrypted" if self.encrypted else event_type
 
-    async def room_messages(self, room_id, limit=10, message_filter=None, **_):
-        """The newest events matching the filter's senders and types."""
+    async def room_messages(self, room_id, start=None, limit=10, message_filter=None, **_):
+        """One page of the newest events matching the filter's senders and types.
+
+        `start` is the `end` of the page before, as on Synapse; `end` is None
+        on the last page.
+        """
         wanted = message_filter or {}
         matching = [e for e in reversed(list(self.events.values()))
                     if e.sender in wanted.get("senders", [e.sender])
                     and self._seen_by_server(e.type) in wanted.get("types", [self._seen_by_server(e.type)])]
-        return SimpleNamespace(chunk=matching[:limit])
+        first = int(start or 0)
+        end = first + limit
+        return SimpleNamespace(chunk=matching[first:end], end=str(end) if end < len(matching) else None)
 
 
 # ── The model and the page behind a link ─────────────────────────────────
