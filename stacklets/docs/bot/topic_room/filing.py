@@ -81,8 +81,7 @@ class Desk(Protocol):
         """File the note of the group's parts. None when it wrote nothing."""
         ...
 
-    async def announce(self, outcome: "CaptureOutcome", messages: list[HeldMessage],
-                       ended_by: str) -> None:
+    async def announce(self, outcome: "CaptureOutcome", messages: list[HeldMessage], ended_by: str) -> None:
         """Mark the filed group and post its one notice, both at `ended_by`."""
         ...
 

@@ -161,8 +161,7 @@ class ArchivistDesk:
             return None
         return outcome
 
-    async def announce(self, outcome: CaptureOutcome, messages: list[HeldMessage],
-                       ended_by: str) -> None:
+    async def announce(self, outcome: CaptureOutcome, messages: list[HeldMessage], ended_by: str) -> None:
         """Mark a filed group with ✅ and post the one filed notice.
 
         The notice answers the message that ended the group and carries the
@@ -226,9 +225,9 @@ class ArchivistDesk:
 async def file_topic_group(bot, room_id: str, messages: list[HeldMessage], ended_by: str) -> bool:
     """File one closed group of a topic room through the bot's desk.
 
-    `ended_by` is the event that ended the group: its "--", or its last
-    message when the wait ended it. False when the bot is not in the room
-    or a step failed, because the collector then tries the group again later.
+    `ended_by` is the group's "--", or its last message when the wait ended
+    it. False when the bot is not in the room or a step failed: the
+    collector then tries again later.
 
         done = await file_topic_group(bot, "!quilt:simpson", [line, photo], "$end")
     """
