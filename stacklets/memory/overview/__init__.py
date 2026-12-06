@@ -99,7 +99,7 @@ The sections:
   whose own folder holds the topic, "" for the family's.
 - `sender`: `{"id", "title", "kinds": ["Policy"]}`.
 - On `topic/<id>` only (`topic_view.py`): `bookmarks` (`count`, `items` newest
-  first, each with `site` and `words`, what was sent with it); `lists`, each
+  first, each with its `resource` and `words`, what was sent with it); `lists`, each
   with its open count, and `items` (the first 5 open) when the list is tagged
   with the topic; `entries`, the newest 10 notes in full (`text`, `title`,
   `day`, `sender`, `sources`, `made`: whether a model wrote the text). The

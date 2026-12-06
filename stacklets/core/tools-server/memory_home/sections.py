@@ -29,13 +29,13 @@ Pure: no I/O.
 from __future__ import annotations
 
 from html import escape
-from urllib.parse import urlsplit
 
 from memory_home import addresses
 from memory_home.items import Context, by_line, card_link, person_name, row
 from memory_ui.chips import avatar, chip, chip_row, type_icon
 from memory_home.words import counted, words
 from memory_ui.addresses import card_address
+from memory_ui.outside import host
 
 __all__ = ["up_next", "lists", "topics", "cards", "changed", "bookmarks", "documents", "links",
            "type_chips", "section", "rows", "listed"]
@@ -124,7 +124,7 @@ def bookmarks(answer: dict, context: Context) -> str:
     items = part.get("items", [])[:BOOKMARKS_SHOWN]
     marks = "".join(
         f'<li>{type_icon("bookmark")}<span>{card_link(b)}'
-        f'<span class="site">{escape(_site(b.get("resource", "")))}</span></span></li>'
+        f'<span class="site">{escape(host(b.get("resource", "")))}</span></span></li>'
         for b in items)
     return section("bookmarks", context, f'<ul class="marks">{marks}</ul>' if items else "",
                     part.get("count") or None)
@@ -235,8 +235,3 @@ def _link_title(found: dict, kind: str, context: Context) -> str:
         return context.names.get(found["id"]) or (found.get("title") or found["id"]).split()[0]
     return found.get("title") or found["id"]
 
-
-def _site(url: str) -> str:
-    """A bookmark's site as a reader names it: `pie.example/recipe`."""
-    parts = urlsplit(url)
-    return (parts.netloc + parts.path).rstrip("/") if parts.netloc else url
