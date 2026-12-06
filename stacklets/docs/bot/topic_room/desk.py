@@ -31,7 +31,8 @@ Why is the reply looked up in the room?
     A stop between the filing and the reply files the group again, and
     the filing finds the card on file. The room never gets a second
     reply, because the room's own history says whether the reply is
-    there already (`stack.matrix.messages.posted_for`). A read that fails posts the
+    there already (`stack.matrix.history.own_events`, `stack.matrix.messages.posted_for`).
+    A read that fails posts the
     reply anyway, because a second reply is better than none.
 
 Debt: a group of a topic room that is filed again fetches and classifies
@@ -52,6 +53,7 @@ from loguru import logger
 from stack.bot import CHECK, EYES, RoomContext
 from stack.cards.sources import time_of_ms
 from stack.filing.group_note import Part
+from stack.matrix.history import own_events
 from stack.matrix.messages import posted_for
 from stack.message_groups.held import HeldMessage
 from stack.message_groups.links import Link
@@ -64,10 +66,6 @@ if TYPE_CHECKING:
     from ..archivist_services import ArchivistServices
 
 __all__ = ["ArchivistDesk", "WAITING", "file_topic_group", "lift_sign", "sign_collecting"]
-
-# How many of the bot's latest messages a room is searched for the reply
-# of a filed group. A reply that is older than this was posted long ago.
-REPLY_LOOKBACK = 50
 
 # Capture statuses after which a step of a group stops: nothing was written.
 _NOT_FILED = ("extract_failed", "no_mirror", *NOT_WRITTEN)
@@ -194,17 +192,17 @@ class ArchivistDesk:
     async def _reply_posted(self, event_ids: list[str]) -> bool:
         """Whether the room holds the reply of an entry with these messages.
 
-        One page of the bot's own messages, filtered by the homeserver. A
-        read that fails answers False: a second reply is better than none."""
+        Reads the bot's own messages through `stack.matrix.history`, which
+        also finds them in an encrypted room. A read that fails answers
+        False: a second reply is better than none."""
         room_id = self._room.room_id
         try:
-            resp = await self._bot._client.room_messages(
-                room_id, limit=REPLY_LOOKBACK,
-                message_filter={"senders": [self._bot.user_id], "types": ["m.room.message"]})
+            events = await own_events(
+                self._bot._client, room_id, self._bot.user_id, ["m.room.message"])
         except Exception as e:
             logger.warning("[archivist] reply lookup failed for {}: {}", room_id, e)
             return False
-        return posted_for(getattr(resp, "chunk", None) or [], event_ids)
+        return posted_for(events, event_ids)
 
 
 # ── Filing a closed group ────────────────────────────────────────────────

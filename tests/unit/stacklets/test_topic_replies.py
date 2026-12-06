@@ -38,7 +38,7 @@ class Room(Matrix):
         self.posted: list[SimpleNamespace] = []
 
     async def room_messages(self, room_id, message_filter=None, **kwargs):
-        if (message_filter or {}).get("types") == [NOTICE_TYPE]:
+        if NOTICE_TYPE in (message_filter or {}).get("types", []):
             return SimpleNamespace(chunk=list(reversed(self.posted)))
         return await super().room_messages(room_id, **kwargs)
 
@@ -58,7 +58,8 @@ class Posts:
                              "event": (metadata or {}).get("dev.famstack.event")})
         self._matrix.posted.append(SimpleNamespace(
             sender="@archivist-bot:simpson",
-            source={"content": {"body": text, **(metadata or {})}}))
+            source={"type": "m.room.message",
+                    "content": {"body": text, **(metadata or {})}}))
 
     async def react(self, _room_id, event_id, emoji):
         reaction_id = f"$r{len(self.reactions) + 1}"
