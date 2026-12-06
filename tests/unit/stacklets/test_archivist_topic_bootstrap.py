@@ -60,7 +60,7 @@ class FakeStateClient:
             raise RuntimeError("network burp")
         chunk = []
         if self._content is not None:
-            chunk = [SimpleNamespace(source={
+            chunk = [SimpleNamespace(sender=BOT_ID, source={
                 "type": "dev.famstack.capture",
                 "sender": BOT_ID,
                 "content": self._content,

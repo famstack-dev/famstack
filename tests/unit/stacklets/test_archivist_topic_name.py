@@ -58,7 +58,7 @@ class Room:
         self.bound, self.rooms = None, {}
 
     async def room_messages(self, room_id, **_):
-        return SimpleNamespace(chunk=[SimpleNamespace(source={"content": self.bound})]
+        return SimpleNamespace(chunk=[SimpleNamespace(sender=BOT_ID, source={"type": "dev.famstack.capture", "content": self.bound})]
                                if self.bound else [])
 
     async def room_send(self, room_id, message_type, content, **_):

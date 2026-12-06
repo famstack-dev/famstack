@@ -93,8 +93,11 @@ class Homeserver:
 
     access_token = "token"
 
-    def __init__(self, room):
+    def __init__(self, room, *, encrypted: bool = False):
         self.rooms = {room.room_id: room}
+        # In an encrypted room the server sees each event as `m.room.encrypted`;
+        # the client decrypts a page it reads, so the events it gets back keep their type.
+        self.encrypted = encrypted
         self.events: dict[str, SimpleNamespace] = {}
         self.threads: dict[str, list[str]] = {}
         self.redacted: list[str] = []
@@ -138,13 +141,22 @@ class Homeserver:
         for child_id in children:
             yield self.events[child_id]
 
-    async def room_messages(self, room_id, limit=10, message_filter=None, **_):
-        """The newest events matching the filter's senders and types."""
+    def _seen_by_server(self, event_type: str) -> str:
+        return "m.room.encrypted" if self.encrypted else event_type
+
+    async def room_messages(self, room_id, start=None, limit=10, message_filter=None, **_):
+        """One page of the newest events matching the filter's senders and types.
+
+        `start` is the `end` of the page before, as on Synapse; `end` is None
+        on the last page.
+        """
         wanted = message_filter or {}
         matching = [e for e in reversed(list(self.events.values()))
                     if e.sender in wanted.get("senders", [e.sender])
-                    and e.type in wanted.get("types", [e.type])]
-        return SimpleNamespace(chunk=matching[:limit])
+                    and self._seen_by_server(e.type) in wanted.get("types", [self._seen_by_server(e.type)])]
+        first = int(start or 0)
+        end = first + limit
+        return SimpleNamespace(chunk=matching[first:end], end=str(end) if end < len(matching) else None)
 
 
 # ── The model and the page behind a link ─────────────────────────────────
@@ -227,11 +239,12 @@ class ChatRoom:
     """
 
     def __init__(self, tmp_path, memory, httpserver, model: ModelAnswers, *, pages: Pages | None = None,
-                 memory_api: MemoryAPI | None = None, documents=None):
+                 memory_api: MemoryAPI | None = None, documents=None,
+                 encrypted: bool = False, greeted: bool = True):
         self.room = SimpleNamespace(
             room_id=ROOM_ID, canonical_alias=None, name=None,
             users={BOT_ID: object(), MARGE: object()})
-        self.homeserver = Homeserver(self.room)
+        self.homeserver = Homeserver(self.room, encrypted=encrypted)
         self.httpserver, self.model, self.pages = httpserver, model, pages or Pages()
         vault = VaultContext(language="en", shared_bucket="family")
         self.mirror = GitMirror(data_dir=tmp_path / "archivist", vault=vault,
@@ -240,17 +253,25 @@ class ChatRoom:
             url_extractor=self.pages, text_extractor=TextExtractor(), classifier=model,
             mirror=self.mirror, paperless=None, bot_name="archivist-bot",
             classify_max_chars=10_000, capture_keep_body=False, vault=vault)
-        self.bot = ArchivistBot(
+        self._make_bot = lambda: ArchivistBot(
             homeserver=httpserver.url_for(""), user_id=BOT_ID, password="x",
             session_dir=tmp_path / "session",
             services=SimpleNamespace(capture=self.pipeline, mirror=self.mirror, vault=vault,
                                      classifier=model, paperless=None, search=None,
                                      pipeline=documents and documents(self.mirror, vault)))
+        self.bot = self._make_bot()
         self.bot._client = self.homeserver
         self._events = itertools.count(1)
         self._uploads: dict[str, bytes] = {}
         # The room is not new: the archivist greeted it earlier, so its first filing is not preceded by a welcome.
-        self.homeserver.add(WELCOME, BOT_ID, {"msgtype": "m.text", "body": "Hi! I'm Archivist."})
+        # `greeted=False` leaves the greeting to the archivist, as in a room it was just invited to.
+        if greeted:
+            self.homeserver.add(WELCOME, BOT_ID, {"msgtype": "m.text", "body": "Hi! I'm Archivist."})
+
+    def restarts(self) -> None:
+        """The bot runner starts the archivist again: a new bot on the same homeserver, with nothing remembered."""
+        self.bot = self._make_bot()
+        self.bot._client = self.homeserver
 
     async def close(self) -> None:
         """Close the bot's HTTP session, which the first download opened."""
