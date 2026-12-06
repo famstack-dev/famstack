@@ -1,7 +1,7 @@
 """topic_room.filing: how a closed group of a topic room becomes the topic's entry.
 
     desk = await ArchivistDesk.open(bot, "!quilt:simpson", "@marge:simpson", ...)  # desk.py
-    done = await file_group(messages, desk)   # False: the collector tries again later
+    done = await file_group(messages, desk, ended_by)   # False: the collector tries again later
 
 What is it?
     A person sends a few lines, photos and links to a topic room. The
@@ -11,13 +11,14 @@ What is it?
 
     | The group                               | What is filed                                   |
     |-----------------------------------------|-------------------------------------------------|
-    | only links and fewer than 4 other words | each link as a bookmark, with its own notice    |
+    | one message, or only links and fewer    | each message as outside a group, with its own   |
+    | than 4 other words                      | reply: a link is a bookmark                     |
     | anything else                           | each link as a quiet bookmark, then one note of |
-    |                                         | every message, then the group's one notice      |
+    |                                         | every message, then the group's one reply       |
 
     For example, "Binding corners video: https://quilts.example/binding",
     a photo of the quilt and "--" file one quiet bookmark, then one note
-    with the line, the photo and the link to read, then one notice.
+    with the line, the photo and the link to read, then one reply.
 
 Why a port?
     The rule names the steps, and the `Desk` does them: it reaches Matrix,
@@ -26,10 +27,10 @@ Why a port?
     I/O stays at the edge (ports and adapters).
 
 What happens when a step fails?
-    Three failures stop the filing: a bookmark that is not filed, an
-    upload that cannot be downloaded, a note that wrote nothing. The
-    filing then returns False. Nothing
-    is announced, and the collector tries the group again later. A bookmark
+    A bookmark that is not filed, an upload that cannot be downloaded or,
+    in a group of several, a note that wrote nothing stops the filing with
+    False. One message answers a failed filing itself, as outside a group. Nothing is
+    announced, and the collector tries the group again later. A bookmark
     filed before the stop is found on file then, because its link is its
     identity.
 """
@@ -50,19 +51,26 @@ __all__ = ["Desk", "file_group"]
 
 
 class Desk(Protocol):
-    """The four steps that file one group, for one room and one sender.
+    """The steps that file one group, for one room and one sender.
 
         class Desk:                      # a stand-in for a test
-            async def bookmark(self, link, *, quiet): return True
+            async def file_single(self, message): return True
+            async def bookmark(self, link): return True
             async def part(self, message): return Part(message.event_id, message.kind)
             async def file_note(self, parts): return outcome
-            async def announce(self, outcome, messages): ...
+            async def acknowledge(self, ended_by): ...
+            async def announce(self, outcome, messages, ended_by): ...
     """
 
-    async def bookmark(self, link: Link, *, quiet: bool) -> bool:
-        """File one link as the topic's bookmark. `quiet` posts nothing,
-        because the group's notice answers for it. True when the bookmark
-        is filed or on file already."""
+    async def file_single(self, message: HeldMessage) -> bool:
+        """File one message as it is filed outside a group, with its reply.
+        False when its upload cannot be downloaded."""
+        ...
+
+    async def bookmark(self, link: Link) -> bool:
+        """File one link as the topic's bookmark. It posts nothing, because
+        the group's reply answers for it. True when the bookmark is filed
+        or on file already."""
         ...
 
     async def part(self, message: HeldMessage) -> Part | None:
@@ -74,29 +82,28 @@ class Desk(Protocol):
         """File the note of the group's parts. None when it wrote nothing."""
         ...
 
-    async def announce(self, outcome: "CaptureOutcome", messages: list[HeldMessage]) -> None:
-        """Mark the filed group and post its one notice."""
+    async def acknowledge(self, ended_by: str) -> None:
+        """Show that filing has started, with 👀 on `ended_by`."""
+        ...
+
+    async def announce(self, outcome: "CaptureOutcome", messages: list[HeldMessage], ended_by: str) -> None:
+        """Mark the filed group and post its one reply, both at `ended_by`."""
         ...
 
 
-async def file_group(messages: list[HeldMessage], desk: Desk) -> bool:
+async def file_group(messages: list[HeldMessage], desk: Desk, ended_by: str) -> bool:
     """File one closed group through `desk`. True when it is done.
 
-    `messages` are the group's held messages, oldest first. A group of
-    only links (`only_links`) files each link with its own notice and no
-    note. Otherwise the links are filed first, as quiet bookmarks. Then
-    the note is filed, and then the one notice is posted. A step that fails returns False before the
-    notice. A notice that cannot be sent raises.
+    `messages` are the group's held messages, oldest first. A step that
+    fails returns False before the reply. A reply that cannot be sent raises.
 
-        await file_group([line, photo, end], desk)   # True: one note, one notice
+        await file_group([line, photo], desk, "$end")   # True: one note, one reply
     """
-    links = links_of(messages)
-    if only_links(messages, MIN_WORDS):
-        for link in links:
-            await desk.bookmark(link, quiet=False)
-        return True
-    for link in links:
-        if not await desk.bookmark(link, quiet=True):
+    if len(messages) == 1 or only_links(messages, MIN_WORDS):
+        return all([await desk.file_single(m) for m in messages if len(messages) == 1 or links_of([m])])
+    await desk.acknowledge(ended_by)
+    for link in links_of(messages):
+        if not await desk.bookmark(link):
             return False
     parts: list[Part] = []
     for message in messages:
@@ -105,5 +112,5 @@ async def file_group(messages: list[HeldMessage], desk: Desk) -> bool:
         parts.append(part)
     if (outcome := await desk.file_note(parts)) is None:
         return False
-    await desk.announce(outcome, messages)
+    await desk.announce(outcome, messages, ended_by)
     return True

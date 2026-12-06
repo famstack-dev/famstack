@@ -47,9 +47,13 @@ __all__ = ["URL_IN_TEXT", "Link", "first_url", "link_of", "links_of", "only_link
            "without_links"]
 
 # A URL inside running text. Trailing punctuation that closes a sentence
-# or a bracket is not part of it ("see https://example.com.").
+# or a bracket is not part of it ("see https://example.com."), while a
+# bracket pair inside the address is ("/wiki/Esmeralda_(1883)").
+_URL_CHAR = r"[^\s<>\"'\]()]"
+_URL_PAIR = r"\(" + _URL_CHAR + r"*\)"
 URL_IN_TEXT = re.compile(
-    r"https?://[^\s<>\"'\]]+[^\s<>\"'\]\.,;:!?\)]+", re.IGNORECASE,
+    rf"https?://(?:{_URL_CHAR}|{_URL_PAIR})*(?:[^\s<>\"'\]\.,;:!?()]|{_URL_PAIR})",
+    re.IGNORECASE,
 )
 
 # The characters left around the hint once the link is cut out of a line,
@@ -107,8 +111,9 @@ def links_of(messages: list[HeldMessage]) -> list[Link]:
 
 
 def without_links(text: str) -> str:
-    """`text` with every link cut out, and the framing left at its ends."""
-    return " ".join(URL_IN_TEXT.sub(" ", text).split()).strip(_FRAMING)
+    """`text` with every link cut out, its line breaks kept and the framing left at its ends."""
+    return "\n".join(" ".join(URL_IN_TEXT.sub(" ", line).split())
+                     for line in text.splitlines()).strip(_FRAMING)
 
 
 def only_links(messages: list[HeldMessage], min_words: int) -> bool:

@@ -39,6 +39,7 @@ Matrix login, the encryption and the sync loop.
 
 import asyncio
 import os
+from dataclasses import replace
 from pathlib import Path
 
 from loguru import logger
@@ -61,9 +62,9 @@ from .pipeline import (
 )
 from stack import resolve_model
 from stack.bot import EYES, MicroBot, normalize_alias, voice
-from stack.cards.sources import time_of_ms
 from stack.matrix.messages import held_message, replaced_words
 from stack.message_groups.collector import GroupCollector
+from stack.message_groups.held import HeldMessage
 from stack.message_groups.links import link_of
 
 from .archivist_captures import ArchivistCaptures
@@ -89,6 +90,24 @@ from .diary_room import DEFAULT_JOB_AT, DiaryRoom
 
 
 # ── ArchivistBot ─────────────────────────────────────────────────────────────
+
+def _held_text(event, query: str | None = None) -> HeldMessage:
+    """A text or voice event as the held message that `capture_held` files.
+
+    `query` is the words as the router saw them, without a mention; held
+    for a group, the event's own words are used. A voice message keeps the
+    caption of its transcript block."""
+    content = event.source.get("content", {})
+    kind = "voice" if voice.was_transcribed(content) else "text"
+    caption = _attachment_caption(content.get(voice.TRANSCRIPT_KEY) or {})
+    held = held_message(event, content, kind=kind, caption=caption)
+    return held if query is None else replace(held, body=query)
+
+
+def _upload_kind(content: dict) -> str:
+    """`image` for a photo, `file` for any other upload."""
+    return "image" if content.get("msgtype") == "m.image" else "file"
+
 
 class ArchivistBot(MicroBot):
     """Document filing bot — watches a Matrix room for uploads, classifies
@@ -284,7 +303,7 @@ class ArchivistBot(MicroBot):
         # were open when a room was turned back to `single`.
         self._topics = GroupCollector(
             Path(self._session_dir) / "topic-groups.json",
-            file_group=lambda room_id, messages: file_topic_group(self, room_id, messages),
+            file_group=lambda *group: file_topic_group(self, *group),
             window_minutes=self.topic_window_minutes, enabled=self._room_groups,
             behind=lambda: self._due.due(),
             present=lambda room_id: self._rooms.room_by_id(room_id) is not None,
@@ -603,7 +622,7 @@ class ArchivistBot(MicroBot):
 
         # Documents room → full archivist pipeline (Paperless + classify
         # + entity reconciliation). Every other reacting room is a
-        # capture room (`ArchivistCaptures.capture_upload`).
+        # capture room (`ArchivistCaptures.capture_held`).
         if self._rooms.is_documents_room(ctx):
             await self._documents.file(
                 room.room_id, raw_filename, display_name, file_data, reply_to,
@@ -612,10 +631,11 @@ class ArchivistBot(MicroBot):
                 user_hint=caption or None,
             )
         else:
-            await self._captures.capture_upload(
-                ctx=ctx, room_id=room.room_id, event=event, content=content,
-                file_data=file_data, filename=raw_filename, caption=caption,
-            )
+            await self._captures.capture_held(
+                held_message(event, content, kind=_upload_kind(content), caption=caption),
+                ctx=ctx, room_id=room.room_id, data=file_data,
+                attachment=content.get(self.ATTACHMENT_KEY) if isinstance(
+                    content.get(self.ATTACHMENT_KEY), dict) else None)
 
     async def _on_text(self, room, event: RoomMessageText) -> None:
         """A text: a correction to the diary, a bot's source, or a message
@@ -776,9 +796,9 @@ class ArchivistBot(MicroBot):
             # URL semantics don't change with mention — a URL in the
             # docs room means "ingest into Paperless"; anywhere else
             # it's a bookmark capture for the sender's bucket.
-            await self._route_link(room, event, query, None, ctx, is_documents=is_documents)
+            await self._route_link(room, event, query, ctx, is_documents=is_documents)
 
-        elif not mentioned and (link := link_of(query)) is not None:
+        elif not mentioned and link_of(query) is not None:
             # Chat-shaped message with a URL embedded ("Interesting
             # facts: <url>", "look at this gear list <url>"). The URL
             # is the payload; the surrounding text is framing the user
@@ -786,8 +806,7 @@ class ArchivistBot(MicroBot):
             # the classifier's title and summary reflect what the user
             # actually said about it. @-mentioned messages still flow
             # to search -- there a URL is conversational, not a drop.
-            await self._route_link(room, event, link.url, link.hint, ctx,
-                                   is_documents=is_documents)
+            await self._route_link(room, event, query, ctx, is_documents=is_documents)
 
         elif mentioned or is_documents:
             # Free-text search runs whenever the user explicitly
@@ -800,7 +819,7 @@ class ArchivistBot(MicroBot):
         elif scanning or transcribed or (
             self._looks_like_paste(query) and self._rooms.count_humans(room) < 2
         ):
-            await self._keep_text(room, event, query, ctx, transcribed=transcribed)
+            await self._keep_text(room, event, query, ctx)
             if scanning:
                 await self._scan.say_still_open(room.room_id, event.event_id)
 
@@ -821,21 +840,18 @@ class ArchivistBot(MicroBot):
             )
 
     async def _route_link(
-        self, room, event, url: str, hint: str | None, ctx, *, is_documents: bool,
+        self, room, event, query: str, ctx, *, is_documents: bool,
     ) -> None:
         """A link: into Paperless in the documents room, a bookmark elsewhere."""
         if is_documents:
             await self._documents.file_url(
-                room.room_id, url, event.event_id, ctx=ctx,
+                room.room_id, link_of(query).url, event.event_id, ctx=ctx,
                 date_filed=event_date(event),
                 submitter_mxid=event.sender,
             )
         else:
-            await self._captures.capture_url(
-                room.room_id, url, event.sender, event.event_id, ctx=ctx,
-                capture_id=event.event_id,
-                user_hint=hint,
-            )
+            await self._captures.capture_held(
+                _held_text(event, query), ctx=ctx, room_id=room.room_id)
 
     # ── Topic rooms: a person's group of messages ─────────────────────
     #
@@ -861,8 +877,7 @@ class ArchivistBot(MicroBot):
                 or self.get_thread_root(event) is not None
                 or self._scan.is_open_in(event.sender, room.room_id)):
             return False
-        kind = "voice" if voice.was_transcribed(content) else "text"
-        await self._topics.add(room.room_id, held_message(event, content, kind=kind))
+        await self._topics.add(room.room_id, _held_text(event))
         return True
 
     async def _hold_upload(self, room, event, content: dict, ctx) -> bool:
@@ -870,9 +885,8 @@ class ArchivistBot(MicroBot):
         any download; True when taken. A page of an open scan is not."""
         if self._scan.is_open(event.sender) or not await self._holds_topics(room, event, ctx):
             return False
-        kind = "image" if content.get("msgtype") == "m.image" else "file"
         await self._topics.add(room.room_id, held_message(
-            event, content, kind=kind, caption=_attachment_caption(content)))
+            event, content, kind=_upload_kind(content), caption=_attachment_caption(content)))
         return True
 
     async def _refused_entries(self, room, event) -> bool:
@@ -922,7 +936,7 @@ class ArchivistBot(MicroBot):
         config = await self.get_room_config(room_id)
         return config.get("entries", "grouped") == "grouped"
 
-    async def _keep_text(self, room, event, query: str, ctx, *, transcribed: bool) -> None:
+    async def _keep_text(self, room, event, query: str, ctx) -> None:
         """Keep a paste or a voice memo as a note.
 
         One person in the room, paste-shaped message, no mention: file as
@@ -952,14 +966,7 @@ class ArchivistBot(MicroBot):
         answered another way, because for speech there is another way to
         answer it.
         """
-        await self._captures.capture_text(
-            room.room_id, query, event.sender, event.event_id, ctx=ctx,
-            capture_id=event.event_id, transcribed=transcribed,
-            sent_at=time_of_ms(getattr(event, "server_timestamp", 0)),
-            caption=_attachment_caption(
-                event.source.get("content", {}).get(voice.TRANSCRIPT_KEY) or {}
-            ),
-        )
+        await self._captures.capture_held(_held_text(event, query), ctx=ctx, room_id=room.room_id)
 
     async def _on_reaction(self, room, event) -> None:
         """Dispatch a user's reaction to its registered handler.

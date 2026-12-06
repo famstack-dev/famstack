@@ -2,13 +2,13 @@
 
     held_message(event, content, kind="image")   # the record a collector holds
     replaced_words(content)                      # ("$l1", "green") for an edit
-    posted_for(events, ["$a", "$b"])             # a notice for these ids is there
+    posted_for(events, ["$a", "$b"])             # a reply for these ids is there
     strip_reply_fallback("> <@marge> hi\n\nyes") # "yes"
 
 What is it?
     The few reads of a Matrix event that code outside a bot needs: the
     record of one message that waits in a group, the new words of an edit,
-    whether a bot's own notice for some messages is in the room already,
+    whether a bot's own reply for some messages is in the room already,
     and a reply's words without the quoted fallback. Each takes the event
     or its content and returns plain data, so the code that holds or files
     messages never handles a Matrix object.
@@ -31,7 +31,43 @@ from typing import Iterable
 
 from ..message_groups.held import HeldMessage
 
-__all__ = ["held_message", "posted_for", "replaced_words", "strip_reply_fallback"]
+__all__ = ["guess_mime", "held_message", "posted_for", "replaced_words", "strip_reply_fallback"]
+
+
+_MIME_BY_EXT = {
+    "pdf": "application/pdf",
+    "jpg": "image/jpeg", "jpeg": "image/jpeg",
+    "png": "image/png",
+    "heic": "image/heic", "heif": "image/heif",
+    "webp": "image/webp",
+    "tiff": "image/tiff", "tif": "image/tiff",
+    "md": "text/markdown", "markdown": "text/markdown",
+    "txt": "text/plain",
+    # Voice messages: Element and most Matrix clients upload Opus-in-OGG
+    # for the in-app voice recorder; mp3 / m4a / wav cover files attached
+    # from elsewhere. Element X uses .ogg specifically.
+    "ogg": "audio/ogg", "oga": "audio/ogg", "opus": "audio/ogg",
+    "mp3": "audio/mpeg",
+    "m4a": "audio/mp4", "mp4a": "audio/mp4",
+    "wav": "audio/wav",
+    "webm": "audio/webm",
+}
+
+
+def guess_mime(filename: str, msgtype: str) -> str:
+    """Best-effort MIME from filename extension, with msgtype as a
+    fallback ("m.image" → image/jpeg). Used when the upload event
+    omits `content.info.mimetype`, which happens on some clients.
+
+        >>> guess_mime("Zeugnis.pdf", "m.file")
+        'application/pdf'
+    """
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext in _MIME_BY_EXT:
+        return _MIME_BY_EXT[ext]
+    if msgtype == "m.image":
+        return "image/jpeg"
+    return "application/octet-stream"
 
 
 def held_message(event, content: dict, *, kind: str, caption: str = "") -> HeldMessage:
@@ -39,8 +75,9 @@ def held_message(event, content: dict, *, kind: str, caption: str = "") -> HeldM
 
     `kind` is `text`, `voice`, `image` or `file`. The body is the words
     without a reply's quoted fallback, so a quote reply "--" is a marker.
-    An upload keeps its address, type and name, because it is downloaded
-    only when its group is filed. The collector sets `sign` on the first
+    An upload keeps its address, type (guessed from its name when the
+    client sent none) and name, because it is downloaded only when it is
+    filed. The collector sets `sign` on the first
     message of a group that waits for its window.
 
         held_message(event, {"msgtype": "m.text", "body": "> <@marge> hi\\n\\n--"}, kind="text")
@@ -49,8 +86,9 @@ def held_message(event, content: dict, *, kind: str, caption: str = "") -> HeldM
     upload = {}
     if kind in ("image", "file"):
         upload = {"url": content.get("url", ""),
-                  "mime": (content.get("info") or {}).get("mimetype", ""),
-                  "filename": content.get("filename") or content.get("body") or "upload"}
+                  "filename": content.get("filename") or content.get("body") or "document"}
+        upload["mime"] = ((content.get("info") or {}).get("mimetype")
+                          or guess_mime(upload["filename"], content.get("msgtype", "")))
     return HeldMessage(event.event_id, event.sender,
                        int(getattr(event, "server_timestamp", 0) or 0), kind,
                        strip_reply_fallback(getattr(event, "body", "") or "").strip(),
@@ -72,10 +110,10 @@ def replaced_words(content: dict) -> tuple[str, str] | None:
 
 
 def posted_for(events: Iterable, event_ids: list[str]) -> bool:
-    """Whether one of the bot's own `events` is the notice of these messages.
+    """Whether one of the bot's own `events` is the reply to these messages.
 
-    An event is that notice when the `dev.famstack.event` in its content
-    lists exactly these ids. Events without one, and the notices of other
+    An event is that reply when the `dev.famstack.event` in its content
+    lists exactly these ids. Events without one, and the replies to other
     entries, do not count."""
     wanted = list(event_ids)
     for event in events:

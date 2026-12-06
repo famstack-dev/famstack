@@ -68,6 +68,7 @@ from stack.filing.group_note import Part, note_of
 from stack.filing.policy import Policy
 from stack.filing.refile import NoteRead, refile, refile_sources, refiling_of
 from stack.memory import CuratorDown, File, Refused
+from stack.message_groups.links import first_url
 from stack.cards.sources import (
     REPLY, Source, SourcesMismatch, new_id, now, read_sidecar,
     sidecar_path,
@@ -189,6 +190,11 @@ class CaptureOutcome:
     # (`Filed.changes`); None when the writer does not say, and the answer
     # then compares the classifications.
     changes: "tuple | None" = None
+
+
+def note_footer(link: str | None, *, spoken: bool) -> str:
+    """Where a note came from: the link in its text, else how it was said."""
+    return link or ("(voice message)" if spoken else "(pasted text)")
 
 
 def _link_card(url: str, user_hint: str | None) -> SourceContent:
@@ -355,12 +361,9 @@ class CapturePipeline:
         source = await self._text_extractor.extract(text)
         if source is None:
             return CaptureOutcome(status="empty")
-        # The footer says where a capture came from. "(pasted text)" is a
-        # lie about something somebody said out loud.
-        origin = "(voice message)" if transcribed else "(pasted text)"
         return await self._publish(
             source=source, kind="note", sender_mxid=sender_mxid,
-            display_link=source.source_uri or origin,
+            display_link=note_footer(source.source_uri, spoken=transcribed),
             actor=sender_mxid,
             capture_id=capture_id, channel=channel, seed_topics=seed_topics,
             bucket=bucket, transcribed=transcribed, write_in=write_in, read_in=read_in,
@@ -392,7 +395,7 @@ class CapturePipeline:
             return CaptureOutcome(status="extract_failed", failure_reason="binary")
         return await self._publish(
             source=note.content, kind="note", sender_mxid=sender_mxid,
-            display_link="(voice message)" if note.spoken else "(pasted text)",
+            display_link=note_footer(first_url(note.content.text), spoken=note.spoken),
             images=note.images or None, actor=sender_mxid,
             capture_id=parts[0].event_id, channel="chat", seed_topics=seed_topics,
             bucket=bucket, transcribed=note.spoken, write_in=write_in, read_in=read_in,
@@ -400,11 +403,10 @@ class CapturePipeline:
             # blank line between two messages, which `in_own_words` reads
             # as a pasted paragraph.
             extract_action_items=bool(note.own) and all(
-                in_own_words(o.text, spoken=o.spoken) for o in note.own),
+                in_own_words(words, spoken=spoken) for words, spoken in note.own),
             # A clean version only of words alone: a photo or a file is
             # described by the summary, which a clean version drops.
-            clean_words=(note.content.text == note.words and not note.images
-                         and bool(note.words) and is_cleanable(note.words)),
+            clean_words=note.typed and is_cleanable(note.content.text),
             sources=note.sources,
         )
 
