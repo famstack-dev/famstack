@@ -85,6 +85,8 @@ def _november() -> dict[str, str]:
                      body="", media=["v6.mp4"], duration_ms=12000, title="Skate trick")
             | _entry("v7", sender="homer", on="2026-11-17", kind="file", at="2026-11-17T10:00:00+00:00",
                      body="", media=["v7.pdf"], title="The warranty")
+            | _entry("v14", sender="homer", on="2026-11-18", kind="file", at="2026-11-18T10:00:00+00:00",
+                     body="", media=["v14.pdf"], title="The lost receipt")
             | _entry("v9", sender="homer", on="2026-11-21", kind="voice", at="2026-11-21T07:30:00+00:00",
                      body=LONG_WORDS, duration_ms=90000, media=["v9.m4a"], title="Supper talk",
                      summary="Homer and Marge talk about supper.", quotes=[QUOTE], mode="dialogue")
@@ -246,13 +248,23 @@ def test_an_entry_with_no_known_day_says_why_and_what_to_do(lisa):
 
 # ── 5. Photos, a video, a file ────────────────────────────────────────────
 
-def test_photos_show_as_a_grid_a_video_as_a_player_and_a_file_as_a_link(lisa):
-    """Given two photos, a video and a pdf, then they show as the mosaic, the video player and "The file itself"."""
+def test_photos_show_as_a_grid_a_video_as_a_player_and_a_file_as_the_file_row(lisa):
+    """Given two photos, a video and a pdf, then they show as the mosaic, the video player and the file row of the card page: name, kind and Open."""
     photos, video, document = entry(lisa, "diary-v5"), entry(lisa, "diary-v6"), entry(lisa, "diary-v7")
 
     assert len(photos.attributes("tile", "href")) == 2
     assert video.texts("playover") == ["▶ 0:12"]
-    assert [text for text, href in document.links() if href.endswith("/media/2026/11/v7.pdf")] == ["The file itself"]
+    assert document.texts("filename") == ["v7.pdf"]
+    assert document.links("filerow") == [("Open", "/card/api/media/2026/11/v7.pdf")]
+
+
+def test_a_file_the_store_does_not_keep_shows_the_not_kept_row_and_no_open_link(lisa):
+    """Given an entry whose pdf the media store lacks, then its row names the file and says it is not kept."""
+    lost = entry(lisa, "diary-v14")
+
+    assert lost.texts("filename") == ["v14.pdf"]
+    assert lost.links("filerow") == []
+    assert lost.texts("missing") == ["Not in the memory's files"]
 
 
 # ── 6. Replies ────────────────────────────────────────────────────────────
