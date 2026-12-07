@@ -404,9 +404,11 @@ class CapturePipeline:
             # as a pasted paragraph.
             extract_action_items=bool(note.own) and all(
                 in_own_words(words, spoken=spoken) for words, spoken in note.own),
-            # A clean version only of words alone: a photo or a file is
-            # described by the summary, which a clean version drops.
-            clean_words=note.typed and is_cleanable(note.content.text),
+            # The clean version is of the person's words, whatever else the
+            # group holds: a photo or a file is described by the summary,
+            # which a clean version drops. Then `note.content` is those
+            # words alone.
+            clean_words=note.clean,
             sources=note.sources,
         )
 

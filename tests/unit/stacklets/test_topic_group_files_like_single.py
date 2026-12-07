@@ -21,8 +21,8 @@ import re
 
 from stack.bot import voice
 from tests.unit.stacklets.topic_room_archivist import (  # noqa: F401  (fixtures)
-    ALONE, MARGE, MINUTE, QUILT, QUILT_NOTES, T0, archivist, bots, files_in, join, memory, photo,
-    said,
+    ALONE, BLUE, BORDER, MARGE, MINUTE, QUILT, QUILT_NOTES, T0, archivist, bots, files_in, join,
+    memory, photo, said,
 )
 
 # The topic card is made by the first filing in a room, and is no entry.
@@ -108,3 +108,73 @@ async def test_a_group_of_a_multi_line_text_and_a_line_keeps_the_line_breaks(arc
     assert archivist.model.tidied == [
         "Fabric list:\n- blue squares\n- yellow border\n\nAsk Lisa about the backing"]
     assert "> - blue squares\n> - yellow border" in memory.text(path)
+
+
+# ── A clean version of the words, whatever else the group holds ───────────
+
+CLEAN_LIMIT = 2000
+
+
+async def send_group(archivist, room, *messages) -> None:
+    """Marge sends `messages` (text or an upload's event), then closes the group with "--"."""
+    for n, message in enumerate(messages):
+        if isinstance(message, str):
+            await archivist._on_text(room, said(f"$g{n}", MARGE, message, T0 + n * MINUTE))
+        else:
+            await archivist._on_file(room, message)
+    await archivist._on_text(room, said("$end", MARGE, "--", T0 + len(messages) * MINUTE))
+
+
+async def test_a_group_with_a_photo_holds_the_clean_version_of_its_words(archivist, memory):
+    """AC1: given two texts and a photo, when the group is closed, then the
+    model is asked for a clean version of the two texts, and of nothing else."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await send_group(archivist, room, BLUE, photo("$p1", MARGE, T0 + MINUTE), BORDER)
+
+    assert archivist.model.tidied == [f"{BLUE}\n\n{BORDER}"]
+
+
+async def test_a_group_with_a_file_keeps_the_text_of_the_file_out_of_the_clean_version(archivist, memory):
+    """AC1: given two texts and a file with a caption, then the clean version
+    is of the texts and the caption, which the person wrote: what the file
+    holds is described by the summary, not tidied."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await send_group(archivist, room, BLUE, file_event("text/plain", "$f1", "The pattern"), BORDER)
+
+    assert archivist.model.tidied == [f"{BLUE}\n\nThe pattern\n\n{BORDER}"]
+
+
+async def test_a_group_with_a_link_holds_the_clean_version_of_its_words(archivist, memory):
+    """AC1: given a text with a link, a photo and a second text, then the
+    words are tidied as in a single text, and the link's page is not."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await send_group(archivist, room, f"Binding corners, watch this {BINDING}",
+                     photo("$p1", MARGE, T0 + MINUTE), BORDER)
+
+    assert archivist.model.tidied == [f"Binding corners, watch this {BINDING}\n\n{BORDER}"]
+
+
+async def test_a_group_of_photos_alone_has_no_words_to_tidy(archivist, memory):
+    """Edge, nothing to clean: given two photos and no words, then the model is not asked for a clean version."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await send_group(archivist, room, photo("$p1", MARGE, T0), photo("$p2", MARGE, T0 + MINUTE))
+
+    assert archivist.model.tidied == []
+
+
+async def test_a_group_whose_words_fill_the_limit_is_tidied(archivist, memory):
+    """Edge, the limit: given a photo and words of exactly 2000 characters, then they are tidied."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    words = "a" * CLEAN_LIMIT
+    await send_group(archivist, room, photo("$p1", MARGE, T0), words)
+
+    assert archivist.model.tidied == [words]
+
+
+async def test_a_group_whose_words_pass_the_limit_keeps_the_summary(archivist, memory):
+    """AC1, the limit: given a photo and words of 2001 characters, then the
+    model is not asked for a clean version, as for a single note."""
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await send_group(archivist, room, photo("$p1", MARGE, T0), "a" * (CLEAN_LIMIT + 1))
+
+    assert archivist.model.tidied == []
