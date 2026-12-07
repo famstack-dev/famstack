@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-__all__ = ["words", "plain_day", "long_day", "created", "day_of"]
+__all__ = ["words", "plain_day", "long_day", "day_heading", "created", "day_of"]
 
 
 def words(language: str) -> dict:
@@ -74,6 +74,23 @@ def long_day(day: date, *, today: date, language: str) -> str:
     w = words(language)
     text = w["date"].format(day=day.day, month=w["months"][day.month - 1])
     return text if day.year == today.year else f"{text} {day.year}"
+
+
+def day_heading(day: date, *, language: str, today: date | None = None) -> str:
+    """`day` written out as the diary heads its days: the weekday, then the
+    date. With `today` given, that day opens with "Today".
+
+        >>> day_heading(date(2026, 11, 28), language="en")
+        'Saturday, 28 November'
+        >>> day_heading(date(2026, 12, 7), language="en", today=date(2026, 12, 7))
+        'Today, Monday 7 December'
+    """
+    w = words(language)
+    date_words = w["date"].format(day=day.day, month=w["months"][day.month - 1])
+    weekday = w["weekdays"][day.weekday()]
+    if day != today:
+        return f"{weekday}, {date_words}"
+    return f"{w['today'].capitalize()}, {weekday} {date_words}"
 
 
 def created(at: datetime, *, now: datetime, language: str) -> tuple[str, str]:
@@ -134,7 +151,8 @@ WORDS = {
         "open": {"paperless": "Open in Paperless", "page": "Open the page",
                  "play": "Play the recording", "web": "Open the website",
                  # A note made from a file opens its file (`file_notes.py`).
-                 "pdf": "Open the PDF", "image": "Open the image", "file": "Open the file"},
+                 "pdf": "Open the PDF", "image": "Open the image", "file": "Open the file",
+                 "document": "Open the document"},
         "file_kinds": {"pdf": "PDF", "image": "Image", "markdown": "Markdown", "text": "Text",
                        "file": "File"},
         "full_text": "Full text", "loading_text": "Loading the full text…",
@@ -174,13 +192,13 @@ WORDS = {
         "added_by": "Added by {name}", "added_by_on": "Added by {name}, {day}",
         "of": "{n} of {count}", "all_photos": "All photos",
         "previous_photo": "Previous photo", "next_photo": "Next photo",
-        "play_video": "Play the video", "open_file": "Open",
+        "play_video": "Play the video",
         "not_kept": "Not in the memory's files",
         # A note the AI wrote (`entry/made.py`).
         # ✦ and the key name the AI `[ai] provider` routes to (`ai_route`): the
         # stack's own ("managed"), the family's own server, or any ("").
-        "ai_hint": {"managed": "Summarised by famstack's AI", "external": "Summarised by your family's AI server",
-                    "": "Summarised by AI"},
+        "ai_hint": {"managed": "Written up by famstack's AI", "external": "Written up by your family's AI server",
+                    "": "Written up by AI"},
         "ai_key": {route: (f"The title and the text are {who}, written once at filing from "
                            "1 message. The message is below, as sent.",
                            f"The title and the text are {who}, written once at filing from "
@@ -226,7 +244,8 @@ WORDS = {
                   "correspondent": "Absender", "list-archive": "Liste"},
         "open": {"paperless": "In Paperless öffnen", "page": "Seite öffnen",
                  "play": "Aufnahme abspielen", "web": "Website öffnen",
-                 "pdf": "PDF öffnen", "image": "Bild öffnen", "file": "Datei öffnen"},
+                 "pdf": "PDF öffnen", "image": "Bild öffnen", "file": "Datei öffnen",
+                 "document": "Dokument öffnen"},
         "file_kinds": {"pdf": "PDF", "image": "Bild", "markdown": "Markdown", "text": "Text",
                        "file": "Datei"},
         "full_text": "Volltext", "loading_text": "Volltext wird geladen…",
@@ -266,10 +285,10 @@ WORDS = {
         "added_by": "Ergänzt von {name}", "added_by_on": "Ergänzt von {name}, {day}",
         "of": "{n} von {count}", "all_photos": "Alle Fotos",
         "previous_photo": "Vorheriges Foto", "next_photo": "Nächstes Foto",
-        "play_video": "Video abspielen", "open_file": "Öffnen",
+        "play_video": "Video abspielen",
         "not_kept": "Nicht in den Dateien des Gedächtnisses",
-        "ai_hint": {"managed": "Zusammengefasst von der KI von famstack",
-                    "external": "Zusammengefasst vom KI-Server deiner Familie", "": "Zusammengefasst von einer KI"},
+        "ai_hint": {"managed": "Aufgeschrieben von der KI von famstack",
+                    "external": "Aufgeschrieben vom KI-Server deiner Familie", "": "Aufgeschrieben von einer KI"},
         "ai_key": {route: (f"Der Titel und der Text stammen {who}, einmal beim Ablegen aus "
                            "1 Nachricht geschrieben. Die Nachricht steht darunter, wie gesendet.",
                            f"Der Titel und der Text stammen {who}, einmal beim Ablegen aus "

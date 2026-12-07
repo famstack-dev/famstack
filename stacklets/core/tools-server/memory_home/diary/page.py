@@ -24,6 +24,7 @@ from memory_home.diary.month_box import month_box
 from memory_home.items import Context
 from memory_home.words import words
 from memory_ui import timeline
+from memory_ui.words import day_heading
 
 __all__ = ["sheet"]
 
@@ -56,6 +57,5 @@ def _address(month: str) -> str:
 
 def _day(day: date, context: Context) -> str:
     """"Saturday, 28 November", in the household's language."""
-    card = words(context.language)["card"]
-    return f'{card["weekdays"][day.weekday()]}, ' + card["date"].format(day=day.day, month=card["months"][day.month - 1])
+    return day_heading(day, language=context.language)
 

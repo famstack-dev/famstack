@@ -296,6 +296,12 @@ a.internal.quiet { color: inherit; font-weight: 500; }
 .bt-site { display: block; margin: 0.25rem 0 0.2rem; font: 400 clamp(1.3rem, 2.6vw, 1.6rem)/1.2 var(--headerFont); color: var(--dark); }
 .bt-address { display: block; font: 400 0.84rem/1.5 var(--codeFont); color: var(--secondary); overflow-wrap: anywhere; }
 .target:hover .bt-arrow { color: var(--tertiary); }
+/* A link's panel shows the page's title, smaller than a site's name, with the address below it. */
+.bt-title { display: block; margin: 0.25rem 0 0.2rem; font: 400 1.15rem/1.3 var(--headerFont); color: var(--dark); }
+/* A file's panel: the document icon stands in the left margin of the panel. */
+.doc-target, .missing-doc { position: relative; padding-left: 3.2rem; }
+.doc-target .bt-arrow { position: absolute; right: 1.2rem; top: 1rem; color: var(--secondary); }
+.bt-icon { position: absolute; left: 1.1rem; top: 1rem; color: var(--secondary); }
 
 .body p { margin: 0 0 1rem; }
 
@@ -517,12 +523,7 @@ p.notice { margin: 0; color: var(--darkgray); }
 }
 .allphotos:hover { color: var(--tertiary); }
 
-/* File: its name, its type, "Open". A medium the store does not have says
-   what it was, quietly. */
-.filerow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; padding-top: 0.45rem; }
-.filename { font-weight: 600; color: var(--dark); }
-.filekind { font: 500 0.72rem var(--codeFont); letter-spacing: 0.06em; color: var(--gray); }
-.filerow .inlinebtn { color: var(--secondary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+/* A medium the store does not have says what it was, quietly. */
 .missing-row { margin: 0.45rem 0 0.6rem; font-size: 0.88rem; color: var(--gray); }
 .missing { color: var(--gray); }
 @media (max-width: 600px) { .nav { width: 2rem; height: 2rem; } .mosaic-wrap > .nav.next { right: 0.3rem; } }

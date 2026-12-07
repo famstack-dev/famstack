@@ -56,13 +56,23 @@ class Person:
 
 
 def entries(graph: Graph) -> list[Card]:
-    """The graph's entries, newest first (by day, then title).
+    """The graph's entries, newest first (by day, then the time each was
+    filed, then title).
 
     A card without a day comes last. Example: a note of 2026-09-03 comes
-    before a document of 2026-09-02; a person card is not there.
+    before a document of 2026-09-02; of two notes of one day, the one filed
+    later comes first. A person card is not there.
     """
     found = [c for c in graph.cards.values() if c.type not in _NOT_ENTRIES]
-    return sorted(found, key=lambda c: (c.day or "", c.title), reverse=True)
+    return sorted(found, key=lambda c: (c.day or "", _filed_at(c), c.title), reverse=True)
+
+
+def _filed_at(card: Card) -> str:
+    """The time of the card's first commit, to the second; "" for a card with no history.
+
+    A reply or an edit later does not move a card within its day: the
+    stream stands by when its entries were filed."""
+    return card.changes[-1].at if card.changes else ""
 
 
 def person_of(graph: Graph, ref: str) -> Person | None:

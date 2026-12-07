@@ -33,16 +33,17 @@ DASHBOARD = Path(__file__).parents[3] / "stacklets/core/tools-server/dashboard"
 
 
 def _note(slug: str, who: str, day: str) -> dict[str, str]:
-    """A note of the picnic topic, filed by `who`."""
+    """A note of the picnic topic, filed by `who`. The topic is shared: an entry
+    of an own topic shows no avatar."""
     card = (f"---\ntype: note\ncard_id: note-{slug}\ntitle: Note {slug}\ndate: \"{day}\"\n"
             f"persons:\n  - {who}\nfiled_by: {who}\n---\n\n# Note {slug}\n\nWords of {who}.\n")
     side = json.dumps({"card_id": f"note-{slug}", "filed_by": who, "sources": [], "made": {"model": ""}})
-    return {f"marge/picnic/notes/{slug}.md": card, f"marge/picnic/notes/{slug}.json": side}
+    return {f"family/picnic/notes/{slug}.md": card, f"family/picnic/notes/{slug}.json": side}
 
 
 def _files() -> dict[str, str]:
     topic = f"---\ntype: topic\ncard_id: {TOPIC}\ntitle: Picnic\n---\n\n# Picnic\n"
-    return (dict(PEOPLE) | {"marge/picnic/topic.md": topic}
+    return (dict(PEOPLE) | {"family/picnic/topic.md": topic}
             | _note("by-homer", "homer", "2026-11-02") | _note("by-marge", "marge", "2026-11-03")
             | diary_entry("d1", sender="homer", on="2026-11-04", at="2026-11-04T08:00:00+00:00")
             | diary_entry("d2", sender="marge", on="2026-11-05", at="2026-11-05T08:00:00+00:00"))

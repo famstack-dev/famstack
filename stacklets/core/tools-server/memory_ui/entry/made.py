@@ -7,7 +7,7 @@ the AI was down has sources and no prompt template, so its text is the
 messages as sent and nothing here marks it.
 
     ai_made(card)                         # True: the sidecar names a prompt template
-    ai_hint("external", language="en")    # "Summarised by your family's AI server"
+    ai_hint("external", language="en")    # "Written up by your family's AI server"
     key_line(card, language="en", route="managed")   # "The title and the text are famstack's AI's, ..."
     correction(card, language="en")       # ("Something wrong?", "Reply in the thread ...")
 
@@ -58,9 +58,9 @@ def ai_hint(route: str = "", *, language: str) -> str:
     any other route names just an AI.
 
         >>> ai_hint("managed", language="en")
-        "Summarised by famstack's AI"
+        "Written up by famstack's AI"
         >>> ai_hint("", language="en")
-        'Summarised by AI'
+        'Written up by AI'
     """
     return words(language)["ai_hint"][_known(route)]
 
@@ -115,7 +115,7 @@ def correction(card: Mapping, *, language: str) -> tuple[str, str]:
 def mark(hint: str) -> str:
     """The ✦ as HTML with `hint` as its hover text; a tap focuses it.
 
-        >>> mark("Summarised by famstack's AI")[:34]
+        >>> mark("Written up by famstack's AI")[:34]
         '<span class="ai-mark" tabindex="0"'
     """
     said = escape(hint)

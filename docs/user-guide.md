@@ -241,7 +241,8 @@ For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue 
 - With `!config entries single`, the archivist files each message by itself. It puts 👀 on the message while it files it, then ✅.
 - The topic room's welcome message (and `help`) explains the mode the room has now.
 - Each person's messages are their own note, also when two people write at the same time.
-- A link is part of the note. The archivist also keeps the link as a bookmark of the topic, with the words you sent with it. The note lists the link under "To read".
+- The note holds a clean version of the words you wrote, also when the group has photos, links or a file. Words over 2000 characters keep the summary instead, as a single note does.
+- A link is part of the note. The archivist also keeps the link as a bookmark of the topic, with the words you sent with it. The note lists the link under "To read". The topic page shows the link inside the note and not as an entry of its own.
 - Links with only a few words ("and this one") are kept as bookmarks only, without a note.
 - A question that ends in "?", a message that names the archivist and a message in a thread are not part of a note. The archivist answers them at once, as before.
 - A few words alone ("ok", "thanks") are not filed. End them with `--` to keep them as a note.

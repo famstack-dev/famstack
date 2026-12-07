@@ -16,3 +16,13 @@
 /* The link to the card sits at the foot's right end, small and grey like the head, because the title already links the card. The selector outranks the shared `a.internal`, which would make it dark and bold. */
 .entry-foot a.entry-card { margin-left: auto; min-height: var(--tap); display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; font-weight: 400; color: var(--gray); text-decoration: none; }
 .entry-foot a.entry-card:hover { text-decoration: underline; }
+
+/* The people an entry is about: one quiet line under the title. */
+.entry-about { margin: 0 0 0.3rem; font-size: 0.82rem; color: var(--gray); }
+/* The photos of an entry run the full width of its column, after the text. */
+.entry-photos { margin: 0.6rem 0 0.8rem; }
+.entry-photos .parts > .part { display: block; }
+.entry-photos .icon-cell { display: none; }
+/* The mosaic's own cap (440px) is for the diary; here it takes the column, and its arrow stays inside it. */
+.entry-photos .mosaic-wrap { max-width: none; }
+.entry-photos .mosaic-wrap > .nav.next { right: 0.6rem; }

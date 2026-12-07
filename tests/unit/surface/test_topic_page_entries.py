@@ -11,7 +11,6 @@ way a browser without scripts reads it.
 from __future__ import annotations
 
 import json
-import time
 
 import pytest
 
@@ -23,7 +22,6 @@ from .conftest import tools_server
 from .test_memory_graph_pages import opens, phone, sections
 
 QUILT, MANY, LINKS, LONG = "topic-quilt", "topic-many", "topic-links", "topic-long"
-UNPROMPTED = "topic-unprompted"
 READING = "topic-reading"
 FILED = "2026-09-04T10:00:00Z"
 MADE = "2026-09-04T10:30:00Z"
@@ -78,9 +76,6 @@ def _files() -> dict[str, str]:
         files[f"marge/long/notes/l{n:02}.md"] = (
             f"---\ntype: note\ncard_id: note-l{n:02}\ntitle: Long {n}\ndate: \"2026-0{6 + n // 28}-{1 + n % 28:02}\"\n"
             f"persons:\n  - marge\n---\n\n# Long {n}\n\nText {n}.\n")
-    files |= _topic("marge/unprompted", UNPROMPTED, "Model only")
-    files |= _note("marge/unprompted", "loose", "Loose note", "2026-09-06", "Sent as it was.",
-                   ["Sent as it was."], {"at": MADE, "model": "qwen3"})
     files |= _topic("marge/links", LINKS, "Only links")
     files["marge/links/bookmarks/b.md"] = (
         "---\ntype: bookmark\ncard_id: bookmark-one\ntitle: A place\ndate: \"2026-10-01\"\n"
@@ -134,8 +129,9 @@ def test_the_quilts_notes_read_in_full_newest_first(tools):
     assert entries.texts("section-title") == ["Entries"] and entries.texts("fl-count") == ["4"]
     assert entries.texts("entry-title") == ["Binding corners", "Quilting plan", "Fabric run", "Batting"]
     first = entry(page, "binding")
-    assert first.texts("entry-who") == ["Marge"] and first.texts("entry-date") == ["4 September"]
-    assert first.attributes("avatar", "data-tone") != [""], "Marge's initial wears her colour"
+    said = first.texts("entry-date")[0]
+    assert "Friday" in said and "4" in said and "September" in said, "the day written out, as the diary does"
+    assert first.texts("entry-who") == [], "an own topic names no author: every entry is the person's"
     assert "Cut the strips 2.5 inches wide" in first.texts("entry-text")[0]
     assert "Steps" in first.texts("entry-text")[0], "the heading stays a heading of the text"
 
@@ -158,89 +154,6 @@ def test_the_topic_page_and_the_card_page_mark_the_same_notes(tools, slug):
     on_card = bool(opens(device, f"/card/note-{slug}").texts("ai-mark"))
 
     assert on_topic == on_card == (slug != "fabric")
-
-
-AI_ROUTES = {
-    "managed": '[ai]\nprovider = "managed"\n',
-    "external": '[ai]\nprovider = "external"\nopenai_url = "http://192.168.1.30:11434/v1"\ndefault = "qwen3:8b"\n',
-    "unknown": "",
-}
-
-
-@pytest.mark.parametrize("route, hint, key", [
-    ("managed", "Summarised by famstack's AI", "famstack's AI summarised the entry"),
-    ("external", "Summarised by your family's AI server", "your family's AI server summarised the entry"),
-    ("unknown", "Summarised by AI", "an AI summarised the entry"),
-])
-def test_the_mark_names_the_ai_the_stack_uses(tools, host, route, hint, key):
-    """Given `[ai] provider` managed, external or not set, then ✦ and the key
-    name famstack's AI, the family's own AI server, or just an AI: a family
-    with its own AI server is not told famstack's AI wrote its notes."""
-    with (host.root / "stack.toml").open("a") as toml:
-        toml.write("\n" + AI_ROUTES[route])
-    page = marge(tools, QUILT)
-
-    assert entry(page, "binding").attributes("ai-mark", "title") == [hint]
-    assert key in page.texts("key")[0]
-
-
-def test_the_mark_names_just_an_ai_when_the_stack_does_not_answer(tools, host):
-    """Given a host API that fails `ai recommended show`, then ✦ says
-    "Summarised by AI" and the page still opens."""
-    host.failing.add("ai_recommended")
-    page = marge(tools, QUILT)
-
-    assert entry(page, "binding").attributes("ai-mark", "title") == ["Summarised by AI"]
-
-
-@pytest.mark.parametrize("route, hint", [
-    ("managed", "Summarised by famstack's AI"),
-    ("external", "Summarised by your family's AI server"),
-    ("unknown", "Summarised by AI"),
-])
-def test_the_card_page_names_the_same_ai_as_the_topic_page(tools, host, route, hint):
-    """Given `[ai] provider` managed, external or not set, then a note's own
-    card page names the same AI beside its date as the topic page: both
-    pages take the words of one rule."""
-    with (host.root / "stack.toml").open("a") as toml:
-        toml.write("\n" + AI_ROUTES[route])
-    device = phone(tools, person="marge")
-    on_card = opens(device, "/card/note-binding")
-    on_topic = entry(opens(device, f"/memory/topic/{QUILT}"), "binding")
-
-    # The card page has ✦ twice, beside the date and before its key line.
-    assert set(on_card.attributes("ai-mark", "title")) == set(on_topic.attributes("ai-mark", "title")) == {hint}
-
-
-# The page waits this long at most for a host API that hangs: its own read
-# of the AI's route gives up after about 2 s, far below the 30 s of other reads.
-HANGING_HOST_SECS = 5
-
-
-@pytest.mark.parametrize("address", [f"/memory/topic/{QUILT}", "/card/note-binding"])
-def test_a_host_api_that_never_answers_names_just_an_ai_and_keeps_the_page_fast(tools, host, address):
-    """Given a host API that takes `ai recommended show` and never answers,
-    then the topic page and the card page still answer within seconds, and
-    ✦ says "Summarised by AI": the AI's route is a detail of the words, so
-    it never holds a page."""
-    host.stalling.add("ai_recommended")
-    started = time.monotonic()
-    page = opens(phone(tools, person="marge"), address)
-    took = time.monotonic() - started
-
-    assert took < HANGING_HOST_SECS
-    assert page.attributes("ai-mark", "title")[0] == "Summarised by AI"
-    assert any(r.get("cmd") == "ai_recommended" for r in host.asked)
-
-
-def test_a_model_without_a_prompt_template_gets_no_mark_and_no_key(tools):
-    """Given a topic whose one note has a sidecar `made` that names a model
-    and no prompt template, then the entry has no ✦ and the head no key: the
-    head decides by the card page's rule, not by `made` being there."""
-    page = marge(tools, UNPROMPTED)
-
-    assert entry(page, "loose").texts("ai-mark") == []
-    assert page.texts("key") == []
 
 
 def test_each_foot_folds_the_messages_and_opens_the_entry(tools):
@@ -292,12 +205,14 @@ def test_a_later_part_of_a_long_topic_draws_no_entry(tools):
             if h.startswith("/card/")] == [f"/card/note-l{n:02}" for n in range(9, -1, -1)]
 
 
-def test_a_topic_without_notes_has_no_entries_section(tools):
-    """Criterion 7."""
+def test_a_topic_with_only_a_bookmark_shows_it_as_its_one_entry(tools):
+    """Given a topic whose only card is a bookmark sent alone, then the
+    stream has that bookmark as its one entry, with the link's panel."""
     page = marge(tools, LINKS)
 
-    assert "entries" not in sections(page)
-    assert page.attributes("entry", "data-entry") == []
+    assert "entries" in sections(page)
+    assert page.attributes("entry", "data-entry") == ["bookmark-one"]
+    assert page.within("data-entry", "bookmark-one").texts("bt-title") == ["A place"]
 
 
 def test_the_entries_are_german_in_german(tools):

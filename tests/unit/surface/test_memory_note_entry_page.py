@@ -128,7 +128,7 @@ def sections(page: Page) -> list[str]:
 def test_a_note_shows_its_messages_in_the_order_sent_below_its_text(tools):
     """Given a note filed from 6 messages with 3 photos and a PDF, when its page opens,
     then below the text the messages show in the order sent: a text quoted, the photos
-    as one mosaic with the first caption, the file with "Open", a text."""
+    as one mosaic with the first caption, the file as the document panel, a text."""
     page = opens(tools, QUILT)
 
     assert sections(page) == ["text", "images", "file", "text", "added"]
@@ -136,7 +136,8 @@ def test_a_note_shows_its_messages_in_the_order_sent_below_its_text(tools):
     assert page.texts("words")[0] == "I started on the binding today."
     assert page.texts("caption") == ["The first corner"]
     assert len(re.findall(r'class="tile"', page.body)) == 3
-    assert "programme.pdf" in page.text and "Open" in page.texts("inlinebtn")
+    assert page.texts("bt-label") == ["Open the document"] and page.texts("bt-site") == ["programme"]
+    assert page.texts("inlinebtn") == [] and page.texts("filerow") == []
     assert "Sources" not in page.texts("body")[0]
 
 
@@ -157,7 +158,7 @@ def test_a_note_the_ai_wrote_has_a_star_beside_its_date_and_a_key_line(tools):
     `test_topic_page_entries.py`)."""
     page = opens(tools, QUILT)
 
-    assert re.search(r'Sun 15 Nov\s*<span class="ai-mark"[^>]*title="Summarised by AI"',
+    assert re.search(r'Sun 15 Nov\s*<span class="ai-mark"[^>]*title="Written up by AI"',
                      page.body) or re.search(r'15 November\s*<span class="ai-mark"', page.body)
     assert ("The title and the text are an AI's, written once at filing from 6 messages. "
             "The messages are below, as sent.") in page.text

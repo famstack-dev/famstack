@@ -70,21 +70,20 @@ import person_tone
 from memory_ui.card_types import Head, Part, head_of
 from memory_ui.chips import avatar, chip, chip_row, type_icon
 from memory_ui.due_days import due_days
-from memory_ui.entry import draw, narrative, sections_of
+from memory_ui.entry import draw, sections_of
+from memory_ui.entry.body import rendered
 from memory_ui.entry.made import ai_hint, correction, key_line, mark
 from memory_ui.addresses import diary_month, history_address, media_address, memory_page, memory_search, text_address
 from memory_ui.file_notes import FileNote, file_of
 from memory_ui.frame import Frame, icon
 from memory_ui.lists import body as list_body
-from memory_ui.outside import draw_panels, hold_links, links_in, panel, translate_heading
+from memory_ui.outside import draw_panels, hold_links, links_in, panel
 from memory_ui.preview import description
 from memory_ui.source_line import source_html
 from memory_ui.sources_clip import clip_sources, label_sources_heading
 from memory_ui.text import to_html
 from memory_ui.words import created, words
-from stack.card_render import render
 from stack.cards import ARCHIVE
-from stack.cards.sources import SOURCES_HEADING
 
 __all__ = ["page", "description_of", "notice", "full_text"]
 
@@ -114,7 +113,7 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
     found = file_of(card)
     title = str(card.get("title") or card.get("id") or "")
     sections = _sections(card, found)
-    body = _rendered(card, names, language, summary_only=found is not None,
+    body = rendered(card, names, language, summary_only=found is not None,
                      narrative_only=bool(sections))
     sheet = "".join([
         f'<article class="sheet card" data-type="{escape(str(card.get("type") or ""))}">',
@@ -150,7 +149,7 @@ def description_of(card: Mapping, *, names: Mapping[str, str], today: date, lang
     """
     head = head_of(card, names=names, today=today, language=language)
     found = file_of(card)
-    body = _rendered(card, names, language, summary_only=found is not None,
+    body = rendered(card, names, language, summary_only=found is not None,
                      narrative_only=bool(_sections(card, found)))
     return _described(body, head)
 
@@ -269,29 +268,6 @@ def _full_text(card: Mapping, found: FileNote | None, w: dict) -> str:
 
 
 # ── The text, people, tags and the wiki ────────────────────────────────────
-
-def _rendered(card: Mapping, names: Mapping[str, str], language: str, *,
-              summary_only: bool = False, narrative_only: bool = False) -> str:
-    """The card's text as its type's renderer writes it (markdown), below
-    the title and the facts line, which the head shows already. A diary
-    entry's text is its narrative only: its sections show the rest, and a
-    note's is too when its sections show (`narrative_only`).
-
-    With `summary_only` (a note made from a file) the text stops before
-    its sources: they quote the whole file, which "Full text" loads, and
-    a photo's caption, which shows above. The link preview's description
-    then reads the summary too, not the file."""
-    fields = {**(card.get("meta") or {}), "type": card.get("type"), "title": card.get("title")}
-    text = str(card.get("text") or "")
-    if summary_only:
-        text = text.split(f"\n{SOURCES_HEADING}\n", 1)[0]
-    if card.get("type") == "diary" or narrative_only:
-        text = narrative(text)
-    # The note keeps "## To read" on disk (`stack.cards.to_read` reads that
-    # heading): the page translates it, and draws each link as a panel in `_body`.
-    text = translate_heading(text, words(language)["to_read"])
-    return render(fields, text, names=names, language=language).body
-
 
 def _body(card: Mapping, body: str, names: Mapping[str, str], now: datetime,
           language: str) -> str:
