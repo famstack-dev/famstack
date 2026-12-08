@@ -17,7 +17,7 @@ person and pulled by the curator, never written into the clone.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -32,7 +32,7 @@ from stack.stacklet_code import load  # noqa: E402
 
 list_cli = load(_REPO_ROOT / "stacklets" / "memory", _REPO_ROOT / "stacklets" / "memory" / "cli" / "list.py")
 
-TODAY = date.today().isoformat()
+TODAY = datetime.now(UTC).date().isoformat()
 GROCERIES = "family/lists/einkaufsliste.md"
 STORE = ["--section", "Gemüse & Obst", "--section", "Milchprodukte & Eier"]
 PEOPLE = {"homer": "Homer Simpson", "marge": "Marge Simpson"}
@@ -318,7 +318,7 @@ class TestReadingTheCalendar:
     @staticmethod
     def _in(days: int) -> str:
         from datetime import timedelta
-        return (date.today() + timedelta(days=days)).isoformat()
+        return (datetime.now(UTC).date() + timedelta(days=days)).isoformat()
 
     @pytest.mark.parametrize("language, printed", [
         ("en", "Mon 19 Oct (in 2 days) 17:00 Turnen Bart"),

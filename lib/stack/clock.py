@@ -137,3 +137,16 @@ def _linked_zone() -> str:
     except OSError:
         return ""
     return target.split("zoneinfo/", 1)[1] if "zoneinfo/" in target else ""
+
+
+def day_of(moment: str) -> str:
+    """The household's day (`YYYY-MM-DD`) of an ISO moment with its offset,
+    such as a commit's author date. A commit made at 23:30 UTC is the next
+    day in Berlin, so its own offset does not name the household's day. A
+    moment without an offset, or that is no moment, keeps its first ten
+    characters."""
+    try:
+        when = datetime.fromisoformat(moment)
+    except ValueError:
+        return moment[:10]
+    return when.astimezone(zone()).date().isoformat() if when.tzinfo else moment[:10]

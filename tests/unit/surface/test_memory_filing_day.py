@@ -350,3 +350,65 @@ def test_a_list_that_names_marge_is_hers_whoever_its_items_name(tools):
     lists = opens(phone(tools, "marge"), "/memory").within("data-section", "lists").text
 
     assert "Sewing" in lists
+
+
+# ── Just after local midnight ─────────────────────────────────────────────
+
+# 00:30 on 8 December in Berlin, which is still 7 December in UTC.
+AFTER_MIDNIGHT = "2026-12-07T23:30:00+00:00"
+ERRANDS = (new_list("Errands", path="family/lists/errands.md")
+           + "\n- [ ] Return the library book 📅 2026-12-07\n- [ ] Buy a tree 📅 2026-12-09\n")
+
+
+TREE = {"family/tree/topic.md": "---\ntype: topic\ncard_id: topic-tree\ntitle: Christmas tree\n---\n\n# Christmas tree\n",
+        "family/tree/notes/n0.md": ("---\ntype: note\ncard_id: note-tree-0\ntitle: Tree stand\n"
+                                    "date: \"2026-12-08\"\npersons:\n  - homer\nfiled_by: homer\n---\n\n"
+                                    "# Tree stand\n\nThe stand is in the cellar.\n\n## Sources\n\n> stand\n")}
+
+
+@pytest.fixture
+def after_midnight(tmp_path, monkeypatch):
+    """Core's tools server over a memory whose cards were committed at
+    00:30 Berlin time on 8 December, with the household clock fixed at that
+    moment. The commit carries a UTC offset, as a commit made by the curator
+    or in Forgejo's editor does."""
+    with running_memory(tmp_path / "data", {**PEOPLE, **TREE, "family/lists/errands.md": ERRANDS},
+                        seeded_at=AFTER_MIDNIGHT) as memory:
+        host = DashboardHost.in_state("services", root=tmp_path / "instance")
+        monkeypatch.setenv("STACK_API_HOST", "127.0.0.1")
+        monkeypatch.setenv("STACK_API_PORT", str(host.serve()))
+        monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
+        monkeypatch.setenv("TIMEZONE", "Europe/Berlin")
+        monkeypatch.setenv("STACK_NOW", AFTER_MIDNIGHT)
+        yield tools_server("server").app
+        host.close()
+
+
+def test_a_card_filed_at_half_past_midnight_changed_today(after_midnight):
+    """Given a card committed at 00:30 on 8 December in the household's
+    zone, when Homer opens the family page then, "What changed" lists it: the
+    day of a commit is the household's day, not the one in its UTC offset
+    (7 December), which would put it before the day it was filed."""
+    page = opens(phone(after_midnight, "homer"), "/memory/family")
+
+    assert "today" in page.within("data-section", "changed").text
+
+
+def test_up_next_counts_from_the_local_day_after_midnight(after_midnight):
+    """Given a date due 7 December and one due 9 December, when Homer opens
+    My memory at 00:30 on 8 December, then "Up next" holds only the second:
+    the first is yesterday, although it is still today in UTC."""
+    text = up_next(opens(phone(after_midnight, "homer"), "/memory"))
+
+    assert "Buy a tree" in text
+    assert "Return the library book" not in text
+
+
+def test_a_topic_page_shows_a_note_filed_after_midnight_as_today(after_midnight):
+    """Given a note filed at 00:30 on 8 December in the household's zone,
+    when Homer opens its topic page then, the page shows the note's change
+    as today, not as a day that has not come or one that is over."""
+    page = opens(phone(after_midnight, "homer"), "/memory/topic/topic-tree")
+
+    assert "today" in page.text
+    assert "7 December" not in page.text
