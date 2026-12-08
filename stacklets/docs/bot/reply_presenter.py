@@ -254,6 +254,7 @@ def render_capture_correction_reply(
     source: str | None = None,
     correspondent: str | None = None,
     facts: list[str] | None = None,
+    text_refused: bool = False,
 ) -> Reply:
     """Render the answer to a correction of a capture: what changed, then the card as it is now.
 
@@ -273,6 +274,9 @@ def render_capture_correction_reply(
     `Filed.changes`); they are named in place of the difference of the two
     classifications, which can name a change that was not written.
     "Nothing changed on the card" stands in for them when there is none.
+    `text_refused` says the check refused the rewritten text: with no other
+    change, the line says the text stays as it was, because the person's
+    reply is a source of the card but did not change what it shows.
     `source` is the page a bookmark points to, as in `render_capture_reply`;
     `correspondent` and `facts` are a document's, as in `card_glance`.
     """
@@ -281,8 +285,12 @@ def render_capture_correction_reply(
         changes = changes_between(before, after)
     linked = f"[{title}]({link})" if link else title
     said = ", ".join(_change_in_words(t, c, language) for c in changes)
-    line = (t("updated_capture", title=linked, changes=said) if said
-            else t("unchanged_capture", title=linked))
+    if said:
+        line = t("updated_capture", title=linked, changes=said)
+    elif text_refused:
+        line = t("text_kept_capture", title=linked)
+    else:
+        line = t("unchanged_capture", title=linked)
     card = card_glance(t, card_type, after, title=title, link=link,
                        captured_at=captured_at, language=language,
                        source=source, correspondent=correspondent, facts=facts)
