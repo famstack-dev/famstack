@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Check a pull request the way a squash merge reads it.
+
+A squash merge lands the PR title as the commit subject and the PR body as
+its message, so those two are enforced. The commits of the branch are work
+in progress and only reported: a "wip" commit never fails CI.
+
+    tools/check-pr --title "fix(core): ..." [--body "..."] [--range BASE..HEAD]
+
+The title passes tools/commit-lint (types, scopes, em dash) and the shared
+title standard in .claude/skills/commit-messages (verb first, no project
+name, 72 characters at most). The shared standard also notes titles over 50
+characters; a note never fails. The body passes commit-lint's body rules (no
+AI credit line, no em dash). The exit status is 1 when the title or body
+fails, and 0 otherwise.
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+COMMIT_LINT = ROOT / "tools" / "commit-lint"
+SHARED = ROOT / ".claude" / "skills" / "commit-messages" / "commit_messages.py"
+PROJECT = "famstack"
+
+
+def run(*argv: str) -> subprocess.CompletedProcess:
+    """One checker as a process, so both print and exit as they do alone."""
+    return subprocess.run([sys.executable, *argv], capture_output=True, text=True)
+
+
+def show(result: subprocess.CompletedProcess) -> None:
+    sys.stdout.write(result.stdout)
+    sys.stderr.write(result.stderr)
+
+
+def check_title(title: str) -> bool:
+    """True when both checkers accept the title; notes are printed, never fail."""
+    # "--flag=value" keeps a value that starts with "-" from reading as an option.
+    lint = run(str(COMMIT_LINT), f"--title={title}")
+    shared = run(str(SHARED), "title", title, "--project", PROJECT)
+    show(lint)
+    show(shared)
+    return lint.returncode == 0 and shared.returncode == 0
+
+
+def check_body(body: str) -> bool:
+    lint = run(str(COMMIT_LINT), f"--body={body}")
+    show(lint)
+    return lint.returncode == 0
+
+
+def report_commits(rev_range: str) -> None:
+    """Name the commit subjects that would not parse; the exit status is ignored."""
+    lint = run(str(COMMIT_LINT), "--range", rev_range)
+    if lint.returncode == 0:
+        print(lint.stdout.strip())
+        return
+    print(f"NOTE the commits below do not parse; only the PR title is enforced "
+          f"because a squash merge lands the title.\n{lint.stderr.rstrip()}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--title", required=True, help="The PR title")
+    parser.add_argument("--body", default="", help="The PR description")
+    parser.add_argument("--range", help="The branch's commits, e.g. origin/main..HEAD")
+    args = parser.parse_args()
+
+    ok = check_title(args.title)
+    ok = check_body(args.body) and ok
+    if args.range:
+        report_commits(args.range)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

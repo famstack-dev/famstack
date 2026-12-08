@@ -7,10 +7,17 @@
 #     git config core.hooksPath hooks
 #
 # The release log is the changelog, so a subject that does not parse is
-# an entry missing from what the world reads. Same rules as CI, so a
-# commit that passes here passes there.
+# an entry missing from what the world reads. Two checks run: commit-lint
+# (famstack's types, scopes, credit lines, em dash) and the shared title
+# standard in .claude/skills/commit-messages. Both print everything they
+# find, and the commit fails only on an ERROR of either; a NOTE such as
+# "aim for 50" never fails. CI runs the same checks on the PR title.
 
-if ! python3 tools/commit-lint --message "$1"; then
+status=0
+python3 tools/commit-lint --message "$1" || status=1
+python3 .claude/skills/commit-messages/commit_messages.py message "$1" --project famstack || status=1
+
+if [ "$status" -ne 0 ]; then
     echo "  Fix the message, or commit with --no-verify to bypass." >&2
     exit 1
 fi

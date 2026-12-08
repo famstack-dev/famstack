@@ -386,11 +386,14 @@ Paperless behaviour; a README fix is `docs(readme):`. A scope outside the
 table still commits and lands under General, so drift surfaces at release time
 rather than on the website.
 
-**Subject.** Imperative mood: it completes "If applied, this commit will
-...". Lowercase after the colon, no full stop, at most 72 characters
-including the prefix. Describe the change as an admin sees it: no class,
-file or function names unless an admin types them. A subject that needs
-"and" is two commits.
+**Subject.** The title standard is the `commit-messages` skill
+(`.claude/skills/commit-messages/`): start with a verb, never the
+project's name, aim for 50 characters, 72 at most including the prefix.
+Imperative mood: it completes "If applied, this commit will ...".
+Lowercase after the colon, no full stop. Describe the change as an admin
+sees it: no class, file or function names unless an admin types them. A
+subject that needs "and" is two commits. The skill's checker reports a
+title over 50 characters as a NOTE ("aim for 50"), never as an error.
 
 Name the concrete change, what is added, fixed or removed, not a
 paraphrase of its effect:
@@ -399,6 +402,19 @@ paraphrase of its effect:
 fix(agent): say how to finish the agent's first start                # the effect: says nothing
 fix(agent): add an install hint to restart core on the first start   # the change
 ```
+
+Title examples, long and short:
+
+| Long | Short |
+|---|---|
+| fix(memory): show a file sent with an entry as the file row in the diary | fix(memory): show an entry's file as a diary row |
+| fix(archivist): start a new topic room with one entry per message | fix(archivist): start topic rooms in single mode |
+| fix(memory): name a card's sources by person and day on its card page | fix(memory): name card sources by person and day |
+
+famstack keeps its own parts on top of the skill: the types (including
+`security`), the scope table above, the `Upgrade:` footer, no em dash and
+no AI credit line. The skill folder holds the contributor copy of the
+title standard.
 
 **Body.** Blank line after the subject, wrapped at 72. Why the change is
 needed and what it changes; the diff shows how. It must make sense without
@@ -463,10 +479,12 @@ subject is not: it appears in plain-text contexts too, including
 
 Breaking is measured against the last release. Changing something that only lived on `main`, such as a command added since the last tag, breaks no existing setup: it takes no `!` and no footer.
 
-`tools/commit-lint` enforces the header, and is the same check in every
-place that matters: the `commit-msg` hook rejects it before the commit
-exists, CI rejects the PR title and every commit in the PR, and the
-release gate runs it over the range being tagged. `script/setup`
+`tools/commit-lint` enforces the header and the shared checker enforces
+the title standard. The `commit-msg` hook runs both before the commit
+exists and fails only on an ERROR of either. CI runs `tools/check-pr` on
+the PR: it fails on a bad title or body, and only reports the subjects of
+the PR's commits, because a squash merge lands the title. The release gate
+runs commit-lint over the range being tagged. `script/setup`
 turns the hooks on, as do `make test-unit` and `make typecheck`; git
 cannot do it on clone, by design.
 

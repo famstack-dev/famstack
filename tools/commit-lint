@@ -236,6 +236,12 @@ def main() -> int:
     source.add_argument("--body", help="A pull request description")
     args = parser.parse_args()
 
+    # An empty title is falsy, which would fall through to the range
+    # branch below, so refuse it up front.
+    if args.title is not None and not args.title.strip():
+        report("(empty title)", ["the title is empty"])
+        return 1
+
     failures = 0
 
     if args.message:

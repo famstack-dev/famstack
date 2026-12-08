@@ -70,6 +70,18 @@ A bare `make typecheck` reports on `lib`, `stacklets`, `tools` and `hooks`. `tes
 
 `exclude` would have been the wrong tool for that. It drops files from the index and takes navigation down with them, which is the thing worth having. Note that `ignore` beats a filename passed on the command line, so `uvx basedpyright tests/...` reports nothing: to check a test file, comment the `ignore` line out.
 
+## Contributing from outside
+
+1. Fork the repository on GitHub and clone your fork.
+2. Create a branch for one change.
+3. Run `script/setup` once. It turns on the hooks that check your commits.
+4. Open a pull request against `main`.
+5. Write the PR title in the commit form: `type(scope): <verb> <what>`. Example: `fix(photos): stop the upload stalling on a slow phone`. Start with a verb, aim for 50 characters and use 72 at most. The standard is in `.claude/skills/commit-messages/`, and you can run its checker on a title: `python3 .claude/skills/commit-messages/commit_messages.py title "<title>"`.
+
+CI checks the PR title and the PR description. A bad title fails the check. A title over 50 characters only gets a note. CI lists the commits of your branch that do not parse, but it does not fail on them, so "wip" commits are fine.
+
+The maintainer squash-merges by default. The PR title becomes the commit subject and the changelog line. The maintainer may shorten the title before the merge.
+
 ## Tests, style, commits
 
 All three live in [docs/agent/dev.md](docs/agent/dev.md), which is the canonical reference and stays shorter than a duplicate here would. The short version: the hooks lint every commit for you, `make test-unit` before a push or when a piece of work is done, module tests over unit tests, feature branches only, never push without asking. Commit subjects are the changelog famstack.dev renders, so they follow `<type>(<scope>): <what the product does now>` and every one has to parse.
