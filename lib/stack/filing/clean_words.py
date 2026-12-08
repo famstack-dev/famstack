@@ -180,7 +180,7 @@ def rebuild_problems(words: str, clean: str, *, events: str) -> list[str]:
     words nor the events hold is added.
     """
     gives_number = any(_has(clean, n) and not _has(words, n) for n in _numbers(events))
-    gives_name = any(_has(clean, n) and not _has(words, n) for n in _names(events))
+    gives_name = bool(_given_names(words, clean, events))
     lost = [*(n for n in dict.fromkeys(_numbers(words))
               if not gives_number and not _has(clean, n) and not _has(events, n)),
             *(n for n in dict.fromkeys(_names(words))
@@ -280,8 +280,7 @@ def problems(words: str, clean: str, *, corrections: str = "") -> list[str]:
     # What the corrections bring in, and the clean version carries.
     new_numbers = [n for n in dict.fromkeys(_numbers(corrections))
                    if _has(clean, n) and not _has(words, n)]
-    new_names = [n for n in dict.fromkeys(_names(corrections))
-                 if _has(clean, n) and not _has(words, n)]
+    new_names = _given_names(words, clean, corrections)
     lost = lost_numbers[len(new_numbers):] + lost_names[len(new_names):]
     added = [n for n in dict.fromkeys(_numbers(clean))
              if not _has(words, n) and not _has(corrections, n)]
@@ -303,6 +302,19 @@ def _names(text: str) -> list[str]:
         if len(word) > 1 and word[0].isupper() and not _opens_sentence(text, m.start()):
             names.append(word)
     return names
+
+
+def _given_names(words: str, clean: str, corrections: str) -> list[str]:
+    """The names a correction brings in, whatever case the person typed.
+
+    People write corrections in lower case on a phone ("it was actually
+    on sunday"). A word is a new name when the clean version writes it
+    with a capital inside a sentence, the corrections hold it in any case,
+    and the words do not hold it. A word that only opens a sentence or a
+    line is no name.
+    """
+    return [n for n in dict.fromkeys(_names(clean))
+            if _has(corrections, n) and not _has(words, n)]
 
 
 def _opens_sentence(text: str, at: int) -> bool:
