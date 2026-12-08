@@ -12,7 +12,7 @@ before the sections, so a phone shows it after the chips.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -31,7 +31,7 @@ OLD = "2026-09-01T10:00:00"
 
 
 def _days_ago(n: int) -> str:
-    return (datetime.now() - timedelta(days=n)).strftime("%Y-%m-%dT%H:%M:%S")
+    return (datetime.now(UTC) - timedelta(days=n)).isoformat(timespec="seconds")
 
 
 def _list(folder: str, card_id: str, title: str, items: list[str], *, tagged: bool) -> dict[str, str]:

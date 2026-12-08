@@ -205,7 +205,7 @@ class CardsAPI:
             if not cards:
                 continue
             changes.append({
-                "sha": commit.sha, "at": commit.at, "day": commit.at[:10],
+                "sha": commit.sha, "at": commit.at, "day": clock.day_of(commit.at),
                 "who": commit.who, "who_name": names.get(commit.who, ""),
                 "machine": commit.machine, "kind": commit.kind,
                 "asked_by": commit.trailers.get("Requested-By", ""),

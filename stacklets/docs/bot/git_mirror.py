@@ -73,6 +73,7 @@ from stack.cards.links import About, correspondent_card, topic_card
 from stack.cards.topic_names import name_of_topic
 from stack.cards.sources import Source
 from stack.cards import card_id_from
+from stack import clock
 from stack.frontmatter import FrontmatterError
 from stack.frontmatter import parse as frontmatter_parse
 from stack.filing.cards import (
@@ -84,7 +85,6 @@ from stack.filing.identity import OnFile, on_file
 from stack.filing.vocabulary import Vocabulary
 from stack.filing.write import Filed, NotFiled, not_written, write_capture
 
-from .diary_room import household_now
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -350,7 +350,7 @@ class GitMirror:
         items then stay in the record only (`_name_taken`).
         """
         source = Link(record_title, record_path) if record_path else None
-        today = today or household_now().date().isoformat()
+        today = today or clock.today().isoformat()
         items = [i for ai in action_items or [] if (i := action_item(ai, source=source))
                  and (not i.due or i.due >= today)]
         if not (topic and items):
@@ -486,7 +486,7 @@ class GitMirror:
         started when there is none. A date already past stays off, as a
         past action item does.
         """
-        today = today or household_now().date().isoformat()
+        today = today or clock.today().isoformat()
         people = self._person_links(classification)
         source = Link(record_title, record_path)
         entries = [Item(what, due=day, links=(*people, source))

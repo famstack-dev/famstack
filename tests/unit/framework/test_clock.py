@@ -159,3 +159,20 @@ def test_a_moment_that_is_not_a_moment_warns_and_uses_the_real_one(monkeypatch, 
     assert clock.now().timestamp() == INSTANT
     clock.now()
     assert capsys.readouterr().err.count("STACK_NOW") == 1
+
+
+@pytest.mark.parametrize(("moment", "day"), [
+    ("2026-12-07T23:30:00+00:00", "2026-12-08"),
+    ("2026-12-08T00:30:00+01:00", "2026-12-08"),
+    ("2026-12-08T00:30:00-11:00", "2026-12-08"),
+    ("2026-12-08T00:30:00+14:00", "2026-12-07"),
+    ("2026-12-08", "2026-12-08"),
+    ("not a moment", "not a mome"),
+])
+def test_the_day_of_a_moment_is_the_households_day(monkeypatch, moment, day):
+    """Given Berlin, when a moment with an offset is asked for its day,
+    then it is the day it is in Berlin. A moment with no offset, or none at
+    all, keeps its first ten characters."""
+    monkeypatch.setenv("TIMEZONE", "Europe/Berlin")
+
+    assert clock.day_of(moment) == day

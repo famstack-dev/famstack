@@ -601,7 +601,7 @@ def git_changes(repo: Path) -> dict[str, list[Change]]:
         return {}
     changes: dict[str, list[Change]] = {}
     for commit in parse_log(out):
-        change = Change(commit.sha, commit.at[:10], commit.who, commit.subject, commit.at,
+        change = Change(commit.sha, clock.day_of(commit.at), commit.who, commit.subject, commit.at,
                         commit.committer, commit.trailers)
         for name in commit.files:
             changes.setdefault(name, []).append(change)
