@@ -9,7 +9,7 @@ A note's text is written by the AI server `[ai] provider` names. The stack
 runs that server itself (`managed`), or the family points it at a server
 of its own (`external`). A family with its own server is not told that
 famstack's AI wrote its notes, so the words beside ✦ follow the route
-(`entry.made.ai_hint`, `entry.made.key_line`). Any other answer (`none`,
+(`entry.made.ai_hint`). Any other answer (`none`,
 nothing set, a host API that did not answer) names just "AI", which is
 true for every route.
 

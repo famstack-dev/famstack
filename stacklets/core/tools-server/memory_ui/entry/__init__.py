@@ -15,7 +15,7 @@ sent, under famstack's title and summary:
 | `facts.py` | what the sections hold, and the text left when they are cut out |
 | `view.py` | the sections as HTML |
 | `article.py` | the frame of one entry on a list page: head, title, body, foot |
-| `made.py` | how a note was made: the ✦ mark, its key line and how to correct it |
+| `made.py` | how a note was made: the ✦ mark, its words and how to correct it |
 
 Why a package: one view of the sources serves the diary entry's page, a
 note's page and a topic's entries, so each concern has its own module and

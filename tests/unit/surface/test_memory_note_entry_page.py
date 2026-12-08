@@ -4,9 +4,10 @@ A note filed from a chat keeps each message as a source (ADR-018). Its
 page shows them under the cleaned-up text, as a diary entry's page shows
 its own: a text quoted, a photo with its caption, photos in a row as one
 mosaic, a file with "Open", a later reply as "Added by Marge, 16
-November". A note the AI wrote carries ✦ beside its date, a key line that
-says so, and "Something wrong?" with how to correct it in the room. A
-note the AI did not write, and a diary card, look as they did.
+November". A note the AI wrote carries ✦ beside its date, with its hover
+text, and no other line says so. A note filed from a room has "Something
+wrong?" with how to correct it there. A note the AI did not write, and a
+diary card, look as they did.
 
 Driven through the tools server's FastAPI app (the Browser DSL), as the
 diary entry page's tests are: memory's test instance with its media
@@ -151,17 +152,16 @@ def test_a_reply_in_the_thread_shows_who_added_it_and_the_day(tools):
 
 # ── The AI's mark ─────────────────────────────────────────────────────────
 
-def test_a_note_the_ai_wrote_has_a_star_beside_its_date_and_a_key_line(tools):
+def test_a_note_the_ai_wrote_has_a_star_beside_its_date_and_no_key_line(tools):
     """Given a note whose sidecar names a prompt template, then ✦ stands beside the
-    date with its hover text, and the key says who wrote what, from how many messages.
-    No AI route is set here, so both name just an AI (the routes:
+    date with its hover text, and no line under the head says who wrote it.
+    No AI route is set here, so the hover text names just an AI (the routes:
     `test_topic_page_entries.py`)."""
     page = opens(tools, QUILT)
 
     assert re.search(r'Sun 15 Nov\s*<span class="ai-mark"[^>]*title="Written up by AI"',
                      page.body) or re.search(r'15 November\s*<span class="ai-mark"', page.body)
-    assert ("The title and the text are an AI's, written once at filing from 6 messages. "
-            "The messages are below, as sent.") in page.text
+    assert "ai-key" not in page.body and "written once at filing" not in page.text
 
 
 def test_a_note_filed_while_the_ai_was_down_has_no_star_and_no_key(tools):
@@ -174,12 +174,16 @@ def test_a_note_filed_while_the_ai_was_down_has_no_star_and_no_key(tools):
 
 # ── How to correct it ─────────────────────────────────────────────────────
 
-def test_a_note_filed_from_a_room_says_how_to_correct_it_with_its_own_words(tools):
-    page = opens(tools, QUILT)
+def test_a_note_filed_from_a_room_says_how_to_correct_it_without_an_example(tools):
+    for language, heading, line in (
+            ("en", "Something wrong?",
+             "Reply in the thread of its notice in the room. famstack files the entry again."),
+            ("de", "Stimmt etwas nicht?",
+             "Antworte im Thread der Meldung im Raum. famstack legt den Eintrag neu ab.")):
+        page = opens(tools, QUILT, language)
 
-    assert "Something wrong?" in page.text
-    assert re.search(r"Reply in the thread of its notice in the room, for example: .{0,5}Cut the "
-                     r"binding strips", page.text)
+        assert heading in page.text and line in page.text
+        assert "for example" not in page.text and "zum Beispiel" not in page.text
 
 
 def test_a_topic_entrys_links_have_a_heading_in_the_familys_language(tools, memory):
@@ -235,16 +239,6 @@ def test_the_panel_shows_an_encoded_address_as_letters_and_keeps_the_link(tools,
 
     assert page.texts("bt-address")[0].startswith("de.wikipedia.org/wiki/Streifenhörnchen")
     assert 'href="https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen"' in page.body
-
-
-def test_the_correction_example_starts_with_the_notes_own_words(tools):
-    example = words("de")["correct_example"].format(start="Cut the strips two inches")
-
-    assert example in opens(tools, LINKED, "de").text
-
-
-def test_an_entry_of_only_links_gets_the_plain_correction_example(tools):
-    assert words("de")["correct_example_plain"] in opens(tools, LINKS_ONLY, "de").text
 
 
 # ── The resting state ─────────────────────────────────────────────────────
