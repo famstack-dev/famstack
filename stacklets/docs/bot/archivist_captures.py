@@ -7,11 +7,11 @@
     await captures.capture_binary(ctx=ctx, room_id=room_id, file_data=pdf, ...)
 
 Every room but the documents room is a capture room. A link becomes a
-bookmark card, a pasted text or a voice memo a note, a photo a note and
-a PDF a bookmark, filed in the room's topic or the sender's own bucket.
-The capture pipeline (`capture_pipeline.py`) does the work; this module
-picks the bucket from the room, keeps an upload's bytes in the media
-archive, and turns the pipeline's `CaptureOutcome` into the reply.
+bookmark card. A pasted text, a voice memo, a photo or a PDF becomes a
+note. Each is filed in the room's topic or the sender's own bucket. The
+capture pipeline (`capture_pipeline.py`) does the work. This module picks
+the bucket from the room, keeps an upload's bytes in the media archive,
+and turns the pipeline's `CaptureOutcome` into the reply.
 
     room ──> bucket (topic binding or scope) ──> CapturePipeline ──> CaptureOutcome
                                                                        │
@@ -19,12 +19,11 @@ archive, and turns the pipeline's `CaptureOutcome` into the reply.
 
 The reply carries the `capture.filed` or `capture.reclassified` envelope,
 so a reply in its thread is a correction (`archivist_corrections.py`).
-A card names people, so every reply that shows one mentions nobody
-(`NO_MENTIONS`), and only the tags the room may all read (`RoomView`).
+A card names people, so a reply that shows one mentions nobody
+(`NO_MENTIONS`) and shows only the tags the room may read (`RoomView`).
 
-No Paperless write, no entity reconciliation: a capture shares the
-memory's vocabulary with the documents but not their pipeline. The
-sender is the person a capture belongs to ("you pasted it, it's yours").
+A capture writes nothing to Paperless. The sender is the person a
+capture belongs to.
 """
 
 from __future__ import annotations
@@ -57,14 +56,13 @@ if TYPE_CHECKING:
 __all__ = ["NO_MENTIONS", "ArchivistCaptures", "card_type", "shown_in_chat"]
 
 
-# Content key that says a message mentions nobody (`m.mentions`, Matrix
-# 1.7). Without it Element notifies each person whose display name the
-# text contains, and a capture's card names the people it is about.
+# Content key for a message that mentions nobody (`m.mentions`, Matrix 1.7).
+# Without it Element notifies each person whose display name the text
+# contains, and a card names the people it is about.
 NO_MENTIONS = {"m.mentions": {}}
 
-# Capture statuses that mean the memory wrote nothing: the answer says
-# so and why, and never shows the card as the classifier made it,
-# because that card does not exist in the memory.
+# Statuses where the memory wrote nothing. The answer gives the reason and
+# shows no card, because the classifier's card does not exist in the memory.
 NOT_WRITTEN = ("not_filed", "not_changed", "capture_missing")
 
 
@@ -81,29 +79,10 @@ class ArchivistCaptures:
         self._rooms = rooms
         self._services = services
 
-    # ── URL capture (knowledge rooms, DMs, per-person notes rooms) ───────
-    #
-    # Capture mode is what runs when the bot sees a URL in any room that
-    # isn't the documents room. The flow is intentionally lean compared
-    # to `ArchivistDocuments.file`:
-    #
-    #   UrlExtractor → SourceContent → classifier → mirror.publish_capture
-    #
-    # No Paperless write, no entity reconciliation, no event emission.
-    # The classifier still uses the memory ontology + correspondents wiki
-    # so captures share a vocabulary with Paperless mirrors and can be
-    # cross-referenced in Obsidian.
-    #
-    # Person attribution: the sender's first name is the default. The
-    # classifier can return a wider `persons` list if the article body
-    # mentions multiple family members, but for v1 the sender is whose
-    # capture this is — the rule is "you pasted it, it's yours."
+    # ── Capture by kind ──────────────────────────────────────────────────
 
     def notifier(self, room_id: str, reply_to: str | None) -> MatrixNotifier:
-        """A Notifier bound to this room + reply thread for mid-flow status.
-
-        Carries a 👀 react thunk so the capture pipeline can acknowledge
-        the source message instead of posting a "Reading ..." status line."""
+        """A notifier for this room and thread that reacts 👀 to the source message."""
         async def react(rid: str, eid: str) -> None:
             await self._bot._react(rid, eid, EYES)
 
@@ -119,6 +98,10 @@ class ArchivistCaptures:
         capture_id: str | None = None,
         user_hint: str | None = None, quiet: bool = False,
     ) -> CaptureOutcome:
+        """Capture the page at `url` in the room's bucket, and reply unless `quiet`.
+
+        `user_hint` is the words that came with the link. Returns the outcome.
+        """
         room = self._rooms.room_by_id(room_id)
         binding = await self._rooms.topic_binding(room, sender_mxid)
         outcome = await self._services().capture.capture_url(
@@ -141,12 +124,13 @@ class ArchivistCaptures:
         capture_id: str | None = None,
         transcribed: bool = False, caption: str = "", sent_at: str = "",
     ) -> None:
-        # 👀 before the work, like every other capture shape: a link gets
-        # it from the pipeline's notifier, an upload from the handler. A
-        # note was the one path that filed in silence, and classification
-        # on a local model is seconds of it. That silence matters more
-        # now than it did -- in a room with other people 📌 is the only
-        # way to keep something, so this is the gesture with no fallback.
+        """Capture `text` as a note in the room's bucket, and reply.
+
+        `transcribed` marks a voice memo, `caption` is what came with the
+        message, and `sent_at` is when it was sent.
+        """
+        # 👀 before the work, as for a link or an upload: classification on
+        # a local model takes seconds, and a note would otherwise file in silence.
         if reply_to:
             await self._bot._react(room_id, reply_to, EYES)
         room = self._rooms.room_by_id(room_id)
@@ -169,24 +153,15 @@ class ArchivistCaptures:
     ) -> dict | None:
         """Archive the uploaded bytes; return how the entry shows them.
 
-        Blocking: it writes megabytes and may run a converter, so the
-        caller hands it to a thread. Every bot in the stack shares one
-        event loop, and a photograph being resized here would otherwise
-        be every other bot standing still.
+        Blocking: it writes files and may resize an image, so the caller
+        hands it to a thread. Bots share one event loop.
 
-        ``{"name", "original", "embed"}``, or None when nothing was
-        kept. The store is its own directory; the wiki sees it through
-        a mount, so the entry addresses the file by a site path that
-        resolves at any page depth and in either deployment mode.
+        Returns `{"name", "original", "embed"}`, or None when nothing was
+        kept: no archive configured, no event id or no writable disk. The
+        capture then points at the mxc URL alone. The addresses are site
+        paths, which resolve at any page depth.
 
-        Best-effort by construction. No archive configured (memory not
-        installed), no event id, no writable disk: the capture files
-        exactly as it did before, pointing at the mxc URL alone.
-
-        Documents are not archived here. They go to Paperless, which
-        holds the bytes durably and is named on the entry; a second
-        copy would be two places to keep in step and two places to
-        delete from.
+        Documents are not archived here. Paperless holds their bytes.
         """
         root = media.open_archive()
         if root is None or not event_id:
@@ -203,9 +178,8 @@ class ArchivistCaptures:
         )
         if not link:
             return None
-        # A screenshot is the entry and goes on the page; the bounded
-        # copy when there is one, because a phone photograph embedded
-        # at full size is a page nobody waits for.
+        # An image goes on the page as the bounded copy when there is one,
+        # because a full-size phone photograph makes a slow page.
         shown = media.derive(root, event_id, ext=ext, when=when, kind=kind)
         return {
             "name": filename,
@@ -218,19 +192,16 @@ class ArchivistCaptures:
         self, message: HeldMessage, *, ctx: RoomContext, room_id: str,
         data: bytes | None = None, attachment: dict | None = None,
     ) -> None:
-        """File one held message by the route of its kind, with its reply.
+        """File one held message by its kind, and reply.
 
-        An upload (`data` is its bytes) goes to `capture_binary`: a PDF
-        becomes a bookmark and a photo a note, with a copy of the bytes in
-        the media archive. A link goes to `capture_url`, with the words
-        around it as the hint. Any other text or a voice message goes to
-        `capture_text`. Direct filing and a group of one message call it,
-        so both answer alike.
+        An upload (`data` is its bytes) goes to `capture_binary`, a link to
+        `capture_url` with the words around it as the hint, any other text
+        or a voice message to `capture_text`. Direct filing and a group of
+        one message both call it, so both answer alike.
 
-        A bot-posted email attachment (`attachment` is its
-        `dev.famstack.attachment` block) is filed on behalf of the source:
-        the bot is not the person, and the card carries the email's
-        provenance tags.
+        `attachment` is the `dev.famstack.attachment` block of a bot-posted
+        email attachment. It is filed for the source, not for the bot, and
+        the card carries the email's provenance tags.
         """
         sender, event_id = message.sender, message.event_id
         if data is not None:
@@ -260,23 +231,18 @@ class ArchivistCaptures:
         captured_ts: int = 0,
         caption: str = "",
     ) -> None:
-        """Capture a PDF as a bookmark, or a photo as a note.
+        """Capture a PDF or a photo as a note, and reply.
 
-        Vision-driven by default (the classifier sees the rendered
-        page(s) + any extractable text layer). The entry points back at
-        the Matrix mxc URL and carries a copy of the bytes in the media
-        archive, so it still has the file when the homeserver's media
-        store does not. ``capture_id`` is the Matrix event_id of the
-        upload, stored on the entry as a stable correlation key so a
-        deriver (or the reply-to-correct path) can find this capture
-        later without depending on the title-derived path. It is also
-        what the archived file is named after.
+        The classifier sees the rendered pages and any text layer. The entry
+        points at the Matrix mxc URL and keeps a copy of the bytes in the
+        media archive. `capture_id` is the event id of the upload. The
+        entry stores it as a stable key, and the archived file is named
+        after it.
 
-        ``default_person`` is False for bot-posted content (an email
-        attachment): the sender is a bot, not the owner, so don't fall
-        it in as the person. ``extra_seed_topics`` prepend provenance
-        tags (Sender, ``email``) on top of any topic-room seeds.
-        ``caption`` is what the sender wrote with the upload.
+        `default_person` is False for bot-posted content (an email
+        attachment): the sender is a bot, so it is not the card's person.
+        `extra_seed_topics` come before the topic room's seeds.
+        `caption` is what the sender wrote with the upload.
         """
         room = self._rooms.room_by_id(room_id)
         binding = await self._rooms.topic_binding(room, sender_mxid)
@@ -286,9 +252,9 @@ class ArchivistCaptures:
             if binding.seed_topics:
                 seed_topics.extend(binding.seed_topics)
         elif not default_person:
-            # Bot-posted (email attachment) with no topic: scope by membership
-            # so a DM/private room files under its human, not @mail-bot. Human
-            # uploads keep bucket=None -> the sender-bucket fallback.
+            # A bot-posted attachment in a room with no topic files by the
+            # room's members, so a private room files under its human, not
+            # the bot. A human upload keeps bucket=None, the sender's bucket.
             bucket = self._rooms.scope_bucket(room)
         else:
             bucket = None
@@ -315,21 +281,18 @@ class ArchivistCaptures:
         self, room_id: str, o: CaptureOutcome, reply_to: str | None,
         *, corrected_from: dict | None = None,
     ) -> None:
-        """Map a CaptureOutcome to a chat reply.
+        """Answer in the room with the outcome of a capture.
 
-        `empty` (whitespace-only paste) is a silent drop; terminal
-        statuses get a one-line message; a capture or a reclassified
-        capture renders via the shared presenter and carries the
-        `capture.*` envelope as metadata so the user can reply-to-
-        correct the same way they do with document filings.
+        `empty` (a whitespace-only paste) gets no reply. A failure gets one
+        line. A card gets the presenter's text and the `capture.*` envelope,
+        so a reply in its thread is a correction.
 
         `corrected_from` is the classification a correction started from
-        (the anchor envelope's `data`): a corrected capture answers with
-        what changed, then its card. Every reply that shows a card
-        mentions nobody (`NO_MENTIONS`), because the card names people.
+        (the anchor envelope's `data`). A corrected capture answers with
+        what changed, then its card. The reply mentions nobody (`NO_MENTIONS`).
         """
-        # Terminal glyph alongside the 👀: ❌ on a genuine failure, ✅
-        # otherwise. `empty` did nothing, so it gets no glyph.
+        # ❌ on a failure, ✅ otherwise, beside the 👀. `empty` did nothing,
+        # so it gets no glyph.
         if o.status in ("extract_failed", "no_mirror", *NOT_WRITTEN):
             await self._bot._react(room_id, reply_to, CROSS)
         elif o.status != "empty":
@@ -353,9 +316,8 @@ class ArchivistCaptures:
     def _failure_reply(self, o: CaptureOutcome) -> str | None:
         """The one line for a capture that wrote no card, or None when it did."""
         if o.status == "extract_failed":
-            # The reason qualifies what failed so the family doesn't hear
-            # "couldn't read that link" after sending a voice memo. Falls
-            # back to the original URL-shaped message for legacy callers.
+            # The reason names what failed, so a voice memo does not get
+            # "couldn't read that link". Any other reason gets the link text.
             failure_keys = {
                 "url": "capture_failed",
                 "binary": "capture_failed_binary",
@@ -371,16 +333,15 @@ class ArchivistCaptures:
         self, o: CaptureOutcome, corrected_from: dict | None, view: RoomView,
     ) -> tuple[str, str | None]:
         """The reply that shows the card: its plain body and, for a
-        correction, its HTML with the card folded away; tags as `view` shows."""
+        correction, its HTML with the card folded away. Tags as `view` shows."""
         kind = card_type(o.envelope)
-        # The title links to the card; without a home base, to the page a
-        # link capture came from. "(capture)" is a placeholder, not a link.
+        # The title links to the card, else to the page a link capture came
+        # from. "(capture)" is a placeholder, not a link.
         link = self.capture_link(o) or (
             o.display_link if o.display_link.startswith(("http://", "https://")) else "")
         html = None
         if o.status == "reclassified":
-            # The card after the correction is folded away in the HTML;
-            # the plain body shows it open.
+            # The HTML folds the corrected card away. The plain body shows it open.
             answer = render_capture_correction_reply(
                 self._bot.t,
                 before=view.of(shown_in_chat(corrected_from)),
@@ -408,11 +369,7 @@ class ArchivistCaptures:
     def _with_blocked_note(
         self, o: CaptureOutcome, reply: str, html: str | None,
     ) -> tuple[str, str | None]:
-        """The reply with the reason a link card has no summary put first.
-
-        "Reddit wants you signed in" is something a person can act on;
-        "couldn't read that link" is not.
-        """
+        """The reply with the reason a link card has no summary put first."""
         if not o.blocked_reason:
             return reply, html
         host = urlsplit(o.display_link or "").netloc or "the site"
@@ -424,8 +381,7 @@ class ArchivistCaptures:
 
 
     def _not_written(self, o: CaptureOutcome) -> str:
-        """The answer to a capture or a correction the memory did not write,
-        with the reason worded from its code in the stack's language.
+        """The answer to a capture or a correction the memory did not write.
 
             ❌ The card was not changed: the card changed while I was writing it, try again.
         """
@@ -438,23 +394,14 @@ class ArchivistCaptures:
     def capture_link(self, o: CaptureOutcome) -> str:
         """A `/go/card/<card_id>` link to the page this capture became.
 
-        The footer used to carry the source: the URL that was pasted, or
-        a placeholder for typed text. That is the message directly above
-        the reply in the room, so it told the sender nothing they did not
-        have, while the one new thing -- where it was filed -- was not
-        there at all. The page itself carries the source, so nothing is
-        lost by pointing at the page instead.
+        The link uses the card's id, not its vault path, because the path
+        moves when a capture re-scopes, a topic is renamed or a correction
+        rewrites the title. A card with no id yet is linked by its capture
+        id (`/go/capture/<id>`).
 
-        Keyed by the card's id rather than its vault path because the path
-        moves on its own: a capture re-scopes when a second person joins
-        the room, a topic gets renamed, a correction rewrites the title.
-        The resolver looks the id up in the tree it serves. A filing whose
-        card has no id of its own yet is linked by its capture id
-        (`/go/capture/<id>`), which keeps resolving.
-
-        "" when there is nothing to link -- no home base yet, or a
-        capture that never reached the mirror and so has no page. The
-        caller falls back to the source footer.
+        Returns "" when there is nothing to link: no link base, or a
+        capture that never reached the mirror. The caller then falls back
+        to the source link.
         """
         return public(go_card((o.envelope or {}).get("data") or {}), self._bot.link_base_url)
 
@@ -463,10 +410,9 @@ class ArchivistCaptures:
 
 
 def card_type(envelope: dict | None) -> str:
-    """The card type a capture was filed as, from its filing envelope.
+    """The card type a capture was filed as, from its envelope's `kind`.
 
-    The envelope's `kind` is the card's type (`note`, `bookmark`,
-    `email`); a capture without one was filed as a note.
+    A capture without one was filed as a note.
 
         >>> card_type({"data": {"kind": "email"}})
         'email'
@@ -488,16 +434,12 @@ def shown_in_chat(classification: dict | None) -> dict:
 
 
 def _shown_changes(changes):
-    """A correction's changes as the memory wrote them, without provenance tags;
-    None (the writer did not say) stays None."""
+    """A correction's changes without provenance tags. None stays None."""
     if changes is None:
         return None
     return [c for c in changes if not (c.field == "tag" and _is_provenance_tag(c.value))]
 
 
 def _is_provenance_tag(tag: str) -> bool:
-    """Whether `tag` is an email's sender, mailbox or folder, as filed or slugged."""
+    """Whether `tag` is an email's sender, mailbox or folder tag, as filed or slugged."""
     return tag.lower().replace(": ", "-", 1).startswith(EMAIL_PROVENANCE_SLUGS)
-
-
-# ── An upload's type ────────────────────────────────────────────────────────

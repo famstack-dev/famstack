@@ -6,11 +6,11 @@
     await documents.file_url(room_id, "https://example.org/rechnung.pdf", reply_to, ctx=ctx)
     await documents.document_link(42)       # "/go/card/<card id>" or "/go/docs/42"
 
-The documents room feeds Paperless. A file, a scan of several pages and
-a link to a PDF or a Google Doc all end in `file`: the document pipeline
-(`document_pipeline.py`) uploads, waits for the OCR, classifies, files
-the result into the memory and hands back a `FilingOutcome`. This module
-maps that outcome to the answer in the room:
+A file, a scan of several pages and a link to a PDF or a Google Doc all
+end in `file`: the document pipeline (`document_pipeline.py`) uploads to
+Paperless, waits for the OCR, classifies, files the result into the memory
+and returns a `FilingOutcome`. This module maps the outcome to the answer
+in the room:
 
     upload_failed / ocr_failed       ❌ and one line
     duplicate                        ✅ and a link to the document on file
@@ -22,9 +22,6 @@ maps that outcome to the answer in the room:
 The reply that shows a classification carries the `document.filed`
 envelope, so a reply in its thread is a correction
 (`archivist_corrections.py`).
-
-Links to a document go through `/go/docs/<n>` or the card's `/go/card/`
-link, which re-resolve at click time, never to a Paperless URL.
 """
 
 from __future__ import annotations
@@ -67,7 +64,6 @@ _GOOGLE_TYPE_LABELS = {
 class ArchivistDocuments:
     """Files a document in Paperless and answers in the room.
 
-        documents = ArchivistDocuments(bot, rooms=rooms, services=lambda: services)
         await documents.file(room_id, "scan.pdf", "scan (3 pages)", pdf, reply_to, ctx=ctx)
         # ✅ on the message and the filed summary as a reply
     """
@@ -78,11 +74,6 @@ class ArchivistDocuments:
         self._services = services
 
     async def _duplicate_reply(self, name: str, e: PaperlessDuplicateError) -> str:
-        """Render the 'already filed' chat reply for a Paperless duplicate.
-
-        Points the user at the original doc's card so they can verify the
-        match instead of wondering why the upload 'failed'.
-        """
         link = await self.document_link(e.doc_id) if e.doc_id else ""
         return self._bot.t("already_filed",
                       name=name,
@@ -94,9 +85,6 @@ class ArchivistDocuments:
     async def document_link(self, doc_id: int) -> str:
         """The chat link of Paperless document `doc_id`: its card's
         `/go/card/<card id>` when the memory has one, else `/go/docs/<n>`.
-
-        A reply that knows the document only by its number asks the memory
-        for its card, so it links what a filing reply links.
         """
         card_id = await self._services().mirror.document_card_id(doc_id)
         return public(go_document(doc_id, card_id), self._bot.link_base_url)
@@ -112,17 +100,12 @@ class ArchivistDocuments:
         note_prefix: str | None = None,
         *, ctx: RoomContext,
     ):
-        """File a document via the pipeline, then render the reply.
+        """File a document via the pipeline, then reply in the room.
 
-        Shared by all entry points: single file upload, multi-page scan,
-        and URL archiving. The DocumentPipeline does the work (upload →
-        OCR → classify → reformat → mirror → emit) and hands back a
-        FilingOutcome; this maps the outcome to a chat reply and logs.
-
-        `extra_tags` and `note_prefix` let a caller stamp flat provenance
-        onto the filed doc *after* classification (source-archive filings
-        pass the source type and header). Applied best-effort: an enrichment
-        failure never fails a filing that otherwise succeeded.
+        Every entry point ends here: a file upload, a multi-page scan, a URL
+        and a source card. `extra_tags` and `note_prefix` stamp provenance
+        on the filed document after classification (a source card passes its
+        type and header).
         """
         outcome = await self._services().pipeline.process(
             filename=filename, display_name=display_name, file_data=file_data,
@@ -152,17 +135,15 @@ class ArchivistDocuments:
     async def reply(
         self, room_id: str, o: FilingOutcome, reply_to: str | None,
     ) -> None:
-        """Map a FilingOutcome to a chat reply.
+        """React to the message and answer it from a FilingOutcome.
 
-        Terminal statuses get a one-line message. The `enriched` status
-        runs the historic priority chain: llm-error > no-text >
-        no AI > classify-disabled > no-classification > the rich filed summary.
-        That chain depends on chat-only inputs (openai_url, the
-        translator) so it lives here, not in the pipeline.
+        The reply for `enriched` is the first that applies: the model's
+        error, no text, no AI, classification off, no classification, the
+        filed summary. It depends on chat-only inputs (`openai_url`, the
+        translator), so it lives here and not in the pipeline.
         """
-        # Terminal glyph alongside the 👀: ❌ when nothing was filed
-        # (upload/OCR failed), ✅ otherwise (filed, even if classification
-        # was partial or the document was already on file).
+        # ❌ when nothing was filed (upload or OCR failed), ✅ otherwise,
+        # also for a partial classification or a duplicate.
         if o.status in ("upload_failed", "ocr_failed"):
             await self._bot._react(room_id, reply_to, CROSS)
         else:
@@ -190,8 +171,8 @@ class ArchivistDocuments:
     def _enriched_reply(self, o: FilingOutcome) -> tuple[str, dict | None]:
         """The reply to a filed document, and the metadata it carries.
 
-        A failed classification carries the filing's envelope too, so a
-        reply in its thread classifies the document again.
+        A failed classification carries the envelope too, so a reply in its
+        thread classifies the document again.
         """
         filing = {"dev.famstack.event": o.envelope} if o.envelope else None
         t = self._bot.t
@@ -204,8 +185,7 @@ class ArchivistDocuments:
         if not o.has_text:
             return t("filed_no_text", name=o.display_name, link=o.link), None
         if not o.classify_enabled and self._bot.ai_off:
-            # The stack runs without an AI for now, so the reply says why
-            # the letter has no tags and who can set the AI up.
+            # The reply says why there are no tags and who can set up the AI.
             return render_unclassified_filing_reply(
                 t, title=o.display_name, link=o.link,
                 note=t("filed_without_ai"), language=self._bot.language), None
@@ -214,12 +194,11 @@ class ArchivistDocuments:
                 t, title=o.display_name, link=o.link, language=self._bot.language), None
         if not o.classification:
             return t("classify_failed", name=o.display_name, link=o.link), filing
-        # The `dev.famstack.event` envelope rides on the visible
-        # message: one replayable timeline event per filing.
+        # The envelope rides on the visible reply: one event per filing.
         return self._filed_summary(o), {"dev.famstack.event": o.envelope}
 
     def _filed_summary(self, o: FilingOutcome) -> str:
-        """The reply to a classified filing: the document's card at a glance."""
+        """The reply to a classified filing."""
         return render_filing_reply(
             self._bot.t,
             display_title=o.classification.get("title") or o.display_name,
@@ -241,11 +220,11 @@ class ArchivistDocuments:
         *, ctx: RoomContext, date_filed: str | None = None,
         submitter_mxid: str | None = None,
     ):
-        """Download a link and file it as a document when it is a PDF.
+        """Download a link and file it when it is a PDF.
 
-        A Google Docs, Sheets or Slides link is exported as PDF. Every
-        failure (HTTP error, timeout, empty, not a PDF) is answered in
-        the chat and files nothing.
+        A Google Docs, Sheets or Slides link is exported as PDF. A failed
+        download or a file that is not a PDF is answered in the room and
+        files nothing.
         """
         google_export = google_docs_export_url(url)
         doc_type = ""
@@ -274,8 +253,7 @@ class ArchivistDocuments:
     async def _download(
         self, room_id: str, url: str, reply_to: str | None,
     ) -> tuple[bytes, str] | None:
-        """The link's bytes and content type, or None after saying in the
-        chat why the download failed."""
+        """The link's bytes and content type, or None after telling the room why."""
         try:
             async with self._bot._ensure_http().get(url, timeout=aiohttp.ClientTimeout(total=60), allow_redirects=True) as resp:
                 if resp.status != 200:
@@ -302,10 +280,9 @@ class ArchivistDocuments:
 def _pdf_names(
     url: str, google_type: str | None, content_type: str, file_data: bytes,
 ) -> tuple[str, str] | None:
-    """The file name and the display name of a downloaded PDF, or None
-    when the download is not a PDF.
+    """The file name and display name of a downloaded PDF, or None if it is no PDF.
 
-        _pdf_names("https://duff.example/bill.pdf?x=1", None, "", b"")
+        _pdf_names("https://duff.example/bill.pdf?x=1", None, "application/pdf", b"")
         # ("bill.pdf", "bill.pdf")
     """
     if google_type is not None:
@@ -322,13 +299,9 @@ def _pdf_names(
 
 
 def event_date(event) -> str | None:
-    """YYYY-MM-DD from a matrix-nio event's `server_timestamp`.
+    """The UTC date (YYYY-MM-DD) of an event's `server_timestamp`, or None without one.
 
-    Returned date is UTC. Used as the LLM's anchor for resolving
-    partial dates on the document (the doc itself usually carries
-    a date close to when the user uploaded it). Returns None when
-    the event lacks a usable timestamp; the caller falls back to the
-    system date.
+    The classifier anchors partial dates on the document to it.
 
         event_date(event)   # "2026-11-17" for an event sent that day
     """
@@ -342,12 +315,10 @@ def _llm_error_for_chat(
     pipeline_error: tuple[str, str] | None,
     *, name: str, openai_url: str, link: str,
 ) -> tuple[str, dict] | None:
-    """Map a pipeline llm_error tuple to (translation-key, format-kwargs).
+    """Map the pipeline's llm_error to a (translation key, format kwargs) pair.
 
-    The pipeline speaks in transport terms ("unavailable", "model_missing",
-    "timeout"); the chat reply needs translation keys that already know
-    how to render the document's name and a link back to Paperless.
-    Returns None when there was no error.
+    The pipeline reports "unavailable", "model_missing" or "timeout". Returns
+    None when there was no error or the kind is unknown.
 
         >>> _llm_error_for_chat(("timeout", ""), name="Zeugnis", openai_url="", link="")
         ('llm_timeout', {'name': 'Zeugnis', 'link': ''})

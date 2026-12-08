@@ -6,14 +6,11 @@
     await search.show(room_id, 42, reply_to)          # "show 42": the document's text
 
 Free text in the documents room, or any message that @-mentions the
-archivist, is a search. The search service (`search_service.py`) asks
-Paperless and the memory and writes the answer; this module scopes it
-to the room's topic when the room has one, and posts the answer. A
-search in a topic room looks only in that topic's folder; outside it,
-the whole archive.
+archivist, is a search. `search_service.py` asks Paperless and the memory
+and writes the answer. This module narrows it to the room's topic folder
+when the room has one, and posts it.
 
-`show <n>` posts the text Paperless read from document n, cut at 4000
-characters, because Matrix limits the size of one message.
+`show <n>` posts the text Paperless read from document n.
 """
 
 from __future__ import annotations
@@ -27,17 +24,12 @@ if TYPE_CHECKING:
 
 __all__ = ["ArchivistSearch"]
 
-# Matrix limits the size of one message; a longer document is cut here.
+# Matrix limits the size of one message; `show` cuts a longer text here.
 SHOW_MAX_CHARS = 4000
 
 
 class ArchivistSearch:
-    """Answers a search or a `show <n>` in the room it was asked in.
-
-        search = ArchivistSearch(bot, rooms=rooms, documents=documents,
-                                 captures=captures, services=lambda: services)
-        await search.search(room_id, "Zeugnis Lisa", reply_to, sender="@marge:simpson")
-    """
+    """Answers a search or a `show <n>` in the room it was asked in."""
 
     def __init__(self, bot, *, rooms, documents, captures, services: Callable[[], "ArchivistServices"]):
         self._bot = bot
@@ -52,18 +44,10 @@ class ArchivistSearch:
         self, room_id: str, query: str, reply_to: str | None = None,
         *, sender: str | None = None,
     ):
-        """Search Paperless + the memory vault and reply.
+        """Search Paperless and the memory, and reply in the room.
 
-        Delegates to SearchService for the work (query resolution, dual
-        search, synthesis + bounded deep-dive); it returns the reply
-        text. Search posts no confirmation before the work, so typing
-        starts immediately and the framework's wrap clears it on exit.
-        The one mid-flow status (the deep-dive "looking deeper" note) is
-        sent through the `announce` callback.
-
-        A search asked in a topic room auto-scopes to that topic's
-        bucket -- the room context narrows the haystack. The user can
-        still reach a wider search by asking outside the topic room.
+        Sets the typing indicator first. A search asked in a topic room covers
+        only that topic's bucket; ask outside the topic room for a wider one.
         """
         await self._bot._set_typing(room_id, on=True)
 
@@ -86,7 +70,7 @@ class ArchivistSearch:
     # ── Show document content ─────────────────────────────────────────
 
     async def show(self, room_id: str, doc_id: int, reply_to: str | None = None):
-        """Fetch a document's content from Paperless and return it as Markdown."""
+        """Post the text Paperless read from a document, cut at `SHOW_MAX_CHARS`."""
         doc = await self._services().paperless.get_doc(doc_id)
         if not doc:
             await self._bot._send(room_id, self._bot.t("show_not_found", doc_id=doc_id), reply_to)

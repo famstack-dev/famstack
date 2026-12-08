@@ -4,25 +4,22 @@
     await services.pipeline.process(...)
     await services.capture.capture_url(...)
 
-The archivist does no filing itself. Paperless, the classifier, the
-memory's writer, the document and capture pipelines and the search
-service do the work; `ArchivistServices` holds them, and every
-collaborator of the bot reads them from there. A test that drives one
-handler hands its own `ArchivistServices` to the bot's constructor and
-never starts the bot.
+The archivist does no filing itself. `ArchivistServices` holds Paperless,
+the classifier, the memory's writer, the document and capture pipelines
+and the search service, and every collaborator of the bot reads them from
+there. A test that drives one handler hands its own `ArchivistServices` to
+the bot's constructor and never starts the bot.
 
-`build_services` reads the bot's settings (rendered from `stack.toml`
-and `bot.toml`) and builds the services in dependency order:
+`build_services` reads the bot's settings and builds the services in
+dependency order:
 
     http session ──> Paperless ──┐
     classifier (None without AI) ┼──> DocumentPipeline, SearchService,
     memory writer + vault ───────┘    CapturePipeline
 
 It runs inside the event loop, before the sync loop starts, because the
-HTTP session has to be created there. One side effect on the bot: with
-classification on and no AI address, it turns classification and the
-reformat off and says so in the log, because the pipeline must not call
-a model that is not there.
+HTTP session is created there. With classification on and no AI address
+it turns classification and the reformat off on the bot and logs a warning.
 """
 
 from __future__ import annotations
@@ -48,10 +45,9 @@ __all__ = ["ArchivistServices", "build_services"]
 class ArchivistServices:
     """Everything the archivist delegates work to.
 
-    Built once by `ArchivistBot.start()`, or handed to the constructor by
-    a caller that never starts the bot (a test driving one handler).
-    `classifier` is None without an AI endpoint and `mirror` is None
-    without Forgejo; every other service is always present.
+    Built once by `ArchivistBot.start()`, or handed to the constructor by a
+    test. `classifier` is None without an AI address. `mirror` is typed
+    optional, but `build_services` always sets it.
 
         ArchivistBot(..., services=ArchivistServices(paperless=..., ...))
     """
@@ -68,14 +64,8 @@ class ArchivistServices:
 
 
 def build_services(bot) -> ArchivistServices:
-    """Wire every service from the bot's config.
-
-    Runs inside the event loop, before super().start() blocks in the
-    sync loop, because the HTTP session has to be created there. Turns
-    the bot's classification off when it has no AI address.
-    """
-    # Reuse the framework-owned aiohttp session: one pool, closed by
-    # MicroBot on shutdown. Paperless / OpenAI / extractors share it.
+    """Wire every service from the bot's config."""
+    # The framework's aiohttp session is shared and closed by MicroBot on shutdown.
     paperless = PaperlessAPI(bot._ensure_http(), bot.paperless_url, bot.paperless_token)
     classifier = _build_classifier(bot)
     url_extractor = UrlExtractor()
@@ -103,13 +93,11 @@ def build_services(bot) -> ArchivistServices:
 def _build_classifier(bot) -> Classifier | None:
     """The classifier at the bot's AI address, or None without one.
 
-    The vision-capability cache lives in the bot's data dir so a probe
-    done in one container restart isn't repeated by the next one.
+    The vision-capability cache lives in the bot's data dir, so a restart
+    does not probe the model again.
     """
-    # When OPENAI_URL is empty, leave the classifier unconfigured: the
-    # bot still does filing / search / URL archiving, and the framework
-    # refuses to construct against a missing endpoint so we don't
-    # silently leak documents to api.openai.com.
+    # An empty OPENAI_URL leaves the classifier out, so no document goes to
+    # a default OpenAI address. Filing, search and URL capture still work.
     if bot.openai_url:
         return Classifier.from_endpoint(
             bot.openai_url, bot.openai_key, bot_name=bot.name,
@@ -129,12 +117,9 @@ def _build_classifier(bot) -> Classifier | None:
 
 
 def _build_mirror(bot) -> GitMirror:
-    """The archivist's writer of the family memory, through its curator,
-    which answers each filing (`stack.memory`)."""
-    # `bot._session_dir` is already the in-container path the bot
-    # runner mounts (`/data/<stacklet>/bot`). Don't read DATA_DIR:
-    # that env var carries the host path and would dump mirror state
-    # outside the container's volume mount.
+    """The writer of the family memory, through its curator (`stack.memory`)."""
+    # `bot._session_dir` is the in-container path. DATA_DIR holds the host
+    # path, which would put mirror state outside the container's mount.
     mirror = GitMirror(data_dir=bot._session_dir, shared_bucket=bot.shared_bucket)
     logger.info("[archivist] Memory vault writer: through the curator")
     return mirror

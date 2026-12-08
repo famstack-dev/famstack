@@ -7,10 +7,9 @@
         return                                            # it was a correction
 
 A person corrects a filing with a reply in the filing's thread, or with
-a quote of the filing. For example: "this is from Marge, not Homer". The
-archivist finds the filing that the reply is about (`anchor`). It
-collects every correction of that item since the filing. Then it has the
-item corrected:
+a quote of the filing: "this is from Marge, not Homer". The archivist finds
+the filing the reply is about (`anchor`), collects every correction of
+that item since the filing, and has the item corrected:
 
     reply ──> anchor: quoted filing | filing in the thread | thread off the upload
           ──> chain: every correction back to the `*.filed` envelope, and its data
@@ -18,9 +17,9 @@ item corrected:
           ──> capture:  CapturePipeline.reprocess   ──> what changed, then the card
 
 Every answer goes into the same thread with a new `*.reclassified`
-envelope. The next correction finds its anchor through the newest
-classification in the thread. A message without words of its own goes
-back to the normal routing. A message about no filing goes back too.
+envelope, and the next correction anchors on the newest one. A message
+without words of its own, or about no filing, goes back to the normal
+routing.
 """
 
 from __future__ import annotations
@@ -49,8 +48,6 @@ __all__ = ["ArchivistCorrections"]
 class ArchivistCorrections:
     """Reads a reply as a correction to one of the archivist's filings.
 
-        corrections = ArchivistCorrections(bot, rooms=rooms, captures=captures,
-                                           services=lambda: services)
         anchor = await corrections.anchor(room_id, event)
         await corrections.handle(room_id, event, anchor, event.event_id, ctx=ctx)
         # 👀, then ✅ and the corrected card in the thread
@@ -62,18 +59,14 @@ class ArchivistCorrections:
         self._captures = captures
         self._services = services
 
-    # ── Document processing pipeline ─────────────────────────────────────
+    # ── Finding the filing ───────────────────────────────────────────────
 
     @staticmethod
     def _is_filing_envelope(envelope: dict) -> bool:
-        """Whether an envelope announces a filed item the user can correct.
+        """Whether an envelope is a `*.filed` or `*.reclassified` one.
 
-        Any `*.filed` (the original) or `*.reclassified` (the result of
-        an earlier correction round), generic over filing kind so
-        documents and captures share one reading. Accepting the
-        reclassified form is what lets a user chain corrections: the
-        target of the next one is the most recent classification, not
-        just the original filing.
+        The reclassified form lets corrections chain: the next one targets
+        the newest classification.
         """
         return envelope.get("type", "").endswith((".filed", ".reclassified"))
 
@@ -83,26 +76,20 @@ class ArchivistCorrections:
     ) -> tuple[str, dict] | None:
         """The filing `event` is a correction to, as `(event_id, envelope)`.
 
-        A correction is aimed at an *item*, not at a Matrix event, and
-        the family member's client decides how to express "about this
-        one". Three shapes reach the same filing, tried in the order
-        that respects the user's most explicit gesture first:
+        Three shapes reach the same filing, tried in this order:
 
-        1. They quoted one of our classification messages: the reply
-           parent carries the envelope, so take it. Deliberate, and the
-           only shape available in a room without threads.
-        2. They typed inside the filing's thread. The thread relation
-           is the deliberate part; the `m.in_reply_to` a client folds
-           in alongside it points at the newest event in the thread
-           (see `_thread_envelopes`), which may well be a todo line or
-           a status update with no envelope on it.
-        3. They replied to the message that started it all -- their own
-           upload -- from the main timeline. That event carries no
-           envelope of ours, but it roots the thread our filing answered
-           in, so the thread hanging off it identifies the item.
+        1. The reply quotes one of our classification messages. The reply
+           parent carries the envelope. This is the only shape in a room
+           without threads.
+        2. The reply is typed inside the filing's thread. The thread
+           relation counts, not the `m.in_reply_to` a client adds, which
+           points at the newest event and may carry no envelope.
+        3. The reply goes to the person's own upload from the main
+           timeline. The upload carries no envelope, but the thread
+           hanging off it does.
 
         Returns None when nothing in reach is a filing of ours, which is
-        the common case: most messages are searches.
+        the common case.
         """
         parent_id = self._in_reply_to_id(event)
         envelope = await self._bot._reply_parent_envelope(room_id, event)
@@ -119,7 +106,6 @@ class ArchivistCorrections:
 
     @staticmethod
     def _target_doc_id(envelope: dict) -> int | None:
-        """The paperless_id a document filing envelope points at."""
         if envelope.get("type") not in ("document.filed", "document.reclassified"):
             return None
         paperless_id = envelope.get("data", {}).get("paperless_id")
@@ -128,7 +114,6 @@ class ArchivistCorrections:
 
     @staticmethod
     def _target_capture_path(envelope: dict) -> str | None:
-        """The vault path a capture filing envelope points at."""
         if envelope.get("type") not in ("capture.filed", "capture.reclassified"):
             return None
         vault_path = envelope.get("data", {}).get("vault_path")
@@ -139,15 +124,11 @@ class ArchivistCorrections:
         self, room_id: str, event, anchor: tuple[str, dict], reply_to: str,
         *, ctx: RoomContext,
     ) -> bool:
-        """Re-run classification for the item `anchor` names, using the
-        user's message as an authoritative hint. Returns whether the
-        message was consumed as a correction.
+        """Classify the item `anchor` names again, with the message as a hint.
 
-        One entry point for both filing kinds: the envelope says whether
-        the item is a Paperless document or a vault capture, and the
-        correction chain is collected the same way for either. A message
-        that turns out to carry no correction (a bare quote with no words
-        of its own) is handed back to normal routing.
+        The envelope says whether the item is a Paperless document or a
+        capture. Returns False, and changes nothing, when the message has
+        no words of its own or the envelope names no document or capture.
         """
         anchor_id, envelope = anchor
         chain = await self._collect_chain(room_id, event, anchor_id, envelope)
@@ -179,12 +160,10 @@ class ArchivistCorrections:
 
 
     async def _acknowledge(self, room_id: str, reply_to: str) -> None:
-        """Show that the correction was taken: 👀 on it and typing.
+        """Show that the correction was taken: 👀 and the typing indicator.
 
-        Called only once the message is known to be a correction (it has
-        words and points at a filing), so a question or a thank-you in
-        the same thread gets no reaction. A filing shows the same pair
-        when it starts. The typing indicator ends with the answer's send.
+        Called only once the message is known to be a correction, so a
+        thank-you in the same thread gets no reaction.
         """
         await self._bot._react(room_id, reply_to, EYES)
         await self._bot._set_typing(room_id, on=True)
@@ -193,21 +172,14 @@ class ArchivistCorrections:
     async def _collect_chain(
         self, room_id: str, event, anchor_id: str, anchor_envelope: dict,
     ) -> "CorrectionChain":
-        """What the reply chain holds, back to the original filing (`CorrectionChain`).
+        """The corrections back to the original filing, as a `CorrectionChain`.
 
-        The chain holds three things: every correction, the filing as
-        first made and the latest classification that the person saw.
-
-        Each round of correction adds two messages to the thread: the
-        person's reply and the bot's answer. The walk takes them in
-        pairs. It collects every person's message between the current
-        event and the bot's `*.filed` message. The words before that
-        message are the upload's caption, not a correction.
-
-        The ``data`` of the anchor envelope is the latest state that the
-        person saw. A document is corrected from the first filing and
-        every correction in time order (ADR-018 §7). A capture reads the
-        corrections as one joined hint.
+        It holds every correction, the filing as first made, and the latest
+        classification the person saw (the data of the anchor envelope).
+        The words before the bot's `*.filed` message are the upload's
+        caption, not a correction. A document is corrected from the first
+        filing and every correction in time order (ADR-018 §7). A capture
+        reads the corrections as one joined hint.
         """
         current = (event.sender, strip_reply_fallback(event.body))
         data = anchor_envelope.get("data")
@@ -230,13 +202,12 @@ class ArchivistCorrections:
 
         The corrections are (sender, words) pairs, newest first, back to
         the bot's `*.filed` message. The first filing is the data of that
-        message, or None when the walk does not reach it."""
+        message, or None when the walk does not reach it.
+        """
         found: list[tuple[str, str]] = []
         parent_id = anchor_id
-        # Each loop iteration consumes one (bot, prior-user) pair from
-        # the chain. Bounded by the framework's in_reply_to depth and a
-        # hard cap so a thread that somehow loops doesn't burn API
-        # calls forever.
+        # Each round takes one (bot answer, earlier correction) pair. The
+        # cap of 10 rounds stops a thread that loops.
         for _ in range(10):
             if not parent_id:
                 break
@@ -246,10 +217,8 @@ class ArchivistCorrections:
             envelope = parent.source.get("content", {}).get(self._bot.FAMSTACK_EVENT_KEY)
             if not isinstance(envelope, dict):
                 break
-            # Generic over filing kind: any `*.filed` is the boundary,
-            # any `*.reclassified` is an intermediate hop. So the same
-            # walker handles `document.{filed,reclassified}` AND
-            # `capture.{filed,reclassified}` without per-kind branches.
+            # `*.filed` ends the walk, `*.reclassified` is a hop, for documents
+            # and captures alike.
             env_type = envelope.get("type", "")
             if env_type.endswith(".filed"):
                 data = envelope.get("data")
@@ -270,7 +239,6 @@ class ArchivistCorrections:
 
     @staticmethod
     def _in_reply_to_id(event) -> str | None:
-        """The event_id this event replies to, or None if it isn't a reply."""
         return (
             getattr(event, "source", {})
             .get("content", {})
@@ -281,7 +249,6 @@ class ArchivistCorrections:
 
 
     async def _fetch_event(self, room_id: str, event_id: str | None):
-        """Best-effort `room_get_event`; returns the event or None on any failure."""
         if not event_id:
             return None
         try:
@@ -296,24 +263,18 @@ class ArchivistCorrections:
         self, room_id: str, doc_id: int, chain: "CorrectionChain", sender_mxid: str,
         reply_to: str,
     ) -> None:
-        """Correct `doc_id` with the corrections of `chain`.
+        """Correct `doc_id` with the corrections of `chain`, and answer.
 
-        The card's commit has the replier (`sender_mxid`) as its author,
-        as for a capture. The pipeline returns a ReprocessOutcome, and this
-        method turns it into a chat reply. The reply carries a new
-        `document.reclassified` envelope. A person can then reply to it
-        with the next correction.
-
-        The answers go through `_answer` into the thread of the
-        correction. The next correction finds its anchor through the
-        newest classification in the thread. An answer outside the thread
-        would tie every later correction to the original filing.
+        The card's commit has the replier (`sender_mxid`) as its author.
+        The answer carries a new `document.reclassified` envelope and goes
+        into the correction's thread through `_answer`: an answer outside
+        the thread would tie every later correction to the original filing.
         """
         o = await self._services().pipeline.reprocess(
             doc_id=doc_id, corrections=chain.corrections,
             filed=chain.filed or chain.latest, changed_by=sender_mxid,
         )
-        # The terminal glyph beside the 👀 `handle` put there.
+        # ✅ or ❌ beside the 👀 that `handle` put there.
         await self._bot._react(
             room_id, reply_to,
             CHECK if o.status == "reclassified" else CROSS,
@@ -330,8 +291,8 @@ class ArchivistCorrections:
     def _reprocessed_reply(self, o, initial_classification: dict | None):
         """The confirmation of a document classified again.
 
-        `initial_classification` is what the person saw (the anchor
-        envelope's data), so the line names what their note changed.
+        `initial_classification` is what the person saw, so the reply
+        names what the correction changed.
         """
         before = initial_classification or {}
         return with_unknown_people(self._bot.t, render_reprocessed_reply(
@@ -346,7 +307,6 @@ class ArchivistCorrections:
         ), o.unknown_persons)
 
     def _reprocess_failed(self, o, doc_id: int) -> str:
-        """Why a document could not be classified again."""
         if o.status == "doc_missing":
             return self._bot.t("reprocess_doc_missing", doc_id=doc_id)
         if o.status == "not_changed":
@@ -365,18 +325,14 @@ class ArchivistCorrections:
         reply_id: str = "",
         reply_at: str = "",
     ) -> None:
-        """Re-classify a capture with the user's reply as a hint.
+        """Classify a capture again with the reply as a hint, and answer.
 
-        Parallels `reprocess_document` for documents: dispatch to
-        the pipeline, render via the shared reprocessed presenter,
-        attach the fresh `capture.reclassified` envelope so the user
-        can chain another correction by replying to THIS message.
-
-        ``capture_id`` is the event the capture was filed from. Its
-        caption is read off that event again, so a correction restores
-        a caption an earlier filing dropped. ``reply_text`` is the words
-        of this reply, which the entry keeps as written; a note keeps it as
-        a source sent as ``reply_id`` at ``reply_at``.
+        The answer carries a new `capture.reclassified` envelope, so the
+        person can correct again. `capture_id` is the event the capture
+        was filed from. Its caption is read again, so a correction restores
+        a caption the first filing dropped. `reply_text` is the words of
+        this reply as written. A note keeps it as a source, with `reply_id`
+        as its event and `reply_at` as its time.
         """
         upload = await self._fetch_event(room_id, capture_id)
         caption = (
@@ -394,16 +350,15 @@ class ArchivistCorrections:
             capture_id=capture_id,
             reply_id=reply_id, reply_at=reply_at,
         )
-        # `ArchivistCaptures.reply` already knows how to render the
-        # reclassified branch + attach the envelope, so we just defer.
+        # `ArchivistCaptures.reply` renders the reclassified outcome and
+        # attaches the envelope.
         await self._captures.reply(
             room_id, outcome, reply_to, corrected_from=initial_classification,
         )
 
 
 def _joined_hint(bodies: list[str]) -> str:
-    """The corrections as one hint: a single one as it is, several as a
-    numbered list, most recent first.
+    """The corrections as one hint: one as it is, several as a numbered list, newest first.
 
         _joined_hint(["It is Marge's"])   # "It is Marge's"
         _joined_hint([])                  # ""
@@ -421,5 +376,4 @@ def _joined_hint(bodies: list[str]) -> str:
 
 
 def _person_of(mxid: str) -> str:
-    """The person id a Matrix id stands for: `@marge:simpson` is `marge`."""
     return mxid.split(":")[0].lstrip("@").lower()

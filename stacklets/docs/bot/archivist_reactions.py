@@ -13,10 +13,9 @@ A reaction is a gesture on one message:
 
 The bot's `_on_reaction` ignores bots, normalizes the emoji, fetches the
 reacted message once and hands it to the handler here. Each handler
-decides for itself whether a target is valid (a bookmark of a bot's
-message is not). Reactions replay at least once, so every handler keys
-on the target event: a capture dedups on its id, Paperless on the
-content, and a repeat does nothing new.
+decides whether the target is valid (a bookmark of a bot's message is
+not). A reaction can replay, so a repeat must change nothing: a capture
+dedups on the target event id, Paperless on the content.
 
 To add a gesture, add one entry to `handlers` and write its method.
 """
@@ -37,8 +36,6 @@ __all__ = ["ArchivistReactions"]
 class ArchivistReactions:
     """The reaction handlers, keyed by emoji.
 
-        reactions = ArchivistReactions(bot, captures=captures, documents=documents,
-                                       sources=sources)
         sorted(reactions.handlers())   # ['📄', '📌', '📎', '🔁', '🔄', '🔖']
     """
 
@@ -48,16 +45,10 @@ class ArchivistReactions:
         self._documents = documents
         self._sources = sources
 
-    # ── Reactions: user → bot per-message routing ────────────────────────
-    #
-    # A small hard-coded registry maps a (normalized) emoji to the handler
-    # method that runs when a family member drops it on a message. To add a
-    # binding — 🗑 redact, 👎 reclassify — add one entry here and write the
-    # `_react_*` method; the dispatcher needs no changes. Handlers receive
-    # the already-fetched target event, so they decide for themselves
-    # whether a bot-authored target is valid (bookmark says no, redact yes).
+    # ── Reactions ────────────────────────────────────────────────────────
 
     def handlers(self) -> dict:
+        """The handler for each normalized emoji; the dispatcher needs no other list."""
         return {
             "🔖": self.bookmark,
             "📌": self.bookmark,
@@ -69,20 +60,18 @@ class ArchivistReactions:
 
 
     async def bookmark(self, room, event, target, target_id) -> None:
-        """🔖 / 📌 — bookmark the reacted message into the room: the same
-        capture auto-mode would make, but on demand. The only capture path
-        in a `!config process react` room.
+        """🔖 / 📌: capture the reacted message, as auto mode would on demand.
 
-        Never bookmarks a bot message (a filing, a welcome). Attribution
-        is the message author, not the reactor — we're saving their
-        content — and the capture is keyed on the target event id so a
-        replay or a second reactor dedups downstream.
+        This is the only capture path in a `!config process react` room. A
+        bot message is never bookmarked. The author of the message is the
+        capture's author, not the reactor, and the capture is keyed on the
+        target event id, so a replay or a second reactor adds nothing.
         """
         if self._bot.is_bot_user(getattr(target, "sender", "")):
             return
         body = (getattr(target, "body", "") or "").strip()
         if not body:
-            # v1 bookmarks text/URL messages; file uploads are a follow-up.
+            # A file upload has no text to capture.
             return
         author = target.sender
         ctx = await self._bot._message_context(room)
@@ -106,19 +95,15 @@ class ArchivistReactions:
 
 
     async def archive_source(self, room, event, target, target_id) -> None:
-        """📎 / 📄 — archive a whole ingest source card as one Paperless doc.
+        """📎 / 📄: file a `dev.famstack.source` card as one Paperless document.
 
-        Generic over `dev.famstack.source` cards (email today, another ingest
-        channel tomorrow): page one is the header the producing bot rendered
-        (the card body) plus the card's verbatim content, then every
-        attachment the producer threaded under this card follows as pages.
-        The card's `source` value becomes a flat provenance tag and the header
-        rides along as a Paperless note, so the sender/subject are found by
-        full-text search. This reads only the generic source contract — it
-        does not parse the producer's domain fields (email's From/Subject
-        live in the header the mail bot already rendered). 📎 on a non-source
-        message is a no-op. Reactions replay at-least-once, so Paperless's own
-        duplicate detection makes a repeat 📎 a no-op rather than a copy.
+        Page one is the header the producing bot rendered plus the card's
+        verbatim content, then each attachment threaded under the card. The
+        card's `source` value becomes a tag and the header becomes a
+        Paperless note, so full-text search finds the sender and subject.
+        Only the generic source contract is read, never the producer's own
+        fields. A message that is not a source card is ignored. A repeat is
+        caught by Paperless's duplicate detection.
         """
         content = (getattr(target, "source", {}) or {}).get("content", {}) or {}
         source = content.get(self._bot.SOURCE_KEY)
@@ -154,20 +139,11 @@ class ArchivistReactions:
 
 
     async def retry(self, room, event, target, target_id) -> None:
-        """🔁 / 🔄 — do the work on this message again.
+        """🔁 / 🔄: run the filing of a failed message again.
 
-        Filing fails for reasons that have nothing to do with the message:
-        the model was still loading, Paperless was restarting, the handler
-        ran past its timeout. Rather than a retry queue somebody has to
-        drain, the recovery gesture is the same shape as every other one
-        here: react on the message that failed. The ❌ the framework left
-        tells you which message; this tells you what to do about it.
-
-        Retry re-dispatches the handler that owns that kind of message, so
-        there is nothing to keep in sync as bindings are added. Both paths
-        are idempotent (Paperless dedups on content, captures key on the
-        target event id), so retrying something that actually succeeded is
-        a no-op rather than a second copy.
+        A source card goes to `archive_source`, a file or photo to the
+        bot's `_on_file`. Any other message is ignored. Paperless dedups on
+        content, so retrying a filing that succeeded makes no second copy.
         """
         content = (getattr(target, "source", {}) or {}).get("content", {}) or {}
         if isinstance(content.get(self._bot.SOURCE_KEY), dict):

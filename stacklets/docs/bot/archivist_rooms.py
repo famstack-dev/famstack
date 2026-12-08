@@ -7,23 +7,21 @@
     await rooms.welcome_if_needed(room, ctx)  # the room's welcome, once
 
 The archivist routes by room. One room is the documents room and feeds
-Paperless; every other room is a capture room. A room whose name starts
+Paperless. Every other room is a capture room. A room whose name starts
 with `Topic:` or `Thema:` is a topic room, and its captures file into
-the topic's folder. Who is in a room decides the scope: one person means
-that person's own bucket, two or more the shared one. Bots never count.
+the topic's folder. The humans in a room decide the scope: one person
+means that person's bucket, two or more the shared bucket. Bots never count.
 
-The topic binding is the bot's own `dev.famstack.capture` timeline
-event, not room state, because a bot has power level 0 in a room a
-person created and cannot write state there. It is read back newest
-first, cached for the process, and followed when a topic is renamed.
+The topic binding is the bot's own `dev.famstack.capture` timeline event,
+not room state, because a bot has power level 0 in a room a person
+created and cannot write state there. It is read newest first, cached
+for the process, and followed when a topic is renamed.
 
-The welcome works the same way: the room's own history says whether
-the bot has posted there, because a read needs no power level. The
-`help` command shows the same text, so a person re-reads what fits
-where they ask.
+The welcome uses the room's history in the same way: it asks whether the
+bot has posted there. The `help` command shows the same text.
 
-The bot (a MicroBot) is the chat port: its client, `t`, `send`,
-`room_option` and its settings. Nothing here imports the bot's module.
+The bot (a MicroBot) is the chat port: its client, `t`, `_send`,
+`room_option` and its settings. This module does not import the bot's module.
 """
 
 from __future__ import annotations
@@ -64,9 +62,8 @@ __all__ = ["ArchivistRooms"]
 class ArchivistRooms:
     """The archivist's view of its rooms: kind, topic, scope and welcome.
 
-    Holds two caches for the life of the process: the rooms already
-    welcomed and the topic bindings already read, so each room costs at
-    most one history query for each.
+    Two caches last for the process: the welcomed rooms and the topic
+    bindings. Each room costs at most one history query for each.
 
         rooms = ArchivistRooms(bot, diary=diary, services=lambda: services)
         binding = await rooms.topic_binding(room, "@marge:simpson")
@@ -76,13 +73,9 @@ class ArchivistRooms:
     def __init__(self, bot, *, diary, services: Callable[[], "ArchivistServices | None"]):
         self._bot = bot
         self._diary = diary
-        # The vault the rename check looks into; None before the bot started.
+        # None before the bot started. The rename check reads its vault.
         self._services = services
-        # Rooms known to be welcomed this session: caches the own-messages
-        # history query in `welcome_if_needed`.
         self._welcomed_rooms: set[str] = set()
-        # Topic bindings resolved this session: caches the own-messages
-        # history query in `topic_binding` the same way.
         self._topic_bindings: dict[str, TopicBinding] = {}
 
     def _ai_status(self) -> str:
@@ -91,81 +84,41 @@ class ArchivistRooms:
         return self._bot.t("ai_off")
 
 
-    # ── Documents-room routing ───────────────────────────────────────────
+    # ── Documents room ───────────────────────────────────────────────────
     #
-    # One room is the documents room: file uploads + URL pastes go through
-    # Paperless. Every other room the bot is joined to runs the capture
-    # pipeline — URLs and pasted text become summarized markdown entries
-    # filed under the sender's own entity bucket (`<sender>/notes/...`
-    # or `<sender>/bookmarks/...`), no Paperless write.
-    #
-    # Family members can spin up their own per-person rooms ("homer
-    # notes", "marge notes") or DM the bot directly. As soon as the
-    # bot accepts the invite, that room is in capture mode by default.
-    # No allowlist to curate.
-    #
-    # Resolution is per-event, not pinned at startup. The framework's
-    # `_room_context` reads `room.canonical_alias` from the current nio
-    # state on every callback; we compare against the configured alias
-    # in the routing dispatcher. This survives restarts, alias renames,
-    # and the documents room being joined late.
+    # The documents room is the one room whose alias is `documents_room_alias`.
+    # Every other room, a DM included, is in capture mode as soon as the bot
+    # joins it. The alias is compared on every event, so a renamed alias or
+    # a room joined late needs no restart.
 
     def is_documents_room(self, ctx) -> bool:
-        """Archivist-specific routing flag: alias matches our docs alias.
+        """Whether the room's alias is the documents room's alias.
 
-        Sits next to the documents-room routing comment because that's
-        what it's *for*; the framework's RoomContext stays generic and
-        knows nothing about Paperless. An empty alias (deployments
-        without Paperless) collapses every room to capture mode.
+        An empty alias (no Paperless) makes every room a capture room.
         """
         return bool(self._bot.documents_room_alias) and ctx.alias == self._bot.documents_room_alias
 
 
-    # ── Topic-room routing ─────────────────────────────────────────────
+    # ── Topic rooms ──────────────────────────────────────────────────────
     #
-    # A Matrix room whose name starts with `Thema:` (de) or `Topic:` (en)
-    # is a topic room. The archivist reads `dev.famstack.capture` state on
-    # every capture; when no state exists yet, it parses the room name
-    # and bootstraps inline (the lazy path). Future on_invite hook can
-    # call the same bootstrap eagerly. Either way the result is a
-    # `TopicBinding` the capture pipeline threads into routing + tag
-    # seeding.
+    # A room whose name starts with `Thema:` or `Topic:` is a topic room.
+    # The capture reads its binding from the room's history. When there is
+    # none, it parses the room name and writes the binding then. The
+    # result is a `TopicBinding` for the bucket and the tag seeds.
 
     def _reserved_topic_slugs(self) -> set[str]:
-        """Slugs the archivist refuses to bootstrap as topics.
-
-        Topics nest inside their owning bucket (shared under
-        `<shared_bucket>/`, personal under `<localpart>/`), so the
-        slug only has to avoid collisions with within-bucket reserved
-        directories: the capture-type folders the mirror writes
-        (`notes`, `bookmarks`, `documents`), the correspondent index
-        used in the shared bucket, the family's `lists`, the `_unfiled`
-        rescue folder, and the derived `about` page.
-
-        Top-level vault names (`family`, `homer`, `marge`, `meta`,
-        `wiki`, `archive`) no longer need to appear here -- the new
-        layout makes top-level collisions impossible because topic
-        folders never live at the top level.
-        """
-
+        """The slugs that name a folder inside a bucket, which a topic may not take."""
         return set(RESERVED_TOPIC_IDS)
 
 
     async def _read_topic_state(self, room_id: str) -> dict | None:
-        """Fetch the room's `dev.famstack.capture` binding, or None.
+        """The room's `dev.famstack.capture` binding, or None.
 
-        The binding lives as the bot's own custom TIMELINE event, not
-        room state: message events send at PL 0, while state events
-        need PL 50 — which the bot never has in a user-created topic
-        room, so a state-event binding silently failed to persist and
-        the scope re-derived (and could flap) on every capture. Read
-        back with `own_events`, newest first, so the latest binding wins
-        if the room is ever rebound (future promotion handler). In an
-        encrypted room `own_events` reads on past other own events until
-        it finds one. None on miss or any nio error;
-        bootstrap treats both as "no binding yet".
+        The binding is the bot's own timeline event, because a state event
+        needs power level 50, which the bot lacks in a room a person
+        created. `own_events` reads newest first, so the latest binding
+        wins. None on a miss or any nio error: both mean "no binding yet".
         """
-
         if self._bot._client is None:
             return None
         try:
@@ -186,12 +139,11 @@ class ArchivistRooms:
 
 
     async def _write_topic_state(self, room_id: str, content: dict) -> bool:
-        """Post the `dev.famstack.capture` binding as the bot's own
-        timeline event. True on success, False on any nio error (the
-        bootstrap is best-effort; the binding still applies in memory
-        for the current capture). Custom event types are invisible in
-        Element, so the room stays clean."""
+        """Post the `dev.famstack.capture` binding as the bot's own timeline event.
 
+        Returns False on any nio error. The binding still applies to the
+        current capture. Element does not show the event type.
+        """
         if self._bot._client is None:
             return False
         try:
@@ -208,29 +160,24 @@ class ArchivistRooms:
 
 
     def human_members(self, room) -> list[str]:
-        """Room members that are humans — every bot account excluded.
+        """The room's members that are not bot accounts (`MicroBot.is_bot_user`).
 
-        Uses the framework's `-bot` convention (MicroBot.is_bot_user), so a
-        room with mail-bot + archivist-bot + one person counts as one human,
-        not three. This is the basis of scope/visibility: one human → personal,
-        two or more → shared.
+        A room with mail-bot, archivist-bot and one person has one human.
         """
         users = getattr(room, "users", None) or {}
         return [u for u in users if not self._bot.is_bot_user(u)]
 
 
     def count_humans(self, room) -> int:
+        """The number of humans in the room (`human_members`)."""
         return len(self.human_members(room))
 
 
     def scope_owner_localpart(self, room, sender_mxid: str, scope) -> str:
-        """Localpart that owns a personal-scope topic bucket.
+        """The localpart that owns a personal-scope topic bucket.
 
-        For a human paste the sender *is* the sole human, so the sender works.
-        But a bot-posted source (email) has a bot sender — so a personal topic
-        must nest under the room's lone human, not the bot. Resolve that here:
-        the single human member when personal, else the sender (shared scope,
-        or any non-single-human fallback).
+        With a personal scope and one human in the room, that human,
+        because the sender of an email is a bot. Otherwise the sender.
         """
         if scope == "personal":
             humans = self.human_members(room)
@@ -240,14 +187,10 @@ class ArchivistRooms:
 
 
     def scope_bucket(self, room) -> str:
-        """Bucket for bot-posted content from a room with no topic binding.
+        """The bucket of a room by its members: the one human's, else the shared bucket.
 
-        The membership rule without a topic slug: a sole human (a DM, a
-        one-person private room) files under that person; two or more humans
-        file under the shared bucket. This is what makes email delivered to a
-        DM land in that person's bucket — a DM is just a room with one human.
-        Human-sent captures keep their own sender-based routing; this is only
-        the fallback for bot-posted content (which has a bot sender).
+        Bot-posted content in a room with no topic binding files here. A
+        human's capture uses the sender's bucket instead.
         """
         humans = self.human_members(room)
         if len(humans) == 1:
@@ -259,8 +202,7 @@ class ArchivistRooms:
         """The language the room chose for its filings (`!config language`),
         or None for the household language.
 
-        Read from the message's context (`_message_context`), the config
-        routing already decided on, so a filing costs no second read:
+        It reads the message's context, so a filing makes no second read:
         `{"language": "en"}` gives "en", `{}` or "default" gives None.
         """
         choice = self._bot.room_option(ctx, "language")
@@ -270,13 +212,10 @@ class ArchivistRooms:
     async def topic_binding(self, room, sender_mxid: str) -> TopicBinding | None:
         """The room's topic binding, following a rename of its topic.
 
-        A rename (`stack memory topic rename`) moves the topic's folder
-        and lists the old id on the topic card. Every binding is checked
-        against the vault, the cached one too, so no capture files into
-        the old folder once it is gone: the archivist posts a binding for
-        the new id and files there (`_followed`).
+        A rename (`stack memory topic rename`) moves the topic's folder.
+        Every binding is checked against the vault, a cached one too, so
+        no capture files into the old folder (`_followed`).
         """
-
         first = room is not None and room.room_id not in self._topic_bindings
         binding = await self._bound_topic(room, sender_mxid)
         if binding is None:
@@ -290,12 +229,11 @@ class ArchivistRooms:
     async def _followed(self, room_id: str, binding: TopicBinding) -> TopicBinding:
         """`binding`, or the binding to the id a rename gave its topic.
 
-        One directory check on the vault while the bound folder is there.
-        Once it is gone, the topic card that lists the bound id among its
-        former ids names the topic now (`renamed_topic`). The new binding is
-        posted like any other, newest wins, and cached once it landed.
+        While the bound folder exists, this is one directory check. After
+        a rename, the topic card that lists the bound id among its former
+        ids names the new one (`renamed_topic`). The new binding is posted
+        like any other and cached once the post landed.
         """
-
         services = self._services()
         root = services.vault.root() if services is not None else None
         owner = binding.bucket.rpartition("/")[0]
@@ -315,16 +253,10 @@ class ArchivistRooms:
 
 
     async def _bound_topic(self, room, sender_mxid: str) -> TopicBinding | None:
-        """Read existing topic state, or bootstrap if the room name
-        matches the prefix pattern.
+        """The cached binding, else the one in the room's history, else a new one.
 
-        Returns the routing binding for the capture pipeline, or None
-        when the room isn't a topic room (no matching name, no state).
-        Bootstrap is idempotent and best-effort: a write failure
-        leaves the in-memory binding live for the current capture and
-        the next one re-tries.
+        Returns None when the room is no topic room.
         """
-
         if room is None:
             return None
         cached = self._topic_bindings.get(room.room_id)
@@ -338,9 +270,10 @@ class ArchivistRooms:
         return await self._bootstrap_topic(room, sender_mxid)
 
     async def _bootstrap_topic(self, room, sender_mxid: str) -> TopicBinding | None:
-        """Bind a room whose name reads as a topic, and write its state.
+        """Bind a room whose name reads as a topic, and post the binding.
 
-        Returns None when the name is no topic or names a reserved bucket.
+        Returns None when the name is no topic or its slug is reserved.
+        A failed post leaves the binding uncached, so the next capture tries again.
         """
         room_name = (
             getattr(room, "name", None)
@@ -359,9 +292,8 @@ class ArchivistRooms:
             return None
 
         scope = scope_from_members(self.count_humans(room))
-        # Personal scope nests under the room's sole human, not the message
-        # sender, so a bot-posted email in a one-person room lands under that
-        # person, not under @mail-bot.
+        # A personal scope nests under the room's one human, not the sender,
+        # because the sender of an email is a bot.
         owner_localpart = self.scope_owner_localpart(room, sender_mxid, scope)
         content = make_room_state(
             parsed=parsed, scope=scope,
@@ -377,27 +309,19 @@ class ArchivistRooms:
             parsed.display_name, content["bucket"], scope, sender_mxid,
         )
         binding = binding_from_state(content)
-        # Cache only when the binding event landed: a failed write must
-        # leave the next capture free to re-bootstrap and retry it.
+        # A failed post stays uncached, so the next capture posts it again.
         if binding is not None and wrote:
             self._topic_bindings[room.room_id] = binding
         return binding
 
 
     async def _declare_topic_card(self, binding: TopicBinding) -> None:
-        """Write the topic's card titled with the room's name, unless it has one.
+        """Declare the topic's card with the room's name as its title.
 
-        Only the room knows the name as the family wrote it ("Itchy &
-        Scratchy Land"); the slug has lost the `&`. A filing declares the
-        card from the slug when none is there, so `topic_binding` calls
-        this before the first filing, the first time the process resolves
-        the room: a card an earlier write could not make (no Forgejo yet,
-        the curator down) gets the name then. It runs after a rename is
-        followed, so it never writes the card of a topic's old id.
-
-        The name is the one the room had when it was bound. A card that is
-        there is the family's and stays, so renaming the room changes
-        nothing. Without Forgejo there is no mirror, and nothing is written.
+        Only the room knows the name as written ("Itchy & Scratchy Land");
+        the slug lost the `&`. `topic_binding` calls this the first time
+        the process resolves the room, after a rename is followed. An
+        existing card stays, so renaming the room changes nothing.
         """
         services = self._services()
         mirror = services.mirror if services is not None else None
@@ -408,35 +332,20 @@ class ArchivistRooms:
 
 
     def room_by_id(self, room_id: str):
-        """Look up the live nio Room object for a given room id.
-
-        Capture handlers receive ``room_id`` (a string) from their
-        dispatchers; the topic bootstrap needs the Room object for
-        its display name and member list. Returns None when the
-        client isn't connected or the room isn't tracked locally.
-        """
-
+        """The nio Room for a room id, or None when the client is not connected
+        or does not track the room."""
         if self._bot._client is None:
             return None
         rooms = getattr(self._bot._client, "rooms", None) or {}
         return rooms.get(room_id)
 
 
-    # ── Per-room welcome ─────────────────────────────────────────────
+    # ── Welcome ──────────────────────────────────────────────────────────
     #
-    # The archivist greets every room it enters with a context-aware
-    # welcome (documents / topic / DM / generic capture) the first time
-    # it sees an event there. The gate is the room's own history: a
-    # sender-filtered `/messages` query asks Synapse whether the bot
-    # has ever posted in the room. A read needs no power level, so the
-    # gate works in user-created rooms where the bot (PL 0) cannot
-    # write state events -- the failure mode of the previous
-    # state-event gate, which silently re-welcomed on every message.
-    # An in-memory cache keeps it to one history query per room per
-    # process lifetime. The `help` / `hilfe` command serves the same
-    # welcome text directly so the user re-reads exactly what fits
-    # where they are asking. Project rule: self-explaining UX, see
-    # memory `project_self_explaining_ux.md`.
+    # The first event the bot sees in a room gets a welcome that fits the
+    # room (documents, topic, DM or capture). The room's history is the
+    # gate: a query for the bot's own messages needs no power level, which
+    # a state event would. The `help` command serves the same text.
 
     @staticmethod
     def _display_name(room) -> str:
@@ -448,14 +357,10 @@ class ArchivistRooms:
 
 
     def welcome_kind_for(self, room, ctx) -> str:
-        """Decide which welcome variant fits this room.
+        """Which welcome fits the room: `topic`, `documents`, `personal` or `capture`.
 
-        Topic rooms win over every other classification: a `Thema:` /
-        `Topic:` prefix is the strongest signal of user intent and
-        overrides documents-room aliases or DM shape. The remaining
-        order is documents > personal (DM) > capture (fallback).
+        The order is topic name, documents alias, DM, then capture.
         """
-
         name = self._display_name(room)
         if parse_topic_name(name) is not None:
             return "topic"
@@ -469,11 +374,11 @@ class ArchivistRooms:
     async def topic_page_link(self, room) -> str:
         """The address of the room's topic page, or "" when there is none.
 
-        It is the address the filed notice opens, without an entry. The
-        bucket comes from the room's binding when it has one, else from the
-        room's name and members as the first filing would bind it, because
-        the welcome comes before any binding. With no home address, or a
-        room that is no topic room, there is no link."""
+        The bucket comes from the room's binding, else from the room's name
+        and members as the first filing would bind it, because the welcome
+        comes before any binding. A room that is no topic room, or a stack
+        with no link base, has no link.
+        """
         parsed = parse_topic_name(self._display_name(room))
         if parsed is None or not self._bot.link_base_url:
             return ""
@@ -488,14 +393,11 @@ class ArchivistRooms:
         return public(go_topic(bucket), self._bot.link_base_url)
 
     def welcome_text_for(self, room, ctx, entries: str = "single", link: str = "") -> str:
-        """Render the welcome text for this room's kind, filling vars.
+        """The welcome text for the room's kind (`welcome_kind_for`).
 
-        The documents and personal variants reuse the existing welcome
-        plumbing (ai_status, paperless URL). The topic variant describes the
-        room's `entries` mode (`single` or `grouped`, as `!config` holds it),
-        because the two modes work differently for the person writing.
+        The topic welcome describes the room's `entries` mode (`single` or
+        `grouped`, as `!config` holds it), `link` is its topic page.
         """
-
         kind = self.welcome_kind_for(room, ctx)
         parsed = parse_topic_name(self._display_name(room))
         if kind == "topic" and parsed is not None:
@@ -514,15 +416,11 @@ class ArchivistRooms:
 
 
     async def _bot_has_posted_in(self, room_id: str) -> bool:
-        """True when the bot's own messages already exist in the room.
+        """Whether the bot has posted a message in the room.
 
-        Read with `own_events`: the homeserver filters by sender, and
-        in an encrypted room `own_events` reads on past other own events
-        until it finds a message. Returns False on any nio error: a transient hiccup then re-welcomes (rare,
-        visible, recoverable), which beats silently never greeting a
-        brand-new room.
+        Returns False on any nio error. A new room then gets a welcome,
+        possibly a second one, and is never left without.
         """
-
         if self._bot._client is None:
             return False
         try:
@@ -537,16 +435,12 @@ class ArchivistRooms:
 
 
     async def welcome_if_needed(self, room, ctx) -> None:
-        """Post the room-appropriate welcome on first encounter.
+        """Post the room's welcome the first time the bot sees it.
 
-        Idempotent without write permission: the gate asks the
-        homeserver whether the bot has posted in the room before. The
-        in-memory cache is marked before the send, so a burst of
-        events in a fresh room cannot produce a second welcome while
-        the first send is in flight.
+        The room is marked before the send, so a burst of events in a new
+        room posts one welcome.
         """
-        # The memories room gets no welcome: the diary's first daily
-        # notices explain what the cards are, in the family's own room.
+        # The diary room gets no welcome. Its daily notices explain the cards.
         if self._bot._diary.is_room(ctx):
             return
 
