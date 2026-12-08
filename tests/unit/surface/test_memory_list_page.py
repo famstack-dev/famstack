@@ -19,7 +19,7 @@ over HTTP on localhost. Marge ticks an item the way the chat does, with
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -31,7 +31,7 @@ from .dsl import Browser, Page
 
 PUBLIC_PORT = tools_server("access").PUBLIC_PORT
 
-TODAY = date.today()
+TODAY = datetime.now(UTC).date()
 SOON = TODAY + timedelta(days=30)
 
 GROCERIES = "family/lists/groceries.md"

@@ -31,7 +31,6 @@ becomes required and `_channel_of` goes.
 from __future__ import annotations
 
 import asyncio
-import datetime as _dt
 import hashlib
 import io
 import mimetypes
@@ -61,7 +60,7 @@ from .pdf_render import render_pages
 from .pipeline import (
     ImageAttachment,
 )
-from stack import media
+from stack import clock, media
 from stack.filing.capture import Capture, Origin, Refile
 from stack.filing.file import Filing, file
 from stack.filing.group_note import Part, note_of
@@ -801,7 +800,7 @@ class CapturePipeline:
             title_hint=meta.get("title") or None,
             source_uri=meta.get("resource") or None,
         )
-        captured_at = meta.get("date") or _dt.date.today().isoformat()
+        captured_at = meta.get("date") or clock.today().isoformat()
         capture_id = meta.get("capture_id")
         kind = str(meta.get("type") or "bookmark")
         return await self._publish(

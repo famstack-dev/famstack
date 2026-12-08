@@ -29,7 +29,7 @@ host API is the dashboard's stand-in.
 from __future__ import annotations
 
 import asyncio
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -49,9 +49,9 @@ from .dsl import Browser, Page
 
 PUBLIC_PORT = tools_server("access").PUBLIC_PORT
 
-# The curator's today is the real one: "What changed" looks back from it
+# The curator's today is the real one in UTC, the zone the test instance runs in: "What changed" looks back from it
 # and "Up next" looks ahead.
-TODAY = date.today()
+TODAY = datetime.now(UTC).date()
 CONCERT = TODAY + timedelta(days=8)
 FEE_DUE = TODAY + timedelta(days=11)
 DENTIST = TODAY + timedelta(days=13)

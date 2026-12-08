@@ -23,7 +23,7 @@ is the dashboard's stand-in (`tests/dashboard_host.py`) on a loopback port.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -39,7 +39,7 @@ CARDS_PORT = tools_server("access").CARDS_PORT
 
 # A day the overview's "Up next" holds: it looks 60 days ahead of the
 # curator's today, which is the real one.
-AHEAD = (date.today() + timedelta(days=10)).isoformat()
+AHEAD = (datetime.now(UTC).date() + timedelta(days=10)).isoformat()
 
 TENT = "note-7e1a2b3c4d"
 PIE = "bookmark-2b3c4d5e6f"

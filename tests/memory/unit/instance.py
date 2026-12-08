@@ -33,6 +33,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
+import pytest
+
 from stack.stacklet_code import load
 from tests import bot_runner
 from tests.springfield import make_stack, write_instance
@@ -600,7 +602,7 @@ def _bot_runner_environ(root: Path, host: RunningMemory, *, model: str,
             "PATH": os.environ.get("PATH", os.defpath), "HOME": str(home), "LANG": "C.UTF-8",
             "PYTHONPATH": str(_REPO / "lib"),
             "OPENAI_URL": model, "OPENAI_KEY": "k", "AI_DEFAULT_MODEL": "stand-in",
-            "LANGUAGE": "en", "SHARED_BUCKET": "family",
+            "LANGUAGE": "en", "SHARED_BUCKET": "family", "TIMEZONE": "UTC",
             "PAPERLESS_URL": paperless, "PAPERLESS_TOKEN": "t",
             "MATRIX_HOMESERVER": NOWHERE, "STACK_COMMIT": "9a5bdc9",
             "BRAIN_REPO_DIR": str(host.brain),
@@ -663,5 +665,11 @@ def running_memory(root: Path, files: dict[str, str], *, server_name: str | None
         runner = bot_runner.install(root, _bot_runner_environ(root, host, model=model,
                                                               paperless=paperless),
                                     extensions=root / "extensions")
-        with bot_runner.on_path(runner):
+        # The household's zone is UTC here, as it is in the curator and the
+        # bot runner: a command run in this process counts days as they do,
+        # and the commits it makes (git reads `TZ`) carry UTC, whatever zone
+        # the Mac running the tests is in.
+        with pytest.MonkeyPatch.context() as zone, bot_runner.on_path(runner):
+            zone.setenv("TIMEZONE", "UTC")
+            zone.setenv("TZ", "UTC")
             yield host
