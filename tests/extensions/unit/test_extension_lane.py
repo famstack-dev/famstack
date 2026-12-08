@@ -87,9 +87,12 @@ def test_the_lane_runs_an_extensions_own_tests(kettle):
 
     About 2 s: it starts a pytest session of its own, which is the thing
     it checks (the lane's plugin, its fixtures, the folder the extension's
-    repository passes)."""
-    done = subprocess.run([str(REPO / "script" / "test"), "extension", str(kettle)],
+    repository passes). It runs in one process (`-n 0`) because the unit
+    lane already runs its own capped workers, and a nested `-n auto` would
+    start as many again."""
+    done = subprocess.run([str(REPO / "script" / "test"), "extension", str(kettle), "-n", "0"],
                           capture_output=True, text=True, timeout=120)
 
     assert done.returncode == 0, done.stdout + done.stderr
     assert "1 passed" in done.stdout, done.stdout
+    assert "workers" not in done.stdout, done.stdout
