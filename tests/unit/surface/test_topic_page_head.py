@@ -106,24 +106,17 @@ def marge(tools, topic):
 
 # ── The head ──────────────────────────────────────────────────────────────
 
-def test_the_head_is_the_kicker_the_title_the_facts_and_the_key(tools):
+def test_the_head_is_the_kicker_the_title_and_the_facts_with_no_key_line(tools):
     """Given the quilt, when its page opens, then the head says whose topic
-    it is, its title, how many cards and how many are about Marge, and the
-    key; today's row of type chips is gone."""
+    it is, its title, and how many cards and how many are about Marge; it
+    has no key line under the title, and today's row of type chips is gone."""
     page = marge(tools, QUILT)
 
     assert page.texts("kicker") == ["Own topic"]
     assert page.texts("title") == ["Quilt for Lisa"]
     assert page.texts("facts") == ["9 cards · 9 about you"]
-    assert page.texts("key") == ["✦ beside a date: an AI summarised the entry. "
-                                 "Everything else is taken from the cards as they are."]
-    assert page.texts("filters") == []
-
-
-def test_the_key_is_left_out_when_no_entry_was_summarised(tools):
-    page = marge(tools, BOWLING)
-
     assert page.texts("key") == []
+    assert page.texts("filters") == []
 
 
 # ── The chips ─────────────────────────────────────────────────────────────

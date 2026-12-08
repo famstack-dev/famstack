@@ -7,13 +7,12 @@ from the memory's overview of that topic (`/overview/topic/<card id>`):
 
 The page names the topic and whose it is (the family's, the person's
 looking, or another person's, by the memory's `owner`), says how many cards
-it holds and how many of those are about the person looking, and explains ✦
-for the AI `route` names (`topic.head`, `memory_ui.ai_route`). Two chips open
+it holds and how many of those are about the person looking. Two chips open
 its bookmarks and documents (`topic.chips`); a topic of mostly one of them
 shows that list after Up next. A rail (`topic.rail`) holds its lists and
 what changed lately: after the chips on a phone, beside the sections from
-1100 px. Then the sections: Up next, the entries (the newest notes in full,
-on the first part only), its cards newest first (40 at a time, with "Newer"
+1100 px. Then the sections: Up next (only when something is dated ahead), the entries (the newest
+notes and bookmarks sent alone, in full, on the first part only), its cards newest first (40 at a time, with "Newer"
 and "Older" between the parts, `paging`), and the people and senders its
 cards name.
 
@@ -56,13 +55,15 @@ def sheet(answer: dict, context: Context, *, about: int | None, media: Mapping |
     facts = f'<span class="count-line">{escape(counted(total, w["cards"]))}</span>'
     if about is not None:
         facts += f' · <span class="about-line">{escape(w["about_you"].format(n=about))}</span>'
-    head = topic_parts.head(_whose(about_topic.get("owner", ""), context), title, facts, answer, context,
-                            route=route)
+    owner = about_topic.get("owner", "")
+    head = topic_parts.head(_whose(owner, context), title, facts)
     if not total:
         return title, f'<article class="sheet home">{head}{topic_parts.states.empty(context)}</article>'
     shown = _without_itself(answer, about_topic.get("id", ""))
-    notes = topic_parts.entries.section(answer, context, media=media or {}, names=context.names, route=route)
-    body = (sections.up_next(shown, context) + topic_parts.main_list(answer, context) + notes
+    notes = topic_parts.entries.section(answer, context, media=media or {}, names=context.names, route=route,
+                                        own=bool(owner) and owner == context.looker)
+    ahead = sections.up_next(shown, context) if (answer.get("up_next") or {}).get("items") else ""
+    body = (ahead + topic_parts.main_list(answer, context) + notes
             + _cards(shown, context, has_notes=bool(notes))
             + pager(answer.get("cards") or {}, addresses.topic(about_topic.get("id", "")), context)
             + sections.links(shown, context))
@@ -72,10 +73,10 @@ def sheet(answer: dict, context: Context, *, about: int | None, media: Mapping |
 
 def _cards(answer: dict, context: Context, *, has_notes: bool) -> str:
     """The cards list: every card as a row, or, when the entries section
-    draws the notes, the other cards only, and nothing when none is left."""
+    draws the notes and bookmarks sent alone, the other cards only, and nothing when none is left."""
     if not has_notes:
         return sections.cards(answer, context)
-    rest = topic_parts.entries.without_notes(answer)
+    rest = topic_parts.entries.without_entries(answer)
     return sections.cards(rest, context) if rest["cards"]["items"] else ""
 
 

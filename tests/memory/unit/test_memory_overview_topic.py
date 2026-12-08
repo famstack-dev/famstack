@@ -39,7 +39,7 @@ def _trip_files() -> dict[str, str]:
             "document", f"document-{n}", f"Paper {n}", f"2026-09-0{n + 1}", ["marge"], document_type=kind)
     for n in range(4):
         files[f"family/trip/notes/n{n}.md"] = (
-            f"---\ntype: note\ncard_id: note-trip-{n}\ntitle: Note {n}\ndate: \"2026-09-0{n + 1}\"\n"
+            f"---\ntype: note\ncard_id: note-trip-{n}\ntitle: Note {n}\ndate: \"2026-09-{n + 22}\"\n"
             f"persons:\n  - marge\nfiled_by: marge\n---\n\n# Note {n}\n\nText of note {n}.\n\n"
             f"## Sources\n\n> words {n}\n")
     files["family/trip/notes/n0.json"] = json.dumps({
@@ -100,14 +100,18 @@ def test_what_the_archivist_filed_for_marge_is_marges_change_in_the_topic(trip):
 
 
 def test_the_newest_ten_entries_come_in_full_and_older_notes_stay_in_cards(trip):
-    """Given 4 notes, then `entries` holds them newest first with text, title, date,
-    sender, sources and `made`, the sidecar's record of the model that wrote the
-    text: the page decides ✦ from it by the card page's rule, so the two agree."""
+    """Given 4 notes and 12 bookmarks sent alone, then `entries` holds the newest
+    10 of them, newest first: the notes with text, title, date, sender,
+    sources and `made`, the sidecar's record of the model that wrote the
+    text (the page decides ✦ from it by the card page's rule, so the two
+    agree), then the newest bookmarks."""
     page = overview(trip, "topic/topic-trip")
 
-    assert [e["id"] for e in page["entries"]] == ["note-trip-3", "note-trip-2", "note-trip-1", "note-trip-0"]
-    oldest = page["entries"][-1]
-    assert (oldest["title"], oldest["day"], oldest["sender"]) == ("Note 0", "2026-09-01", "marge")
+    assert [e["id"] for e in page["entries"]] == (
+        ["note-trip-3", "note-trip-2", "note-trip-1", "note-trip-0"]
+        + [f"bookmark-{n:02}" for n in range(11, 5, -1)])
+    oldest = page["entries"][3]
+    assert (oldest["title"], oldest["day"], oldest["sender"]) == ("Note 0", "2026-09-22", "marge")
     assert "Text of note 0." in oldest["text"]
     assert [s["quote"] for s in oldest["sources"]] == ["words 0"]
     assert oldest["made"] == {"at": "2026-09-01T10:30:00Z", "model": "qwen3", "prompt_template": "abc123"}

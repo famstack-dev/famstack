@@ -45,7 +45,8 @@ from urllib.parse import unquote, urlsplit
 
 from stack.cards.sources import TO_READ_HEADING
 
-__all__ = ["Outside", "address", "host", "panel", "translate_heading", "hold_links", "links_in", "draw_panels"]
+__all__ = ["Outside", "address", "host", "panel", "translate_heading", "hold_links", "links_in", "draw_panels",
+           "take_links"]
 
 # A line of the note's "To read" list: `- <url>` (stack.cards.to_read writes it).
 _LINK_ITEM = re.compile(r"^\s*[-*]\s+<?(https?://[^\s>]+)>?\s*$")
@@ -55,16 +56,18 @@ _LINK_ITEM = re.compile(r"^\s*[-*]\s+<?(https?://[^\s>]+)>?\s*$")
 class Outside:
     """The card's link to the outside, drawn as the wiki's bookmark panel:
     what pressing it does (`label`), where it goes, the site's name and the
-    address as a reader sees it.
+    address as a reader sees it. A link with a `title` (a bookmark's) shows
+    the title in place of the site's name; the address stays below it.
 
         Outside("Open the page", "https://krusty.example/menu", "krusty.example",
-                "krusty.example/menu")
+                "krusty.example/menu", title="Krusty's menu")
     """
 
     label: str
     href: str
     site: str
     address: str
+    title: str = ""
 
 
 def host(url: str) -> str:
@@ -93,9 +96,10 @@ def panel(o: Outside | None) -> str:
     the address."""
     if o is None:
         return ""
+    name = (f'<span class="bt-title">{escape(o.title)}</span>' if o.title
+            else f'<span class="bt-site">{escape(o.site)}</span>')
     return (f'<a class="target" href="{escape(o.href)}" target="_blank" rel="noopener noreferrer">'
-            f'<span class="bt-label">{escape(o.label)}</span>'
-            f'<span class="bt-site">{escape(o.site)}</span>'
+            f'<span class="bt-label">{escape(o.label)}</span>{name}'
             f'<span class="bt-address">{escape(o.address)} <span class="bt-arrow" aria-hidden="true">↗</span>'
             '</span></a>')
 
@@ -147,3 +151,23 @@ def draw_panels(html: str, links: list[str], label: str) -> str:
     """`html` with the placeholder paragraph replaced by one panel per link."""
     panels = "".join(panel(Outside(label, url, host(url), address(url))) for url in links)
     return html.replace(f"<p>{_MARK}</p>", panels, 1) if panels else html
+
+
+def take_links(text: str, heading: str) -> tuple[str, list[str]]:
+    """`text` without the link lines of the list under `## <heading>`, and
+    those links. A list left with nothing else loses its heading. A topic's
+    entry draws the links itself, after its photos, as panels with the
+    bookmarks' titles.
+
+        >>> take_links("Words.\\n\\n## To read\\n\\n- <https://a.example/x>\\n", "To read")
+        ('Words.\\n', ['https://a.example/x'])
+    """
+    text = "\n" + text
+    found = _section(text, heading)
+    links = links_in(text[1:], heading)
+    if found is None or not links:
+        return text[1:], []
+    start, end = found
+    others = [line for line in text[start:end].split("\n")[2:] if line.strip() and not _LINK_ITEM.match(line)]
+    kept = f"\n## {heading}\n\n" + "\n".join(others) + "\n" if others else ""
+    return (text[:start] + kept + text[end:])[1:], links

@@ -48,7 +48,7 @@ from .sections import (ListCard, changed, documents, lists_of, open_lists, peopl
                        up_next)
 from .tally import counts, links
 from .timeline import is_month
-from .topic_view import topic_view
+from .topic_view import apart, topic_view
 
 __all__ = ["NoSuchPage", "overview"]
 
@@ -180,13 +180,13 @@ def _topic(graph: Graph, about: str, audience: frozenset[str] | None, today: dat
     topic = topic_of(graph, about) if about else None
     if topic is None:
         raise NoSuchPage(f"no topic {about!r}")
-    cards = in_topic(entries(graph), topic)
+    cards, grouped = apart(in_topic(entries(graph), topic))
     return {"topic": {"id": topic.id, "title": topic.title, "owner": own_folder(graph, topic)},
             "up_next": up_next(graph, cards, lists_of(cards), today),
             "cards": _part(cards, part),
             "links": links(graph, cards),
             "counts": counts(cards),
-            **topic_view(topic, cards, today, part=part)}
+            **topic_view(topic, cards, today, part=part, grouped=grouped)}
 
 
 def _sender(graph: Graph, about: str, audience: frozenset[str] | None, today: date, part: int) -> dict:

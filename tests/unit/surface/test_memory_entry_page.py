@@ -169,9 +169,11 @@ def test_a_video_a_file_and_a_reply_each_get_their_section(tools):
     assert page.texts("facts") == ["For Bart · 1 April · Video, a file and a reply"]
     assert sections(page) == ["video", "file", "added"]
     assert page.texts("playover") == ["▶ 0:12"]
-    assert page.texts("filename") == ["programme.pdf"]
-    assert page.texts("filekind") == ["PDF"]
-    assert page.links("filerow") == [("Open", "/card/api/media/2026/04/PlayProgrammeEvent.pdf")]
+    assert page.texts("bt-label") == ["Open the document"]
+    assert page.texts("bt-site") == ["programme"]
+    assert page.texts("bt-address")[0].startswith("PDF · ")
+    assert [h for _, h in page.links("doc-target")] == ["/card/api/media/2026/04/PlayProgrammeEvent.pdf"]
+    assert page.texts("filerow") == []
     assert page.texts("added-by") == ["Added by Marge, 2 April"]
 
 

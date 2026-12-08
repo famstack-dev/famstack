@@ -3,7 +3,7 @@
     rail(answer, context)    # <aside class="topic-rail">Lists 2 · Recent 3</aside>
 
 The two sections answer "what is still to do?" and "what moved since my last
-visit?" without reading every entry. The page puts the rail before its other
+visit?" without reading every entry. A section with nothing in it is not drawn, and a topic with neither has no rail. The page puts the rail before its other
 sections, so a phone shows it after the chips; from 1100 px the stylesheet
 (`static/topic.css`) moves it to a column beside them.
 
@@ -45,8 +45,9 @@ RECENT_SHOWN = 8
 
 
 def rail(answer: dict, context: Context) -> str:
-    """The rail's HTML; always there, because each section says in a line when it has nothing."""
-    return f'<aside class="topic-rail">{_lists(answer, context)}{_recent(answer, context)}</aside>'
+    """The rail's HTML: the lists and the recent changes that exist; "" when the topic has neither."""
+    inside = f"{_lists(answer, context)}{_recent(answer, context)}"
+    return f'<aside class="topic-rail">{inside}</aside>' if inside else ""
 
 
 # ── Lists ─────────────────────────────────────────────────────────────────
@@ -55,7 +56,7 @@ def _lists(answer: dict, context: Context) -> str:
     # The to-do list first (it has items), then the others, each group by title as the memory sent them.
     found = sorted(answer.get("lists") or [], key=lambda lst: not lst.get("items"))
     body = "".join(_todo(lst, context) if lst.get("items") else _other(lst) for lst in found)
-    return sections.section("lists", context, body, len(found) or None)
+    return sections.section("lists", context, body, len(found)) if found else ""
 
 
 def _todo(lst: dict, context: Context) -> str:
@@ -97,8 +98,9 @@ def _recent(answer: dict, context: Context) -> str:
     part = answer.get("changed") or {}
     items = part.get("items", [])[:RECENT_SHOWN]
     rows = "".join(_change(i, context) for i in items)
-    return sections.section("recent", context, f'<ul class="fl-rows">{rows}</ul>' if items else "",
-                            part.get("count") or None)
+    if not items:
+        return ""
+    return sections.section("recent", context, f'<ul class="fl-rows">{rows}</ul>', part.get("count"))
 
 
 def _change(item: dict, context: Context) -> str:

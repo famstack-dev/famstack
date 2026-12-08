@@ -17,6 +17,7 @@ record of each file by path (`Reads.kept`). Pure: no I/O.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -24,7 +25,7 @@ from html import escape
 
 from memory_ui.addresses import media_address
 from memory_ui.entry.sections import Medium, Section
-from memory_ui.file_notes import file_kind, kind_label
+from memory_ui.file_notes import file_kind, kind_label, size_label
 from memory_ui.frame import icon
 from memory_ui.text import to_html
 from memory_ui.words import long_day, words
@@ -192,18 +193,30 @@ class _View:
                 f'</button></div></figure>' + self._words(s.words, caption=True))
 
     def _file(self, s: Section) -> str:
-        """Its name as it was sent, its kind, and "Open"."""
-        rows = []
+        """The file as a panel with the document icon: "Open the document", its
+        name without the ending, then its kind and size. A file the store does not
+        have shows what it was, with no link."""
+        panels = []
         for m in s.media:
-            record = self.media.get(m.path) or {}
-            name = str(record.get("filename") or m.path.rsplit("/", 1)[-1])
+            record = self.media.get(m.path)
+            name = os.path.splitext(str((record or {}).get("filename") or m.path.rsplit("/", 1)[-1]))[0]
+            if not record:
+                panels.append(
+                    f'<div class="target missing-doc"><span class="bt-icon">{icon("document", 18)}</span>'
+                    f'<span class="bt-site">{escape(name)}</span>'
+                    f'<span class="bt-address"><span class="missing">{escape(self.w["not_kept"])}</span>'
+                    '</span></div>')
+                continue
             kind = kind_label(file_kind(m.path), self.w)
-            opens = (f'<a class="inlinebtn" href="{escape(media_address(m.path))}" target="_blank" '
-                     f'rel="noopener">{escape(self.w["open_file"])}</a>' if record
-                     else f'<span class="missing">{escape(self.w["not_kept"])}</span>')
-            rows.append(f'<div class="filerow"><span class="filename">{escape(name)}</span>'
-                        f'<span class="filekind">{escape(kind)}</span>{opens}</div>')
-        return "".join(rows) + self._words(s.words, caption=True)
+            size = size_label(int(record.get("size") or 0), language=self.language)
+            panels.append(
+                f'<a class="target doc-target" href="{escape(media_address(m.path))}" target="_blank" '
+                f'rel="noopener noreferrer"><span class="bt-icon">{icon("document", 18)}</span>'
+                f'<span class="bt-label">{escape(self.w["open"]["document"])}</span>'
+                f'<span class="bt-site">{escape(name)}</span>'
+                f'<span class="bt-address">{escape(" · ".join(x for x in (kind, size) if x))}</span>'
+                '<span class="bt-arrow" aria-hidden="true">↗</span></a>')
+        return "".join(panels) + self._words(s.words, caption=True)
 
     # ── Shared pieces ──
 

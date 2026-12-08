@@ -128,16 +128,21 @@ def test_on_a_phone_the_to_do_list_marks_the_items_past_the_third_and_offers_all
 
 
 def test_the_rail_stands_before_the_sections_so_a_phone_shows_it_after_the_chips(tools):
+    """AC8: the van has nothing dated ahead, so its rail is the lists and the
+    recent changes, in this order, before the sections."""
     page = marge(tools, CAMPER)
 
     assert sections(page)[:2] == ["lists", "recent"]
-    assert "up_next" in sections(page)
+    assert "up_next" not in sections(page)
 
 
-def test_a_topic_with_no_open_list_says_so(tools):
-    lists = marge(tools, QUILT).within("data-section", "lists")
+def test_a_topic_with_no_open_list_draws_no_lists_section(tools):
+    """AC8: given a topic with no open list, then its page has no "Lists"
+    section, with or without a line saying so."""
+    page = marge(tools, QUILT)
 
-    assert lists.texts("empty-text") == ["No open list."]
+    assert "lists" not in sections(page)
+    assert "No open list." not in page.text
 
 
 # ── Recent ────────────────────────────────────────────────────────────────
@@ -168,7 +173,27 @@ def test_recent_shows_the_first_eight_rows_and_counts_all(tools):
     assert len(recent.texts("change-line")) == 8
 
 
-def test_a_topic_nothing_changed_in_says_so(tools):
-    recent = marge(tools, QUILT).within("data-section", "recent")
+def test_a_topic_nothing_changed_in_draws_no_recent_section(tools):
+    """AC8: given a topic nothing changed in for two weeks, then its page
+    has no "Recent" section and no empty rail."""
+    page = marge(tools, QUILT)
 
-    assert recent.texts("empty-text") == ["Nothing new in the last two weeks."]
+    assert "recent" not in sections(page)
+    assert "Nothing new in the last two weeks." not in page.text
+    assert "topic-rail" not in page.body
+
+
+def test_a_topic_with_nothing_dated_ahead_draws_no_up_next_section(tools):
+    """AC8: given a topic with nothing dated ahead, then its page has no "Up next" section."""
+    assert "up_next" not in sections(marge(tools, QUILT))
+
+
+def test_the_person_and_family_pages_keep_their_empty_sections(tools):
+    """AC8: given Marge with no open list and nothing dated ahead, then her
+    page and the family's page still draw "Up next" and "Lists", each with
+    its line saying there is nothing."""
+    device = phone(tools, person="marge")
+
+    for address in ("/memory", "/memory/family"):
+        page = opens(device, address)
+        assert {"up_next", "lists"} <= set(sections(page)), address

@@ -42,6 +42,7 @@ from ..cards.sources import Source
 from ..message_groups.links import without_links
 from ..web import SourceContent
 from .capture import Capture, Origin, original_of
+from .clean_words import is_cleanable
 
 __all__ = ["GroupNote", "Part", "note_of"]
 
@@ -80,22 +81,25 @@ class GroupNote:
     `content` is the words the model reads: every text, transcript, file
     text and caption, in order. `images` are the photos and page pictures.
     `sources` are one original per message. `spoken` says a voice message
-    is among them, `typed` says no message is a photo or a file, so
-    the note is words alone and gets a clean version. `own` holds
+    is among them. `clean` says the person's words get a clean version:
+    they are not empty and no longer than a single note's (`is_cleanable`),
+    whatever else the group holds. Then `content` is those words alone,
+    because the model tidies what it is given, and the text of a file is
+    not the person's words. `own` holds
     `(words, spoken)` per message, without the links a text carries (they
     are bookmarks of their own). The to-dos are decided per message,
     because the blank line that joins two messages in `content` is not a
     pasted paragraph. A message of only a link has no entry.
 
         GroupNote(content=SourceContent(text="blue squares"), images=[], sources=[...],
-                  spoken=False, typed=True, own=[("blue squares", False)])
+                  spoken=False, clean=True, own=[("blue squares", False)])
     """
 
     content: SourceContent
     images: list[LLMImage]
     sources: list[Source]
     spoken: bool
-    typed: bool
+    clean: bool
     own: list[tuple[str, bool]]
 
 
@@ -109,10 +113,11 @@ def note_of(parts: list[Part], *, person: str, account: str,
     `parts` is the order of the sources and of the words.
 
         note_of([Part("$l1", "text", text="blue squares")], person="marge",
-                account="@marge:simpson", read_binary=reader).typed
+                account="@marge:simpson", read_binary=reader).clean
         # True
     """
     texts: list[str] = []
+    words: list[str] = []
     own: list[tuple[str, bool]] = []
     images: list[LLMImage] = []
     sources: list[Source] = []
@@ -120,18 +125,27 @@ def note_of(parts: list[Part], *, person: str, account: str,
         content = _read(part, read_binary, images)
         if content is None:
             return None
-        if part.kind in ("text", "voice") and (words := _own_words(part, content.text)):
-            own.append((words, part.kind == "voice"))
+        if part.kind in ("text", "voice") and (own_words := _own_words(part, content.text)):
+            own.append((own_words, part.kind == "voice"))
         texts.extend(t for t in (content.text.strip(), part.caption.strip()) if t)
+        words.extend(t for t in (_said(part, content.text), part.caption.strip()) if t)
         sources.append(_original(part, content, person=person, account=account))
+    said = "\n\n".join(words)
+    clean = is_cleanable(said)
     return GroupNote(
-        content=SourceContent(text="\n\n".join(texts)), images=images, sources=sources,
-        spoken=any(p.kind == "voice" for p in parts),
-        typed=all(p.file_data is None for p in parts), own=own,
+        content=SourceContent(text=said if clean else "\n\n".join(texts)), images=images,
+        sources=sources, spoken=any(p.kind == "voice" for p in parts), clean=clean, own=own,
     )
 
 
 # ── One message ─────────────────────────────────────────────────────────
+
+
+def _said(part: Part, text: str) -> str:
+    """What the person said in a message: the text or transcript of a text or voice message, else nothing.
+
+    The text of an upload is what a file holds, not what the person wrote."""
+    return text.strip() if part.kind in ("text", "voice") else ""
 
 
 def _own_words(part: Part, text: str) -> str:

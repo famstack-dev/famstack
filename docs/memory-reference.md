@@ -605,6 +605,8 @@ no model call (`stacklets/memory/overview/`). These are the views:
 - `everything` (the menu's counts);
 - `diary`, `diary/<year>-<month>` (one month of the family diary, for example `diary/2026-11`).
 
+The topic view's `entries` are the newest notes and the bookmarks sent alone. A bookmark made from a link in a group of messages has a `capture_id` that is the id of one of a note's messages. It is no entry of its own: the note's entry carries it under `links`, with its address and title.
+
 Each view gives only the sections that its page shows. These are the sections:
 
 - up next, lists, topics, what changed in 14 days, bookmarks;
