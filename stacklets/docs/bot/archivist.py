@@ -612,8 +612,9 @@ class ArchivistBot(MicroBot):
             await self._route_link(room, event, query, ctx, is_documents=is_documents)
 
         elif not mentioned and link_of(query) is not None:
-            # A link inside a sentence: the link is the payload and the
-            # words around it are the hint. A mentioned message searches.
+            # A link inside a sentence: the link is the payload. A bookmark
+            # keeps the words around it as its hint; the documents room
+            # files the link alone. A mentioned message searches.
             await self._route_link(room, event, query, ctx, is_documents=is_documents)
 
         elif mentioned or is_documents:
