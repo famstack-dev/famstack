@@ -12,7 +12,66 @@ set -euo pipefail
 CALLER="$PWD"
 cd "$(dirname "$0")/.."
 
+# Several test runs can share one machine, and `-n auto` starts one worker
+# per core, so one local run takes the whole machine (a test that runs this
+# script starts a second run inside a worker). Cap it at four.
+# CI keeps one worker per core, and a caller's own value wins. Children
+# inherit the variable, so a nested run gets the same cap.
+if [[ -z "${CI:-}" ]]; then
+  export PYTEST_XDIST_AUTO_NUM_WORKERS="${PYTEST_XDIST_AUTO_NUM_WORKERS:-4}"
+fi
+
 PYTEST=(uv run --extra test pytest)
+
+# ── Changed tests only ──
+# With TEST_CHANGED_SINCE=<ref> and no test path given, the unit lane runs
+# the unit test files the branch changed since <ref>; failing that, those
+# named after a changed file's stem; failing that, the whole lane. Prints
+# one line saying which. Bash 3.2 (macOS) has no mapfile, hence the loops.
+
+unit_test_files() {
+  git ls-files 'tests/unit/*test_*.py' 'tests/*/unit/*test_*.py' | grep -E '(^|/)test_[^/]*\.py$' || true
+}
+
+# Sets CHANGED_TESTS to the files to run and CHANGED_HOW to why.
+select_changed_tests() {
+  local ref="$1" file stem
+  local changed=() found=()
+  while IFS= read -r file; do changed+=("$file"); done < <(
+    git diff --name-only --diff-filter=AM "$ref...HEAD")
+  CHANGED_TESTS=()
+  for file in ${changed[@]+"${changed[@]}"}; do
+    if [[ -f "$file" ]] && unit_test_files | grep -qxF "$file"; then
+      CHANGED_TESTS+=("$file")
+    fi
+  done
+  CHANGED_HOW="the unit test files the branch changed"
+  if [[ ${#CHANGED_TESTS[@]} -eq 0 ]]; then
+    CHANGED_HOW="the unit test files named after a changed file"
+    for file in ${changed[@]+"${changed[@]}"}; do
+      stem="$(basename "$file")"; stem="${stem%.*}"
+      [[ "$stem" == __* || -z "$stem" ]] && continue
+      while IFS= read -r found_file; do
+        [[ -n "$found_file" ]] && CHANGED_TESTS+=("$found_file")
+      done < <(unit_test_files | awk -F/ -v s="$stem" 'index($NF, s)')
+    done
+  fi
+  if [[ ${#CHANGED_TESTS[@]} -gt 0 ]]; then
+    local unique=()
+    while IFS= read -r file; do unique+=("$file"); done < <(
+      printf '%s\n' "${CHANGED_TESTS[@]}" | sort -u)
+    CHANGED_TESTS=("${unique[@]}")
+  fi
+}
+
+# True when an argument names an existing path: an explicit test selection.
+has_test_path() {
+  local arg
+  for arg in "$@"; do
+    [[ "$arg" != -* && -e "$arg" ]] && return 0
+  done
+  return 1
+}
 
 # Each lane is a directory: tests/unit and tests/<module>/unit,
 # tests/integration, and tests/e2e behind stacktests. A test's place in
@@ -100,7 +159,19 @@ case "$lane" in
   unit)
     script/setup --hooks-only
     shopt -s nullglob
-    "${PYTEST[@]}" tests/unit tests/*/unit -n auto --dist worksteal -v "$@"
+    targets=(tests/unit tests/*/unit)
+    if has_test_path "$@"; then
+      targets=()
+    elif [[ -n "${TEST_CHANGED_SINCE:-}" ]]; then
+      select_changed_tests "$TEST_CHANGED_SINCE"
+      if [[ ${#CHANGED_TESTS[@]} -gt 0 ]]; then
+        echo "TEST_CHANGED_SINCE=$TEST_CHANGED_SINCE: ${#CHANGED_TESTS[@]} file(s), $CHANGED_HOW"
+        targets=("${CHANGED_TESTS[@]}")
+      else
+        echo "TEST_CHANGED_SINCE=$TEST_CHANGED_SINCE: no matching test file, the whole unit lane"
+      fi
+    fi
+    "${PYTEST[@]}" ${targets[@]+"${targets[@]}"} -n auto --dist worksteal -v "$@"
     ;;
 
   # The heavier profiles, running real things on the host: the Docker

@@ -90,6 +90,7 @@ Apply to every role, every session.
 13. **The stack deletes nothing of the family's implicitly.** A start, a setup run, a sync or a switch in `stack.toml` never deletes family data (accounts, photos, albums, documents, messages, notes) and never takes over an account the stack did not make. A delete is its own command: it shows what it will delete and waits for a confirmation. On its own, the stack removes only what it made and only it uses, such as its own API key.
 14. **Ask the owner before you delete or overwrite.** Code that deletes or overwrites something asks the service or file that owns it, at that moment, whether the thing is the stack's. A stored copy (a fingerprint, a state file, a saved password) can be missing or out of date. It may say where to look, never what to delete.
 15. **The core uses neutral nouns.** Code in `lib/stack/` says person, member, topic and the shared bucket. Family words belong to stacklets and to the user docs.
+16. **Run only the tests you touch while you work.** Run pytest on the test files you add or change, with `-n 2` at most. Never run the full suite in a working session. CI runs the full suite, and several sessions on one Mac share its cores.
 
 ## Deeper docs (load on demand)
 
