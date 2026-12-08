@@ -348,7 +348,7 @@ class ArchivistCaptures:
                 after=view.of(shown_in_chat(o.classification)),
                 link=link, card_type=kind, captured_at=o.captured_at,
                 language=self._bot.language, changes=view.of_changes(_shown_changes(o.changes)),
-                source=o.display_link,
+                source=o.display_link, text_refused=bool(o.clean_rejected),
             )
             answer = with_unknown_people(self._bot.t, answer, o.unknown_persons)
             reply, html = answer.body, answer.html

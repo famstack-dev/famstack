@@ -465,3 +465,18 @@ async def test_a_reply_that_fixes_only_the_title_keeps_the_people_the_note_is_ab
         assert card["persons"] == ["bart"]
     finally:
         await chat.close()
+
+
+# ── A correction whose text the check refuses ─────────────────────────
+
+async def test_an_answer_says_the_text_stayed_when_the_check_refused_the_rewrite(room, memory):
+    """Given a note whose correction the model rewrites without a name of the note, when Marge replies
+    in its thread, then the answer says that the text stays as it was, not that nothing changed."""
+    await a_filed_grill_note(room, memory)
+    room.model.corrections.append({"clean": "Buy fuel on the way home."})
+
+    await room.says(MARGE, "It was actually Sunday", event_id="$fix", thread="$grill")
+
+    answer = room.notices()[-1].body
+    assert "stays as it was" in answer
+    assert "nothing changed" not in answer
