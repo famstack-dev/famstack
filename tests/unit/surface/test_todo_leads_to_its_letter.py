@@ -22,7 +22,7 @@ over HTTP on localhost. The host API is the dashboard's stand-in.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -36,8 +36,8 @@ from .dsl import Browser, Page
 PUBLIC_PORT = tools_server("access").PUBLIC_PORT
 
 # Due days that "Up next" holds: it looks 60 days ahead of today.
-DUE = (date.today() + timedelta(days=10)).isoformat()
-LATER = (date.today() + timedelta(days=20)).isoformat()
+DUE = (datetime.now(UTC).date() + timedelta(days=10)).isoformat()
+LATER = (datetime.now(UTC).date() + timedelta(days=20)).isoformat()
 
 LETTER = "document-b0b11e9a01"
 LISAS_LETTER = "document-5a7e11a02"

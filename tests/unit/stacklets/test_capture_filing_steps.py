@@ -248,3 +248,21 @@ async def test_a_correction_says_who_was_there_and_only_then_the_people_change(
                              reply_id="$who", reply_at="2026-11-22T09:00:00+00:00")
 
     assert sorted(parse(memory.text(filed.vault_path))["persons"]) == sorted(persons)
+
+
+# ── The day of a card ─────────────────────────────────────────────────
+
+
+async def test_a_note_sent_just_after_local_midnight_is_dated_that_local_day(tmp_path, memory, monkeypatch):
+    """Given a household in Berlin and Marge's note sent at 00:04 on 15
+    March (23:04 on the 14th in UTC), when it is filed, then its card is
+    dated the 15th: the card's day is the household's, not the container's."""
+    monkeypatch.setenv("TIMEZONE", "Europe/Berlin")
+    monkeypatch.setenv("STACK_NOW", "2026-03-14T23:04:00+00:00")
+    monkeypatch.delenv("STACK_TODAY", raising=False)
+    pipeline = a_pipeline(tmp_path, memory, ModelAnswers({"title": "Late note", "summary": "Sent late."}))
+
+    filed = await pipeline.capture_text(text="sent late", sender_mxid=MARGE, capture_id="$late",
+                                        bucket="family")
+
+    assert str(parse(memory.text(filed.vault_path))["date"]) == "2026-03-15"

@@ -29,13 +29,13 @@ import asyncio
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import date
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
 from loguru import logger
 
 from .note_topics import TOPICS_FIELD, TOPICS_RULE, tags_hint
+from stack import clock
 from stack.filing.clean_words import TIDY
 from .matching import (
     MAX_TITLE_LENGTH,
@@ -796,7 +796,7 @@ class Classifier:
             existing_tags=existing_tags or [],
             user_hint=user_hint,
             initial_classification=initial_classification,
-            today=date.today().isoformat(),
+            today=clock.today().isoformat(),
             extract_action_items=extract_action_items,
             current_list=current_list,
             lang=examples,
@@ -963,8 +963,7 @@ class Classifier:
         if not evidence:
             return ""
         if today is None:
-            from datetime import date
-            today = date.today().isoformat()
+            today = clock.today().isoformat()
         prompt = _build_synthesize_prompt(question, evidence, lang, today=today)
         try:
             raw = await self._llm.complete(
@@ -1141,8 +1140,7 @@ def _build_classify_prompt(*, ocr_text: str, person_names: list[str],
     # when neither is available — using it for reprocess would silently
     # shift the anchor to "today" and re-hallucinate dates.
     if date_filed is None:
-        import datetime as _dt
-        date_filed = _dt.date.today().isoformat()
+        date_filed = clock.today().isoformat()
 
     ex = _examples_for(lang)
 

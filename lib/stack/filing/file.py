@@ -43,7 +43,6 @@ written, because its sender is the mail bot.
 
 from __future__ import annotations
 
-import datetime as dt
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,6 +50,7 @@ from typing import Protocol
 
 from loguru import logger
 
+from .. import clock
 from ..cards.lookup import renamed_topic
 from ..cards.sources import Source, now
 from .capture import Capture, Refile, original_of
@@ -244,7 +244,7 @@ async def file(capture: Capture, policy: Policy, *, reader: Reader, writer: Writ
     if refile and refile.own_tags is not None:
         classification["tags"] = refile.own_tags.restored(tag_list(classification))
     tags = tag_list(classification)
-    captured_at = capture.captured_at or dt.date.today().isoformat()
+    captured_at = capture.captured_at or clock.today().isoformat()
 
     async def write(entity: str, tags: list[str]) -> Filed | NotFiled:
         return await _write(capture, policy, writer, refile, reading, classification,

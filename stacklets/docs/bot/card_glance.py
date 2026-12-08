@@ -57,6 +57,7 @@ import re
 from urllib.parse import urlsplit
 from typing import Callable
 
+from stack import clock
 from stack.card_render import render
 from stack.lists import action_item
 
@@ -118,7 +119,7 @@ def card_glance(
     """
     icon = TYPE_ICONS.get(card_type, _DEFAULT_ICON)
     heading = f"{icon} [{title}]({link})" if link else f"{icon} {title}"
-    today = today or _dt.date.today()
+    today = today or clock.today()
     return _joined([
         heading,
         _people_day_and_site(classification.get("persons"), captured_at, language, today,
