@@ -20,9 +20,11 @@ the short day.
 
 The fold holds the messages the note was filed from, as sent, drawn as the
 card page draws them (`memory_ui.entry`), without the photos and files that
-the entry shows already. The answer holds the newest ten (`entries`) on the
-first part only; older notes and bookmarks of the part the page shows stay
-rows.
+the entry shows already. A card with no text of its own (the AI read the
+messages and left them as written) shows those messages in place of the
+text and has no fold, because the fold would hold them twice. The answer
+holds the newest ten (`entries`) on the first part only; older notes and
+bookmarks of the part the page shows stay rows.
 
 A reply in the note's thread that came after the AI wrote the text is
 counted above the text: the text stays as written and the reply is under
@@ -97,17 +99,27 @@ def without_entries(answer: dict) -> dict:
 
 def _entry(e: dict, context: Context, media: Mapping[str, Mapping | None], names: Mapping[str, str],
            hint: str, own: bool) -> str:
+    """One entry in its frame: the text, the photos, the panels and the files.
+
+    A card with a text of its own shows that text, and the messages it was
+    made from wait in the fold. A card with none (the AI read the messages
+    and left them as written, or the note was filed as sent) shows those
+    messages in place, as the card's page does, and has no fold, because
+    the fold would hold them a second time."""
     w = words(context.language)
     parts = sections_of(_card_of(e))
     drawn = {"language": context.language, "media": media, "names": names}
     photos = draw([p for p in parts if p.kind in PHOTO_KINDS], **drawn)
     files = draw([p for p in parts if p.kind == "file"], **drawn)
     rest = [p for p in parts if p.kind not in PHOTO_KINDS and p.kind != "file"]
-    fold = (f'<details class="entry-messages"><summary class="show-messages">{escape(w["entry_show"])}'
-            f'</summary>{draw(rest, now=context.now, **drawn)}</details>' if rest else "")
     text, links = _text(e, names, context.language)
+    messages = draw(rest, now=context.now, **drawn)
+    bare = not text.strip()
+    in_place = messages if bare else ""
+    fold = (f'<details class="entry-messages"><summary class="show-messages">{escape(w["entry_show"])}'
+            f'</summary>{messages}</details>' if rest and not bare else "")
     shown = f'<div class="entry-photos">{photos}</div>' if photos else ""
-    body = (f'{_about(e, context)}{_later(e, w)}<div class="entry-text">{text}</div>'
+    body = (f'{_about(e, context)}{_later(e, w)}<div class="entry-text">{text}{in_place}</div>'
             f'{shown}{_panels(e, links, context)}{files}')
     return article(e["id"], head=_head(e, context, own, mark(hint) if ai_made(e) else ""),
                    title=e.get("title") or e["id"], body=body, foot=fold, card_label=w["entry_card"])
