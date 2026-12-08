@@ -5,23 +5,20 @@
     await scan.add_page(room_id, event, mxc_url, "IMG_0412.jpg")     # 👀 per page
     await scan.close(room_id, "@marge:simpson", "", reply_to, ctx=ctx, date_filed=None)
 
-A letter of three pages is three photos. A person types `(` or `scan`
-(with an optional caption), sends the pages, and types `)` or `fertig`.
-The archivist keeps the pages of each sender in memory, combines them
-into one PDF and files it as one document. One page is filed as it is;
-no page at all cancels the scan. Every caption on the way (the opener's,
-a page's, the closer's) is joined into the hint the classifier reads.
+A person types `(` or `scan` (with an optional caption), sends the pages
+as photos or files, and types `)` or `fertig`. The archivist keeps each
+sender's pages in memory, combines them into one PDF and files it as one
+document. One page is filed as it is. No page cancels the scan. The
+captions of the opener, the pages and the closer are joined into the hint
+the classifier reads.
 
-Only photos and files are pages. A line of text or a voice message sent
-during a scan is filed as it is outside the scan, as a note of its own,
-and `say_still_open` tells the person that the scan waits for `)`. A
-typed line counts as handed over on purpose while the scan is open, so
-even a short one is kept, but only in the room of the scan (the router
-asks `is_open_in`). In the Documents Room a line stays a search, as
-outside a scan.
+A line of text or a voice message sent during a scan is not a page. In the
+room of the scan it is filed as a note of its own, even a short one, and
+`say_still_open` tells the person that the scan waits for `)`. The router
+asks `is_open_in` for that. In the Documents Room a line stays a search.
 
-The sessions live in the process only: a restart in the middle of a
-scan loses its pages, and the person sends them again.
+The sessions live in the process only: a restart loses the pages of an
+open scan.
 """
 
 from __future__ import annotations
@@ -38,11 +35,7 @@ __all__ = ["ArchivistScan"]
 
 
 class ArchivistScan:
-    """The open scans, one per sender, and filing them as one document.
-
-        scan = ArchivistScan(bot, documents=documents)
-        scan.is_open("@marge:simpson")   # False until `(` opens one
-    """
+    """The open scans, one per sender, and filing them as one document."""
 
     def __init__(self, bot, *, documents):
         self._bot = bot
@@ -51,8 +44,7 @@ class ArchivistScan:
         self.sessions: dict[str, dict] = {}
 
     def is_open(self, sender: str) -> bool:
-        """Whether `sender` has a scan open; their next upload is a page,
-        and their next typed line is a note."""
+        """Whether `sender` has a scan open, in any room."""
         return sender in self.sessions
 
     async def open(self, room_id: str, sender: str, caption: str, reply_to: str) -> None:
@@ -62,23 +54,19 @@ class ArchivistScan:
         await self._bot._send(room_id, self._bot.t("scan_started", sender=sender_name), reply_to)
 
     def is_open_in(self, sender: str, room_id: str) -> bool:
-        """Whether `sender` has a scan open in `room_id`. A line counts for
-        a scan only in the room where the scan was opened; in any other
-        room it is read as if no scan were open."""
+        """Whether `sender` has a scan open in `room_id`, the room it was opened in."""
         session = self.sessions.get(sender)
         return session is not None and session["room_id"] == room_id
 
     async def say_still_open(self, room_id: str, reply_to: str) -> None:
-        """Say that the scan is still open, in reply to a message that was
-        filed beside it, so that the person knows `)` still ends it."""
+        """Reply to a line filed beside the scan: the scan waits for `)`."""
         await self._bot._send(room_id, self._bot.t("scan_still_open"), reply_to)
 
     async def close(
         self, room_id: str, sender: str, caption: str, reply_to: str,
         *, ctx: RoomContext, date_filed: str | None,
     ) -> None:
-        """Close `sender`'s scan with the closer's `caption` and file it;
-        without an open scan, say that none is open."""
+        """File `sender`'s scan, or say that none is open."""
         if sender not in self.sessions:
             await self._bot._send(room_id, self._bot.t("no_active_scan"), reply_to)
             return
@@ -93,6 +81,7 @@ class ArchivistScan:
         self, room_id: str, event, url: str, raw_filename: str,
         caption: str = "",
     ):
+        """Add the photo or file at `url` as the next page of the sender's scan."""
         reply_to = event.event_id
         try:
             file_data = await self._bot._download_media(url)
@@ -108,9 +97,7 @@ class ArchivistScan:
         session["files"].append((raw_filename, file_data))
         if caption:
             session["caption"] = join_captions(session.get("caption", ""), caption)
-        # 👀 on the page instead of a "Page N received." line — the
-        # batch can run several pages deep, so a reaction per page keeps
-        # the timeline clean; the scan-complete reply is the closure.
+        # A reaction per page instead of a reply keeps the timeline short.
         await self._bot._react(room_id, reply_to, EYES)
 
 
@@ -127,8 +114,7 @@ class ArchivistScan:
         files = session["files"]
         caption = session.get("caption", "").strip()
 
-        # Nothing accumulated -- the user opened a session and closed it
-        # without sending anything. Treat as cancelled, same as today.
+        # Opened and closed with no page.
         if not files:
             await self._bot._send(room_id, self._bot.t("scan_cancelled"), reply_to)
             return
@@ -155,8 +141,8 @@ class ArchivistScan:
         self, room_id: str, sender: str, files: list[tuple[str, bytes]],
         reply_to: str | None,
     ) -> tuple[str, str, bytes] | None:
-        """The pages as one PDF with its file and display name, or None
-        after saying in the chat why they could not be combined."""
+        """The pages as one PDF with its file and display name, or None after
+        telling the room why they could not be combined."""
         page_count = len(files)
         await self._bot._send(
             room_id,
@@ -178,7 +164,6 @@ class ArchivistScan:
 
 
 def _combine_images_to_pdf(files: list[tuple[str, bytes]]) -> bytes:
-    """Combine multiple image files into a single multi-page PDF."""
     images = []
     for _, data in files:
         img = Image.open(io.BytesIO(data))

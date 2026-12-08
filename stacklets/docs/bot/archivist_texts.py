@@ -5,18 +5,10 @@
     t("de", "scan_started", sender="Marge")   # the German "scan started" line
     "hilfe" in HELP_COMMANDS                   # True
 
-The archivist answers in the stack's language. Every sentence it posts is
-a key in `messages/archivist.yml`, one table per language, so English and
-German stay in step and a missing German key falls back to the English
-one instead of failing a reply. The commands people type (`help`, `(`,
-`fertig`) are words too, so they live here beside the replies.
-
-`language_option` builds the `!config language` entry, because its
-description names the household language in each language the bot can
-speak.
-
-Every collaborator of the archivist (rooms, captures, documents, ...)
-renders through `t`, usually via the bot's `t` bound to its language.
+Every sentence the archivist posts is a key in `messages/archivist.yml`,
+one table per language. A missing German key falls back to the English one,
+so a reply never fails on a missing translation. The words people type
+(`help`, `(`, `fertig`) live here beside the replies.
 """
 
 from pathlib import Path
@@ -50,8 +42,7 @@ def t(lang: str, key: str, **kwargs) -> str:
     """The message `key` in `lang`, filled with `kwargs`.
 
     Falls back to English when the language or the key is missing, and to
-    the key itself when English lacks it too, so a reply never fails on a
-    missing translation.
+    the key itself when English lacks it too.
 
         t("en", "no_active_scan")   # the English "no scan is open" line
     """
@@ -65,7 +56,6 @@ def t(lang: str, key: str, **kwargs) -> str:
 def entries_option() -> dict:
     """The `!config entries` entry: `single` files each message of a topic
     room at once, `grouped` files what a person sends in a row as one entry.
-    `single` is the default for every room.
 
         entries_option()["default"]   # "single"
     """
@@ -76,15 +66,13 @@ def entries_option() -> dict:
 
 def language_option(household: str) -> dict:
     """The `!config language` entry: the household language by default,
-    any listed language, or the language of the source. Each meaning is
-    a table by language (`stack.bot.microbot.in_language`), so the
-    `!config` view speaks the stack's language.
+    any listed language, or the language of the source. Each description is
+    a table by language (`stack.bot.microbot.in_language`).
 
         language_option("de")["default"]   # DEFAULT_LANGUAGE
     """
     def name(code: str, lang: str) -> str:
-        # A language's own table may name the languages (`language_names`);
-        # otherwise the English name.
+        # A language's table may name languages in `language_names`; else English.
         return MESSAGES[lang].get("language_names", {}).get(code, language_name(code))
 
     describe = {

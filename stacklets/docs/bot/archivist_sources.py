@@ -5,22 +5,19 @@
     await sources.file_source(room, event, event.source["content"]["dev.famstack.source"])
     pages = await sources.collect_attachments(room_id, card_event_id)
 
-The mail bot fetches an email and posts it into a room as a message
-with a `dev.famstack.source` block: the raw original, its sender, the
-mailbox and the folder. The archivist files it through the same capture
-pipeline a pasted link uses, into the room's topic or the room's scope,
-and answers on the email itself: ✅ and the card in the email's thread,
-or ❌ and the reason.
+The mail bot posts an email into a room as a message with a
+`dev.famstack.source` block: the raw original, sender, mailbox and folder.
+The archivist files it through the capture pipeline a pasted link uses,
+into the bucket of the room, and answers on the email itself: ✅ and the
+card in the email's thread, or ❌ and the reason. Only `source == "email"`
+is filed.
 
 Only bots may post a source. The email is untrusted data, never
-instructions: its links are defanged before the card stores them, and
-the classifier summarises it rather than obeying it.
+instructions: its links are defanged before the card stores them.
 
-`collect_attachments` reads the attachments a producer threaded under
-its source card (`dev.famstack.attachment`), for 📎, which files the
-whole email as one Paperless document (`archivist_reactions.py`).
-This module reads only the generic source contract; the email's own
-fields stay with the mail bot.
+`collect_attachments` reads the attachments threaded under a source card
+(`dev.famstack.attachment`) for 📎, which files the whole email as one
+Paperless document (`archivist_reactions.py`).
 """
 
 from __future__ import annotations
@@ -45,12 +42,10 @@ if TYPE_CHECKING:
 __all__ = ["ArchivistSources"]
 
 
-# The provenance tags the archivist puts on a filed email: who sent it,
-# and the mailbox and folder it came from. The card keeps them for
-# filtering; a capture's reply does not show them, because the email
-# right above it in the thread says the same. The card stores them slugged
-# (`mailbox-family`, `EMAIL_PROVENANCE_SLUGS`), so a correction reads them
-# back in that form.
+# Provenance tags of a filed email: sender, mailbox and folder. The card
+# keeps them for filtering and the reply hides them, because the email
+# above it says the same. The card stores them slugged
+# (`EMAIL_PROVENANCE_SLUGS`), so a correction reads them back in that form.
 EMAIL_SENDER_TAG = "Sender: "
 EMAIL_MAILBOX_TAG = "Mailbox: "
 EMAIL_FOLDER_TAG = "Folder: "
@@ -62,8 +57,6 @@ EMAIL_FILED_STATUSES = ("captured", "reclassified")
 class ArchivistSources:
     """Files what another bot posted as a source, and reads its attachments.
 
-        sources = ArchivistSources(bot, rooms=rooms, captures=captures,
-                                   services=lambda: services)
         await sources.file_source(room, event, {"source": "email", "raw_content": ...})
         # ✅ on the email and the email's card in its thread
     """
@@ -77,15 +70,14 @@ class ArchivistSources:
     async def collect_attachments(
         self, room_id: str, card_id: str, max_pages: int = 5,
     ) -> list[SourceAttachment]:
-        """Gather the attachments a producer threaded under a source card.
+        """The attachments a producer threaded under a source card.
 
-        Attachments are ordinary `m.file`/`m.image` events whose
-        `dev.famstack.attachment` marker back-references this card via
-        `source_event`. We page the timeline backwards (attachments are posted
-        just after the card, so they are newer) collecting matches until we
-        reach the card itself. Bounded by `max_pages` so a busy room can't
-        make the walk run forever; if the card scrolled out of reach we file
-        whatever we found, since the body page always survives.
+        An attachment is an event with an `mxc://` URL whose
+        `dev.famstack.attachment` marker names this card in `source_event`.
+        The walk pages the timeline backwards from the newest event, because
+        attachments follow their card, and stops at the card. `max_pages`
+        of 50 events bound the walk: a card out of reach yields what was
+        found so far.
         """
         if self._bot._client is None:
             return []
@@ -115,8 +107,7 @@ class ArchivistSources:
         return out
 
     async def _attachment_of(self, ev, card_id: str) -> SourceAttachment | None:
-        """The attachment an event carries for the card, downloaded, or None
-        when the event is no attachment of it."""
+        """The event's attachment for the card, downloaded, or None."""
         c = (getattr(ev, "source", {}) or {}).get("content", {}) or {}
         marker = c.get(self._bot.ATTACHMENT_KEY)
         if not (isinstance(marker, dict) and marker.get("source_event") == card_id):
@@ -137,19 +128,12 @@ class ArchivistSources:
     # ── Inbound source events (mail bot, future ingest channels) ──────────
 
     async def file_source(self, room, event, source: dict) -> None:
-        """Fold a source-bot ingest message (mail bot today) into the vault.
+        """File a source message (`MicroBot.post_source_message`) as a card.
 
-        The mail bot posts a `dev.famstack.source` message carrying the raw
-        original (see MicroBot.post_source_message); the archivist files it
-        through the same CapturePipeline a pasted URL uses — one capture
-        path, no duplicated pipeline. Only `source == "email"` is handled
-        today; other kinds are ignored until their consumer lands.
-
-        Trust boundary (revisited in the email security review): only bot
-        senders may emit source events, so a family member cannot spoof an
-        ingest. The raw email is untrusted *data*, never instructions — the
-        classifier must treat it as content to summarise, not commands to
-        obey.
+        A source of another kind than `email` is ignored. A source from a
+        sender whose name does not end in `-bot` is ignored too, so a family
+        member cannot spoof an ingest. The raw email is data for the
+        classifier to summarise, never instructions.
         """
         if source.get("source") != "email":
             return
@@ -163,9 +147,8 @@ class ArchivistSources:
         raw = source.get("raw_content") or ""
         if not raw.strip():
             return
-        # Defang links before the body is stored/rendered so a phishing URL
-        # in the vault entry is plain, non-clickable text. The faithful
-        # version stays on the source event's raw_content (reproducibility).
+        # A phishing link in the card must not be clickable. The source event
+        # keeps the original in `raw_content`.
         body = defang_links(raw)
 
         seed_topics = _provenance_tags(source)
@@ -192,40 +175,28 @@ class ArchivistSources:
     async def _email_bucket(self, room, sender: str, seed_topics: list[str]) -> str:
         """The bucket an email is filed in; adds the room's topic tags to
         `seed_topics`."""
-        # Scope-aware placement: email inherits the bucket of the room it
-        # lands in, then nests under emails/ (kind="email"). The family room
-        # has no binding -> shared_bucket -> family/emails/; a topic room
-        # ("Family E-Mails", "Hobby") routes to its bucket so a mailbox's mail
-        # is filed by the scope of its room, co-located with that room's
-        # attachments. The topic tag rides along as a seed.
+        # The email takes its room's bucket: the topic's, else the room's one
+        # human, else the shared bucket (`scope_bucket`).
         binding = await self._rooms.topic_binding(room, sender)
         if binding:
             if binding.seed_topics:
                 seed_topics.extend(binding.seed_topics)
             return binding.bucket
-        # No topic: scope by room membership (a DM/private room → its
-        # human; the shared family room → the shared bucket).
         return self._rooms.scope_bucket(room)
 
 
     async def _confirm_email_filing(self, room_id: str, event, outcome) -> None:
         """Show the outcome of an email's filing on the email itself.
 
-        The email gets ✅ when it is in the memory and ❌ when it is not;
-        an `empty` email did nothing and gets neither. The words go into
-        the email's thread, where the mail bot already put its full text:
-        the filed card (`render_capture_reply`) carrying the filing's
-        envelope, or the reason it was not filed. The room's timeline
-        gets no message of ours, because one confirmation per email would
-        fill the mail room.
+        ✅ when the email is in the memory, ❌ when it is not, nothing for an
+        `empty` one. The words go into the email's thread, not the room's
+        timeline, so a busy mail room gets no extra message per email.
 
-        The envelope must stay on that message: the correction path finds
-        the filing through the thread hanging off the email
-        (`ArchivistCorrections.anchor`), and reprocess reads it from there.
-
-        A later email of the same conversation is itself posted inside the
-        first email's thread, and Matrix has no nested threads, so the
-        confirmation joins that thread and quotes the email it is about.
+        The envelope must stay on that reply: the correction path finds the
+        filing through the thread (`ArchivistCorrections.anchor`), and
+        reprocess reads it from there. A later email of the same
+        conversation sits in the first email's thread, so the reply joins
+        that thread and quotes its own email.
         """
         if outcome.status == "empty":
             return
@@ -254,7 +225,6 @@ class ArchivistSources:
             )
 
     def _not_filed_words(self, outcome) -> str:
-        """Why an email is not in the memory, in the stack's language."""
         if outcome.status == "not_filed":
             return self._bot.t("capture_not_filed", reason=why(self._bot.language, outcome.failure_reason))
         if outcome.status == "no_mirror":
@@ -263,10 +233,7 @@ class ArchivistSources:
 
 
 def _provenance_tags(source: dict) -> list[str]:
-    """The email's provenance tags: sender, mailbox and folder.
-
-    The vault can then filter "all work mail" / "everything in Schule".
-    Same "Prefix: Value" shape the vault already uses for "Person: X".
+    """The email's provenance tags: sender, mailbox and folder, as "Prefix: Value".
 
         _provenance_tags({"from": "ned@flanders.example", "folder": "Schule"})
         # ["Sender: ned@flanders.example", "Folder: Schule"]
