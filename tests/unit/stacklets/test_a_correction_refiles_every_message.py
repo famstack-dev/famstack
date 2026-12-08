@@ -219,6 +219,26 @@ async def test_a_clean_version_of_2100_characters_is_still_a_clean_version_after
     assert "> [!summary]" not in text.split("## Sources", 1)[0]
 
 
+FLIGHT = "The second kite flight is on Saturday at the park, and Bart brings the long tail."
+
+
+@pytest.mark.parametrize("reply", ["it was actually on sunday", "it was actually on Sunday"])
+async def test_a_correction_written_in_lower_case_changes_the_text(room, memory, reply):
+    """Given Marge's note that says "Saturday", when Marge replies "it was actually on sunday" (or
+    "Sunday"), and the model answers a text with "Sunday", then the card's text says "Sunday" and
+    the words stay below as sent."""
+    notice = await room.has_a_note_of(FLIGHT)
+    path, _, _ = the_card_of(room, memory, notice)
+    room.model.corrections.append({"clean": FLIGHT.replace("Saturday", "Sunday")})
+
+    await room.says(MARGE, reply, event_id="$fix", thread="$first")
+
+    _, _, text = the_card_of(room, memory, room.notices()[-1])
+    shown, below = text.split("## Sources", 1)
+    assert "on Sunday at the park" in shown
+    assert "on Saturday at the park" in below
+
+
 # ── A change lands while the model answers ────────────────────────────
 
 async def test_a_keyword_lisa_added_before_marges_reply_stays(room, memory):

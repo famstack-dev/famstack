@@ -194,3 +194,25 @@ class TestAPastedTextKeepsItsHeadings:
     def test_a_rebuild_with_a_new_heading_is_refused(self):
         clean, why = kept_rebuilt(PASTED, "### Other\n\nWe leave on Friday.", events="x")
         assert clean == "" and why
+
+
+def test_a_correction_in_lower_case_excuses_the_name_it_replaces():
+    """"it was on sunday" replaces "Saturday", in the first filing's rule and in a rebuild."""
+    words = "The flight is on Saturday at the park."
+    clean = "The flight is on Sunday at the park."
+    assert kept(words, clean, corrections="it was actually on sunday")[1] == ""
+    assert kept_rebuilt(words, clean, events="it was actually on sunday")[1] == ""
+
+
+def test_a_lost_name_with_no_correction_naming_anyone_is_still_refused():
+    words = "Ask Homer about the flight on Saturday."
+    assert kept_rebuilt(words, "Ask about the flight.", events="it was on sunday")[1] == "lost Homer; lost Saturday"
+    assert kept(words, "Ask about the flight.", corrections="x")[1] == "lost Homer; lost Saturday"
+
+
+def test_a_word_that_only_opens_a_sentence_is_no_new_name_to_excuse_a_lost_one():
+    """A correction with no names, and a text that opens a sentence with a word it holds."""
+    words = "Ask Homer about the flight on Saturday."
+    clean = "We leave at 5. Ask about the flight on Saturday."
+    assert kept_rebuilt(words, clean, events="we leave at 5")[1] == "lost Homer"
+    assert kept(words, clean, corrections="we leave at 5")[1] == "lost Homer"
