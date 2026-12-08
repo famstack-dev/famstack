@@ -30,6 +30,8 @@ from .conftest import tools_server
 from .test_memory_graph_pages import opens, phone, sections
 
 OWN, SHARED, EMPTY = "topic-stream", "topic-shared", "topic-hollow"
+REPEATS, TIMER = "topic-repeats", "https://kites.example/timer"
+CAPTION = "Sail cut out on the kitchen table."
 BINDING, SOLO = "https://quilts.example/binding", "https://quilts.example/solo"
 FILED = "2026-09-04T10:00:00Z"
 AI = {"at": "2026-09-04T10:30:00Z", "model": "qwen3", "prompt_template": "abc123"}
@@ -88,6 +90,15 @@ def _files() -> dict[str, str]:
     files |= _note("family/shared", "awning", "Awning", "2026-09-04", "The awning needs a new strap.",
                    ["The awning needs a new strap."], ["text"])
     files |= _topic("marge/hollow", EMPTY, "Nothing yet")
+    # A group whose tidied text repeats its photo's caption and holds the address of its link panel.
+    files |= _topic("marge/repeats", REPEATS, "Kite building")
+    files |= _note("marge/repeats", "sail", "Sail", "2026-09-04",
+                   f"{CAPTION} Then the long seam.\n\nDrip line with a timer like this: {TIMER}\n\n"
+                   f"Seen at https://kites.example/other too. The sail is {CAPTION[:-1]} today. "
+                   f"The spare timer is {TIMER}-2.",
+                   [f"![[/media/{VISIT_PHOTOS[0]}]]\n> {CAPTION}", f"Drip line with a timer like this: {TIMER}"],
+                   ["image", "text"])
+    files |= _bookmark("marge/repeats", "timer", "Timer guide", "2026-09-04", TIMER, "$g1")
     return files
 
 
@@ -336,3 +347,34 @@ def test_a_topic_with_no_card_shows_the_empty_state(tools):
     assert page.attributes("entry", "data-entry") == []
     assert "entries" not in sections(page)
     assert page.texts("title") == ["Nothing yet"]
+
+
+# ── Repeats ───────────────────────────────────────────────────────────────
+
+def test_a_caption_and_a_link_show_once_in_an_entry(tools):
+    """Given a tidied text that holds the photo's caption and the address of
+    a link panel, then the caption shows once, under the photo, and the
+    address shows once, in the panel; the words around them stay."""
+    html = inside(marge(tools, REPEATS), "note-sail")
+
+    assert html.count(CAPTION) == 1 and html.index(CAPTION) > html.index('class="entry-photos"')
+    assert html.count(TIMER) - html.count(f"{TIMER}-2") == 1
+    assert html.index(f'{TIMER}"') > html.index('class="entry-photos"')
+    assert "Drip line with a timer like this" in html and "Then the long seam." in html
+
+
+def test_an_address_without_a_panel_and_part_of_a_sentence_stay_in_the_text(tools):
+    """Edge: an address with no panel stays in the text, and so does a caption
+    that is only part of a longer sentence."""
+    html = inside(marge(tools, REPEATS), "note-sail")
+
+    assert "https://kites.example/other" in html
+    assert "The sail is Sail cut out on the kitchen table today." in html
+
+
+def test_an_address_that_starts_with_a_panel_address_stays_whole(tools):
+    """Edge: a panel's address that is the start of a longer address in the
+    text takes nothing from the longer one."""
+    html = inside(marge(tools, REPEATS), "note-sail")
+
+    assert f"The spare timer is {TIMER}-2." in html
