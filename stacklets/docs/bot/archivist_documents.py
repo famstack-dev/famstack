@@ -12,6 +12,7 @@ Paperless, waits for the OCR, classifies, files the result into the memory
 and returns a `FilingOutcome`. This module maps the outcome to the answer
 in the room:
 
+    password_protected               ❌ and one line
     upload_failed / ocr_failed       ❌ and one line
     duplicate                        ✅ and a link to the document on file
     filed_no_details                 ✅ and the link
@@ -142,9 +143,9 @@ class ArchivistDocuments:
         filed summary. It depends on chat-only inputs (`openai_url`, the
         translator), so it lives here and not in the pipeline.
         """
-        # ❌ when nothing was filed (upload or OCR failed), ✅ otherwise,
+        # ❌ when nothing was filed (a locked PDF, upload or OCR failed), ✅ otherwise,
         # also for a partial classification or a duplicate.
-        if o.status in ("upload_failed", "ocr_failed"):
+        if o.status in ("password_protected", "upload_failed", "ocr_failed"):
             await self._bot._react(room_id, reply_to, CROSS)
         else:
             await self._bot._react(room_id, reply_to, CHECK)
@@ -160,6 +161,8 @@ class ArchivistDocuments:
 
     async def _terminal_reply(self, o: FilingOutcome) -> str:
         """The one line for a filing that stopped before classification."""
+        if o.status == "password_protected":
+            return self._bot.t("password_protected", name=o.display_name)
         if o.status == "upload_failed":
             return self._bot.t("upload_failed", name=o.display_name)
         if o.status == "duplicate":

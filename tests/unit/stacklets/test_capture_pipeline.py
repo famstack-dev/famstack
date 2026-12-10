@@ -389,6 +389,32 @@ class TestCaptureBinaryFailures:
     shape failed, so the reply layer can word the error correctly."""
 
     @pytest.mark.asyncio
+    async def test_a_password_protected_pdf_returns_a_binary_failure(self):
+        """Given a locked PDF, when capture cannot render it, it returns
+        the file-shaped failure instead of raising."""
+        import io
+
+        from pypdf import PdfWriter
+
+        writer = PdfWriter()
+        writer.add_blank_page(width=300, height=400)
+        writer.encrypt("secret", owner_password="owner")
+        pdf = io.BytesIO()
+        writer.write(pdf)
+
+        mirror = FakeMirror()
+        pipe = _pipeline(mirror=mirror)
+        out = await pipe.capture_binary(
+            file_data=pdf.getvalue(), mime="application/pdf",
+            filename="locked.pdf", source_uri="mxc://server/locked",
+            sender_mxid="@homer:s",
+        )
+
+        assert out.status == "extract_failed"
+        assert out.failure_reason == "binary"
+        assert mirror.captures == []
+
+    @pytest.mark.asyncio
     async def test_unreadable_binary_returns_binary_failure_reason(self):
         """A mime the binary path can't extract (e.g. an unsupported
         video format) returns failure_reason='binary' so the user gets

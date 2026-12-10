@@ -62,16 +62,36 @@ def has_text_layer(pdf_bytes: bytes) -> bool:
         True if at least one of the first three pages has extractable text.
     """
     try:
-        reader = PdfReader(io.BytesIO(pdf_bytes))
+        pages = PdfReader(io.BytesIO(pdf_bytes)).pages[:3]
     except Exception:
         return False
-    for page in reader.pages[:3]:
+    for page in pages:
         try:
             if page.extract_text().strip():
                 return True
         except Exception:
             continue
     return False
+
+
+def is_password_protected(pdf_bytes: bytes) -> bool:
+    """Does this PDF open only with a password?
+
+    A PDF encrypted with an empty user password (permission flags only)
+    opens in every viewer, so it does not count. A file pypdf cannot
+    parse at all is left for Paperless to judge.
+
+    Args:
+        pdf_bytes: Raw PDF file bytes.
+
+    Returns:
+        True if the PDF is encrypted and the empty password does not open it.
+    """
+    try:
+        reader = PdfReader(io.BytesIO(pdf_bytes))
+        return reader.is_encrypted and not reader.decrypt("")
+    except Exception:
+        return False
 
 
 def has_ocr_text_layer(pdf_bytes: bytes) -> bool:

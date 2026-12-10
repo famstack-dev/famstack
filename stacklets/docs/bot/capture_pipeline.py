@@ -673,8 +673,9 @@ class CapturePipeline:
             # vision budget; partial coverage beats nothing.
             cap = self.vision_max_pdf_pages
             rendered = render_pages(file_data)
-            for png in rendered[:cap]:
-                images.append(ImageAttachment(data=png, mime="image/png"))
+            if rendered is not None:
+                for png in rendered[:cap]:
+                    images.append(ImageAttachment(data=png, mime="image/png"))
 
         if not images and not text_body:
             return (None, [], "bookmark")
