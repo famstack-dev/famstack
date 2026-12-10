@@ -71,6 +71,7 @@ from .sources import (
     new_id,
     read_sidecar,
     sidecar_path,
+    sums_up,
 )
 
 # How the sources a version holds are read: its card's text and its
@@ -184,14 +185,14 @@ def history_of(versions: Sequence[Version], *, read_sources: SourcesReader) -> C
             continue
         if not after.by_hand:
             continue
-        changes = changes_between(interpretation_of(before.card), interpretation_of(after.card))
+        changes = changes_between(_shown(before), _shown(after))
         if changes:
             edits.append(TextEdit(after.author, after.at, changes))
             first = n if first is None else first
         ops += ops_between(_fields(before.card), _fields(after.card), person=after.author,
                            at=after.at, skip=MACHINE_FIELDS)
     start = versions[first - 1] if first else (versions[-1] if versions else None)
-    return CardHistory(prior=_clean(start.card) if start else "", edits=tuple(edits),
+    return CardHistory(prior=_clean(start) if start else "", edits=tuple(edits),
                        ops=tuple(ops), quotes_as_sent=tuple(as_sent.items()),
                        quote_edits=tuple(notes))
 
@@ -228,10 +229,17 @@ def _sources_by_id(version: Version, read_sources: SourcesReader) -> dict[str, S
     return {s.id: s for s in sources if s.id != UNKNOWN}
 
 
-def _clean(card: str) -> str:
+def _clean(version: Version) -> str:
     """The clean version a card shows; "" for a summary callout or nothing."""
-    text = interpretation_of(card)
+    text = _shown(version)
     return "" if text.startswith(">") else text
+
+
+def _shown(version: Version) -> str:
+    """What a version's card shows as its interpretation. A briefing that
+    sums up a group after its clean version is never part of it, also when
+    the clean version is empty (`sums_up`)."""
+    return interpretation_of(version.card, summed_up=sums_up(read_sidecar(version.sidecar)))
 
 
 def _fields(card: str) -> dict:

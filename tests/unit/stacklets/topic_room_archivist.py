@@ -22,7 +22,7 @@ What is it?
 What stands in?
     | Stand-in | For                 | What a test reads from it                      |
     |----------|---------------------|------------------------------------------------|
-    | `Model`  | the classifier      | whether to-dos were asked for, the link hints  |
+    | `Model`  | the classifier      | to-dos asked for, link hints, texts it read    |
     | `Pages`  | the web             | the links fetched, each its own page           |
     | `Matrix` | the Matrix client   | the rooms, the binding events, reaction events |
     | `Chat`   | the bot's chat port | the replies, the reactions, the downloads      |
@@ -106,24 +106,53 @@ class Model:
 
     `asked_for_items` holds, for each answer, whether the pipeline asked
     for to-dos. `hints` holds the words sent with each link. `tidied` holds
-    the text of each capture it was asked to write a clean version of."""
+    the text of each capture it was asked to write a clean version of, and
+    `read` the text of each one it was asked to sum up. With `facts` on, a
+    summing up answers each sentence that holds a number as a fact, as a
+    model lists the dates and prices of a flyer. With `cleans` on, a clean
+    version is the words after "Noted: ", a tidying the card shows. `summary` is the summary it writes.
+    `shown` holds, for each answer, whether the model was shown images. With
+    `silent` on, a summing up gets no answer, as from a model that failed.
+    `conversations` holds each card conversation of a correction, which
+    answers the card's clean version with each event below it."""
 
     def __init__(self):
         self.asked_for_items: list[bool] = []
         self.hints: list[str | None] = []
         self.tidied: list[str] = []
+        self.read: list[str] = []
+        self.facts = False
+        self.cleans = False
+        self.summary = "s"
+        self.conversations: list[list[dict]] = []
+        self.shown: list[bool] = []
+        self.silent = False
 
     async def classify_capture(self, *, text, extract_action_items=False, user_hint=None,
-                               clean_words=False, **_):
+                               clean_words=False, images=None, **_):
         self.hints.append(user_hint)
-        if clean_words:
-            self.tidied.append(text)
+        self.shown.append(bool(images))
+        (self.tidied if clean_words else self.read).append(text)
         self.asked_for_items.append(extract_action_items)
-        answer = {"title": text.strip().split("\n")[0][:40] or "Capture", "summary": "s",
-                  "tags": [], "persons": []}
+        if self.silent and not clean_words:
+            return {}
+        # The classifier names the prompt that made each answer.
+        answer = {"title": text.strip().split("\n")[0][:40] or "Capture", "summary": self.summary,
+                  "tags": [], "persons": [], "prompt_template": "capture"}
+        if self.cleans and clean_words:
+            answer["clean"] = f"Noted: {text}"
+        if self.facts and not clean_words:
+            answer["facts"] = [s.strip() for s in re.split(r"(?<=\.)\s+|\n+", text)
+                               if re.search(r"\d", s)]
         if extract_action_items:
             answer["action_items"] = ["Buy storm straps for the awning"]
         return answer
+
+    async def correct_card(self, messages, *, text, todos=False):
+        self.conversations.append(messages)
+        card = json.loads(messages[2]["content"])
+        events = [m["content"] for m in messages[3:-1]]
+        return {"clean": "\n\n".join([card.get("clean") or "", *events]).strip()} if text else {}
 
 
 class Pages:

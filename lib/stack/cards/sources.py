@@ -19,7 +19,9 @@ each source came from and how the card was made. Quote n belongs to
 `made.conversation_template` joins `prompt_template` when a refile worked
 in corrections or edits. It is the hash of the card conversation that did
 this (ADR-018 §7). A card that an earlier version refiled can hold
-`made.correction_template` instead.
+`made.correction_template` instead. `made.summary_template` names the
+prompt that summed up a group with a photo or a file. It also marks the
+note: its briefing follows the clean version (`sums_up`).
 
 A refile reads the sources and never the summary (`sources_of`,
 `words_of`, `corrections_of`). A card that shows a note's sources shows
@@ -46,6 +48,9 @@ SOURCES_HEADING = "## Sources"
 # The links a note lists to read sit between its text and its sources
 # (`stack.cards.to_read`).
 TO_READ_HEADING = "## To read"
+# The briefing a note card shows: a summary and facts, the model's own words
+# (`stack.briefing`).
+BRIEFING_CALLOUT = "> [!summary]"
 ORIGINAL, REPLY, NOTE = "original", "reply", "note"
 UNKNOWN = "unknown"
 
@@ -208,22 +213,53 @@ def has_sources(card_text: str) -> bool:
     return SOURCES_HEADING in card_text.split("\n")
 
 
-def interpretation_of(card_text: str) -> str:
+def interpretation_of(card_text: str, *, summed_up: bool = False) -> str:
     """What a note's card says it is about, without its title, meta block,
     links to read and sources: the clean version, or the briefing callout
-    as written."""
+    as written. A briefing that follows a clean version (a group with a
+    photo or a file) is not part of it: the clean version is the person's
+    words, and the briefing is the model's (`briefing_after`). With
+    ``summed_up`` (`sums_up`) a briefing is never the interpretation: the
+    clean version before it is "" when the words needed no tidying."""
+    return _interpretation(card_text, summed_up)[0]
+
+
+def briefing_after(card_text: str, *, summed_up: bool = False) -> str:
+    """The briefing callout that follows a note's clean version, as written; "" for none.
+
+    ``summed_up`` says the card's briefing sums up a group after its clean
+    version (`sums_up`), so it is one also when the clean version is empty.
+
+        briefing_after(card)   # '> [!summary]\n> The festival is on 14 March.'
+    """
+    return _interpretation(card_text, summed_up)[1]
+
+
+def sums_up(sidecar: dict) -> bool:
+    """Whether the note's briefing sums up a group with a photo or a file
+    after the clean version of the person's words: its sidecar's `made`
+    names the prompt that summed it up (`summary_template`)."""
+    return "summary_template" in (sidecar.get("made") or {})
+
+
+def _interpretation(card_text: str, summed_up: bool) -> tuple[str, str]:
+    """A note card's interpretation split into what `interpretation_of`
+    and `briefing_after` return."""
     lines = card_text.split("\n")
     if card_text.startswith("---\n") and "---" in lines[1:]:
         lines = lines[lines.index("---", 1) + 1:]
-    kept, started = [], False
+    kept, briefing, started = [], [], False
     for line in lines:
         if line in (SOURCES_HEADING, TO_READ_HEADING):
             break
         if not started and (not line.strip() or line.startswith("# ") or line.startswith("> **")):
             continue
+        if (started or summed_up) and not briefing and line.strip() == BRIEFING_CALLOUT:
+            briefing.append(line)
+            continue
         started = True
-        kept.append(line)
-    return "\n".join(kept).strip()
+        (briefing if briefing else kept).append(line)
+    return "\n".join(kept).strip(), "\n".join(briefing).strip()
 
 
 # ── The sidecar ───────────────────────────────────────────────────────

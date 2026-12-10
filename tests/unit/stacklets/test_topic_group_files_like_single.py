@@ -20,6 +20,9 @@ from __future__ import annotations
 import re
 
 from stack.bot import voice
+from stack.briefing import read_briefing
+from stack.cards.sources import read_sidecar, sums_up
+from tests.archivist_chat import a_pdf
 from tests.unit.stacklets.topic_room_archivist import (  # noqa: F401  (fixtures)
     ALONE, BLUE, BORDER, MARGE, MINUTE, QUILT, QUILT_NOTES, T0, archivist, bots, files_in, join,
     memory, photo, said,
@@ -136,12 +139,14 @@ async def test_a_group_with_a_photo_holds_the_clean_version_of_its_words(archivi
 
 async def test_a_group_with_a_file_keeps_the_text_of_the_file_out_of_the_clean_version(archivist, memory):
     """AC1: given two texts and a file with a caption, then the clean version
-    is of the texts and the caption, which the person wrote: what the file
-    holds is described by the summary, not tidied."""
+    is of the two texts alone. What the file holds is not the person's
+    words, and its caption is read with it: the summary of the whole
+    group holds both."""
     room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
     await send_group(archivist, room, BLUE, file_event("text/plain", "$f1", "The pattern"), BORDER)
 
-    assert archivist.model.tidied == [f"{BLUE}\n\nThe pattern\n\n{BORDER}"]
+    assert archivist.model.tidied == [f"{BLUE}\n\n{BORDER}"]
+    assert "The pattern" in archivist.model.read[0]
 
 
 async def test_a_group_with_a_link_holds_the_clean_version_of_its_words(archivist, memory):
@@ -178,3 +183,154 @@ async def test_a_group_whose_words_pass_the_limit_keeps_the_summary(archivist, m
     await send_group(archivist, room, photo("$p1", MARGE, T0), "a" * (CLEAN_LIMIT + 1))
 
     assert archivist.model.tidied == []
+
+
+# ── A summary and facts of the whole group, after the clean version ───────
+
+KITE = "kite festival in march, we should enter the sled kite"
+FLYER = ("Springfield Kite Festival on Saturday 14 March 2027. 5 dollars per kite. "
+         "Registration closes 7 March with Ned Flanders. 40 dollar voucher for the best kite.")
+
+
+def pdf_event(event_id: str, ts: int):
+    """A PDF upload at `ts` with no caption."""
+    event = photo(event_id, MARGE, ts)
+    event.source["content"].update({"msgtype": "m.file", "filename": "flyer.pdf", "body": "flyer.pdf",
+                                    "info": {"mimetype": "application/pdf"}})
+    return event
+
+
+async def flyer(_url):
+    """The flyer's bytes, as the homeserver hands the upload over."""
+    return a_pdf(FLYER)
+
+
+async def test_a_group_with_a_flyer_holds_the_dates_of_the_flyer(archivist, memory):
+    """AC2, the probe: given Marge's words about the kite festival and the
+    festival's flyer as a PDF, when she closes the group, then the card
+    holds the facts of the flyer, the festival's date and the registration
+    deadline, and the model read the flyer when it chose tags and people."""
+    archivist.model.facts = True
+    archivist._download_media = flyer
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await send_group(archivist, room, KITE, pdf_event("$f1", T0 + MINUTE))
+
+    [path] = files_in(memory, QUILT_NOTES)
+    _summary, facts = read_briefing(memory.text(path))
+    assert any("14 March" in fact for fact in facts), facts
+    assert any("7 March" in fact for fact in facts), facts
+    assert any("Registration closes 7 March" in text for text in archivist.model.read)
+
+
+async def a_kite_group(archivist, memory, *messages, cleans: bool = True) -> tuple[str, str]:
+    """Marge's kite words and `messages`, sent as one group: the card's path
+    and its text. Without `cleans` the words need no tidying, and the card
+    shows no clean version."""
+    archivist.model.facts, archivist.model.cleans = True, cleans
+    archivist._download_media = flyer
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await send_group(archivist, room, KITE, *messages)
+    [path] = files_in(memory, QUILT_NOTES)
+    return path, memory.text(path)
+
+
+async def test_a_group_with_a_flyer_shows_the_clean_version_before_the_summary(archivist, memory):
+    """AC1: given the kite words and the flyer, then the card shows the
+    clean version of Marge's words first and the summary and facts after it."""
+    _path, text = await a_kite_group(archivist, memory, pdf_event("$f1", T0 + MINUTE))
+
+    assert archivist.model.tidied == [KITE]
+    assert text.index(f"Noted: {KITE}") < text.index("> [!summary]")
+
+
+async def test_a_group_with_a_photo_is_summed_up_after_its_clean_version(archivist, memory):
+    """AC1, a photo: given the kite words and a photo, then the model sums
+    up the group once more, and the card shows the summary after the words."""
+    _path, text = await a_kite_group(archivist, memory, photo("$p1", MARGE, T0 + MINUTE))
+
+    assert len(archivist.model.read) == 1
+    assert text.index(f"Noted: {KITE}") < text.index("> [!summary]")
+
+
+async def test_the_to_dos_of_a_group_with_a_flyer_come_from_the_words(archivist, memory):
+    """AC3: given typed words and a flyer, then the model is asked for the
+    to-dos with the words alone, and not when it sums up the flyer."""
+    await a_kite_group(archivist, memory, pdf_event("$f1", T0 + MINUTE))
+
+    assert archivist.model.asked_for_items == [True, False]
+
+
+async def test_a_group_of_words_alone_has_no_summary(archivist, memory):
+    """AC4, words only: given two texts and no upload, then the model is
+    asked once, for the clean version, and the card shows no summary."""
+    archivist.model.cleans = True
+    room = join(archivist, QUILT, "Topic: Quilt for Lisa", ALONE)
+    await send_group(archivist, room, BLUE, BORDER)
+
+    [path] = files_in(memory, QUILT_NOTES)
+    assert archivist.model.read == []
+    assert "> [!summary]" not in memory.text(path)
+
+
+async def test_a_model_with_no_summary_leaves_no_empty_heading(archivist, memory):
+    """Edge, an empty answer: given the kite words and a photo, when the
+    model writes no summary and no facts, then the card shows the clean
+    version alone."""
+    archivist.model.summary = ""
+    _path, text = await a_kite_group(archivist, memory, photo("$p1", MARGE, T0 + MINUTE))
+
+    assert KITE in text and "> [!summary]" not in text
+
+
+async def test_a_correction_of_a_group_with_a_flyer_keeps_its_summary_and_facts(archivist, memory):
+    """AC8: given the kite group's card, when Marge corrects it, then the
+    card keeps the summary and the facts of the flyer, and the model saw the
+    flyer in the card conversation."""
+    path, _text = await a_kite_group(archivist, memory, pdf_event("$f1", T0 + MINUTE))
+    await archivist._services.capture.reprocess(
+        vault_path=path, user_hint="", sender_mxid=MARGE, reply_text="we enter the box kite instead")
+
+    assert archivist.model.conversations, "the correction was asked as the card conversation"
+    assert "Registration closes 7 March" in archivist.model.conversations[0][1]["content"]
+    text = memory.text(path)
+    _summary, facts = read_briefing(text)
+    assert "we enter the box kite instead" in text
+    assert any("7 March" in fact for fact in facts), facts
+
+
+async def test_a_correction_of_a_group_whose_words_needed_no_tidying_keeps_its_summary(archivist, memory):
+    """Edge, no clean version: given the kite group's card whose words needed
+    no tidying, so the summary is the first thing it shows, when Marge
+    corrects it, then the correction is asked as the card conversation,
+    the facts of the flyer stay, and the sidecar still marks the summary
+    as one that follows the clean version."""
+    path, text = await a_kite_group(archivist, memory, pdf_event("$f1", T0 + MINUTE), cleans=False)
+    assert "Noted:" not in text and "> [!summary]" in text
+    await archivist._services.capture.reprocess(
+        vault_path=path, user_hint="", sender_mxid=MARGE, reply_text="we enter the box kite instead")
+
+    assert archivist.model.conversations, "the correction was asked as the card conversation"
+    text = memory.text(path)
+    assert "we enter the box kite instead" in text
+    assert any("7 March" in fact for fact in read_briefing(text)[1])
+    assert sums_up(read_sidecar(memory.text(path.removesuffix(".md") + ".json")))
+
+
+async def test_the_words_of_a_group_with_a_photo_are_read_without_the_photo(archivist, memory):
+    """AC3, the photo: given the kite words and a photo, then the model
+    tidies the words without seeing the photo, so its clean version and
+    to-dos come from the words alone, and sees the photo when it sums up."""
+    await a_kite_group(archivist, memory, photo("$p1", MARGE, T0 + MINUTE))
+
+    assert archivist.model.shown == [False, True]
+
+
+async def test_a_refile_whose_summing_up_fails_leaves_the_card(archivist, memory):
+    """Edge, the model fails: given the kite group's card, when it is filed
+    again and the model gives no answer when it sums up the group, then the
+    card stays as it was, its summary and facts included."""
+    path, text = await a_kite_group(archivist, memory, pdf_event("$f1", T0 + MINUTE))
+    archivist.model.silent = True
+    await archivist._services.capture.reprocess(vault_path=path, user_hint="", sender_mxid=MARGE)
+
+    assert memory.text(path) == text

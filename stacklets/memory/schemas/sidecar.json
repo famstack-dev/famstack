@@ -194,6 +194,10 @@
           "description": "The same hash for the correction prompt of earlier versions, on cards they refiled with corrections.",
           "type": "string"
         },
+        "summary_template": {
+          "description": "The same hash for the capture prompt that summed up a group with a photo or a file, when the card shows a clean version of the person's words.",
+          "type": "string"
+        },
         "conversation_template": {
           "description": "The same hash for the card conversation (ADR-018 §7), when the card was rebuilt with corrections or edits.",
           "type": "string"

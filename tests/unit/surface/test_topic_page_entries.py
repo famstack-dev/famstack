@@ -23,6 +23,12 @@ from .test_memory_graph_pages import opens, phone, sections
 
 QUILT, MANY, LINKS, LONG = "topic-quilt", "topic-many", "topic-links", "topic-long"
 READING = "topic-reading"
+KITES = "topic-kites"
+KITE = "kite festival in march, we should enter the sled kite"
+# The briefing of the kite group: the summary and facts of Marge's words and
+# the festival's flyer, as the filing writes it after the clean version.
+FLYER_BRIEFING = ("> [!summary]\n> Springfield kite festival, entries open.\n>\n"
+                  "> - Festival on 14 March 2027.\n> - Registration closes 7 March.")
 FILED = "2026-09-04T10:00:00Z"
 MADE = "2026-09-04T10:30:00Z"
 LATER = "2026-09-05T08:00:00Z"
@@ -52,6 +58,7 @@ def _topic(folder: str, card_id: str, title: str) -> dict[str, str]:
 
 
 AI = {"at": MADE, "model": "qwen3", "prompt_template": "abc123"}
+SUMMED_UP = {**AI, "summary_template": "def456"}
 
 
 def _files() -> dict[str, str]:
@@ -84,6 +91,12 @@ def _files() -> dict[str, str]:
     files |= _note("marge/reading", "stripes", "Chipmunk link", "2026-09-07",
                    "Watch for the stripes.\n\n## To read\n\n- <https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen>",
                    ["Watch for the stripes https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen"], AI)
+    files |= _topic("marge/kites", KITES, "Kites")
+    files |= _note("marge/kites", "tidied", "Kite festival", "2026-09-09",
+                   f"Kite festival in March: we enter the sled kite.\n\n{FLYER_BRIEFING}",
+                   [KITE, "flyer.pdf"], SUMMED_UP)
+    files |= _note("marge/kites", "as-sent", "Kite festival again", "2026-09-08", FLYER_BRIEFING,
+                   [KITE, "flyer.pdf"], SUMMED_UP)
     return files
 
 
@@ -238,3 +251,31 @@ def test_the_topic_entrys_panel_is_german_in_german(tools):
     page = entry(marge(tools, READING, language="de"), "stripes")
 
     assert page.texts("bt-label") == ["Seite öffnen"]
+
+
+# ── A group with a file ───────────────────────────────────────────────────
+
+def test_a_group_with_a_file_shows_its_words_on_the_topic_page_and_its_summary_on_the_card(tools):
+    """Given the card of Marge's kite words and the festival's flyer, with
+    the clean version of her words and a summary of the whole group after
+    it, then the topic page shows her words without the summary, and the
+    card's own page shows the summary and the facts."""
+    device = phone(tools, person="marge")
+    shown = entry(opens(device, f"/memory/topic/{KITES}"), "tidied").texts("entry-text")
+    card = opens(device, "/card/note-tidied").body
+
+    assert "we enter the sled kite" in shown[0]
+    assert "Registration closes" not in " ".join(shown)
+    assert "Registration closes 7 March" in card and "Springfield kite festival" in card
+
+
+def test_a_group_whose_words_needed_no_tidying_shows_no_summary_on_the_topic_page(tools):
+    """Edge, no clean version: given the kite group's card whose words needed
+    no tidying, so the summary is all it shows above its sources, then the
+    topic page still shows no summary, and the card's page shows it."""
+    device = phone(tools, person="marge")
+    page = entry(opens(device, f"/memory/topic/{KITES}"), "as-sent")
+
+    assert "Registration closes" not in " ".join(page.texts("entry-text"))
+    assert KITE in page.texts("words")[0]
+    assert "Registration closes 7 March" in opens(device, "/card/note-as-sent").body

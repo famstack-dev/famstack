@@ -20,6 +20,14 @@ the model writes anyway. It gives that summary to the core as
 clean version that fails the check (`clean_words.kept`) is dropped with
 its reason.
 
+A group of the writer's words with a photo or a file (``words``) is read
+twice. The first call writes the clean version and the to-dos from the
+writer's words alone, because the text of a file is not theirs. The
+second call sums up the whole group, the file's text included: its
+summary and facts follow the clean version on the card, and the model
+chooses the title, tags and people from all of it. When the second call
+fails, the reading is that of the words alone.
+
 A corrected or edited note (``rebuild``) is asked as the card
 conversation instead (`_corrected`, ADR-018 §7). `stack.filing.correction`
 builds the conversation and reads the answer. The capture prompt is not
@@ -76,7 +84,8 @@ class CaptureReader:
                  user_hint: str | None = None, initial_classification: dict | None = None,
                  write_in: str | None = None, extract_action_items: bool = False,
                  clean_words: bool = False, rebuild: "Rebuild | None" = None,
-                 prefer_tags: list[str] | None = None, place: str = ""):
+                 prefer_tags: list[str] | None = None, place: str = "",
+                 words: str | None = None):
         self._source = source
         self._classifier, self._vault, self._paperless, self._mirror = classifier, vault, paperless, mirror
         self._name, self._max_chars, self._kind = bot_name, max_chars, kind
@@ -84,6 +93,9 @@ class CaptureReader:
         self._initial, self._write_in = initial_classification, write_in
         self._extract, self._clean_words = extract_action_items, clean_words
         self._rebuild, self._prefer_tags = rebuild, prefer_tags
+        # The writer's own words of a source that holds more: a group with
+        # a photo or a file. None when the source is all their words.
+        self._words = words
         # A refiled note's place, for example `family/camping`. A correction
         # adds to-dos to the list of that topic, whoever sends it.
         self._place = place
@@ -94,21 +106,49 @@ class CaptureReader:
         that fails gives a degraded reading."""
         if self._rebuild:
             return await self._corrected(self._rebuild, entity)
-        source, clean_words = self._source, self._clean_words
+        clean_words = self._clean_words
+        # The writer's words, tidied; the whole source when they are all of it.
+        words = self._words if clean_words and self._words is not None else None
         current_list = await self._current_list(entity) if self._extract else ""
         clean, clean_rejected, said = None, "", ""
         classification = await self._classify(
-            text=None, user_hint=self._user_hint, current_list=current_list,
+            text=words, user_hint=self._user_hint, current_list=current_list,
             clean_words=clean_words, topics=topics)
         if clean_words:
             said = str(classification.get("summary") or "")
             classification["summary"], classification["facts"] = "", []
             answered = str(classification.pop("clean", "") or "")
-            clean, clean_rejected = kept(source.text, answered, corrections=self._user_hint or "")
+            clean, clean_rejected = kept(words if words is not None else self._source.text, answered,
+                                         corrections=self._user_hint or "")
+        made_by: dict = {}
+        if words is not None:
+            classification, made_by = await self._summed_up(classification, topics)
         degraded = str(classification.pop(DEGRADED, "") or "")
         # Which prompt template made this; it goes into the note's sidecar.
         template = str(classification.pop("prompt_template", "") or "")
-        return Reading(classification, clean, clean_rejected, {}, self._model(), template, degraded, said)
+        return Reading(classification, clean, clean_rejected, made_by, self._model(), template,
+                       degraded, said)
+
+    async def _summed_up(self, of_words: dict, topics: list[str] | None) -> tuple[dict, dict]:
+        """The answer for a group with a photo or a file, and its sidecar entry.
+
+        `of_words` is the answer for the writer's words alone. The model
+        then sums up the whole source, the text of its files included, for
+        the summary, facts, title, tags and people. The to-dos stay those
+        of the writer's words. A summing up that fails keeps `of_words`
+        with its reason under `DEGRADED`: a first filing shows the clean
+        version alone, and a refile leaves the card as it was."""
+        whole = await self._classify(text=None, user_hint=self._user_hint, current_list="",
+                                     clean_words=False, topics=topics, extract=False)
+        if whole.get(DEGRADED):
+            return {**of_words, DEGRADED: whole[DEGRADED]}, {}
+        summary_template = str(whole.pop("prompt_template", "") or "")
+        answer = {**whole, "action_items": of_words.get("action_items") or [],
+                  "prompt_template": of_words.get("prompt_template", "")}
+        if of_words.get(DEGRADED):
+            answer[DEGRADED] = of_words[DEGRADED]
+        # The key marks the card: its summary follows the clean version.
+        return answer, {"summary_template": summary_template}
 
     # ── What the model is shown ──────────────────────────────────────
 
@@ -154,15 +194,20 @@ class CaptureReader:
         A note in a topic with a list sees the list. The same call asks
         for the new to-dos. The list's merge adds each item at most once
         and removes none.
+
+        The model sees all the note holds, the text of its files included.
+        A clean version is made and checked against the writer's own words
+        alone (``words`` of a group with a photo or a file).
         """
         words = self._source.text
+        own = self._words if self._words is not None else words
         if self._classifier is None:
             return Reading({}, degraded="no_model")
         card = card_of(rebuild, self._prefer_tags)
         names = self._tag_names(entity, card["tags"])
         shown = {**card, "tags": [(names.get(t) or [t])[0] for t in card["tags"]]}
         try:
-            prior = rebuild.prior or await self._clean_pass(words)
+            prior = rebuild.prior or await self._clean_pass(own)
             # Only a topic room (`<bucket>/<topic>`) has a list. A note in
             # another place is not asked for to-dos.
             place = self._place or entity
@@ -176,7 +221,7 @@ class CaptureReader:
             return Reading({}, degraded="model_silent")
         if not answer:
             return Reading({}, degraded="model_unreadable")
-        return reading_after(answer, rebuild, card, words=words, prior=prior,
+        return reading_after(answer, rebuild, card, words=own, prior=prior,
                              people=self._people(), tag_names=names,
                              todos=current_list is not None, model=self._model())
 
@@ -219,7 +264,8 @@ class CaptureReader:
     # ── The capture prompt ───────────────────────────────────────────
 
     async def _classify(self, *, text: str | None, user_hint: str | None, current_list: str,
-                        clean_words: bool, topics: list[str] | None) -> dict:
+                        clean_words: bool, topics: list[str] | None,
+                        extract: bool | None = None) -> dict:
         """Capture-specific classify. Degrades to a minimal classification
         (no person, the extractor's title hint) on LLM failure: the capture
         is still useful without a digest. A degraded answer carries why
@@ -227,9 +273,11 @@ class CaptureReader:
         from one.
 
         ``text`` is what the classifier reads in place of the source's
-        text: a note's rebuilt clean version. ``topics`` are the household's
+        text and images: the writer's own words of a group with a photo or
+        a file. ``topics`` are the household's
         topics it may choose from (`note_topics`). Who the capture is about
-        is placed afterwards (`stack.filing.people`)."""
+        is placed afterwards (`stack.filing.people`). ``extract`` overrides
+        whether to ask for to-dos: the summing up of a group never does."""
         source = self._source
         if self._classifier is None:
             # Bot was brought up without AI configured; a first filing still
@@ -244,10 +292,12 @@ class CaptureReader:
                 text=(text or source.text)[: self._max_chars],
                 person_names=person_names,
                 existing_tags=existing_tags,
-                images=self._images,
+                # The writer's words alone are read without the upload, so
+                # the clean version and the to-dos come from them only.
+                images=None if text is not None else self._images,
                 user_hint=user_hint,
                 initial_classification=self._initial,
-                extract_action_items=self._extract,
+                extract_action_items=self._extract if extract is None else extract,
                 current_list=current_list,
                 write_in=self._write_in,
                 kind=self._kind,

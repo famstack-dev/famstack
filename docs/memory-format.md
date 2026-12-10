@@ -470,6 +470,16 @@ A note keeps the words it was made from under `## Sources`, one blockquote
 per thing it was made from, in order. Everything above them is the
 interpretation: a clean version of the words, or a summary.
 
+A note of a group with a photo or a file has both. The clean version of
+the person's words comes first. A summary and facts of the whole group,
+the text of the files included, follow it in a `> [!summary]` callout.
+The clean version can be empty when the words need no tidying. The
+sidecar's `made.summary_template` marks such a note. The person's words
+are the texts, the voice messages and the captions of photos. The
+caption of a file is not: its quote holds it together with the file's
+text, so the summary covers it. A group with a file or a photo and no
+other words gets the summary alone.
+
 ```markdown
 ---
 type: note
@@ -573,6 +583,12 @@ family/itchy-scratchy-land/notes/2026/10/lisa-s-sax-lesson-7903f2.json
 `made.conversation_template` is present when a refile worked corrections
 or edits in with the card conversation (ADR-018 §7). Cards rebuilt by
 earlier versions may record `correction_template` instead.
+
+`made.summary_template` is present on a note of a group with a photo or a
+file. It is the hash of the prompt that summed up the whole group. It
+also marks the note: its summary follows the clean version. A refile and
+a correction read this mark. They keep the clean version first and keep
+the summary.
 
 ## Media
 

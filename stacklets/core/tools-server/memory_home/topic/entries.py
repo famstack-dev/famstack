@@ -56,6 +56,7 @@ from memory_ui.entry.made import ai_hint, ai_made, mark
 from memory_ui.outside import Outside, address, host, panel, take_links
 from memory_ui.text import to_html
 from memory_ui.words import day_heading, day_of, words as card_words
+from stack.cards.sources import briefing_after, sums_up
 
 __all__ = ["section", "media_paths", "without_entries"]
 
@@ -154,13 +155,23 @@ def _text(e: dict, names: Mapping[str, str], language: str) -> tuple[str, list[s
     """The entry's text as markdown, as the card page shows it, and its links.
 
     A note's links are the list under "To read", which the entry draws
-    after its photos; a bookmark sent alone is its own link."""
-    markdown = rendered(e, names, language, narrative_only=True)
+    after its photos; a bookmark sent alone is its own link. A summary that
+    follows a note's clean version (a group with a photo or a file) shows on
+    the card's page only: the entry shows the person's words and the file."""
+    markdown = rendered(_words_only(e), names, language, narrative_only=True)
     if e.get("type") == "bookmark":
         resource = str((e.get("meta") or {}).get("resource") or "")
         return markdown, [resource] if resource else []
     markdown, links = take_links(markdown, card_words(language)["to_read"])
     return markdown, links
+
+
+def _words_only(e: dict) -> dict:
+    """The entry without the summary that follows its clean version, if any."""
+    text = str(e.get("text") or "")
+    if not (briefing := briefing_after(text, summed_up=sums_up(e))):
+        return e
+    return {**e, "text": text.replace(briefing, "", 1)}
 
 
 def _urls(e: dict, links: list[str]) -> list[str]:
