@@ -148,7 +148,7 @@ services:
   stack-docs-tika:
     container_name: stack-docs-tika
     # Paperless 3.5 uses /tika/form/text, which Tika 4 does not serve.
-    image: apache/tika:3.2.3.0
+    image: apache/tika:3.4.0.0
     labels:
       - "com.centurylinklabs.watchtower.enable=${WATCHTOWER_ENABLE:-true}"
       - "stack.commit=${STACK_COMMIT:-unknown}"
