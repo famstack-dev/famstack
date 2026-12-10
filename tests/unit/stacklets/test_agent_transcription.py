@@ -11,6 +11,11 @@ and transcribe with the real nanobot at the image's pin. The unit lane
 refuses a connection anywhere but localhost, so a request to
 api.openai.com fails the test; a speech server on localhost stands in for
 Whisper.
+
+nanobot 0.3.5 reads the transcription model literally, unlike the provider's
+address and key. The config step resolves `AGENT_WHISPER_MODEL` before
+nanobot loads it; the server must receive that ID, or nanobot's default
+when the setting is empty.
 """
 
 from __future__ import annotations
@@ -21,13 +26,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tests.unit.stacklets.nanobot_agent import START_STEPS
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 AGENT_DIR = REPO_ROOT / "stacklets" / "agent"
 
 
-def _transcribe(tmp_path, monkeypatch, whisper_url: str) -> str:
+def _transcribe(tmp_path, monkeypatch, whisper_url: str,
+                whisper_model: str | None = "whisper-1") -> str:
     """What nanobot transcribes a voice message to, after the entrypoint's
     config step ran with this `AGENT_WHISPER_URL`."""
     from nanobot.audio.transcription import resolve_transcription_config, transcribe_audio_file
@@ -36,7 +44,11 @@ def _transcribe(tmp_path, monkeypatch, whisper_url: str) -> str:
     config = tmp_path / "config.json"
     config.write_text((AGENT_DIR / "config.json").read_text())
     env = {"AGENT_WHISPER_URL": whisper_url, "AGENT_WHISPER_KEY": "sk-the-ai-key",
-           "AGENT_WHISPER_MODEL": "whisper-1", "AGENT_LANGUAGE": "de"}
+           "AGENT_LANGUAGE": "de"}
+    if whisper_model is not None:
+        env["AGENT_WHISPER_MODEL"] = whisper_model
+    else:
+        monkeypatch.delenv("AGENT_WHISPER_MODEL", raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     subprocess.run([sys.executable, str(AGENT_DIR / "runtime" / "agent_config.py"), str(config)],
@@ -57,15 +69,40 @@ def test_with_speech_off_no_voice_message_leaves_the_house(tmp_path, monkeypatch
     assert "api_key" not in written["providers"]["openai"], "the AI's key is not handed on"
 
 
-def test_with_speech_on_the_voice_message_goes_to_the_speech_server(
-        tmp_path, monkeypatch, httpserver):
+@pytest.mark.parametrize("model", ["whisper-1", "whisper-large-v3-turbo-asr-fp16"])
+def test_with_speech_on_the_voice_message_uses_the_configured_model(
+        tmp_path, monkeypatch, httpserver, model):
+    """Given a configured speech model, when a voice message is transcribed,
+    then the speech server receives its ID, not an environment placeholder.
+    nanobot resolves provider settings but not the transcription model.
+    """
     httpserver.expect_request("/v1/audio/transcriptions", method="POST").respond_with_json(
         {"text": "Milch kaufen"})
 
-    said = _transcribe(tmp_path, monkeypatch, whisper_url=httpserver.url_for("/v1"))
+    said = _transcribe(tmp_path, monkeypatch, whisper_url=httpserver.url_for("/v1"),
+                       whisper_model=model)
 
     assert said == "Milch kaufen"
     assert len(httpserver.log) == 1
+    assert httpserver.log[0][0].form["model"] == model
+
+
+@pytest.mark.parametrize("model", [None, "", "   "])
+def test_without_a_speech_model_nanobot_uses_its_default(
+        tmp_path, monkeypatch, httpserver, model):
+    """Given no speech model, when a voice message is transcribed, then
+    nanobot chooses its provider default rather than sending a placeholder.
+    An unset or blank setting must keep the runtime's default behaviour.
+    """
+    httpserver.expect_request("/v1/audio/transcriptions", method="POST").respond_with_json(
+        {"text": "Milch kaufen"})
+
+    said = _transcribe(tmp_path, monkeypatch, whisper_url=httpserver.url_for("/v1"),
+                       whisper_model=model)
+
+    assert said == "Milch kaufen"
+    assert len(httpserver.log) == 1
+    assert httpserver.log[0][0].form["model"] == "whisper-1"
 
 
 def test_the_entrypoint_runs_each_start_step_before_nanobot_in_order():
