@@ -130,7 +130,7 @@ def mac(tmp_path, monkeypatch, as_stack_runs_it, _stand_in_folder) -> Mac:
         "init_runtime": ("orbstack", None),
         "ensure_network": ("mocked", None),
         "compose_pull": None,
-        "compose_build": (0, ""),
+        "compose_build": 0,
         "compose_up": (0, ""),
         "compose_stop": (0, ""),
         "compose_down": (0, ""),

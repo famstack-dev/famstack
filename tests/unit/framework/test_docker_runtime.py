@@ -164,17 +164,27 @@ class TestComposeBuildRefreshesBaseImages:
     def _build(self, docker_scripted, *returncodes):
         for code in returncodes:
             docker_scripted.answers("compose build", code=code, times=1)
-        docker.compose_build("/tmp/compose.yml")
-        return docker_scripted.commands()
+        result = docker.compose_build("/tmp/compose.yml")
+        return result, docker_scripted.commands()
 
     def test_the_build_pulls_newer_base_images(self, docker_scripted):
-        (cmd,) = self._build(docker_scripted, 0)
+        _, (cmd,) = self._build(docker_scripted, 0)
         assert cmd[cmd.index("build"):] == ["build", "--pull"]
 
     def test_offline_it_builds_from_the_cached_base(self, docker_scripted):
-        pulled, cached = self._build(docker_scripted, 1, 0)
+        _, (pulled, cached) = self._build(docker_scripted, 1, 0)
         assert "--pull" in pulled
         assert cached[cached.index("build"):] == ["build"]
+
+    def test_a_failed_cached_build_is_reported_to_the_caller(self, docker_scripted):
+        result, commands = self._build(docker_scripted, 1, 1)
+        assert result == 1
+        assert len(commands) == 2
+
+    def test_a_successful_cached_build_allows_startup(self, docker_scripted):
+        result, commands = self._build(docker_scripted, 1, 0)
+        assert result == 0
+        assert len(commands) == 2
 
 
 class TestComposePullFetchesOnlyWhatIsMissing:
