@@ -7,10 +7,11 @@
 #
 # Environment the workflow passes through, all optional locally:
 #   GITHUB_REF          on a version tag, the tag must match the versions
-#   PR_TITLE BASE HEAD  on a pull request, the title and every commit
-#                       subject in BASE..HEAD must parse as a changelog entry
-#   PR_BODY             and neither the commits nor the description may
-#                       carry a credit line for the tool that wrote them
+#   PR_TITLE BASE HEAD  on a pull request, the title must parse as a
+#                       changelog entry; the commit subjects in BASE..HEAD
+#                       are only reported, because a squash merge lands the title
+#   PR_BODY             and the description may not carry a credit line
+#                       for the tool that wrote it
 
 set -euo pipefail
 
@@ -58,14 +59,13 @@ print("Versions agree:", ", ".join(f"{s}={v}" for s, v in versions.items()))
 EOF
 
 # The changelog is generated from these subjects, so one that does not
-# parse is an entry missing from the release notes. The PR title is
-# checked too, since a squash merge makes it the subject that lands.
+# parse is an entry missing from the release notes. A squash merge lands
+# the PR title and body, so those are enforced; the branch's own commits
+# are only reported, so a contributor's "wip" commit does not fail CI.
 if [[ -n "${PR_TITLE:-}" ]]; then
   echo "==> commit convention"
   git fetch --no-tags --depth=50 origin "$BASE" "$HEAD" 2>/dev/null || true
-  python3 tools/commit-lint --title "$PR_TITLE"
-  python3 tools/commit-lint --range "$BASE..$HEAD"
-  python3 tools/commit-lint --body "${PR_BODY:-}"
+  python3 tools/check-pr --title="$PR_TITLE" --body="${PR_BODY:-}" --range "$BASE..$HEAD"
 fi
 
 echo "==> unit tests"

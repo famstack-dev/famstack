@@ -81,15 +81,15 @@ say in the handover which rule it breaks and why.
 ## 5. Check
 
 ```bash
-python3 tools/commit-lint --title "<title>"
-python3 tools/commit-lint --body "<description>"
-python3 tools/commit-lint --range origin/main..HEAD
+python3 tools/check-pr --title="<title>" --body="<description>" --range origin/main..HEAD
 ```
 
-CI runs the third over every commit in the PR. Fix and re-run until all three
-pass. Rewording a pushed commit needs a force push: request approval first.
+CI runs the same check. It fails on a bad title or description, and only
+reports the commits of the branch, because a squash merge lands the title.
+Fix and re-run until it passes. Rewording a pushed commit needs a force
+push: request approval first.
 
-Output: the title, the description in a code block, the three results.
+Output: the title, the description in a code block, the result.
 
 ## 6. Open
 

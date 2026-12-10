@@ -60,6 +60,7 @@ tests/results/
 .claude/*
 !.claude/skills/
 .claude/skills/*
+!.claude/skills/commit-messages/
 !.claude/skills/famstack-lsp/
 !.claude/skills/pr/
 !.claude/skills/release-notes/
