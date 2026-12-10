@@ -11,6 +11,8 @@ import pytest
 # A failed test keeps the logs of the containers it ran against.
 from tests.failure_logs import pytest_runtest_makereport, pytest_runtest_setup  # noqa: F401
 
+from tests.integration.live_containers import guard_items, take_snapshot
+
 # Each test gets its own list of paired devices (`DEVICES_FILE`), as in the
 # unit lane: the surface DSL's browser pairs itself by adding to it.
 from tests.unit.surface.conftest import a_list_of_devices  # noqa: F401
@@ -82,3 +84,27 @@ def chrome():
             pytest.skip(f"Google Chrome is needed: {e}")
         yield browser
         browser.close()
+
+
+# ── Container tests leave a running instance alone ────────────────────────
+#
+# The snapshot of the host's `stack-*` containers is taken once, before any
+# test runs. With pytest-xdist the controller takes it and hands it to each
+# worker, because a worker that looked later would count the containers
+# another worker's test had started by then.
+
+_SNAPSHOT = "stack_containers"
+
+
+def pytest_configure(config):
+    inherited = getattr(config, "workerinput", {}).get(_SNAPSHOT, ...)
+    config._stack_containers = take_snapshot() if inherited is ... else inherited
+
+
+@pytest.hookimpl(optionalhook=True)  # only pytest-xdist declares this hook
+def pytest_configure_node(node):
+    node.workerinput[_SNAPSHOT] = node.config._stack_containers
+
+
+def pytest_collection_modifyitems(config, items):
+    guard_items(items, config._stack_containers)
