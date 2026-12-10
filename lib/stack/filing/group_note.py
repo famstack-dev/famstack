@@ -8,6 +8,7 @@
                   sent_at="2026-11-20T10:02:00Z")]
     note = note_of(parts, person="marge", account="@marge:simpson", read_binary=pipeline_reader)
     note.content.text   # "Lisa wants the blue squares in the middle"
+    note.words          # "Lisa wants the blue squares in the middle"
     note.sources        # [Source(id="$p1", kind="image", ...), Source(id="$l1", kind="text", ...)]
 
 What is it?
@@ -78,21 +79,24 @@ class Part:
 class GroupNote:
     """What the capture pipeline files for a group.
 
-    `content` is the words the model reads: every text, transcript, file
-    text and caption, in order. `images` are the photos and page pictures.
+    `content` is what the model reads: every text, transcript, file text
+    and caption, in order. `images` are the photos and page pictures.
     `sources` are one original per message. `spoken` says a voice message
     is among them. `clean` says the person's words get a clean version:
     they are not empty and no longer than a single note's (`is_cleanable`),
-    whatever else the group holds. Then `content` is those words alone,
-    because the model tidies what it is given, and the text of a file is
-    not the person's words. `own` holds
+    whatever else the group holds. `words` is set when the group holds an
+    upload: the person's own words (texts, transcripts, the captions of
+    photos), "" when it has none, which
+    the model tidies, while it sums up `content` as a whole. The text of a
+    file is not the person's words, so it is never tidied. A group of
+    words alone has no `words`, because its `content` already is them. `own` holds
     `(words, spoken)` per message, without the links a text carries (they
     are bookmarks of their own). The to-dos are decided per message,
     because the blank line that joins two messages in `content` is not a
     pasted paragraph. A message of only a link has no entry.
 
         GroupNote(content=SourceContent(text="blue squares"), images=[], sources=[...],
-                  spoken=False, clean=True, own=[("blue squares", False)])
+                  spoken=False, clean=True, own=[("blue squares", False)], words=None)
     """
 
     content: SourceContent
@@ -101,6 +105,7 @@ class GroupNote:
     spoken: bool
     clean: bool
     own: list[tuple[str, bool]]
+    words: str | None = None
 
 
 def note_of(parts: list[Part], *, person: str, account: str,
@@ -128,13 +133,14 @@ def note_of(parts: list[Part], *, person: str, account: str,
         if part.kind in ("text", "voice") and (own_words := _own_words(part, content.text)):
             own.append((own_words, part.kind == "voice"))
         texts.extend(t for t in (content.text.strip(), part.caption.strip()) if t)
-        words.extend(t for t in (_said(part, content.text), part.caption.strip()) if t)
+        words.extend(t for t in (_said(part, content.text), _caption(part)) if t)
         sources.append(_original(part, content, person=person, account=account))
     said = "\n\n".join(words)
-    clean = is_cleanable(said)
+    uploaded = any(p.file_data is not None for p in parts)
     return GroupNote(
-        content=SourceContent(text=said if clean else "\n\n".join(texts)), images=images,
-        sources=sources, spoken=any(p.kind == "voice" for p in parts), clean=clean, own=own,
+        content=SourceContent(text="\n\n".join(texts)), images=images, sources=sources,
+        spoken=any(p.kind == "voice" for p in parts), clean=is_cleanable(said), own=own,
+        words=said if uploaded else None,
     )
 
 
@@ -146,6 +152,15 @@ def _said(part: Part, text: str) -> str:
 
     The text of an upload is what a file holds, not what the person wrote."""
     return text.strip() if part.kind in ("text", "voice") else ""
+
+
+def _caption(part: Part) -> str:
+    """The caption the person wrote, else nothing for a file.
+
+    A file's caption is kept in one quote with the file's text, and a
+    refile cannot tell the two apart. So it is read with the file, in the
+    summary of the whole group, and is never tidied as the person's words."""
+    return "" if part.kind == "file" else part.caption.strip()
 
 
 def _own_words(part: Part, text: str) -> str:

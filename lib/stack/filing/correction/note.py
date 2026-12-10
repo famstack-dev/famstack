@@ -69,6 +69,10 @@ def reading_after(answer: dict, rebuild: "Rebuild", card: dict, *, words: str, p
     correction names it (`_todos`). The reading records the template of
     the conversation.
 
+    A card of a group with a photo or a file keeps the summary and facts
+    that follow its clean version, and the template that made them
+    (`Rebuild.summary_template`): a correction is about the person's words.
+
         reading_after({"clean": "Lunch on Friday at 1."}, rebuild, card, words="lunch fri at 12",
                       prior="Lunch on Friday at 12.", people=[], tag_names={},
                       todos=False, model="qwen").clean
@@ -78,9 +82,14 @@ def reading_after(answer: dict, rebuild: "Rebuild", card: dict, *, words: str, p
     corrected = named_changes(card, answer, said=said, people=people, tag_names=tag_names)
     clean, why = _text_after(answer, rebuild, words=words, prior=prior, said=said)
     template = str(answer.get("prompt_template") or "")
-    classification = {**corrected.fields, "summary": "", "facts": [],
+    # A group with a photo or a file keeps the summary and facts of its card:
+    # a correction answers about the person's words, not about the file.
+    classification = {**corrected.fields, "summary": rebuild.summary, "facts": list(rebuild.facts),
                       "action_items": _todos(answer, said) if todos else []}
-    return Reading(classification, clean or None, why, {"conversation_template": template},
+    made_by = {"conversation_template": template}
+    if rebuild.summary_template:
+        made_by["summary_template"] = rebuild.summary_template
+    return Reading(classification, clean or None, why, made_by,
                    model, template, unknown=corrected.unknown)
 
 

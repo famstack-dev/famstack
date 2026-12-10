@@ -246,6 +246,7 @@ A note is its card and its sidecar (ADR-018, `stack.cards.sources`). The format 
 
 **What the sidecar records.** The sidecar's `made.code_commit` is `STACK_COMMIT`. Its template hashes are
 `prompt_template` and `conversation_template` (`correction_template` on cards rebuilt before the card conversation).
+A note of a group with a photo or a file also has `summary_template`, the prompt that summed up the whole group.
 Each hashes a prompt's skeleton, with a fixed
 placeholder for every value that varies per call. Thus a hash changes with a template's wording, never with the day or
 the note.
@@ -688,6 +689,8 @@ photo, a voice message and a line is rebuilt from all three.
 
 **The form comes from the card.** A card whose text is a `> [!summary]` callout stays a summary. Any other card is a
 clean version, also an empty one, and is rebuilt as a clean version of any length.
+A note whose sidecar has `made.summary_template` is a group with a photo or a file. It is a clean version, also when
+its text starts with the callout. Its summary and facts follow the clean version, and a correction keeps them.
 
 **The people.** A correction whose answer names nobody keeps the people that the card is about.
 

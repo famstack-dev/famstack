@@ -385,7 +385,8 @@ class CapturePipeline:
         again is found on file and nothing is written. Each message is one
         of its sources. Only the person's own words (texts and transcripts)
         count for the to-dos and the clean version, as in `capture_text`;
-        the to-dos are asked for when each message is in own words.
+        the to-dos are asked for when each message is in own words. A group
+        with a photo or a file also gets a summary and facts of all it holds.
         An upload that cannot be read files nothing: `extract_failed`.
         """
         note = note_of(parts, person=_localpart(sender_mxid), account=sender_mxid,
@@ -404,10 +405,9 @@ class CapturePipeline:
             extract_action_items=bool(note.own) and all(
                 in_own_words(words, spoken=spoken) for words, spoken in note.own),
             # The clean version is of the person's words, whatever else the
-            # group holds: a photo or a file is described by the summary,
-            # which a clean version drops. Then `note.content` is those
-            # words alone.
-            clean_words=note.clean,
+            # group holds. With an upload among them, `note.words` are those
+            # words and the summary and facts are of the whole group.
+            clean_words=note.clean, words=note.words,
             sources=note.sources,
         )
 
@@ -854,7 +854,9 @@ class CapturePipeline:
         A note whose card shows a clean version gets a clean version again. It
         is rebuilt from the corrections and the edits of people. In a topic with
         a list, the model also gives the new to-dos. A note whose card shows a
-        summary reads its corrections as context.
+        summary reads its corrections as context. A note of words with a photo
+        or a file is tidied from the person's words alone, and summed up from
+        all it holds, as at its first filing.
 
         The note keeps its tags and its topic. The field edits of people are
         applied again. The card is written on the versions at which ``note``
@@ -876,7 +878,7 @@ class CapturePipeline:
             content, classifier=self._classifier, vault=self._vault, paperless=self._paperless,
             mirror=self._mirror, bot_name=self._name, max_chars=self.classify_max_chars,
             kind="note", images=self._images_of(refiling.images), user_hint=user_hint,
-            place="/".join(found_topic) if found_topic else "",
+            place="/".join(found_topic) if found_topic else "", words=refiling.own,
             initial_classification=initial_classification, write_in=write_in,
             clean_words=refiling.clean, rebuild=refiling.rebuild, prefer_tags=list(own_tags.shown),
             # A correction can add to-dos only to a note in its writer's own
@@ -930,7 +932,7 @@ class CapturePipeline:
         extract_action_items: bool = False,
         caption: str = "",
         replies: "list[tuple[str, str]] | tuple" = (),
-        clean_words: bool = False,
+        clean_words: bool = False, words: str | None = None,
         own_tags: OwnTags | None = None,
         read_in: str | None = None,
         sources: "list[Source] | None" = None,
@@ -963,7 +965,10 @@ class CapturePipeline:
         summary. The classifier is asked for the clean version and no
         summary or facts, and a summary it writes anyway is dropped. A
         clean version that fails the check is dropped too, and the card
-        shows the words alone.
+        shows the words alone. ``words`` are the person's own words of a
+        source that holds more (a group with a photo or a file): the clean
+        version and the to-dos come from them, and the summary and facts
+        of the whole source follow the clean version on the card.
 
         ``own_tags`` are a refile's own tags as its room may see them
         (`note_topics.CorrectionView`); the card keeps those held back.
@@ -993,7 +998,7 @@ class CapturePipeline:
             source, classifier=self._classifier, vault=self._vault, paperless=self._paperless,
             mirror=self._mirror, bot_name=self._name, max_chars=self.classify_max_chars, kind=kind,
             images=images, user_hint=user_hint, initial_classification=initial_classification,
-            write_in=write_in, extract_action_items=extract_action_items, clean_words=clean_words)
+            write_in=write_in, extract_action_items=extract_action_items, clean_words=clean_words, words=words)
         origin = Origin(channel=channel or _channel_of(capture_id), person=_localpart(sender_mxid),
                         account=sender_mxid, capture_id=capture_id, sent_at=sent_at)
         capture = Capture(kind=kind, content=source, origin=origin, source_kind=source_kind,

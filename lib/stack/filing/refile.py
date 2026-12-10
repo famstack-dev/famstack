@@ -48,11 +48,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
+from ..briefing import read_briefing
 from ..cards.events import Correction, Event, in_order, name_of
 from ..cards.history import CardHistory
 from ..cards.sources import (
-    NOTE, ORIGINAL, REPLY, UNKNOWN, Source, corrections_of, interpretation_of, read_sidecar,
-    with_quote_edits, words_of,
+    BRIEFING_CALLOUT, NOTE, ORIGINAL, REPLY, UNKNOWN, Source, briefing_after, corrections_of,
+    interpretation_of, read_sidecar, sums_up, with_quote_edits, words_of,
 )
 from ..frontmatter import FrontmatterError, parse
 from .capture import Capture, KeptTags, Origin, Refile
@@ -61,8 +62,8 @@ from .policy import Policy
 
 __all__ = ["NoteRead", "Rebuild", "Refiling", "originals", "refile", "refile_sources", "refiling_of"]
 
-# How a card shows a summary in place of a clean version (`stack.filing.cards`).
-SUMMARY_CALLOUT = "> [!summary]"
+# The kinds of original that are not the person's words alone.
+MEDIA_KINDS = ("file", "image")
 
 
 # ── The read ──────────────────────────────────────────────────────────
@@ -111,6 +112,13 @@ class Rebuild:
       `date`), which keep their values where no event names them;
     - the clean version that the card shows now, with the edits of people.
 
+    A card of a group with a photo or a file shows a summary and facts of
+    the whole group after its clean version. ``summary`` and ``facts`` are
+    that briefing as the card holds it, and a correction keeps them.
+    ``summary_template`` names the prompt that summed it up (the sidecar's
+    `made`), and the corrected card's sidecar keeps it as the mark that
+    the briefing follows the clean version.
+
     An answer without a new text keeps the last one.
 
         Rebuild("Homer", "Camping trip next weekend: ...",
@@ -123,6 +131,9 @@ class Rebuild:
     events: tuple[Event, ...]
     fields: dict = field(default_factory=dict)
     current: str = ""
+    summary: str = ""
+    facts: tuple[str, ...] = ()
+    summary_template: str = ""
 
     def said(self) -> str:
         """Each event's message, one per line, as the model reads it."""
@@ -139,8 +150,13 @@ class Refiling:
     """What a note is filed again from, read off its sources and its card.
 
     ``words`` are every original's words, in order; ``images`` the media
-    link of every photo among them. ``clean`` says the card shows a clean
-    version (no summary callout) and the note is filed as one again.
+    link of every photo among them. ``own`` are the words the person wrote
+    when the note holds a photo or a file: the texts, voice messages and
+    photo captions, without the text and the caption of a file; "" when
+    there are none. It is None for a note of words alone, whose words are
+    all the person's. ``clean`` says the card shows a clean version (no
+    summary callout) and the note is filed as one again. A note with an
+    upload and no words of the person's is not: it is summed up.
     ``rebuild`` is what such a note's corrections and edits rebuild it
     from, None when nobody corrected or edited it. ``filer`` is who filed
     the note, ``capture_id`` its first message's id. ``refused`` is why it
@@ -158,6 +174,7 @@ class Refiling:
     filer: str
     capture_id: str
     refused: str = ""
+    own: str | None = None
 
 
 # ── The sources ───────────────────────────────────────────────────────
@@ -204,7 +221,9 @@ def refiling_of(note: NoteRead, sources: Sequence[Source]) -> Refiling:
     Reads every original: its words (joined, in order) and its photos. The
     form comes from the card, never from the words' length: a card whose
     interpretation is not a summary callout is a clean version, an empty
-    one too, and stays one. The filer is the sidecar's `filed_by`, else the
+    one too, and stays one. So does the card of a group with a photo or a
+    file whose sidecar names its summing up (`sums_up`): its summary
+    follows the clean version. The filer is the sidecar's `filed_by`, else the
     first original's sender. A note without an original is refused
     (`no_original`): it has nothing to be rebuilt from.
 
@@ -214,15 +233,38 @@ def refiling_of(note: NoteRead, sources: Sequence[Source]) -> Refiling:
     sent = originals(sources)
     first = sent[0] if sent else None
     words = words_of(sources)
-    clean = bool(words.strip()) and not _shows_a_summary(note.text)
+    sidecar = read_sidecar(note.sidecar)
+    # A group's summary follows its clean version, also an empty one.
+    summed_up = sums_up(sidecar)
+    own = _own_words(sent)
+    # A group with an upload and no words of the person's has nothing to tidy.
+    tidied = words if own is None else own
+    clean = bool(tidied.strip()) and (summed_up or not _shows_a_summary(note.text))
     return Refiling(
         sources=tuple(sources), words=words, clean=clean, corrections=corrections_of(sources),
         rebuild=_rebuild_of(first, sources, note.history, note.fields,
-                            interpretation_of(note.text)) if clean and first else None,
+                            interpretation_of(note.text, summed_up=summed_up),
+                            briefing_after(note.text, summed_up=summed_up),
+                            str((sidecar.get("made") or {}).get("summary_template") or ""))
+        if clean and first else None,
         images=tuple(s.media_link for s in sent if s.kind == "image" and s.media_link),
-        filer=_filer(read_sidecar(note.sidecar), first),
+        filer=_filer(sidecar, first),
         capture_id=first.id if first else "",
-        refused="" if first else "no_original")
+        refused="" if first else "no_original",
+        own=own)
+
+
+def _own_words(sent: Sequence[Source]) -> str | None:
+    """The words the person wrote among the originals `sent`, when one of
+    them is a photo or a file; None when all are words.
+
+    "" when the person wrote none. A file's quote holds the text read
+    from the file and its caption together, so a file gives no words
+    here, as at the first filing (`stack.filing.group_note`): the text
+    and the caption of a file are summed up with the whole group."""
+    if not any(s.kind in MEDIA_KINDS for s in sent):
+        return None
+    return "\n\n".join(s.words for s in sent if s.kind != "file" and s.words)
 
 
 # ── Filing it again ───────────────────────────────────────────────────
@@ -306,11 +348,12 @@ def _add(sources: list[Source], source: Source) -> None:
 
 def _shows_a_summary(card_text: str) -> bool:
     """Whether the card shows a summary callout where a clean version would be."""
-    return interpretation_of(card_text).lstrip().startswith(SUMMARY_CALLOUT)
+    return interpretation_of(card_text).lstrip().startswith(BRIEFING_CALLOUT)
 
 
 def _rebuild_of(first: Source, sources: Sequence[Source], history: CardHistory | None,
-                card: dict, shown: str = "") -> Rebuild | None:
+                card: dict, shown: str = "", briefing: str = "",
+                summary_template: str = "") -> Rebuild | None:
     """What a note with a clean version is rebuilt from.
 
     None when nobody corrected or edited the note. The note is then filed
@@ -323,7 +366,9 @@ def _rebuild_of(first: Source, sources: Sequence[Source], history: CardHistory |
 
     The clean version is "" for a note that shows none, and the reader
     then makes one first. The fields and ``shown`` are the card's values
-    as the card holds them now. ``shown`` is the clean version.
+    as the card holds them now. ``shown`` is the clean version, and
+    ``briefing`` the summary callout that follows it ("" for none), and
+    ``summary_template`` the prompt that summed it up.
     """
     said = [Correction(s.person, s.time, s.words) for s in sources
             if s.role in (REPLY, NOTE) and s.words]
@@ -334,7 +379,9 @@ def _rebuild_of(first: Source, sources: Sequence[Source], history: CardHistory |
     start = "" if prior.lstrip().startswith(">") else prior.strip()
     fields = {key: card[key] for key in ("title", "tags", "persons", "date") if key in card}
     current = "" if shown.lstrip().startswith(">") else shown.strip()
-    return Rebuild(name_of(first.person), start, tuple(events), fields, current)
+    summary, facts = read_briefing(briefing)
+    return Rebuild(name_of(first.person), start, tuple(events), fields, current,
+                   summary, tuple(facts), summary_template)
 
 
 def _filer(sidecar: dict, first: Source | None) -> str:

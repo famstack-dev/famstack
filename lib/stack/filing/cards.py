@@ -537,9 +537,12 @@ def render_note(
 
     The interpretation is the clean version of the note's words when it
     was filed as its own words (`clean_words`): ``clean`` is a string then,
-    "" when there is none worth showing, and the note has no briefing; its
-    action items go to the topic's list only. Otherwise (``clean`` None)
-    it is the briefing: summary, facts and action items.
+    "" when there is none worth showing. A summary or facts of what else
+    the note holds (a group with a photo or a file) follow it as a
+    briefing, without action items: those go to the topic's list only.
+    The clean version comes first, because the words are the person's.
+    Otherwise (``clean`` None) it is the briefing: summary, facts and
+    action items.
 
     `frontmatter` holds only what the card is about; where it came from
     and how it was made are in the sidecar.
@@ -551,6 +554,8 @@ def render_note(
     if clean is not None:
         if clean.strip():
             parts += [clean.strip(), ""]
+        if briefing := render_briefing(summary=summary, facts=facts, action_items=None):
+            parts += [briefing, ""]
     elif briefing := render_briefing(summary=summary, facts=facts, action_items=action_items):
         parts += [briefing, ""]
     if to_read := render_to_read(links_to_read(sources)):
