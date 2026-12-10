@@ -52,6 +52,7 @@ import re
 from dataclasses import dataclass, field, replace
 
 from .cards import CARD_ID, CARD_KINDS, new_card_id
+from .cards.list_match import best_matches
 from .frontmatter import FrontmatterError, dump, parse, with_field
 from .people import person_path
 
@@ -573,15 +574,13 @@ def _after(order: list[str], section: str) -> list[str]:
 # ── Changing an item ─────────────────────────────────────────────────────
 
 def find(lst: FamilyList, name: str) -> list[Item]:
-    """The items `name` means: the one with exactly that text, else every one containing it.
+    """The items `name` means, at the first level that matches anything.
 
-    Case does not count. Several matches are the caller's to resolve,
-    by asking for more of the item's words; a guess would tick the
-    wrong thing.
+    The levels are in `list_match.best_matches`. Several matches at one
+    level are the caller's to resolve, by asking for more of the item's
+    words; a guess would tick the wrong thing.
     """
-    wanted = name.strip().casefold()
-    exact = [i for i in lst.items if i.text.casefold() == wanted]
-    return exact or [i for i in lst.items if wanted and wanted in i.text.casefold()]
+    return best_matches(lst.items, name, lambda item: item.text)
 
 
 def set_done(text: str, item: Item, *, done: bool, today: str, path: str) -> str:
