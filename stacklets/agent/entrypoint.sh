@@ -24,9 +24,9 @@ mkdir -p "$NB/workspace"
 
 cp -f /app/config.json "$NB/config.json"
 
-# The settings nanobot cannot take as a ${VAR}: the household language, and
-# transcription switched off when the stack gives no address for it (speech
-# off), because an empty address means api.openai.com to nanobot.
+# The settings nanobot cannot take as a ${VAR}: the speech model, the household
+# language, and transcription switched off when the stack gives no address for
+# it (speech off), because an empty address means api.openai.com to nanobot.
 python3 /app/runtime/agent_config.py "$NB/config.json"
 
 NAME="${AGENT_NAME:-Stacky}"
