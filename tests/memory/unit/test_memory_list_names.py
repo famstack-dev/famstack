@@ -80,3 +80,30 @@ def test_umlaut_spelling_and_punctuation_do_not_stop_a_match(tmp_path, named):
         ticked, other = lines(memory)
         assert ticked.startswith("- [x] Brötchen")
         assert other == "- [ ] Butter"
+
+
+# ── A list named with an umlaut ─────────────────────────────────────────
+
+FRIDGE = "family/lists/kuhlschrank.md"
+
+
+def test_a_list_named_with_an_umlaut_is_created_and_found_by_the_same_spelling(tmp_path):
+    """Given no list Kühlschrank, when Marge creates `kühlschrank` and then
+    adds "Milch" to `kühlschrank`, then the list `kuhlschrank` holds "Milch"."""
+    with memory_with(tmp_path, "Butter") as memory:
+        marge = memory.person("marge")
+        made = marge.runs("memory", "list",
+                          ["create", "kühlschrank", "--title", "Kühlschrank", "--as", "marge"])
+        assert "error" not in made, made
+        assert "kuhlschrank" in str(made)
+
+        added = marge.runs("memory", "list", ["add", "kühlschrank", "Milch", "--as", "marge"])
+        assert "error" not in added, added
+        assert "Milch" in memory.page(FRIDGE)
+
+
+def test_a_name_of_only_signs_is_still_refused(tmp_path):
+    with memory_with(tmp_path, "Butter") as memory:
+        made = memory.person("marge").runs("memory", "list",
+                                           ["create", "!!!", "--title", "Kühlschrank", "--as", "marge"])
+        assert "error" in made
