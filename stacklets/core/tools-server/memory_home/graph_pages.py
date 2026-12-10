@@ -144,16 +144,17 @@ async def open_diary(month: str, reads: Reads, looking: Looking, *, language: st
     family diary, each entry in full. A name that is no month is "not found"; a month without an
     entry is its page with no entry. An empty diary is its getting-started
     text, whose button needs the chat's server name. So does an entry's link into the room.
-    `ai_plan` is read as a topic's is, for the AI the month's box names, once the answer has a box."""
+    `ai_plan` is read as a topic's is, for the AI that the month's box and each entry's gist name, once the
+    month has a box text or an entry."""
     server: list[str] = []
     route = {"of": ""}
 
     async def read_more(answer: dict) -> None:
         """What the answer needs besides the memory's reads. The AI route is read only for a month
-        whose box holds a text, so a month without one never waits on the host API. The server
+        whose box holds a text or that has an entry, so an empty month never waits on the host API. The server
         name is read for at most `ai_route.READ_SECS`: a slow host then costs the page its button
         or its links into the room, not seconds; it is skipped for a month with no entry."""
-        if (answer.get("box") or {}).get("text"):
+        if (answer.get("box") or {}).get("text") or answer.get("entries"):
             route["of"] = await ai_route.read(ai_plan)
         if answer.get("months") and not answer.get("entries"):
             return

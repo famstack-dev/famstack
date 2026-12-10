@@ -208,6 +208,49 @@ def test_the_player_stands_above_the_words_and_a_long_recording_is_quoted_with_i
     assert part.texts("transcript"), "the transcript is not folded in a details element"
 
 
+def test_the_star_before_a_gist_says_what_the_ai_wrote_as_on_a_topic_page(lisa):
+    """Given Lisa's long recording with its gist, then its ✦ carries the words a topic page's ✦ carries,
+    as hover text and as spoken label."""
+    mark = entry(lisa, "diary-v2").within("class", "gist").attributes("ai-mark", "title")
+    spoken = entry(lisa, "diary-v2").within("class", "gist").attributes("ai-mark", "aria-label")
+
+    assert mark == ["Written up by AI"] and spoken == ["Written up by AI"], (mark, spoken)
+
+
+def test_the_header_of_the_made_module_says_the_diary_gist_carries_the_mark():
+    """Given the module that owns the ✦ words, then its header tells that the diary's gist is marked too
+    and no longer says that a diary page gets no mark."""
+    header = " ".join(tools_server("memory_ui.entry.made").__doc__.split())
+
+    assert "diary's month page marks the gist" in header, header
+    assert "only a note gets the mark" not in header, header
+
+
+def test_the_star_before_a_gist_speaks_german_in_a_german_household(filled, host, monkeypatch):
+    """Given the same entry in a German household, then its ✦ says so in German."""
+    page = _open(filled, monkeypatch, "lisa", language="de")
+
+    marks = entry(page, "diary-v2").within("class", "gist").attributes("ai-mark", "title")
+    assert marks == ["Aufgeschrieben von einer KI"], marks
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("route", ["managed", "external"])
+def test_the_star_before_a_gist_names_the_ai_the_stack_uses(filled, host, monkeypatch, route, language):
+    """Given `[ai] provider` managed or external and a month with no box, then a gist's ✦ carries
+    the words a topic page's ✦ carries for that route, as hover text and as spoken label."""
+    extra = {"managed": '[ai]\nprovider = "managed"\n',
+             "external": '[ai]\nprovider = "external"\nopenai_url = "http://192.168.1.30:11434/v1"\ndefault = "qwen3:8b"\n'}
+    with (host.root / "stack.toml").open("a") as toml:
+        toml.write("\n" + extra[route])
+    page = _open(filled, monkeypatch, "lisa", language=language)
+    hint = tools_server("memory_ui.entry.made").ai_hint(route, language=language)
+
+    gist = entry(page, "diary-v2").within("class", "gist")
+    assert hint != tools_server("memory_ui.entry.made").ai_hint("", language=language)
+    assert gist.attributes("ai-mark", "title") == [hint] and gist.attributes("ai-mark", "aria-label") == [hint]
+
+
 def test_a_recording_for_one_person_has_its_words_whole_and_no_gist(bart):
     """Given a note to Bart, then his words are whole and the page puts no gist before them."""
     part = entry(bart, "diary-v1")

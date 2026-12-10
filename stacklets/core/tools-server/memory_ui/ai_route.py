@@ -19,7 +19,7 @@ the page's own reads and gives up after `READ_SECS`: the route only
 changes a few words, so a host API that hangs never holds a page, it only
 makes ✦ say "Written up by AI". The card page (`pages.open_card`), a
 topic's page (`memory_home.graph_pages.open_topic`) and the diary's month
-(`memory_home.graph_pages.open_diary`, only when the month has a box) read it here.
+(`memory_home.graph_pages.open_diary`, only when the month has a box text or an entry) read it here.
 """
 
 from __future__ import annotations
