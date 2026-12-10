@@ -31,27 +31,30 @@ def lines(memory) -> list[str]:
     return [ln for ln in memory.page(LIST).splitlines() if ln.startswith("- [")]
 
 
-def test_the_item_whose_words_start_with_the_name_is_ticked(tmp_path):
+def test_a_name_at_the_start_of_one_item_and_inside_another_is_refused(tmp_path):
     """Given "Milch 1,5 %" and "Hafermilch", when Marge ticks "Milch", then
-    only "Milch 1,5 %" is ticked.
+    nothing is ticked and she is told both candidates.
 
-    Ticking "Hafermilch" for "Milch" would hide a thing the family still needs.
+    Ticking either one for "Milch" could hide a thing the family still needs.
     """
     with memory_with(tmp_path, "Milch 1,5 %", "Hafermilch") as memory:
-        memory.person("marge").runs("memory", "list", ["tick", "einkaufsliste", "Milch", "--as", "marge"])
+        marge = memory.person("marge")
+        before = memory.page(LIST)
+        marge.runs("memory", "list", ["tick", "einkaufsliste", "Milch", "--as", "marge"])
 
-        ticked, other = lines(memory)
-        assert ticked.startswith("- [x] Milch 1,5 %")
-        assert other == "- [ ] Hafermilch"
+        assert memory.page(LIST) == before
+        assert marge.was_told("Milch 1,5 %", "Hafermilch")
 
 
-def test_the_item_whose_words_start_with_the_name_is_removed(tmp_path):
+def test_a_name_that_fits_several_items_is_not_removed(tmp_path):
     """Given "Milch 1,5 %" and "Hafermilch", when Marge removes "Milch", then
-    "Milch 1,5 %" is gone and "Hafermilch" stays."""
+    both items stay and she is told both candidates."""
     with memory_with(tmp_path, "Milch 1,5 %", "Hafermilch", "Butter") as memory:
-        memory.person("marge").runs("memory", "list", ["remove", "einkaufsliste", "Milch", "--as", "marge"])
+        marge = memory.person("marge")
+        marge.runs("memory", "list", ["remove", "einkaufsliste", "Milch", "--as", "marge"])
 
-        assert lines(memory) == ["- [ ] Hafermilch", "- [ ] Butter"]
+        assert lines(memory) == ["- [ ] Milch 1,5 %", "- [ ] Hafermilch", "- [ ] Butter"]
+        assert marge.was_told("Milch 1,5 %", "Hafermilch")
 
 
 def test_two_items_starting_with_the_name_are_refused_with_both_names(tmp_path):
