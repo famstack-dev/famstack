@@ -43,6 +43,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
+import re
 from html import escape
 
 from memory_home import sections
@@ -113,6 +114,7 @@ def _entry(e: dict, context: Context, media: Mapping[str, Mapping | None], names
     files = draw([p for p in parts if p.kind == "file"], **drawn)
     rest = [p for p in parts if p.kind not in PHOTO_KINDS and p.kind != "file"]
     text, links = _text(e, names, context.language)
+    text = to_html(_without_repeats(text, [p.words for p in parts if p.kind in PHOTO_KINDS], _urls(e, links)))
     messages = draw(rest, now=context.now, **drawn)
     bare = not text.strip()
     in_place = messages if bare else ""
@@ -149,16 +151,42 @@ def _about(e: dict, context: Context) -> str:
 
 
 def _text(e: dict, names: Mapping[str, str], language: str) -> tuple[str, list[str]]:
-    """The entry's text as HTML, as the card page shows it, and its links.
+    """The entry's text as markdown, as the card page shows it, and its links.
 
     A note's links are the list under "To read", which the entry draws
     after its photos; a bookmark sent alone is its own link."""
     markdown = rendered(e, names, language, narrative_only=True)
     if e.get("type") == "bookmark":
         resource = str((e.get("meta") or {}).get("resource") or "")
-        return to_html(markdown), [resource] if resource else []
+        return markdown, [resource] if resource else []
     markdown, links = take_links(markdown, card_words(language)["to_read"])
-    return to_html(markdown), links
+    return markdown, links
+
+
+def _urls(e: dict, links: list[str]) -> list[str]:
+    """The addresses the entry draws as panels: its links, then its group's bookmarks'."""
+    return links + [k["url"] for k in e.get("links") or [] if k["url"] not in links]
+
+
+_URL_END = r"(?![\w/#?=&%~+-]|[.,:;!?][\w/])"
+
+
+def _without_repeats(markdown: str, captions: list[str], urls: list[str]) -> str:
+    """The text without what the entry shows again below it: a sentence that
+    is a photo's caption word for word (one photo shows it under itself) and
+    an address that has a panel. The words around them stay. The card's
+    stored text is not changed."""
+    for url in urls:
+        # The address ends where no address character follows, so a panel for
+        # ".../timer" leaves ".../timer-2" whole; a full stop after it still ends it.
+        markdown = re.sub(rf"\s*(?:<{re.escape(url)}>|{re.escape(url)}{_URL_END})", "", markdown)
+    shown = {c.strip() for c in captions if c.strip()}
+    lines = []
+    for line in markdown.split("\n"):
+        sentences = re.split(r"(?<=[.!?])\s+", line)
+        kept = [s for s in sentences if s.strip() not in shown]
+        lines.append(" ".join(kept) if len(kept) != len(sentences) else line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
 
 
 def _panels(e: dict, links: list[str], context: Context) -> str:
@@ -166,7 +194,7 @@ def _panels(e: dict, links: list[str], context: Context) -> str:
     group's bookmarks are links of the entry even when its text lost the list."""
     titles = {link["url"]: link.get("title") or "" for link in e.get("links") or []}
     label = card_words(context.language)["open"]["page"]
-    urls = links + [u for u in titles if u not in links]
+    urls = _urls(e, links)
     own_title = (e.get("title") or "") if e.get("type") == "bookmark" else ""
     return "".join(panel(Outside(label, u, host(u), address(u), title=titles.get(u) or own_title)) for u in urls)
 
