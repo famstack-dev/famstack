@@ -1029,9 +1029,10 @@ def _one(lst: FamilyList, name: str, *, verb: str = "") -> Item:
         # "Mon 19 Oct (in 2 days) 17:00 Turnen", "Mo 19.10. (in 2 Tagen) 17:00 Turnen".
         bare = _PRINTED_DAY.sub("", name, count=1)
         matches = find(lst, bare) if bare != name else matches
-    if len(matches) > 1 and len({i.text.casefold() for i in matches}) == 1:
-        wanted_done = verb == "untick"
-        matches = [i for i in matches if i.done == wanted_done][:1] or matches[:1]
+    if len(matches) > 1:
+        # A tick can only mean an open item, an untick a ticked one; nothing of that state: all stay.
+        wanted = [i for i in matches if i.done == (verb == "untick")] or matches
+        matches = wanted[:1] if len({i.text.casefold() for i in matches}) == 1 else wanted if verb in ("tick", "untick") else matches
     if not matches:
         open_items = "; ".join(i.text for i in lst.open_items) or "(none)"
         raise Refusal(f"no item matching {name!r} on {lst.title}. Open items: {open_items}")
