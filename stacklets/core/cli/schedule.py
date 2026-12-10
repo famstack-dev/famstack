@@ -152,6 +152,10 @@ def _run(ctx: _Context, args: list[str]) -> dict:
 
 def _remove(ctx: _Context, args: list[str]) -> dict:
     entries = ctx.schedule.entries()
+    if args and args[0] not in entries and ctx.schedule.runs(args[0], limit=1):
+        # A one-time entry leaves the schedule after it ran; what was asked for is done.
+        print(f"{args[0]} already ran and is no longer scheduled.")
+        return {"ok": True, "removed": args[0], "already_ran": True}
     if not args or args[0] not in entries:
         return {"error": f"No entry '{args[0] if args else ''}'. See: stack core schedule list"}
     del entries[args[0]]

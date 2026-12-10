@@ -167,6 +167,24 @@ class TestTheCommandLine:
         assert [r["status"] for r in json.loads(log.stdout)["runs"]] == ["ok"]
         assert removed.returncode == 0 and _schedule(instance).entries() == {}
 
+    def test_removing_a_one_off_that_already_ran_succeeds(self, instance):
+        _add(instance, "at 2026-10-19 07:00", "notes write once", name="tea")
+        _check(instance, _scheduler(instance), "2026-10-19T07:00:10")
+        assert _schedule(instance).entries() == {}
+        runs_before = _schedule(instance).runs()
+
+        removed = _stack(instance, "core", "schedule", "remove", "tea", "--json")
+
+        assert removed.returncode == 0, removed.stdout + removed.stderr
+        assert json.loads(removed.stdout)["already_ran"] is True
+        assert _schedule(instance).runs() == runs_before
+
+    def test_removing_a_name_that_never_existed_is_refused(self, instance):
+        removed = _stack(instance, "core", "schedule", "remove", "ghost")
+
+        assert removed.returncode == 1
+        assert "No entry 'ghost'" in removed.stdout + removed.stderr
+
     def test_in_becomes_the_moment_it_means(self, instance):
         _stack(instance, "core", "schedule", "add", "tea", "in 10m", "notes", "write", "tea")
 
