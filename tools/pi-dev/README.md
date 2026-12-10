@@ -17,6 +17,8 @@ What the sandbox does:
 - Drops all Linux capabilities and disables privilege escalation.
 - Root filesystem is read-only; only the workspace, data mounts, `/tmp`,
   and `~/.pi` are writable.
+- `host.docker.internal` resolves to the host, so pi reaches an AI server
+  on the Mac (for example `http://host.docker.internal:8888/v1`).
 - No host SSH keys, no docker socket, no host home directory exposed.
 - Pi is installed with `--ignore-scripts` (blocks postinstall hooks).
 
@@ -54,7 +56,8 @@ pi-dev --rw vault               # vault mounted RW (rare)
 pi-dev --list-data              # show configured data dirs
 pi-dev --dry-run                # print docker command, do not run
 pi-dev --rebuild                # rebuild the image
-pi-dev -- --print "summarise README.md"   # passthrough to pi
+pi-dev -p "summarise README.md"            # arguments go to pi
+pi-dev pi -p --provider home-mlx "say ok"  # a leading `pi` is accepted
 ```
 
 Mounts inside the container:

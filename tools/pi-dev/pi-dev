@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shlex
 import subprocess
 import sys
 import tomllib
@@ -62,6 +63,19 @@ def build_image() -> None:
     subprocess.check_call(["docker", "build", "-t", IMAGE, str(SCRIPT_DIR)])
 
 
+def pi_command(pi_args: list[str]) -> list[str]:
+    """The words that follow the image name.
+
+    Words after the image replace the image's `CMD ["pi"]`, so they must
+    start with `pi`. No words keeps the image's command; a leading `--`
+    (the passthrough marker) and a leading `pi` are accepted and not doubled.
+    """
+    words = pi_args[1:] if pi_args[:1] == ["--"] else pi_args
+    if not words:
+        return []
+    return words if words[0] == "pi" else ["pi", *words]
+
+
 def parse_csv(value: str | None) -> list[str]:
     return [x.strip() for x in value.split(",") if x.strip()] if value else []
 
@@ -86,7 +100,7 @@ def main() -> int:
         prog="pi-dev",
         description="Run pi in a sandboxed container against the current repo.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="extra args after `--` are passed to pi.",
+        epilog="other arguments are passed to pi.",
     )
     p.add_argument("--with", dest="with_", metavar="name[,name...]",
                    help="opt-in data dirs (mode from data-dirs.toml)")
@@ -124,7 +138,7 @@ def main() -> int:
             "and drop a models.json there."
         )
 
-    if args.rebuild or not image_exists():
+    if not args.dry_run and (args.rebuild or not image_exists()):
         build_image()
 
     mounts: list[tuple[str, str, str]] = [
@@ -148,6 +162,9 @@ def main() -> int:
         "--read-only",
         "--tmpfs", "/tmp:rw,size=64m,mode=1777",
         "--tmpfs", "/home/node/.cache:rw,size=128m,uid=1000,gid=1000",
+        # Docker on a Mac does not resolve this name by itself; pi reaches
+        # the AI server on the host through it.
+        "--add-host", "host.docker.internal:host-gateway",
         "-w", "/workspace",
     ]
     if sys.stdin.isatty():
@@ -155,10 +172,10 @@ def main() -> int:
     for host, container, mode in mounts:
         cmd += ["-v", f"{host}:{container}:{mode}"]
     cmd.append(IMAGE)
-    cmd += pi_args
+    cmd += pi_command(pi_args)
 
     if args.dry_run:
-        print(" ".join(cmd))
+        print(shlex.join(cmd))
         return 0
 
     os.execvp("docker", cmd)
