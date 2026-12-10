@@ -714,6 +714,19 @@ On first setup, famstack seeds Paperless with common document categories and typ
 
 **Which address opens Paperless.** In port mode, open the address that `./stack up docs` prints. Paperless answers 400 to other names of the Mac.
 
+**OCR languages.** Paperless uses German and English OCR (`deu+eng`) when `[docs].ocr_languages` is unset. To recognize additional languages, add their Tesseract codes to `stack.toml`, then restart docs:
+
+```toml
+[docs]
+ocr_languages = ["deu", "eng", "nld", "srp", "srp_latn", "urd"]
+```
+
+```bash
+./stack restart docs
+```
+
+See the [official Tesseract language-code list](https://tesseract-ocr.github.io/tessdoc/Data-Files-in-different-versions.html). famstack configures both Paperless's active OCR language list and the extra Tesseract packages required by languages not bundled in the Paperless image. More active OCR languages increase CPU time per page, so include only languages your archive needs.
+
 | | |
 |---|---|
 | Port | `42020` |
