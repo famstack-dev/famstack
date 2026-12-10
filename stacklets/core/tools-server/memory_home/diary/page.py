@@ -34,7 +34,7 @@ def sheet(answer: dict, context: Context, *, chat_server: str, media: Mapping[st
     """(the tab's title, the sheet) of the overview `answer` of the diary; `chat_server`
     is the chat's server name, which the empty diary's button and each entry's link into the room
     need; `media` is the media store's record of each file; `zone` is the time zone of the times; `route` is the AI's (`memory_ui.ai_route`),
-    which the month's box names."""
+    which the month's box and each gist's ✦ name."""
     if not answer.get("months"):
         return empty(context, chat_server=chat_server)
     w = words(context.language)
@@ -44,7 +44,7 @@ def sheet(answer: dict, context: Context, *, chat_server: str, media: Mapping[st
     nav = timeline.months_nav(answer, address=_address, labels=labels)
     entries = answer.get("entries", [])
     body = (timeline.day_blocks(entries, heading=lambda day: _day(day, context),
-                                draw=lambda item: entry(item, context, media=media, zone=zone))
+                                draw=lambda item: entry(item, context, media=media, zone=zone, route=route))
             or f'<p class="empty-text">{escape(w["diary"]["month_empty"])}</p>')
     return month_title(answer["month"], context), (
         f'<article class="sheet home diary">{head(answer, context)}{nav}{month_box(answer, context, route=route)}<div class="days">{body}</div></article>')

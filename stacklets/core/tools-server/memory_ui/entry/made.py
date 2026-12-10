@@ -17,7 +17,8 @@ The card page and a topic's page both take ✦'s words from here.
 Why it reads the sidecar and not the text: a card is rebuilt from its
 sources, never from its own words (ADR-018), so what made it is what the
 sidecar says. A diary card also carries a prompt template, and its page
-stays as it is: only a note gets the mark.
+stays as it is: only a note's card page gets the mark. The diary's month page
+marks the gist of an entry, with the same words.
 
 Pure: no I/O. The card is the cards API's answer to `GET /card/<id>`.
 """

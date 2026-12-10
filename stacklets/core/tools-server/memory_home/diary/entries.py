@@ -38,7 +38,7 @@ from memory_home.items import Context, person_name
 from memory_home.words import words
 from memory_ui.chips import avatar
 from memory_ui.entry import Section, article, draw, sections_of
-from memory_ui.entry.made import mark
+from memory_ui.entry.made import ai_hint, mark
 from memory_ui.text import to_html
 
 __all__ = ["entry"]
@@ -48,9 +48,10 @@ HEARD = ("voice", "dialogue")
 
 
 def entry(item: dict, context: Context, *, media: Mapping[str, Mapping | None],
-          zone: tzinfo | None = None) -> str:
+          zone: tzinfo | None = None, route: str = "") -> str:
     """The entry `item` of the month's answer as an `<article>` whose anchor is its card id.
-    `zone` is the instance's time zone, in which the time of day is told.
+    `zone` is the instance's time zone, in which the time of day is told. `route` is the AI's
+    (`memory_ui.ai_route.of`), which the gist's ✦ names as on a topic page.
 
         entry(item, context, media={})   # '<article class="entry" id="diary-v2">...'
     """
@@ -60,7 +61,7 @@ def entry(item: dict, context: Context, *, media: Mapping[str, Mapping | None],
     recording = draw([s for s in files if s.kind == "voice"], media=media, names=names, language=context.language)
     others = draw([s for s in files if s.kind != "voice"], media=media, names=names, language=context.language)
     body = (_unknown_day(item, w) + (recording if item.get("kind") in HEARD else "")
-            + _words(item, context, w, empty_hint=bool(files)) + _replies(item, context, media)
+            + _words(item, context, w, empty_hint=bool(files), route=route) + _replies(item, context, media)
             + ("" if item.get("kind") in HEARD else recording) + others)
     return article(item["id"], head=_head(item, context, w, zone), title=item.get("title") or item["id"],
                    body=body, foot="", card_label=w["card"], anchor="id")
@@ -132,7 +133,7 @@ def _unknown_day(item: dict, w: dict) -> str:
             f'{escape(why + ". " if why else "")}{escape(w["unsure_fix"])}</p>')
 
 
-def _words(item: dict, context: Context, w: dict, *, empty_hint: bool) -> str:
+def _words(item: dict, context: Context, w: dict, *, empty_hint: bool, route: str) -> str:
     """The family's words: whole, or the gist with the quotes and the folded transcript.
     A recording with no words says so, because the page then holds the player alone."""
     body = (item.get("body") or "").strip()
@@ -141,12 +142,13 @@ def _words(item: dict, context: Context, w: dict, *, empty_hint: bool) -> str:
         quiet = item.get("kind") in HEARD and empty_hint and not item.get("replies")
         return f'<p class="quiet">{escape(w["unwritten"])}</p>' if quiet else ""
     if item.get("distilled"):
-        return _gist(gist) + _quotes(item, context, w) + _transcript(body, w)
+        return _gist(gist, ai_hint(route, language=context.language)) + _quotes(item, context, w) + _transcript(body, w)
     return f'<div class="words">{to_html(body)}</div>'
 
 
-def _gist(gist: str) -> str:
-    return f'<p class="gist">{mark("")} {escape(gist)}</p>'
+def _gist(gist: str, hint: str) -> str:
+    """The AI's gist, led by ✦ with `hint` as its words."""
+    return f'<p class="gist">{mark(hint)} {escape(gist)}</p>'
 
 
 def _quotes(item: dict, context: Context, w: dict) -> str:
