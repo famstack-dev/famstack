@@ -1,4 +1,4 @@
-"""How a note was made: the ✦ mark, the key line and the way to correct it.
+"""How a note was made: the ✦ mark, its words and the way to correct it.
 
 A note's title and text are written once, when it is filed, by the AI
 from the messages it was filed from (the sources, ADR-018). The sidecar
@@ -8,7 +8,6 @@ messages as sent and nothing here marks it.
 
     ai_made(card)                         # True: the sidecar names a prompt template
     ai_hint("external", language="en")    # "Written up by your family's AI server"
-    key_line(card, language="en", route="managed")   # "The title and the text are famstack's AI's, ..."
     correction(card, language="en")       # ("Something wrong?", "Reply in the thread ...")
 
 The words name the AI the stack routes to (`memory_ui.ai_route`), so a
@@ -25,20 +24,13 @@ Pure: no I/O. The card is the cards API's answer to `GET /card/<id>`.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from html import escape
-
-from stack.cards.sources import SOURCES_HEADING, TO_READ_HEADING
 
 from memory_ui.ai_route import ROUTES
 from memory_ui.words import words
 
-__all__ = ["ai_made", "ai_hint", "key_line", "correction", "from_room", "mark"]
-
-# The words of a note's own text an example correction starts with.
-EXAMPLE_WORDS = 5
-_MARKUP = re.compile(r"[>#*_`\[\]!]|\(.*?\)")
+__all__ = ["ai_made", "ai_hint", "correction", "from_room", "mark"]
 
 
 def ai_made(card: Mapping) -> bool:
@@ -65,23 +57,6 @@ def ai_hint(route: str = "", *, language: str) -> str:
     return words(language)["ai_hint"][_known(route)]
 
 
-def key_line(card: Mapping, *, language: str, route: str = "") -> str:
-    """The key under the facts: which AI wrote the title and the text
-    (`route`, as for `ai_hint`) and that the messages are below. "" for a
-    note the AI did not write.
-
-        >>> card = {"type": "note", "made": {"prompt_template": "7c"},
-        ...         "sources": [{"role": "original"}] * 6}
-        >>> key_line(card, language="en", route="managed")[:41]
-        "The title and the text are famstack's AI'"
-    """
-    if not ai_made(card):
-        return ""
-    n = sum(1 for s in card.get("sources") or [] if isinstance(s, Mapping) and s.get("role") == "original")
-    one, many = words(language)["ai_key"][_known(route)]
-    return (one if n == 1 else many).format(n=n)
-
-
 def from_room(card: Mapping) -> bool:
     """Whether the card was filed from a chat room, so a reply in its thread
     corrects it.
@@ -97,19 +72,16 @@ def from_room(card: Mapping) -> bool:
 
 def correction(card: Mapping, *, language: str) -> tuple[str, str]:
     """The heading and the line that say how to correct a note filed from a
-    room, with an example from its own text; ("", "") for any other note.
+    room; ("", "") for any other card.
 
-        >>> card = {"type": "note", "text": "Cut the strips 2.5 inches wide for binding.",
-        ...         "sources": [{"role": "original", "channel": "chat"}]}
-        >>> correction(card, language="en")[1].startswith("Reply in the thread")
-        True
+        >>> card = {"type": "note", "sources": [{"role": "original", "channel": "chat"}]}
+        >>> correction(card, language="en")[1]
+        'Reply in the thread of its notice in the room. famstack files the entry again.'
     """
     if card.get("type") != "note" or not from_room(card):
         return "", ""
     w = words(language)
-    start = _start_of(str(card.get("text") or ""))
-    example = w["correct_example"].format(start=start) if start else w["correct_example_plain"]
-    return w["something_wrong"], w["correct_line"].format(example=example)
+    return w["something_wrong"], w["correct_line"]
 
 
 def mark(hint: str) -> str:
@@ -120,23 +92,6 @@ def mark(hint: str) -> str:
     """
     said = escape(hint)
     return f'<span class="ai-mark" tabindex="0" title="{said}" aria-label="{said}">✦</span>'
-
-
-# ── Reading the note's text ───────────────────────────────────────────────
-
-def _start_of(text: str) -> str:
-    """The first few words of the note's first line of prose (no heading,
-    no quote), without its markup: "Cut the strips 2.5 inches"; "" when it has none."""
-    # The "To read" list holds the messages' links, never the note's own words.
-    body = text.split(f"\n{SOURCES_HEADING}", 1)[0]
-    body = ("\n" + body).split(f"\n{TO_READ_HEADING}", 1)[0]
-    for line in body.split("\n"):
-        if line.lstrip().startswith(("#", ">", "---")):
-            continue
-        plain = _MARKUP.sub("", line).strip()
-        if plain:
-            return " ".join(plain.split()[:EXAMPLE_WORDS]).rstrip(".,:;")
-    return ""
 
 
 def _known(route: str) -> str:

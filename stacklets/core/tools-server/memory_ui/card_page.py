@@ -25,8 +25,8 @@ A diary entry or a note filed from a chat (`entry/`) shows famstack's
 summary as its text, then its sections in the order they were sent: a
 voice message with its transcript, a photo, 2 to 10 photos as a mosaic, a
 video, a file, and each reply under who added it. A note the AI wrote has
-✦ beside its date, a key line that says so, and "Something wrong?" with
-how to correct it in its room.
+✦ beside its date, and a note filed from a room has "Something wrong?"
+with how to correct it there.
 
 A note made from a file (`file_notes.py`) shows its summary as a
 bookmark does: the panel opens the file from the media store, and its
@@ -72,7 +72,7 @@ from memory_ui.chips import avatar, chip, chip_row, type_icon
 from memory_ui.due_days import due_days
 from memory_ui.entry import draw, sections_of
 from memory_ui.entry.body import rendered
-from memory_ui.entry.made import ai_hint, correction, key_line, mark
+from memory_ui.entry.made import correction, mark
 from memory_ui.addresses import diary_month, history_address, media_address, memory_page, memory_search, text_address
 from memory_ui.file_notes import FileNote, file_of
 from memory_ui.frame import Frame, icon
@@ -100,7 +100,7 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
     is Paperless's public address today, for a document's "Open in
     Paperless" (`card_types`); `media` is the store's record of each file
     of a diary entry, by its path (`entry.media_paths`); `route` is the
-    AI's (`ai_route.of`), which ✦ and the key name.
+    AI's (`ai_route.of`), which ✦ names.
 
         page({"id": "note-0b6e2d91aa", "type": "note", "title": "Grill",
               "path": "homer/notes/grill.md", "meta": {}, "text": "Buy charcoal."},
@@ -121,7 +121,6 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
         _head(head, title),
         panel(head.outside),
         _photo(found, kept, title, w),
-        _key(card, sections, language, route),
         (f'<div class="body">{_body(card, body, names, now, language)}</div>'
          if body.strip() or not sections else ""),
         draw(sections, media=media or {}, names=names, language=language, now=now),
@@ -191,13 +190,6 @@ def _sections(card: Mapping, found: FileNote | None) -> list:
     filed from messages. A note made from a file has none: its panel or
     photo shows the file, and its source is the file."""
     return [] if found else sections_of(card)
-
-
-def _key(card: Mapping, sections: list, language: str, route: str) -> str:
-    """The line under the facts that says which AI (`route`) wrote the
-    title and the text from the messages shown below; "" for any other card."""
-    line = key_line(card, language=language, route=route) if sections else ""
-    return f'<p class="ai-key">{mark(ai_hint(route, language=language))} {escape(line)}</p>' if line else ""
 
 
 def _correction(card: Mapping, sections: list, language: str) -> str:

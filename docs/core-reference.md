@@ -32,7 +32,7 @@ Every card has a page at `/card/<card_id>`. Core renders each page from the
 - the card's type, title and facts line;
 - its outside link and its text;
 - the messages a diary entry or a note was filed from, in the order sent, below the text: a text, a photo, photos in a row, a file, a later reply;
-- for a note that the AI wrote: ✦ beside the date, a line that says so, and how to correct it in the room it came from. The mark and the line name the AI as the topic page does. The page reads `[ai] provider` through the host API and waits at most 2 seconds. Without an answer in that time, the page names "AI";
+- for a note that the AI wrote: ✦ beside the date, and how to correct it in the room it came from. The mark names the AI as the topic page does. The page reads `[ai] provider` through the host API and waits at most 2 seconds. Without an answer in that time, the page names "AI";
 - its people and tags;
 - its history, read from the card's versions at `/card/<card_id>/history` only when the history is opened. Under a
   filing, a second line says what was sent and where ("a photo, in Homer's chat", "a PDF, by email"). Under a

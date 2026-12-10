@@ -119,7 +119,7 @@ def test_the_card_page_names_the_same_ai_as_the_topic_page(tools, host, route, h
     on_card = opens(device, "/card/note-binding")
     on_topic = entry(opens(device, f"/memory/topic/{QUILT}"), "binding")
 
-    # The card page has ✦ twice, beside the date and before its key line.
+    # The card page has ✦ once, beside the date.
     assert set(on_card.attributes("ai-mark", "title")) == set(on_topic.attributes("ai-mark", "title")) == {hint}
 
 

@@ -195,22 +195,13 @@ WORDS = {
         "play_video": "Play the video",
         "not_kept": "Not in the memory's files",
         # A note the AI wrote (`entry/made.py`).
-        # ✦ and the key name the AI `[ai] provider` routes to (`ai_route`): the
+        # ✦ names the AI `[ai] provider` routes to (`ai_route`): the
         # stack's own ("managed"), the family's own server, or any ("").
         "ai_hint": {"managed": "Written up by famstack's AI", "external": "Written up by your family's AI server",
                     "": "Written up by AI"},
-        "ai_key": {route: (f"The title and the text are {who}, written once at filing from "
-                           "1 message. The message is below, as sent.",
-                           f"The title and the text are {who}, written once at filing from "
-                           "{n} messages. The messages are below, as sent.")
-                   for route, who in (("managed", "famstack's AI's"), ("external", "your family's AI server's"),
-                                      ("", "an AI's"))},
         "something_wrong": "Something wrong?",
-        "correct_line": "Reply in the thread of its notice in the room, for example: {example}. "
-                        "famstack files the entry again.",
+        "correct_line": "Reply in the thread of its notice in the room. famstack files the entry again.",
         "to_read": "To read",
-        "correct_example": "\u201c{start} \u2026 was wrong, it was \u2026\u201d",
-        "correct_example_plain": "\u201cthe second line was wrong, it was \u2026\u201d",
         "list_kinds": {"todo": "To-do list", "checklist": "Checklist", "calendar": "Calendar list",
                        "archive": "Archive"},
         # A list's page (`lists.py`).
@@ -289,18 +280,9 @@ WORDS = {
         "not_kept": "Nicht in den Dateien des Gedächtnisses",
         "ai_hint": {"managed": "Aufgeschrieben von der KI von famstack",
                     "external": "Aufgeschrieben vom KI-Server deiner Familie", "": "Aufgeschrieben von einer KI"},
-        "ai_key": {route: (f"Der Titel und der Text stammen {who}, einmal beim Ablegen aus "
-                           "1 Nachricht geschrieben. Die Nachricht steht darunter, wie gesendet.",
-                           f"Der Titel und der Text stammen {who}, einmal beim Ablegen aus "
-                           "{n} Nachrichten geschrieben. Die Nachrichten stehen darunter, wie gesendet.")
-                   for route, who in (("managed", "von der KI von famstack"),
-                                      ("external", "vom KI-Server deiner Familie"), ("", "von einer KI"))},
         "something_wrong": "Stimmt etwas nicht?",
-        "correct_line": "Antworte im Thread der Meldung im Raum, zum Beispiel: {example}. "
-                        "famstack legt den Eintrag neu ab.",
+        "correct_line": "Antworte im Thread der Meldung im Raum. famstack legt den Eintrag neu ab.",
         "to_read": "Lesezeichen",
-        "correct_example": "\u201e{start} \u2026 war falsch, es war \u2026\u201c",
-        "correct_example_plain": "\u201edie zweite Zeile war falsch, es war \u2026\u201c",
         "list_kinds": {"todo": "To-do-Liste", "checklist": "Checkliste", "calendar": "Terminliste",
                        "archive": "Archiv"},
         "ticked_by": "abgehakt von {name}",
