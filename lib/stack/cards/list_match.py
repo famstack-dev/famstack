@@ -1,9 +1,10 @@
 """Which list item a spoken name means.
 
-Used by `lists.find`. A name is compared with item texts in three
+Used by `lists.find`. A name is compared with item texts in two
 levels, and the first level with any match wins: the exact text, then
-items whose words start with the name ("Milch" is "Milch 1,5 %", not
-"Hafermilch"), then items containing it. Case, umlaut spelling and
+every item whose words start with the name or contain it. A name that
+fits several items ("Milch" in "Hafermilch" and "Milch 1,5 %") is
+ambiguous, so the caller asks which one. Case, umlaut spelling and
 punctuation do not count. It lives in `cards`, apart from `lists`, so the list
 format and the name matching each stay small.
 """
@@ -33,7 +34,7 @@ def _starts_with_words(item_words: list[str], wanted: list[str]) -> bool:
 
 
 def best_matches(items: Sequence[T], name: str, text_of: Callable[[T], str]) -> list[T]:
-    """The items at the first level (exact, word start, contained) that matches `name`."""
+    """The items at the first level (exact, then contained) that matches `name`."""
     wanted = words(name)
     if not wanted:
         return []
@@ -41,7 +42,6 @@ def best_matches(items: Sequence[T], name: str, text_of: Callable[[T], str]) -> 
     joined = " ".join(wanted)
     levels = (
         [i for i, w in folded if w == wanted],
-        [i for i, w in folded if _starts_with_words(w, wanted)],
-        [i for i, w in folded if joined in " ".join(w)],
+        [i for i, w in folded if _starts_with_words(w, wanted) or joined in " ".join(w)],
     )
     return next((level for level in levels if level), [])

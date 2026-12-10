@@ -399,6 +399,24 @@ class TestTickingOff:
                                    "Name the item more exactly.")
         assert store.text(stocked) == before
 
+    def test_a_name_inside_one_item_and_at_the_start_of_another_asks_which(self, run, store, groceries):
+        run("add", "einkaufsliste", "Hafermilch", "Mandel Milch", "Milch 1,5%", "--as", "marge")
+        before = store.text(groceries)
+        result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
+        assert result["error"] == ("'Milch' matches several items: Hafermilch; Mandel Milch; "
+                                   "Milch 1,5%. Name the item more exactly.")
+        assert store.text(groceries) == before
+
+    def test_an_exact_name_wins_over_longer_items(self, run, store, groceries):
+        run("add", "einkaufsliste", "Brot", "Brötchen", "--as", "marge")
+        run("tick", "einkaufsliste", "Brot", "--as", "homer")
+        assert "- [x] Brot" in store.text(groceries) and "- [ ] Brötchen" in store.text(groceries)
+
+    def test_the_only_item_that_fits_is_ticked(self, run, store, groceries):
+        run("add", "einkaufsliste", "Milch 1,5%", "Eier", "--as", "marge")
+        run("tick", "einkaufsliste", "Milch", "--as", "homer")
+        assert "- [x] Milch 1,5%" in store.text(groceries)
+
     def test_a_name_that_fits_nothing_lists_what_is_open(self, run, stocked):
         result = run("tick", "einkaufsliste", "Kaffee", "--as", "homer")
         assert result["error"] == ("no item matching 'Kaffee' on Einkaufsliste. "
