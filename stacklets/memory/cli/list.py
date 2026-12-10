@@ -51,6 +51,7 @@ from ._update import still_to_follow, update_memory
 
 from stack import clock
 from stack.cards.commits import commit_subject
+from stack.cards.list_names import list_name, name_by_title
 from stack.links import go_page, public
 from stack.lists import (
     ARCHIVE_DIR,
@@ -251,7 +252,7 @@ def run(args, stacklet, config):
                            shared_bucket=shared_bucket(config)) \
                 if ns.slug == CALENDAR_NAME else None
             _name_the_calendar(ns, _all_lists_at(vault, readable), config)
-            _name_by_title(ns, _all_lists_at(vault, readable))
+            name_by_title(ns, _all_lists_at(vault, readable))
             return show(vault, ns.slug, show_all=ns.all, days=ns.days, topic=ns.topic,
                         language=_language(config), readable=readable, own=own)
         if not ns.actor.strip():
@@ -263,7 +264,7 @@ def run(args, stacklet, config):
             return private(vault, config, ns, actor, audience)
         if ns.verb != "create":
             _name_the_calendar(ns, _all_lists_at(vault, readable), config)
-            _name_by_title(ns, _all_lists_at(vault, readable))
+            name_by_title(ns, _all_lists_at(vault, readable))
         if ns.verb == "create":
             return create(vault, config, ns, actor)
         if ns.verb == "set":
@@ -514,7 +515,7 @@ def _named(values: list[str] | None) -> list[str] | None:
 
 def create(vault: Path, config, ns, actor: str) -> dict:
     """Start a new, empty list in the shared bucket."""
-    slug = ns.slug.strip() or vault_slug(ns.title)
+    slug = list_name(ns.slug) or vault_slug(ns.title)
     if not _SLUG.match(slug):
         raise Refusal(f"{slug!r} is not a slug: lowercase letters, digits and dashes")
     # SAFETY: a list's name is unique over every folder, so a name in a
@@ -614,33 +615,6 @@ def _name_the_calendar(ns, lists: list[tuple[str, FamilyList]], config) -> None:
         ns.to = found
     items = getattr(ns, "items", None)
     if items and items[0].strip().casefold() == CALENDAR_NAME:
-        ns.items = [found, *items[1:]]
-
-
-# What people put after a list's name when they say it.
-_LIST_WORDS = re.compile(r"[\s-]*(liste|list)$", re.IGNORECASE)
-
-
-def _name_by_title(ns, lists: list[tuple[str, FamilyList]]) -> None:
-    """Replace a list named by its title ("Wochenmarkt", "Wochenmarkt-Liste")
-    with its slug (`markt`), wherever a list is named. A slug always wins."""
-    slugs = {lst.slug for _, lst in lists}
-
-    def slug_for(name: str | None) -> str | None:
-        if not name or name in slugs:
-            return None
-        wanted = _LIST_WORDS.sub("", name.strip()).casefold()
-        found = [lst.slug for _, lst in lists
-                 if _LIST_WORDS.sub("", lst.title.strip()).casefold() == wanted]
-        return found[0] if len(found) == 1 else None
-
-    for attr in ("slug", "to"):
-        found = slug_for(getattr(ns, attr, None))
-        if found:
-            setattr(ns, attr, found)
-    items = getattr(ns, "items", None)
-    found = slug_for(items[0]) if items else None
-    if found and len(items) > 1:
         ns.items = [found, *items[1:]]
 
 

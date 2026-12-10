@@ -102,7 +102,7 @@ class TestStartingAList:
             store.text("family/lists/termine.md").index("Elternabend")
 
     def test_a_slug_is_lowercase_words_and_dashes(self, run):
-        assert "not a slug" in run("create", "Einkauf Liste", "--title", "x", "--as", "marge")["error"]
+        assert "not a slug" in run("create", "!!!", "--title", "x", "--as", "marge")["error"]
 
     def test_a_change_without_a_person_is_refused(self, run, store, groceries):
         commits = len(store.commits)
