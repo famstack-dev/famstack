@@ -417,6 +417,28 @@ class TestTickingOff:
         run("tick", "einkaufsliste", "Milch", "--as", "homer")
         assert "- [x] Milch 1,5%" in store.text(groceries)
 
+    def test_a_tick_ignores_items_that_are_already_ticked(self, run, store, groceries):
+        run("add", "einkaufsliste", "Milch 1,5%", "Milch fettarm", "Eier", "--as", "marge")
+        run("tick", "einkaufsliste", "Milch 1,5%", "--as", "homer")
+        result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
+        assert "error" not in result
+        assert "- [x] Milch fettarm" in store.text(groceries)
+
+    def test_a_refused_tick_names_only_the_open_items(self, run, groceries):
+        run("add", "einkaufsliste", "Milch 1,5%", "Milch fettarm", "Milch laktosefrei",
+            "--as", "marge")
+        run("tick", "einkaufsliste", "Milch 1,5%", "--as", "homer")
+        result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
+        assert result["error"] == ("'Milch' matches several items: Milch fettarm; Milch laktosefrei. "
+                                   "Name the item more exactly.")
+
+    def test_an_untick_ignores_items_that_are_still_open(self, run, store, groceries):
+        run("add", "einkaufsliste", "Milch 1,5%", "Milch fettarm", "--as", "marge")
+        run("tick", "einkaufsliste", "Milch 1,5%", "--as", "homer")
+        result = run("untick", "einkaufsliste", "Milch", "--as", "homer")
+        assert "error" not in result
+        assert "- [ ] Milch 1,5%" in store.text(groceries)
+
     def test_a_name_that_fits_nothing_lists_what_is_open(self, run, stocked):
         result = run("tick", "einkaufsliste", "Kaffee", "--as", "homer")
         assert result["error"] == ("no item matching 'Kaffee' on Einkaufsliste. "
