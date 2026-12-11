@@ -55,10 +55,13 @@ def pytest_configure(config):
     # A measurement stops itself once this process is gone without stopping
     # it, as when a second Ctrl-C ends the run before its last hook.
     os.environ["FAMSTACK_TEST_RUN_LEADER"] = str(os.getpid())
-    if not getattr(config.option, "numprocesses", None):
-        return
+    # Each session that leads a run makes its own run id. A session started
+    # inside a test inherits the outer run's id from the environment, and its
+    # end would then stop the outer run's measurements. Only an explicit
+    # `--testrunuid` is kept.
     run = config.getoption("testrunuid", None) or uuid.uuid4().hex
-    config.option.testrunuid = run
+    if getattr(config.option, "numprocesses", None):
+        config.option.testrunuid = run
     os.environ["PYTEST_XDIST_TESTRUNUID"] = run
 
 
