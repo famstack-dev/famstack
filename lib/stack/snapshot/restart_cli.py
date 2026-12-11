@@ -40,6 +40,8 @@ __all__ = ["keep_and_say", "kept_running", "problem_line", "record_or_exit",
 # Infra runs AdGuard, the DNS server of the home network and often of the
 # Mac. A restart recreates it in place instead of stopping it, because a
 # stop takes name resolution away from every device until infra starts.
+# The other stacklets start before infra's recreate, against the old
+# infra. No stacklet that ships requires infra.
 KEPT_RUNNING = frozenset({"infra"})
 
 

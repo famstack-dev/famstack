@@ -79,7 +79,8 @@ def _refresh_core(stck, stacklet_id, first_run=False):
     port an old container of another stacklet still holds, so a recreate
     of core alone would fail to bind and leave the dashboard down.
     `stack restart` stops every stale stacklet before it starts any, and
-    applies core's new code and env together.
+    applies core's new code and env together. A running infra is the
+    exception: it stays up and is recreated last (`restart_cli.KEPT_RUNNING`).
 
     Runs inside the command's run (`runs.hold`), so no other run is going
     on: one that used core during the recreate (memory's migrations write
@@ -2402,7 +2403,8 @@ def _restart_stale(stck, cli, yes=False, with_snapshot=False):
 
     # Stopped together and started together, as `restart a b` does, so
     # the migrations run after every stale stacklet is back, in
-    # dependency order. Infra stays up and is recreated last.
+    # dependency order. Infra stays up and is recreated last, after the
+    # other stacklets' migrations.
     with _restart_run(stck, stale, stale) as unprepared:
         ids = _left(stale, unprepared)
         before = restart_cli.record_or_exit(stck, ids, with_snapshot)
