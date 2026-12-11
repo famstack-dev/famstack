@@ -82,7 +82,7 @@ RUN = textwrap.dedent("""
     with patch.multiple(docker,
                         ensure_network=lambda: ("ok", None),
                         compose_pull=lambda *a, **k: (0, ""),
-                        compose_build=lambda *a, **k: (0, ""),
+                        compose_build=lambda *a, **k: 0,
                         compose_up=compose_up,
                         compose_service_env=lambda *a, **k: {},
                         wait_for_health=wait_for_health,
