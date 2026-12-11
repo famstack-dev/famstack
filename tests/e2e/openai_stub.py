@@ -185,6 +185,12 @@ class OpenAIStub:
         number of the note that the correction does not replace."""
         self._queues["correct"].append(json.dumps({"clean": clean}))
 
+    def correct_fields(self, changes: dict) -> None:
+        """Queue one correction answer that changes card fields only, for
+        example `{"title": "..."}` or `{"persons": {"add": [], "remove": []}}`.
+        A document is corrected this way: it has no text for the model."""
+        self._queues["correct"].append(json.dumps(changes))
+
     def rewrite(self, keywords: list[str]) -> None:
         """Queue one search-keyword rewrite: `{"keywords": [...]}`."""
         self._queues["rewrite"].append(json.dumps({"keywords": keywords}))
