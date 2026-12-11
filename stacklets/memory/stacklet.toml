@@ -143,9 +143,7 @@ MATRIX_ADMIN_PASSWORD = "{admin_password}"
 # of documents filed in one go produces one rebuild, not one per
 # document. The nightly full sweep ("HH:MM" local, empty disables) is
 # the self-healing catch-all for topic pages and cross-references.
-WIKI_AUTO_REBUILD       = "{wiki_auto_rebuild}"
-WIKI_REBUILD_QUIET_SECS = "{wiki_rebuild_quiet_secs}"
-WIKI_NIGHTLY            = "{wiki_nightly}"
+# They are rendered by this stacklet's env.py.
 
 # Public hostname the wiki renders into absolute URLs (sitemap,
 # social cards, etc). Empty domain (port mode) falls back to the

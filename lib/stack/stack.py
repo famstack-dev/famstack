@@ -473,11 +473,6 @@ class Stack:
             # <vault>/<shared_bucket>/. Defaults to "family"; deployments
             # override to "office", "household", a surname, etc.
             "shared_bucket":         self._cfg("core", "shared_bucket", "family"),
-            # Wiki freshness (the memory stacklet's curator sidecar).
-            # Bool/int from stack.toml render as env-friendly strings.
-            "wiki_auto_rebuild":     self._cfg("memory", "wiki_auto_rebuild", "true").lower(),
-            "wiki_rebuild_quiet_secs": self._cfg("memory", "wiki_rebuild_quiet_secs", "180"),
-            "wiki_nightly":          self._cfg("memory", "wiki_nightly", "03:30"),
             # "true" while the stack runs without an AI (`AI_OFF`), else "".
             "ai_off":                "true" if off else "",
             # "true" while nothing speaks: `[ai] speech = false` or no AI
