@@ -48,11 +48,14 @@ from dataclasses import asdict, dataclass, replace
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-__all__ = ["JUMPS", "DEVICES", "ROUTE", "Jump", "Controls", "ControlRoom", "Panel", "panel"]
+__all__ = ["ANSWERED", "JUMPS", "DEVICES", "ROUTE", "Jump", "Controls", "ControlRoom", "Panel", "panel"]
 
 # Where the panel's form posts, on the page's server. Outside every path
 # the tools server serves.
 ROUTE = "/_preview/controls"
+# What the AI answered the stack's one short question, as the setup page
+# reads it from the instance once the AI is ready. The screenshots keep it too.
+ANSWERED = {"ok": True, "model": "mlx-community/Qwen3.5-9B-MLX-4bit"}
 # The device's cookie, in the browser that looks.
 DEVICE_COOKIE = "fs-preview-device"
 
@@ -160,7 +163,16 @@ class ControlRoom:
             self.host.jump(jump.state)
             self.ai.enter(**{"memory": self.controls.memory, "speech": self.controls.speech,
                              **jump.ai})
+            self._keep_answer(jump)
             return jump.path
+
+    def _keep_answer(self, jump: Jump) -> None:
+        """Keep the AI's answer for a jump to a finished AI step, because the
+        page says "ready" only once the AI answered. Any other jump forgets
+        the answer of the one before."""
+        finished = jump.state == "done" and jump.ai.get("ai")
+        omlx = {"omlx": True} if jump.ai.get("ai") == "external" else {}
+        self.ai.keep_answer({**ANSWERED, **omlx} if finished else None)
 
     def serve(self) -> str:
         """Answer `GET /` with the controls and `POST /` with a form's
