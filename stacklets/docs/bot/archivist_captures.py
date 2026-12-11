@@ -318,6 +318,9 @@ class ArchivistCaptures:
         if o.status == "extract_failed":
             # The reason names what failed, so a voice memo does not get
             # "couldn't read that link". Any other reason gets the link text.
+            if o.failure_reason == "password_protected":
+                return self._bot.t("password_protected",
+                                   name=o.source_title_hint or "the PDF")
             failure_keys = {
                 "url": "capture_failed",
                 "binary": "capture_failed_binary",

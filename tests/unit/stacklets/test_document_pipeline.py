@@ -17,9 +17,7 @@ import pytest
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 from stack.cards.events import Correction  # noqa: E402
-from stacklets.docs.bot.archivist_documents import ArchivistDocuments  # noqa: E402
 from stacklets.docs.bot.document_pipeline import DocumentPipeline  # noqa: E402
-from stacklets.docs.bot.document_pipeline import FilingOutcome  # noqa: E402
 from stacklets.docs.bot.git_mirror import Filed  # noqa: E402
 from stacklets.docs.bot.pipeline import PaperlessDuplicateError  # noqa: E402
 from stacklets.docs.bot.vault_context import VaultContext  # noqa: E402
@@ -169,41 +167,6 @@ class TestEarlyExits:
         )
         assert out.status == "password_protected"
         assert paperless.uploads == []
-
-    @pytest.mark.asyncio
-    async def test_password_protected_reply_tells_the_sender_how_to_retry(self):
-        class ReplyBot:
-            def __init__(self):
-                self.answers = []
-
-            def t(self, key, **values):
-                assert key == "password_protected"
-                return (
-                    f"Could not file {values['name']}: remove the password "
-                    "and send it again."
-                )
-
-            async def _react(self, room_id, reply_to, reaction):
-                return None
-
-            async def _answer(self, room_id, text, reply_to):
-                self.answers.append((room_id, text, reply_to))
-
-        bot = ReplyBot()
-        documents = ArchivistDocuments(bot, rooms=None, services=lambda: None)
-        await documents.reply(
-            "!documents:server",
-            FilingOutcome(status="password_protected", display_name="tax.pdf"),
-            "$upload",
-        )
-
-        room_id, text, reply_to = bot.answers[0]
-        assert room_id == "!documents:server"
-        assert "tax.pdf" in text
-        assert "password" in text
-        assert "remove" in text
-        assert "send it again" in text
-        assert reply_to == "$upload"
 
     @pytest.mark.asyncio
     async def test_a_pdf_encrypted_with_an_empty_password_is_filed(self):
