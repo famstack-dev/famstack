@@ -251,32 +251,33 @@ en:
     To keep several messages as one entry again: `!config entries grouped`
   entries_refused: "This setting works in a topic room or in a person's own room. This room has several people and no topic, so it files each message on its own."
   welcome_personal: |
-    📝 **Hi! I'm Archivist.** This is your personal capture surface.
+    📝 **Hi! I'm Archivist.** This room is yours: send me what you want to keep.
 
     **What I'll do here:**
 
-    - 📝 **Notes & links:** paste text or paste a URL → filed under your personal bucket
-    - 🎤 **Voice memos:** record straight from the chat → transcribed + filed
-    - 📷 **Photos & PDFs:** drop any file → text-extracted, summarised, and filed
-    - 🔍 **Ask me anything:** start with my name (e.g. `Archivist, when does our car insurance expire?`) → I search your captures and our household documents
+    - 📝 **Notes & links:** paste text or a link → I file it for you
+    - 🎤 **Voice memos:** record straight from the chat → I write it down and file it
+    - 📷 **Photos & PDFs:** send any file → I read the text, summarise it and file it
+    - 🔍 **Ask me anything:** start with my name (e.g. `Archivist, when does our car insurance expire?`) → I search your notes and our household documents
 
     Type **help** to see this message again.
 
-    Drop something to try it out!
+    Send me something to try it out!
+
   welcome_capture: |
-    📝 **Hi! I'm Archivist.** I capture what your family drops here.
+    📝 **Hi! I'm Archivist.** I keep what your family shares here.
 
     **What I'll do here:**
 
-    - 🔗 **Links:** paste a URL → summarised and filed under the sender's bucket
-    - 📌 **Notes:** react 📌 to any message to keep it (in a room with just you, a long paste is kept on its own)
-    - 🎤 **Voice memos:** record straight from the chat → transcribed + filed
-    - 📷 **Photos & PDFs:** drop any file → text-extracted, summarised, and filed
-    - 🔍 **Ask me anything:** start with my name (e.g. `Archivist, did we get the dentist confirmation?`) → I search captures and documents
+    - 🔗 **Links:** paste a link → I summarise it and file it for the person who sent it
+    - 📌 **Notes:** react 📌 to any message to keep it (in a room with just you, a long text is kept on its own)
+    - 🎤 **Voice memos:** record straight from the chat → I write it down and file it
+    - 📷 **Photos & PDFs:** send any file → I read the text, summarise it and file it
+    - 🔍 **Ask me anything:** start with my name (e.g. `Archivist, did we get the dentist confirmation?`) → I search your notes and documents
 
     Type **help** to see this message again.
 
-    **Pro tip:** create a `Thema: <name>` room (e.g. `Thema: Camping`) and invite me — everything you drop there will be organised under that topic automatically.
+    **Tip:** create a room whose name starts with `Topic:` (e.g. `Topic: Camping`) and invite me. Everything you share there is filed under that topic.
 
   # Diary, in the memories room (diary_room.py)
   diary_card: "\U0001F4D4 {title} · {date}"
@@ -538,32 +539,33 @@ de:
     Wieder mehrere Nachrichten als einen Eintrag ablegen: `!config entries grouped`
   entries_refused: "Diese Einstellung gibt es in einem Themenraum oder im eigenen Raum einer Person. Dieser Raum hat mehrere Personen und kein Thema, deshalb legt er jede Nachricht einzeln ab."
   welcome_personal: |
-    📝 **Hallo! Ich bin Archivist.** Das ist deine persönliche Capture-Fläche.
+    📝 **Hallo! Ich bin Archivist.** Hier sammelst du, was du behalten willst.
 
     **Was ich hier mache:**
 
-    - 📝 **Notizen & Links:** Text einfügen oder URL pasten → wird in deinem persönlichen Bucket abgelegt
-    - 🎤 **Sprachnachrichten:** direkt im Chat aufnehmen → wird transkribiert und abgelegt
-    - 📷 **Fotos & PDFs:** beliebige Datei droppen → Text wird extrahiert, zusammengefasst und abgelegt
-    - 🔍 **Frag mich was:** mit meinem Namen beginnen (z.B. `Archivist, wann läuft die KFZ-Versicherung ab?`) → ich durchsuche deine Captures und unsere Dokumente
+    - 📝 **Notizen und Links:** Text oder einen Link einfügen → ich lege ihn für dich ab
+    - 🎤 **Sprachnachrichten:** direkt im Chat aufnehmen → ich schreibe sie auf und lege sie ab
+    - 📷 **Fotos und PDFs:** eine Datei schicken → ich lese den Text, fasse ihn zusammen und lege alles ab
+    - 🔍 **Frag mich was:** mit meinem Namen beginnen (z. B. `Archivist, wann läuft die Kfz-Versicherung ab?`) → ich suche in deinen Notizen und unseren Dokumenten
 
-    **help** tippen für diese Nachricht.
+    Schreib **hilfe**, um diese Nachricht wieder zu sehen.
 
-    Wirf was rein zum Ausprobieren!
+    Schick mir etwas zum Ausprobieren!
+
   welcome_capture: |
-    📝 **Hallo! Ich bin Archivist.** Ich sammle alles, was eure Familie hier droppt.
+    📝 **Hallo! Ich bin Archivist.** Ich sammle, was ihr hier teilt.
 
     **Was ich hier mache:**
 
-    - 🔗 **Links:** URL einfügen → wird zusammengefasst und im Bucket des Absenders abgelegt
-    - 📌 **Notizen:** mit 📌 auf eine Nachricht reagieren, dann merke ich sie mir (bist du allein im Raum, wird ein langer Text automatisch abgelegt)
-    - 🎤 **Sprachnachrichten:** direkt im Chat aufnehmen → wird transkribiert und abgelegt
-    - 📷 **Fotos & PDFs:** beliebige Datei droppen → Text wird extrahiert, zusammengefasst und abgelegt
-    - 🔍 **Frag mich was:** mit meinem Namen beginnen (z.B. `Archivist, haben wir die Zahnarzt-Bestätigung bekommen?`) → ich durchsuche Captures und Dokumente
+    - 🔗 **Links:** einen Link einfügen → ich fasse ihn zusammen und lege ihn für die Person ab, die ihn geschickt hat
+    - 📌 **Notizen:** mit 📌 auf eine Nachricht reagieren, dann merke ich sie mir (in einem Raum mit nur einer Person lege ich einen langen Text von selbst ab)
+    - 🎤 **Sprachnachrichten:** direkt im Chat aufnehmen → ich schreibe sie auf und lege sie ab
+    - 📷 **Fotos und PDFs:** eine Datei schicken → ich lese den Text, fasse ihn zusammen und lege alles ab
+    - 🔍 **Frag mich was:** mit meinem Namen beginnen (z. B. `Archivist, haben wir die Bestätigung vom Zahnarzt bekommen?`) → ich suche in euren Notizen und Dokumenten
 
-    **help** tippen für diese Nachricht.
+    Schreib **hilfe**, um diese Nachricht wieder zu sehen.
 
-    **Profi-Tipp:** Erstellt einen Raum mit dem Präfix `Thema:` (z.B. `Thema: Camping`) und ladet mich ein — alles dort wird automatisch unter diesem Thema organisiert.
+    **Tipp:** Legt einen Raum an, dessen Name mit `Thema:` beginnt (z. B. `Thema: Camping`), und ladet mich ein. Alles, was ihr dort teilt, ordne ich diesem Thema zu.
 
   # Tagebuch, im Erinnerungen-Raum (diary_room.py)
   diary_card: "\U0001F4D4 {title} · {date}"
