@@ -1835,7 +1835,7 @@ This is the part everyone skips and regrets. famstack ships an opt-in backup sta
 - everything in your family chat, including the voice messages
 - the family memory with its diary and lists
 
-The stacklet does not cover Immich's and Paperless's databases yet. It does not cover Forgejo as a whole either (its database, its users and any other repositories). For full coverage today, add Time Machine or a periodic tar.
+The stacklet also dumps the photo and document databases. It does not cover Forgejo as a whole (its database, its users and any other repositories). For full coverage today, add Time Machine or a periodic tar.
 
 ### The backup stacklet
 
@@ -1851,10 +1851,12 @@ The wizard also walks you through granting Full Disk Access (FDA) to `/usr/sbin/
 | Paperless archived PDFs | `/Volumes/<disk>/data/docs/media/` |
 | Matrix uploads: voice messages, photos, files | `/Volumes/<disk>/data/messages/media/` |
 | Matrix timeline, as dated database dumps | `/Volumes/<disk>/data/messages/synapse/` |
+| Immich database: albums, faces, shares, as dated dumps | `/Volumes/<disk>/data/photos/immich/` |
+| Paperless database: tags, correspondents, saved views, as dated dumps | `/Volumes/<disk>/data/docs/paperless/` |
 | Family memory: cards, diary, lists, as dated git bundles | `/Volumes/<disk>/data/memory/vault/` |
 | Files behind memory pages | `/Volumes/<disk>/data/memory/media/` |
 
-Immich's and Paperless's Postgres databases are still not covered. You get those files back. You lose albums, tags, custom fields and saved views. They can use the same database dumps that the chat server already uses. Wiring them up is a small change, not a new design.
+The Immich and Paperless databases use the same database dumps as the chat server. Restore an Immich dump into the same database image, because the dump needs that image's vector extensions. The manifest of each dump records the image digest.
 
 **Disks from an earlier release**
 
@@ -2222,7 +2224,7 @@ git fetch --tags && git checkout v0.3.0-beta.3
 ./stack up docs
 ```
 
-The backup stacklet does not cover this yet. It archives Paperless's files but not its Postgres database. A `stack backup sync` alone does not get you back to 2.x. Database dumps exist for the chat server. Paperless is next.
+A `stack backup sync` also dumps the Paperless database. Run it before you restart the stacklet, because a dump taken under 3.x does not load into 2.x.
 
 **If Watchtower already moved you to 3.x.** Older famstack releases tracked the `:latest` Paperless tag, and Watchtower's nightly pull rolled some instances from 2.x straight to 3.0 without asking. If that happened to you, your database is already migrated and pinning the image back to 2.20.15 will not start. You need a backup taken before the 3.x boot.
 

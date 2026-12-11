@@ -81,10 +81,16 @@ expect = "pong"
 # (originals), encoded-video/, thumbs/, backups/, upload/, profile/.
 # Everything except library/ is regenerable from the originals (Immich
 # re-encodes and re-thumbnails on import).
-#
-# Postgres is NOT yet backed up here. On host failure you'd recover the
-# photo files but lose albums, shares, user accounts, faces, and memory
-# definitions. Pg-dump snapshots land via [[backup.snapshot]] later.
 [[backup.archive]]
 name      = "library"
 path      = "{data_dir}/photos/library/library"
+
+# The database holds albums, shares, user accounts, faces and memories.
+# Without it a restore gives back the photo files only. pg_dump reads a
+# consistent view of the live server, so the backup needs no downtime.
+# The manifest records the database image and its digest, because a dump
+# loads only into an image with the same vector extensions. The names
+# are the defaults of DB_DATABASE_NAME and DB_USERNAME above.
+[[backup.snapshot]]
+name     = "immich"
+postgres = { container = "stack-photos-db", database = "immich", user = "postgres" }
