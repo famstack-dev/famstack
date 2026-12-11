@@ -226,15 +226,15 @@ async def test_homer_uploads_invoice_archivist_classifies_and_files_it(
 async def test_homer_replies_to_filing_and_archivist_reprocesses(
     bdd, openai, paperless, paperless_scope, homer, sample_invoice_pdf,
 ):
-    """Homer replies to a filing with a correction; the archivist re-runs
-    classification with the reply as a hint and confirms with a
-    `document.reclassified` envelope.
+    """Homer replies to a filing with a correction; the archivist corrects
+    the card from the reply and confirms with a `document.reclassified`
+    envelope.
 
     Scenario
     --------
     Given  the archivist filed Homer's invoice (correspondent Duff Insurance)
-    When   Homer replies to the filing message with "this is from Globex"
-    Then   the archivist reprocesses doc and posts a reclassified
+    When   Homer replies to the filing message with a new title
+    Then   the archivist corrects the document and posts a reclassified
            confirmation carrying the user's hint in its envelope
     """
     scope = paperless_scope
