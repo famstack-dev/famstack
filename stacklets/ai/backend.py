@@ -31,9 +31,9 @@ def normalize_url(url: str) -> str:
     return url
 
 
-def _load_ai_config(repo_root: Path) -> dict:
-    """Read [ai] section from stack.toml."""
-    toml_path = repo_root / "stack.toml"
+def _load_ai_config(instance_dir: Path) -> dict:
+    """Read [ai] section from the instance's stack.toml."""
+    toml_path = instance_dir / "stack.toml"
     if not toml_path.exists():
         return {}
     try:
@@ -43,14 +43,14 @@ def _load_ai_config(repo_root: Path) -> dict:
         return {}
 
 
-def ensure_backend(repo_root: Path, interactive=True) -> dict:
+def ensure_backend(instance_dir: Path, interactive=True) -> dict:
     """Verify the configured LLM endpoint is reachable.
 
     Returns {"url": str, "key": str} or {"error": str}.
     """
     from stack.prompt import done, dim
 
-    ai_cfg = _load_ai_config(repo_root)
+    ai_cfg = _load_ai_config(instance_dir)
     url = ai_cfg.get("openai_url", "")
     key = ai_cfg.get("openai_key", "")
     provider = ai_cfg.get("provider", "managed")
@@ -76,7 +76,7 @@ def ensure_backend(repo_root: Path, interactive=True) -> dict:
 # ── Model availability ───────────────────────────────────────────────────────
 
 
-def ensure_model(repo_root: Path, model_id: str, interactive: bool = True,
+def ensure_model(instance_dir: Path, model_id: str, interactive: bool = True,
                   ai_cfg: dict | None = None) -> dict:
     """Ensure a model is loaded on the AI server, downloading it when the
     server is the engine the stack runs (`model_server.py`).
@@ -96,7 +96,7 @@ def ensure_model(repo_root: Path, model_id: str, interactive: bool = True,
     from stack.prompt import nl, out, dim, done, warn, confirm
 
     if ai_cfg is None:
-        ai_cfg = _load_ai_config(repo_root)
+        ai_cfg = _load_ai_config(instance_dir)
     base_url = ai_cfg.get("openai_url", "")
     api_key = ai_cfg.get("openai_key", "")
     provider = ai_cfg.get("provider", "managed")

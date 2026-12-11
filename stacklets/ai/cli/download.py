@@ -22,8 +22,8 @@ def run(args, stacklet, config):
     from ..backend import ensure_model, _load_ai_config
     from ..omlx import managed_key
 
-    repo_root = Path(config.get("repo_root", "."))
-    ai_cfg = _load_ai_config(repo_root)
+    instance_dir = Path(config.get("instance_dir", "."))
+    ai_cfg = _load_ai_config(instance_dir)
 
     # Fall back to managed oMLX defaults when stack.toml is missing or unconfigured
     if not ai_cfg.get("openai_url"):
@@ -31,4 +31,4 @@ def run(args, stacklet, config):
         ai_cfg.setdefault("openai_key", managed_key(config["data_dir"]))
         ai_cfg.setdefault("provider", "managed")
 
-    return ensure_model(repo_root, model_id, interactive=True, ai_cfg=ai_cfg)
+    return ensure_model(instance_dir, model_id, interactive=True, ai_cfg=ai_cfg)

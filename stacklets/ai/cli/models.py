@@ -10,8 +10,8 @@ def run(args, stacklet, config):
     # backend.py lives next to cli/ in the stacklet dir
     from ..backend import ensure_backend, _probe
 
-    repo_root = Path(config.get("repo_root", "."))
-    result = ensure_backend(repo_root, interactive=sys.stdin.isatty())
+    instance_dir = Path(config.get("instance_dir", "."))
+    result = ensure_backend(instance_dir, interactive=sys.stdin.isatty())
     if "error" in result:
         return result
 

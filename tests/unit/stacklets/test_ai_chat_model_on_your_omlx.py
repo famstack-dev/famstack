@@ -114,7 +114,7 @@ def test_the_setup_says_again_when_the_server_lacks_the_default_model(
     ai = {"provider": "external", "openai_url": httpserver.url_for("/v1"),
           "openai_key": KEY, "default": MODEL, "speech": False}
     ctx = types.SimpleNamespace(
-        stack=types.SimpleNamespace(root=instance, config={"ai": ai}),
+        stack=types.SimpleNamespace(instance_dir=instance, config={"ai": ai}),
         cfg=lambda key, default=None: ai.get(key, default))
 
     on_install_success.run(ctx)
