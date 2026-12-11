@@ -1209,7 +1209,7 @@ def print_error(result: dict) -> None:
     for p in result.get("problems", result.get("dependents", [])):
         print(f"      {p}", file=sys.stderr)
     if result.get("hint"):
-        print(f"\n  Run first: {result['hint']}\n", file=sys.stderr)
+        print(f"\n  {result['hint']}\n", file=sys.stderr)
 
 
 def print_up_success(result: dict, stck: Stack) -> None:
@@ -2670,7 +2670,7 @@ def handle_update(stck, args):
     checkout = Checkout(stck.root)
     if not checkout.is_git():
         print_error({"error": "This is not a git checkout, so there is no release to move to",
-                     "hint": "git clone https://github.com/famstack-dev/famstack.git"})
+                     "hint": "Run first: git clone https://github.com/famstack-dev/famstack.git"})
         sys.exit(1)
 
     # The same line doctor opens with, so both commands answer "what am I

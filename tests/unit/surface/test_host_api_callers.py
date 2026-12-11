@@ -63,22 +63,10 @@ def instance(tmp_path, monkeypatch):
     return root
 
 
-def _free_port() -> int:
-    """A port nothing listens on, found and released, so the API never
-    meets a running instance's port."""
-    from tests.loopback import Listener
-
-    held = Listener(lambda conn: None, listening=False)
-    port = held.port
-    held.stop()
-    return port
-
-
 @pytest.fixture
 def api(tmp_path, instance, monkeypatch):
     """The host API module, loaded from its file (its name has a hyphen),
     with `./stack` pointed at the stand-in."""
-    monkeypatch.setenv("STACK_API_PORT", str(_free_port()))
     path = STACKLETS / "core" / "famstack-api.py"
     loader = importlib.machinery.SourceFileLoader("famstack_api", str(path))
     spec = importlib.util.spec_from_file_location("famstack_api", path, loader=loader)
@@ -384,7 +372,13 @@ def test_a_reply_never_carries_a_token(api):
 def test_a_stack_toml_that_does_not_parse_stops_the_api_with_one_line(api, instance, capsys, monkeypatch):
     """The API stops at start with the parser's line, and no traceback,
     because launchd starts it again and would repeat a traceback."""
+    from tests.loopback import Listener
+
+    held = Listener(lambda conn: None, listening=False)   # a free port, then released
+    free_port = held.port
+    held.stop()
     (instance / "stack.toml").write_text('[core]\nname = "unterminated\n')
+    monkeypatch.setattr(api, "API_PORT", free_port)
 
     with pytest.raises(SystemExit) as stopped:
         api.main()
