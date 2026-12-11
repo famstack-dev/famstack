@@ -35,6 +35,17 @@ from types import ModuleType
 PACKAGE = "stacklets"
 
 
+def render_env(stacklet_dir: Path, env_module: Path, config: dict, env: dict) -> dict:
+    """Run a stacklet's `env.py` render. Its `ValueError` is a refused
+    setting, so it becomes a `StackletConfigError` the admin reads as a
+    plain error instead of a traceback."""
+    from .hooks import StackletConfigError
+    try:
+        return load(stacklet_dir, env_module).render(config, env)
+    except ValueError as e:
+        raise StackletConfigError(str(e)) from e
+
+
 def load(stacklet_dir: Path, path: Path) -> ModuleType:
     """Execute `path`, a file of the stacklet at `stacklet_dir`, as its
     module, and answer the module.

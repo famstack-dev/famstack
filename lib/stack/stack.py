@@ -776,8 +776,8 @@ class Stack:
         # such as several service settings from one stack.toml list.
         env_module = Path(s["path"]) / "env.py"
         if env_module.exists():
-            from .stacklet_code import load
-            rendered = load(Path(s["path"]), env_module).render(self.config, rendered)
+            from .stacklet_code import render_env
+            rendered = render_env(Path(s["path"]), env_module, self.config, rendered)
 
         return rendered
 
@@ -1613,11 +1613,11 @@ class Stack:
     def up(self, stacklet_id: str, answers: dict | None = None, ask=None) -> dict:
         """Bring a stacklet up, or `{"cancelled": message}` when one of
         its hooks asked the admin and got a no. See `_up`."""
-        from .hooks import Cancelled
+        from .hooks import Cancelled, StackletConfigError
         try:
             return self._up(stacklet_id, answers, ask)
-        except Cancelled as e:
-            return {"cancelled": str(e)}
+        except (Cancelled, StackletConfigError) as e:
+            return {"cancelled" if isinstance(e, Cancelled) else "error": str(e)}
 
     def configure(self, stacklet_id: str, answers: dict | None = None, ask=None,
                   forms_only: bool = False, language: str | None = None) -> dict:

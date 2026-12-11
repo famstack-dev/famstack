@@ -800,6 +800,8 @@ See the [official Tesseract language-code list](https://tesseract-ocr.github.io/
 
 Each extra active language increases the CPU time for each page. Include only the languages that your archive needs.
 
+`stack up docs` refuses a code that is not in that list. It names the code and starts nothing.
+
 | | |
 |---|---|
 | Port | `42020` |
