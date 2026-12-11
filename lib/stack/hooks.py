@@ -27,6 +27,11 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
+class StackletConfigError(ValueError):
+    """A setting in stack.toml that a stacklet's env.py refuses. The message
+    names the setting and the wrong value and is shown to the admin as is."""
+
+
 class Cancelled(Exception):
     """Raised by a hook when the admin answered no.
 
