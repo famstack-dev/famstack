@@ -28,6 +28,7 @@ from .matching import build_document_event
 from .pdf_analysis import (
     has_ocr_text_layer,
     has_text_layer,
+    is_password_protected,
     pdf_page_count,
     should_attach_vision,
     should_reformat_pdf,
@@ -85,6 +86,8 @@ class FilingOutcome:
     """What the pipeline produces; the orchestrator turns it into a reply.
 
     `status` is coarse:
+      password_protected — terminal, the PDF needs a password and was
+        never uploaded.
       upload_failed / duplicate / ocr_failed / filed_no_details — terminal,
         the doc never reached enrichment.
       enriched — the doc is filed; the orchestrator applies its reply
@@ -203,6 +206,10 @@ class DocumentPipeline:
         ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
         is_text = ext in TEXT_LIKE
         is_image = ext in IMAGE_MIMES
+        # Neither Paperless nor the model can read a PDF that needs a
+        # password, so it is not uploaded.
+        if ext == "pdf" and is_password_protected(file_data):
+            return FilingOutcome(status="password_protected", display_name=display_name)
         # A native-text PDF reads fine without OCR; reformat would only
         # risk degrading clean content. A machine-OCR'd text layer
         # (OCRmyPDF/Tesseract) still gets vision so the model can override

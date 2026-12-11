@@ -149,6 +149,8 @@ Photograph a letter, a receipt, a contract, an insurance policy. Send the photo 
 
 The archivist OCRs it, reads it, and files it: a title, a topic tag, the family member it concerns, who sent it. It puts 👀 on your upload while it works and replaces it with ✅ when the document is filed. It answers in the thread under your upload:
 
+A PDF that opens only with a password cannot be filed. Remove the password and send it again.
+
 > 📄 [Car insurance renewal 2026](http://192.168.1.42:42000/go/card/document-1a2b3c4d5e)
 >
 > 🏢 Springfield Insurance · 👤 Homer · 📅 Sun 1 Mar
