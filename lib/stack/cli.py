@@ -1767,7 +1767,7 @@ def handle_down(stck, args):
         with cli.holding(ids or [args.stacklet]):
             _down_in_its_run(stck, cli, args, ids)
         return
-    running = stck.running_ids()
+    running = restart_cli.confirm_down_all(stck, args.yes)
     resting = [st["id"] for st in stck.discover() if st["id"] not in running]
     with runs.reserve(stck.instance_dir, resting), cli.holding([]):
         _down_in_its_run(stck, cli, args, ids)
@@ -3415,8 +3415,8 @@ def _main():
     p.add_argument("--events", action="store_true",
                    help="Report each step as a line of JSON on stdout, then the result")
     p = sub.add_parser("down")
-    p.add_argument("stacklet", nargs="+",
-                   help="Stacklets to stop, space or comma separated, or 'all'")
+    p.add_argument("stacklet", nargs="+", help="Stacklets to stop, space or comma separated, or 'all'")
+    p.add_argument("--yes", action="store_true")
     p = sub.add_parser("destroy")
     p.add_argument("stacklet", nargs="+", help="Stacklets to destroy, space or comma separated")
     p.add_argument("--yes", action="store_true")

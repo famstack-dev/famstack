@@ -137,7 +137,7 @@ class Instance:
     def down_all(self) -> None:
         """`stack down all`."""
         from stack.cli import handle_down
-        handle_down(self.stack, argparse.Namespace(stacklet=["all"]))
+        handle_down(self.stack, argparse.Namespace(stacklet=["all"], yes=False))
 
     def restart(self) -> None:
         """`stack restart`, with no argument and no question."""

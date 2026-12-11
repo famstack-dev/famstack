@@ -2114,7 +2114,7 @@ git diff --name-only v0.3.0-beta.3 v0.4.0-rc.1 -- stacklets/ | cut -d/ -f2 | sor
 Restart any of those you run. If the same command against `lib/` prints anything, the framework itself changed and everything wants a restart:
 
 ```bash
-./stack down all && ./stack up all
+./stack down all --yes && ./stack up all
 ```
 
 Nothing in the update touches your instance. `stack.toml`, `users.toml`, `.stack/`, `~/famstack-data/` and `~/famstack-extensions/` are all outside git's reach. Your config, secrets, data and your own stacklets come through a tag switch untouched.
