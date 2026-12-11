@@ -50,7 +50,7 @@ def run(ctx):
 
     from ..backend import ensure_backend, ensure_model
 
-    result = ensure_backend(ctx.stack.root)
+    result = ensure_backend(ctx.stack.instance_dir)
     if "error" in result:
         return
 
@@ -58,7 +58,7 @@ def run(ctx):
     # The preparation fetched it onto famstack's oMLX; on another server
     # the admin loads it, and this says when it is missing there.
     if ctx.cfg("provider", default="") != "managed" and (model := ctx.cfg("default")):
-        ensure_model(ctx.stack.root, model)
+        ensure_model(ctx.stack.instance_dir, model)
 
     # ── AI intro — LLM + TTS together ───────────────────────────────
     if interactive:
