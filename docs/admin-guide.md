@@ -574,21 +574,31 @@ famstack does not learn of a password that you change in an app. The setup page 
 
 ## Stacklets
 
-Each stacklet except `core` and `messages` is opt-in. Mix and match as you like. `messages` is technically optional, but without it the whole point of famstack (operating from your phone) goes away.
+A **stacklet** is one service of famstack. Examples are the chat, the photo library and the AI. Each stacklet except `core` and `messages` is opt-in. Start the ones you want.
 
-famstack also ships a lightweight bot runtime. Bots are tiny helpers that automate things in your family chat: filing documents, transcribing voice memos, managing the stack itself. Some are also experimenting with [nanobot](https://github.com/HKUDS/nanobot)-based agent flows.
+`messages` is technically optional. Without it, you cannot operate famstack from your phone. That is the main point of famstack.
+
+famstack also ships a lightweight bot runtime. Bots are small helpers in your family chat. They file documents, transcribe voice memos and manage the stack itself. Some bots experiment with agent flows based on [nanobot](https://github.com/HKUDS/nanobot).
 
 ### Messages (`messages`)
 
-Matrix homeserver (Synapse) plus the Element web client. Your family's private chat, and the messaging backbone of famstack.
+#### What is messages?
 
-**Why Matrix?** Element X has native apps for every platform: iOS, Android, macOS, Windows, browser. Install once per device and forget about it. Matrix was built for federated public servers with full E2E encryption; we do not need any of that for a local setup, and the config options are complex. famstack hides that complexity. We did not find a better free messenger covering all platforms. (See [ADR-004](adr/adr-004-messaging-backend-and-abstraction.md).)
+`messages` is a Matrix homeserver (Synapse) with the Element web client. It is your family's private chat and the messaging backbone of famstack.
+
+**Why Matrix?** Element X has native apps for iOS, Android, macOS, Windows and the browser. You install it once per device. Matrix was built for public servers that federate and use full end-to-end encryption. A local setup needs none of that, and the options are complex. famstack hides the complexity.
+
+We found no better free messenger for all platforms. See [ADR-004](adr/adr-004-messaging-backend-and-abstraction.md).
+
+#### How do I start messages?
+
+The installer does not start `messages`. To start it, run:
 
 ```bash
-./stack up messages    # the installer does not start it
+./stack up messages
 ```
 
-`./stack up messages` creates the Family space with Family Room, Memories and Server Room, and seeds an account for every family member. Each person signs in with their first name in lowercase and their first password (see [Security](#how-are-first-passwords-made-and-changed)).
+The command creates the Family space with Family Room, Memories and Server Room. It also seeds an account for every family member. Each person signs in with their first name in lowercase and their first password (see [Security](#how-are-first-passwords-made-and-changed)).
 
 | | |
 |---|---|
@@ -596,7 +606,7 @@ Matrix homeserver (Synapse) plus the Element web client. Your family's private c
 | Synapse port (mobile clients) | `42031` |
 | Data | `~/famstack-data/messages/synapse/`, `~/famstack-data/messages/postgres/` |
 
-Useful commands:
+#### Which commands does messages have?
 
 ```bash
 ./stack messages users
@@ -606,44 +616,55 @@ Useful commands:
 ./stack messages setup
 ```
 
-`messages users` lists each account and the app of each of its sign-ins, for example "Element X Android" or "Element Web". With `--json`, every sign-in also has a kind: `phone`, `computer`, `browser`, or empty when the chat server does not say which app it is.
+`messages users` lists each account and the app of each of its sign-ins, for example "Element X Android" or "Element Web". With `--json`, every sign-in also has a kind. The kind is `phone`, `computer` or `browser`. It is empty when the chat server does not say which app it is.
 
-Commands that take a room name it by its alias: `famchat` is Family Room, `memories` is Memories, `famstack` is Server Room and `documents` is Documents Room. For example, `./stack messages send famstack "Back up tonight"` posts to Server Room.
+Commands that take a room name it by its alias:
 
-`messages send` posts as the system account by default; `--as agent`
-posts as the agent, `--as <member>` as that family member. `--to <member>`
-sends to the member's private chat with the sender, the room with just the
-two of them. When there is none, nothing is sent and the command fails:
-the stack does not create rooms for a message.
+| Alias | Room |
+|---|---|
+| `famchat` | Family Room |
+| `memories` | Memories |
+| `famstack` | Server Room |
+| `documents` | Documents Room |
 
-An encrypted room, such as a private chat started in Element X, gets the
-message encrypted. It comes from a device of the sending account's own,
-listed in Element as `<account> (command line)`, which runs in the core
-bot runner: core has to be up (`./stack up core`). For the agent and the
-bots that device is signed with the account's own keys, so Element shows
-it as verified. A family member's command-line device shows as unverified,
-because their keys stay on their phone.
+For example, `./stack messages send famstack "Back up tonight"` posts to Server Room.
+
+#### Who does a sent message come from?
+
+By default, `messages send` posts as the system account. Use `--as agent` to post as the agent. Use `--as <member>` to post as that family member.
+
+`--to <member>` sends to the member's private chat with the sender. That chat is the room with only the two of them. When there is none, the command sends nothing and fails. The stack does not create rooms for a message.
+
+#### How does a message reach an encrypted room?
+
+A private chat that you start in Element X is an encrypted room. famstack encrypts the message for such a room. The message comes from a device of the sending account's own. Element lists this device as `<account> (command line)`. The device runs in the core bot runner. Core has to be up (`./stack up core`).
+
+For the agent and the bots, the account's own keys sign this device. Element shows it as verified. The command-line device of a family member shows as unverified, because their keys stay on their phone.
 
 ### Photos (`photos`)
 
-Immich-based photo library, with native mobile apps and automatic background upload.
+#### What is photos?
 
-**Why Immich?** It is the most complete self-hosted photo solution: face recognition, maps, memories, albums, shared libraries. Native iOS and Android apps with background sync. Your family does not need to change their habits. They take photos, photos sync.
+`photos` is an Immich photo library with native mobile apps and automatic background upload.
+
+**Why Immich?** It is the most complete self-hosted photo solution. It has face recognition, maps, memories, albums and shared libraries. The native iOS and Android apps sync in the background. Your family does not need to change its habits. They take photos, and the photos sync.
+
+#### How do I start photos?
 
 ```bash
 ./stack up photos
 ```
 
-Install the Immich app on every phone, point it at `http://<mac-lan-ip>:42010`, log in. Done. Every family member gets their own account and library.
+Then install the Immich app on every phone. Point it at `http://<mac-lan-ip>:42010` and log in. Every family member gets their own account and library.
 
 | | |
 |---|---|
 | Port | `42010` |
 | Data | `~/famstack-data/photos/library/`, `~/famstack-data/photos/postgres/` |
 
-#### Bulk import
+#### How do I import many photos at once?
 
-Import media from a mounted drive, NAS share, or local folder. The importer tracks progress per source path, so imports can be paused, resumed, and interleaved across multiple sources.
+You can import media from a mounted drive, a NAS share or a local folder. The importer tracks progress for each source path. You can pause an import, resume it and interleave several sources.
 
 ```bash
 ./stack photos import --source /Volumes/files/Bilder/2020   # scan a folder
@@ -656,21 +677,25 @@ Import media from a mounted drive, NAS share, or local folder. The importer trac
 ./stack photos import --proceed 500 --album-per-year         # auto-bucket by EXIF year
 ```
 
-Deduplication is two-layered: a local SHA-256 hash ledger skips files already imported in previous runs, and Immich's server-side check catches files uploaded via the mobile app or web UI. The hash step can bottleneck large imports — use `--force` to skip it when you know there are no duplicates (Immich still deduplicates server-side). Switching `--source` starts a new cursor; going back to a previous source picks up where you left off.
+Deduplication has two layers. A local SHA-256 hash ledger skips files that earlier runs imported. Immich's server-side check catches files that came in through the mobile app or the web UI.
 
-**Auto-sort by year.** For unsorted photo dumps, `--album-per-year` reads the EXIF date from each file, groups by year, and creates one album per year automatically. Falls back to filename patterns (`20180415_...`) when EXIF is missing. Files without a detectable year go into "Unknown Year".
+The hash step can slow a large import. Add `--force` to skip it when you know there are no duplicates. Immich still deduplicates on the server.
 
-**WhatsApp images.** Phone backups often contain hundreds of WhatsApp forwarded images (`IMG-*-WA*`) that pollute the timeline. After importing, archive them in one pass:
+Switching `--source` starts a new cursor. When you go back to a previous source, the import continues where you left off.
+
+**Auto-sort by year.** For an unsorted photo dump, add `--album-per-year`. The importer reads the EXIF date of each file and groups the files by year. It creates one album for each year. When the EXIF date is missing, it falls back to filename patterns (`20180415_...`). Files without a detectable year go into "Unknown Year".
+
+**WhatsApp images.** Phone backups often contain hundreds of forwarded WhatsApp images (`IMG-*-WA*`). They pollute the timeline. After the import, archive them in one pass:
 
 ```bash
 ./stack photos album archive --pattern whatsapp
 ```
 
-This hides them from the timeline, detaches them from albums, and keeps the files in the library. Use `unarchive` to put them back on the timeline. It does not restore the albums, because Immich keeps no record of them.
+This hides the images from the timeline and detaches them from albums. The files stay in the library. Use `unarchive` to put them back on the timeline. It does not restore the albums, because Immich keeps no record of them.
 
-#### Album management
+#### How do I manage albums?
 
-Bulk operations on albums and assets. Archive junk, move assets between albums, or clear an album — all from the command line.
+You can run bulk operations on albums and assets from the command line. You can archive junk, move assets between albums and clear an album.
 
 ```bash
 ./stack photos album archive --pattern whatsapp             # archive WhatsApp images
@@ -680,7 +705,7 @@ Bulk operations on albums and assets. Archive junk, move assets between albums, 
 ./stack photos album unarchive --pattern whatsapp           # back on the timeline, albums are not restored
 ```
 
-Archive detaches assets from albums by default. With `--pattern`, an asset leaves every album. With `--from`, an asset leaves the named album only. Use `--keep-albums` to keep album memberships.
+By default, archive detaches assets from albums. With `--pattern`, an asset leaves every album. With `--from`, an asset leaves only the named album. Use `--keep-albums` to keep the album memberships.
 
 ```bash
 ./stack photos album copy  --from "Imported" --to "Family"  # copy all assets
@@ -688,51 +713,82 @@ Archive detaches assets from albums by default. With `--pattern`, an asset leave
 ./stack photos album move  --from "Imported" --to "2024"     # copy + clear in one pass
 ```
 
-Copy, clear, and move accept `--pattern` to filter by filename glob (e.g. `--pattern '*.jpg'`). The alias `whatsapp` expands to `IMG-*-WA*`.
+The commands `copy`, `clear` and `move` accept `--pattern` to filter by filename glob, for example `--pattern '*.jpg'`. The alias `whatsapp` expands to `IMG-*-WA*`.
 
-Album names are matched case-insensitively. `--from` accepts a part of an album's name. `--to` means the album with exactly that name, and creates the album if it does not exist. A command refuses a name that two albums have, because it cannot show which album it changed. A `move` refuses a target that is its source.
+Album names are matched without regard to case. `--from` accepts a part of an album's name. `--to` means the album with exactly that name. It creates the album when the album does not exist.
 
-All commands support `--dry-run` to preview and `--api-key` to use a specific user's key (defaults to the import key from `secrets.toml`).
+A command refuses a name that two albums have, because it cannot show which album it changed. A `move` refuses a target that is its source.
+
+All commands support `--dry-run` to preview the change. They also support `--api-key` to use the key of a specific user. The default is the import key from `secrets.toml`.
 
 ### Documents (`docs`)
 
-Paperless-ngx archive with OCR and structured classification. Receipts, letters, contracts, tax documents. Search across everything by content.
+#### What is docs?
 
-**Why Paperless?** Gold standard for self-hosted document management. Mature project, large community. famstack makes the document inbox available on every phone through the chat: photograph a receipt, send it to the Documents Room, and it gets filed.
+`docs` is a Paperless-ngx archive with OCR and structured classification. It holds receipts, letters, contracts and tax documents. You can search all of them by content.
+
+**Why Paperless?** It is the gold standard for self-hosted document management. The project is mature and has a large community. famstack makes the document inbox available on every phone through the chat. You photograph a receipt and send it to the Documents Room. famstack files it.
+
+#### How do I start docs?
 
 ```bash
 ./stack up docs
 ```
 
-The archivist bot creates a room called Documents Room in your chat. On every start of core, it joins the admins and each person whose `relation` is `parent` in `users.toml`. Invite anyone else in Element, because anyone in the room can see every family document. AI classifies and tags incoming documents when the `ai` stacklet is running. Without `ai`, documents are still stored and searchable by OCR text, just not auto-tagged. Type `show 42` in the Documents Room to read a document; type any term to search.
+The archivist bot creates a room called Documents Room in your chat. On every start of core, the bot joins the admins and each person whose `relation` is `parent` in `users.toml`. Invite anyone else in Element. Anyone in the room can see every family document.
 
-On first setup, famstack seeds Paperless with common document categories and types in your configured language. The LLM picks from these when classifying, so tags stay consistent. See [`stacklets/docs/taxonomy.toml`](../stacklets/docs/taxonomy.toml).
+When the `ai` stacklet runs, the AI classifies and tags incoming documents. Without `ai`, famstack still stores documents and you can search them by their OCR text. They get no automatic tags.
 
-**Who sees what.** When family members sign in to Paperless through single sign-on, every account that is not a superuser joins the `all_documents` group: it sees the whole archive and may add, change and delete documents. The vocabulary (tags, correspondents, document types, storage paths) is shared with every member: entries have no owner, so everyone sees them by name. Members may add and rename tags, correspondents and document types, but not delete them. An entry a member creates in the Paperless UI belongs to that member, and stays private until they share it.
+In the Documents Room, type `show 42` to read a document. Type any other term to search.
 
-**Memory vault.** With the `code` stacklet up, every filed document and every captured URL or pasted note also lands as a Markdown file in your Forgejo repo `family/memory`. Documents and correspondents live under the shared bucket (`family/` by default, configurable via `stack.toml [core] shared_bucket`). Personal captures route to the sender's own bucket: Homer's pastes end up under `homer/notes/` or `homer/bookmarks/`, Marge's under hers. Paperless stays the canonical store; the memory vault is the browsable, git-versioned human view. Install the [`memory` stacklet](#memory-memory-optional) to seed the ontology and render the vault as the family wiki.
+On first setup, famstack seeds Paperless with common document categories and types in your configured language. The LLM picks from these when it classifies a document. This keeps the tags consistent. See [`stacklets/docs/taxonomy.toml`](../stacklets/docs/taxonomy.toml).
 
-**Which address opens Paperless.** In port mode, open the address that `./stack up docs` prints. Paperless answers 400 to other names of the Mac.
+#### Who sees which documents?
 
-**OCR languages.** Paperless uses German and English OCR (`deu+eng`) when `[docs].ocr_languages` is unset. To recognize additional languages, add their Tesseract codes to `stack.toml`, then restart docs:
+When family members sign in to Paperless through single sign-on, every account that is not a superuser joins the `all_documents` group. This group sees the whole archive. It may add, change and delete documents.
+
+The vocabulary (tags, correspondents, document types and storage paths) is shared with every member. Its entries have no owner. Everyone sees them by name. Members may add and rename tags, correspondents and document types. They may not delete them.
+
+An entry that a member creates in the Paperless UI belongs to that member. It stays private until they share it.
+
+#### What is the memory vault?
+
+With the `code` stacklet up, every filed document also lands as a Markdown file in your Forgejo repo `family/memory`. The same is true for every captured URL and pasted note.
+
+- Documents and correspondents live under the shared bucket. The default is `family/`. You can change it with `stack.toml [core] shared_bucket`.
+- Personal captures go to the sender's own bucket. Homer's pastes end up under `homer/notes/` or `homer/bookmarks/`. Marge's end up under hers.
+
+Paperless stays the canonical store. The memory vault is the human view that you can browse and that git versions. To seed the ontology and render the vault as the family wiki, install the [`memory` stacklet](#memory-memory-optional).
+
+#### Which address opens Paperless?
+
+In port mode, open the address that `./stack up docs` prints. Paperless answers 400 to other names of the Mac.
+
+#### How do I add OCR languages?
+
+When `[docs].ocr_languages` is unset, Paperless uses German and English OCR (`deu+eng`). To recognize more languages, add their Tesseract codes to `stack.toml`:
 
 ```toml
 [docs]
 ocr_languages = ["deu", "eng", "nld", "srp", "srp_latn", "urd"]
 ```
 
+Then restart docs:
+
 ```bash
 ./stack restart docs
 ```
 
-See the [official Tesseract language-code list](https://tesseract-ocr.github.io/tessdoc/Data-Files-in-different-versions.html). famstack configures both Paperless's active OCR language list and the extra Tesseract packages required by languages not bundled in the Paperless image. More active OCR languages increase CPU time per page, so include only languages your archive needs.
+See the [official Tesseract language-code list](https://tesseract-ocr.github.io/tessdoc/Data-Files-in-different-versions.html). famstack configures the active OCR language list of Paperless. It also configures the extra Tesseract packages that the Paperless image does not bundle.
+
+Each extra active language increases the CPU time for each page. Include only the languages that your archive needs.
 
 | | |
 |---|---|
 | Port | `42020` |
 | Data | `~/famstack-data/docs/paperless/`, `~/famstack-data/docs/postgres/`, `~/famstack-data/docs/consume/` |
 
-Useful commands:
+#### Which commands does docs have?
 
 ```bash
 ./stack docs show <id>                     # current state
@@ -745,40 +801,46 @@ Useful commands:
 ./stack docs tags prune --lang <de|en>     # drop unused seeded tags
 ```
 
-Every write command accepts `--dry` (or `--dry-run`) to preview. `reprocess` is clean-slate: running it twice does not accumulate old tags.
+Every write command accepts `--dry` (or `--dry-run`) to preview the change. `reprocess` starts from a clean slate. When you run it twice, old tags do not accumulate.
 
 ### AI (`ai`)
 
-Local AI engine. Powers document classification, voice transcription, and text-to-speech. The heavy one.
+#### What is ai?
 
-**Why oMLX?** Runs MLX-native models directly on Apple's Metal GPU with a smart SSD caching layer. Faster than Ollama on Apple Silicon, and serves models larger than your RAM by spilling to disk. (See [ADR-009](adr/adr-009-managed-ai-provider.md) and the [benchmarks](https://famstack.dev/guides/mlx-vs-gguf-part-2-isolating-variables/).)
+`ai` is the local AI engine. It powers document classification, voice transcription and text-to-speech. It is the heaviest stacklet.
+
+**Why oMLX?** It runs MLX-native models directly on the Metal GPU of the Mac. A smart SSD caching layer spills to disk. It can therefore serve models that are larger than your RAM. It is faster than Ollama on Apple Silicon. See [ADR-009](adr/adr-009-managed-ai-provider.md) and the [benchmarks](https://famstack.dev/guides/mlx-vs-gguf-part-2-isolating-variables/).
 
 ```bash
 ./stack up ai
 ```
 
-famstack gets its AI in one of two ways, or runs without one for now. The installer asks one question with three answers. The setup page and the first `./stack up ai` ask the same question:
+#### How does famstack get its AI?
+
+famstack gets its AI in one of two ways. It can also run without an AI for now. The installer asks one question with three answers. The setup page and the first `./stack up ai` ask the same question.
 
 | Way | What it is | How to start it |
 |-----|------------|-----------------|
-| **famstack installs oMLX** (recommended) | famstack installs oMLX from Homebrew, runs it on port 42060 and looks after its models. | **Install oMLX** on the setup page, or `./stack ai switch managed` in the terminal of the Mac. It takes 20 to 30 minutes. |
-| **Your own AI server** | Any server with the OpenAI API: the oMLX app, an oMLX on another Mac, Ollama, LM Studio or a hosted service. famstack changes nothing on that server. | The address and the key on the setup page, or `./stack ai switch <address> --key <key>` |
-| **No AI for now** | Documents and photos work. Tags, the wiki and the diary wait for the AI. See [Can famstack run without an AI?](#can-famstack-run-without-an-ai) | **Go on without an AI** on the setup page. |
+| **famstack installs oMLX** (recommended) | famstack installs oMLX from Homebrew and runs it on port 42060. It looks after the models of oMLX. | Select **Install oMLX** on the setup page. Or, in the terminal of the Mac, run `./stack ai switch managed`. The install takes 20 to 30 minutes. |
+| **Your own AI server** | Any server with the OpenAI API: the oMLX app, an oMLX on another Mac, Ollama, LM Studio or a hosted service. famstack changes nothing on that server. | Enter the address and the key on the setup page. Or run `./stack ai switch <address> --key <key>`. |
+| **No AI for now** | Documents and photos work. Tags, the wiki and the diary wait for the AI. See [Can famstack run without an AI?](#can-famstack-run-without-an-ai) | Select **Go on without an AI** on the setup page. |
 
 famstack is tested and tuned for local models with oMLX. We recommend it.
 
-A Mac with less than 24 GB starts with speech off. Then the first start downloads and builds nothing for speech. See [What does a 16 GB Mac get?](#what-does-a-16-gb-mac-get)
+A Mac with less than 24 GB starts with speech off. The first start then downloads and builds nothing for speech. See [What does a 16 GB Mac get?](#what-does-a-16-gb-mac-get)
 
 #### Can famstack run without an AI?
 
-Yes. Set the provider to `none` in `stack.toml`:
+Yes. To run without an AI, set the provider to `none` in `stack.toml`:
 
 ```toml
 [ai]
 provider = "none"
 ```
 
-Without an AI, documents are filed and are searchable, and photos are backed up. A letter gets no tags, and the archivist's reply says why. The wiki pages and the diary wait for the AI: the memory shows the cards without the model's texts. The agent waits for the AI too, and `./stack up agent` refuses to start it.
+Without an AI, famstack files documents and you can search them. It backs up photos. A letter gets no tags, and the archivist's reply says why.
+
+The wiki pages and the diary wait for the AI. The memory shows the cards without the model's texts. The agent waits for the AI too, and `./stack up agent` refuses to start it.
 
 The setup page shows the AI step as done, with **Set up the AI now**. That link opens the two ways in the table above. To turn on the AI in the terminal, use one of these commands:
 
@@ -787,9 +849,9 @@ The setup page shows the AI step as done, with **Set up the AI now**. That link 
 ./stack ai switch <address> --key <key>
 ```
 
-Each command replaces `provider = "none"`. `./stack up ai` and `./stack ai check` do nothing while the provider is `none`, and say which commands turn on the AI.
+Each command replaces `provider = "none"`. While the provider is `none`, `./stack up ai` and `./stack ai check` do nothing. They say which commands turn on the AI.
 
-An empty `[ai]` is not the same as `none`. An empty `[ai]` means that no way was chosen yet, and the setup page asks for one.
+An empty `[ai]` is not the same as `none`. An empty `[ai]` means that nobody chose a way yet. The setup page then asks for one.
 
 #### How do I let famstack install oMLX?
 
@@ -798,9 +860,11 @@ Use the setup page on the Mac that runs famstack:
 1. Open the AI step and select **famstack installs oMLX**.
 2. Select **Install oMLX**.
 
-The setup page writes `[ai]` for famstack's oMLX and starts the AI stacklet. The AI tile shows each step, and the download in percent. You can go on with the next steps meanwhile, because the other stacklets start while the AI is set up. macOS asks for permissions along the way. The letter step waits for the AI and says so.
+The setup page writes `[ai]` for famstack's oMLX and starts the AI stacklet. The AI tile shows each step and the download in percent. macOS asks for permissions along the way.
 
-The run installs oMLX with Homebrew when it is missing, and starts it. It downloads the models of your memory profile. At the end it asks the AI one short question. The page shows **Your AI is ready** when the AI answered.
+You can go on with the next steps while the AI installs, because the other stacklets start meanwhile. The letter step waits for the AI and says so.
+
+The run installs oMLX with Homebrew when oMLX is missing, and starts it. It downloads the models of your memory profile. At the end, it asks the AI one short question. When the AI answers, the page shows **Your AI is ready**.
 
 The AI tile keeps its state when you reload the page, close the tab or restart core. When a step fails, the tile shows the reason and **Try again**. **Try again** starts the run again, and the run continues where it stopped.
 
@@ -812,36 +876,54 @@ To do the same in the terminal, go to the famstack folder and run this command:
 
 `./stack ai switch managed --no-start` only writes `[ai]`. Then `./stack up ai` installs and starts the AI.
 
-famstack runs oMLX in a folder of its own, `~/famstack-data/ai/omlx`. Its launchd service is `dev.famstack.omlx`. The folder holds the settings, the port and the API key of famstack's oMLX. The oMLX app keeps its own folder, `~/.omlx`, and famstack does not change it. Both use the models folder `~/.omlx/models`, because then a model is downloaded only once.
+#### Where does famstack's oMLX keep its files?
 
-The command never prints the API key. The key is `[ai] openai_key` in `stack.toml`.
+famstack runs oMLX in a folder of its own, `~/famstack-data/ai/omlx`. Its launchd service is `dev.famstack.omlx`. The folder holds the settings, the port and the API key of this oMLX.
 
-`./stack down ai` stops famstack's oMLX and Whisper and removes their launchd services. Both then stay down when the Mac restarts. `./stack up ai` starts both again.
+The oMLX app keeps its own folder, `~/.omlx`. famstack does not change that folder. Both use the models folder `~/.omlx/models`, because then each model downloads only once.
 
-famstack's oMLX does not start beside the oMLX app, also when macOS starts both at login. It also stops when the oMLX app starts later. The setup page then shows **Your AI does not answer** and the reason. To use famstack's oMLX again, quit the oMLX app, then click **Check again** or run `./stack up ai`.
+`./stack ai switch managed` never prints the API key. The key is `[ai] openai_key` in `stack.toml`.
 
-An update from 0.4.x moves famstack's oMLX from `~/.omlx` to its own folder at the first `./stack up ai`. The move copies the model settings, for example thinking off. If `~/.omlx/settings.json` still names port 42060, the run says so. Set the port of the oMLX app back to 8000 in its settings, because famstack's oMLX uses 42060.
+`./stack down ai` stops the oMLX and famstack's Whisper and removes their launchd services. Both then stay down when the Mac restarts. `./stack up ai` starts both again.
 
-If the settings file of famstack's oMLX cannot be read, `./stack up ai` names the file and stops. It changes nothing. Correct the file or move it away, then run the command again.
+An update from 0.4.x moves famstack's oMLX from `~/.omlx` to its own folder at the first `./stack up ai`. The move copies the model settings, for example thinking off.
 
-Quit the oMLX app before you run the command, because two AI servers on one Mac's graphics chip can crash the Mac. If the oMLX app runs, the command stops before it installs or starts anything, and it changes nothing. The AI tile on the setup page shows the same message. `./stack up ai` and `./stack ai key new` do the same check.
+If `~/.omlx/settings.json` still names port 42060, the run says so. Set the port of the oMLX app back to 8000 in its settings, because famstack's oMLX uses 42060.
+
+If the run cannot read the settings file of famstack's oMLX, `./stack up ai` names the file and stops. It changes nothing. Correct the file or move it away, then run the command again.
+
+#### What if the oMLX app runs on the same Mac?
+
+Quit the oMLX app before you run `./stack ai switch managed`, because two AI servers on the graphics chip of one Mac can crash the Mac. When the oMLX app runs, the command stops before it installs or starts anything. It changes nothing. The AI tile on the setup page shows the same message. `./stack up ai` and `./stack ai key new` do the same check.
+
+famstack's oMLX does not start beside the oMLX app. This is also true when macOS starts both at login. It also stops when the oMLX app starts later. The setup page then shows **Your AI does not answer** and the reason.
+
+To use famstack's oMLX again, quit the oMLX app. Then click **Check again** or run `./stack up ai`.
+
+#### Which oMLX release does Homebrew install?
 
 Homebrew installs the oMLX release that its tap offers. This can be a release candidate. The run prints the release that it installed. If that release cannot answer, the last step of the run says so. The setup page then shows **Your AI does not answer**.
 
-If the Mac has no Homebrew, the command stops and says how to install it. If the run fails halfway, the stack keeps the AI server that it used before. The output says why.
+If the Mac has no Homebrew, `./stack ai switch managed` stops and says how to install it. If the run fails halfway, the stack keeps the AI server that it used before. The output says why.
 
-With speech on, the page then shows **Your Mac learned to speak**. Click **▶ Play** to hear the AI's welcome in this browser, on the Mac or on a phone. Click **Yes** when you heard it. The AI then introduces itself, and the page shows its words while it speaks.
+#### How do I hear the AI?
+
+With speech on, the page shows **Your Mac learned to speak**. To hear the welcome of the AI in this browser, click **▶ Play**. This works on the Mac and on a phone. Click **Yes** when you heard it. The AI then introduces itself, and the page shows its words while it speaks.
 
 To hear the AI in the terminal, run `./stack ai hello` (the welcome) or `./stack ai intro` (the introduction). They play on the speakers of this Mac.
 
 #### How do I use my own AI server?
 
-Your own AI server can be the oMLX app on this Mac or a server elsewhere. For a server on another machine or a hosted service, see [AI on another machine, or a hosted provider](#ai-on-another-machine-or-a-hosted-provider). To connect a server on the setup page:
+Your own AI server can be the oMLX app on this Mac. It can also be a server elsewhere.
+
+Another machine or a hosted service needs more steps: see [AI on another machine, or a hosted provider](#ai-on-another-machine-or-a-hosted-provider).
+
+To connect a server on the setup page:
 
 1. Open `/setup` on the Mac and go to the step **Your AI**.
 2. Under **Use your own AI server**, click **Enter a server**.
-3. Enter the address of the server. The field starts with `http://localhost:8000/v1`, the address of the oMLX app.
-4. Enter its API key, if it needs one. The oMLX app shows its key under **Settings**, **Security**, **API Key**.
+3. Enter the address of the server. The field starts with `http://localhost:8000/v1`, the oMLX app's address.
+4. Enter the API key of the server, if it needs one. The oMLX app shows its key under **Settings**, **Security**, **API Key**.
 5. Click **Connect**.
 6. If the server has more than one model, choose the model for reading and answering. Then click **Connect** again.
 
@@ -851,11 +933,13 @@ The fields show only on the Mac that runs famstack, because the page uses plain 
 
 If the server has no speech-to-text model, voice messages need a speech server (`--whisper`).
 
-The installer, the first `./stack up ai` and the setup page answer the same question: **How should famstack's AI run?** In the terminal, choose **Your own AI server (address and key)**. Then enter the address and the API key of your server.
+The installer, the first `./stack up ai` and the setup page ask the same question: **How should famstack's AI run?** In the terminal, choose **Your own AI server (address and key)**. Then enter the address and the API key of your server.
 
 #### Which settings does famstack recommend for an oMLX?
 
-When your own server is an oMLX, the setup page shows the settings that famstack recommends for this Mac. They show under **Your AI is ready**. famstack asks the server whether it is an oMLX when it asks its first question. famstack does not change these settings on your server. Set them yourself in the oMLX app, because the server is yours.
+When your own server is an oMLX, the setup page shows the settings that famstack recommends for this Mac. They show under **Your AI is ready**. famstack asks the server whether it is an oMLX when it asks its first question.
+
+famstack does not change these settings on your server. Set them yourself in the oMLX app, because the server is yours.
 
 | Setting | Small Mac (less than 24 GB) | Larger Mac |
 |---------|-----------------------------|------------|
@@ -869,69 +953,71 @@ See [What does a 16 GB Mac get?](#what-does-a-16-gb-mac-get) for the reasons.
 
 #### What if the AI does not answer?
 
-A server can list its models and still fail every answer. For example, an oMLX app built for another macOS fails like this. The setup page then shows **Your AI does not answer**, with the server's own error. It offers these ways on:
+A server can list its models and still fail every answer. For example, an oMLX app that was built for another macOS fails like this. The setup page then shows **Your AI does not answer**, with the server's error. It offers these ways on:
 
 | Button or link | What it does |
 |----------------|--------------|
-| **Check again** | Asks the AI one short question again. For the oMLX that famstack runs, it starts the AI's run. |
+| **Check again** | Asks the AI one short question again. For the oMLX that famstack runs, it starts the run of the AI. |
 | **Enter another server** | Opens the form of your own AI server. |
-| **Let famstack install oMLX instead** | Shows **Install oMLX**. Only for a server that famstack does not run. |
+| **Let famstack install oMLX instead** | Shows **Install oMLX**. It appears only for a server that famstack does not run. |
 
 To ask the AI in the terminal, run `./stack ai check`.
 
 #### What happens without an AI server?
 
-When no AI server runs on the Mac, the first `./stack up ai` installs oMLX. The first start takes 20 to 30 minutes:
+When no AI server runs on the Mac, the first `./stack up ai` installs oMLX. The first start takes 20 to 30 minutes. It does these steps:
 
-1. Asks you to confirm the local engine. If you run another AI server (for example Ollama), answer no. A yes installs a second server next to it. Then see [AI on another machine](#ai-on-another-machine-or-a-hosted-provider).
-2. Taps and trusts the `jundot/omlx` Homebrew tap, then installs oMLX (see below).
-3. Installs `cmake` and `ffmpeg` if missing.
-4. Clones and builds whisper.cpp with Metal support (1 to 2 minutes of compilation).
-5. Downloads the Whisper large-v3-turbo model (1.5 GB).
-6. Downloads the chat model of your memory profile (2.5 to 25 GB).
-7. Starts oMLX and Whisper as launchd services, `dev.famstack.omlx` and `dev.famstack.whisper`.
-8. Downloads the speech model of the house voice, `[ai] language`, into oMLX: Kokoro for English, Qwen3-TTS for German.
+1. It asks you to confirm the local engine. If you run another AI server (for example Ollama), answer no. A yes installs a second server next to it. Then see [AI on another machine](#ai-on-another-machine-or-a-hosted-provider).
+2. It taps and trusts the `jundot/omlx` Homebrew tap, then installs oMLX (see below).
+3. It installs `cmake` and `ffmpeg` if they are missing.
+4. It clones and builds whisper.cpp with Metal support (1 to 2 minutes of compilation).
+5. It downloads the Whisper large-v3-turbo model (1.5 GB).
+6. It downloads the chat model of your memory profile (2.5 to 25 GB).
+7. It starts oMLX and Whisper as launchd services, `dev.famstack.omlx` and `dev.famstack.whisper`.
+8. It downloads the speech model of the house voice, `[ai] language`, into oMLX. The model is Kokoro for English and Qwen3-TTS for German.
 
-The AI runs no container. Up to 0.4 it ran a speech container, `stack-ai-speech`. On an updated Mac, the next `./stack up ai` or `./stack down ai` removes that container and its image.
+The AI runs no container. Up to 0.4, it ran a speech container, `stack-ai-speech`. On an updated Mac, the next `./stack up ai` or `./stack down ai` removes that container and its image.
 
-**About the Homebrew tap.** oMLX is not in Homebrew's own repositories, it is published through the `jundot/omlx` tap. Homebrew 6 refuses to run formulas from outside taps until you trust them, so `stack up ai` trusts this one for you and says so while it does it. That is a real widening of what Homebrew will execute on your Mac, which is why it is called out rather than buried in the install log. To take it back:
+#### What is the Homebrew tap?
+
+oMLX is not in Homebrew's own repositories. It is published through the `jundot/omlx` tap. Homebrew 6 refuses to run formulas from outside taps until you trust them. `stack up ai` trusts this tap for you and says so while it does it.
+
+This widens what Homebrew will execute on your Mac. For that reason, famstack names the step and does not bury it in the install log. To take the trust back, run:
 
 ```bash
 brew untrust jundot/omlx
 ```
 
-Trusted taps are recorded in `~/.homebrew/trust.json` (or under `$XDG_CONFIG_HOME/homebrew/` if you set it). On Homebrew 5 and older there is no trust gate and the step is skipped.
+Homebrew records trusted taps in `~/.homebrew/trust.json`. When you set `$XDG_CONFIG_HOME`, it records them under `$XDG_CONFIG_HOME/homebrew/`. On Homebrew 5 and older, there is no trust gate and the step is skipped.
 
-**Maintaining oMLX by hand.** famstack installs it with `--with-grammar`, which
-brings in xgrammar. That is what makes the model return structured JSON, and
-document classification depends on it: without xgrammar, filing still happens
-but every document arrives with no tags, no correspondent and no summary.
+#### How do I maintain oMLX by hand?
 
-Upgrading is safe. Homebrew records the options a formula was built with and
-reuses them, so `brew upgrade omlx` keeps grammar. You can check what yours was
-built with:
+famstack installs oMLX with `--with-grammar`, which brings in xgrammar. xgrammar makes the model return structured JSON, and document classification depends on it. Without xgrammar, filing still happens. But every document arrives with no tags, no correspondent and no summary.
+
+Upgrading is safe. Homebrew records the options that it built a formula with and reuses them. For that reason, `brew upgrade omlx` keeps grammar. To check what your build used, run:
 
 ```bash
 grep -o '"--with-grammar"' /opt/homebrew/Cellar/omlx/*/INSTALL_RECEIPT.json
 ```
 
-Uninstalling is what loses it, because that receipt goes with it. If you ever
-remove and reinstall oMLX yourself, pass the flag again:
+Uninstalling loses the option, because the receipt goes with it. If you remove and reinstall oMLX yourself, pass the flag again:
 
 ```bash
 brew install omlx --with-grammar
 ```
 
-Two failures worth recognising. `brew` refusing to load the formula at all
-means the tap is no longer trusted, so trust it again as above. And a
-`bad interpreter: .../bin/python3.11: no such file or directory` from the
-`omlx` command means its virtualenv broke, usually after a Python upgrade;
-`brew reinstall omlx` rebuilds it. `stack up ai` reports a missing oMLX
-rather than starting and failing a health check with no stated cause.
+Two failures are worth recognising:
 
-Why native instead of Docker? Metal GPU acceleration does not pass through Docker on macOS cleanly. Roughly 10x performance difference. Docker for orchestrated services, native for the GPU work.
+- `brew` refuses to load the formula at all. The tap is no longer trusted. Trust it again as described above.
+- The `omlx` command prints `bad interpreter: .../bin/python3.11: no such file or directory`. Its virtualenv broke, usually after a Python upgrade. Run `brew reinstall omlx` to rebuild it.
 
-Once up, voice messages in chat get transcribed automatically and the document classifier starts using the LLM.
+`stack up ai` reports a missing oMLX. It does not start and then fail a health check with no stated cause.
+
+#### Why does the AI run natively and not in Docker?
+
+Metal GPU acceleration does not pass through Docker on macOS cleanly. The performance differs by roughly 10 times. famstack uses Docker for orchestrated services and runs the GPU work natively.
+
+Once `ai` is up, famstack transcribes voice messages in the chat automatically. The document classifier starts to use the LLM.
 
 | | |
 |---|---|
@@ -939,7 +1025,7 @@ Once up, voice messages in chat get transcribed automatically and the document c
 | Whisper port | `42062` |
 | Data | `~/famstack-data/ai/` (Whisper, TTS), `~/.omlx/models/` (LLMs) |
 
-Useful commands:
+#### Which commands does ai have?
 
 ```bash
 ./stack ai models
@@ -961,7 +1047,9 @@ speech_speed = 0.6    # 1.0 is the voice's own pace; the default is 0.8
 speech_volume = 50    # percent of the Mac's own output volume; the default is 100
 ```
 
-The stack reads both settings each time it speaks. You do not need a restart. The pace applies to `./stack ai say` and to the welcome on the setup page, both on this Mac. The agent's voice messages keep the default pace for now. `./stack ai say --volume <0-100>` sets the volume for one text. No flag sets the pace, because the pace is your setting and not the agent's choice.
+The stack reads both settings each time it speaks. You do not need a restart. The pace applies to `./stack ai say` and to the welcome on the setup page, both on this Mac. The agent's voice messages keep the default pace for now.
+
+`./stack ai say --volume <0-100>` sets the volume for one text. No flag sets the pace, because the pace is your setting and not the agent's choice.
 
 The German voice does not change its pace. The stack sends the pace with each German request, but Qwen3-TTS ignores it. The English voice (Kokoro) uses it.
 
@@ -985,7 +1073,9 @@ The stack downloads these models only into an oMLX. For another speech server, s
 
 #### AI on another machine, or a hosted provider
 
-Everything that uses AI talks to one OpenAI-compatible address, `[ai] openai_url`. The engine `./stack up ai` installs is one option. If your models run on another computer in the house (oMLX, Ollama, LM Studio, anything that speaks the OpenAI API and listens on the network), or you use a hosted provider, skip `./stack up ai` and point the stack there:
+Everything that uses AI talks to one OpenAI-compatible address, `[ai] openai_url`. The engine that `./stack up ai` installs is one option.
+
+You can also point the stack at another server. This can be another computer in the house that speaks the OpenAI API and listens on the network, such as oMLX, Ollama or LM Studio. It can also be a hosted provider. In that case, skip `./stack up ai` and run:
 
 ```bash
 ./stack ai switch 192.168.1.20:11434                      # Ollama on another machine
@@ -994,23 +1084,34 @@ Everything that uses AI talks to one OpenAI-compatible address, `[ai] openai_url
 ./stack ai switch managed                                 # the engine the stack runs on this Mac
 ```
 
-A second Mac running famstack's AI stacklet in port mode serves both chat and voice to the network, oMLX on port 42060 and Whisper on 42062. Its API key is the `[ai] openai_key` in the `stack.toml` of that Mac. famstack makes the key when it installs oMLX there:
+A second Mac that runs the AI stacklet that famstack ships in port mode serves both chat and voice to the network. oMLX answers on port 42060 and Whisper on port 42062. The API key is `[ai] openai_key` in the `stack.toml` of that Mac. famstack makes the key when it installs oMLX there:
 
 ```bash
 ./stack ai switch 192.168.1.20:42060 --key 7fk2-pq9w-m3xd-h8ra --whisper 192.168.1.20:42062
 ```
 
-The command checks that the server answers, picks a model it has (`--model <id>` when it lists several), writes `[ai]` in `stack.toml`, and names the running stacklets to restart. It installs nothing and restarts nothing. `./stack list` then shows the AI stacklet as `remote`, with the server's name, and as degraded when that server stops answering.
+The command does these steps:
 
-`./stack up ai` downloads nothing onto a server that famstack does not run, also when it is an oMLX on another machine. To put a model onto such an oMLX, run `./stack ai download <model-id>`. The stack does not change the settings of a server that it does not manage.
+1. It checks that the server answers.
+2. It picks a model that the server has. Use `--model <id>` when the server lists several.
+3. It writes `[ai]` in `stack.toml`.
+4. It names the running stacklets to restart.
 
-**Voice messages** have their own address, because not every AI server can transcribe:
+The command installs nothing and restarts nothing. `./stack list` then shows the AI stacklet as `remote`, with the server's name. It shows the stacklet as degraded when that server stops answering.
 
-- `--whisper <url>` names a speech server. It gets every voice message, whatever the AI server offers. A second Mac running the AI stacklet serves one on port 42062.
-- Without one, the AI server transcribes, if it has a speech-to-text model loaded. The command looks for one and warns when there is none.
+`./stack up ai` downloads nothing onto a server that famstack does not run. This is also true for an oMLX on another machine. To put a model onto such an oMLX, run `./stack ai download <model-id>`. The stack does not change the settings of a server that it does not manage.
+
+**Voice messages.** Voice messages have their own address, because not every AI server can transcribe:
+
+- `--whisper <url>` names a speech server. It gets every voice message, whatever the AI server offers. A second Mac that runs the AI stacklet serves one on port 42062.
+- Without `--whisper`, the AI server transcribes if it has a speech-to-text model loaded. The command looks for one and warns when there is none.
 - `--whisper ai` removes the speech server again.
 
-**Speaking aloud** (`./stack ai say`, the agent's voice messages) goes to the AI server too, with its key, in the stack's own voices: Kokoro's `af_heart` for English and the stack's German voice, cloned with Qwen3-TTS from a clip it ships. Each needs its model in oMLX; `./stack ai say` reads a text whose language's model is missing in the house voice. `[ai] speech_url` (with `[ai] speech_key`) names another speech server, and any server that answers OpenAI's speech API will do once `[ai.voices]` names its model and voice for each language:
+**Speaking aloud.** `./stack ai say` and the agent's voice messages go to the AI server too, with its key. They use the stack's own voices: Kokoro's `af_heart` for English and the stack's German voice. The German voice is cloned with Qwen3-TTS from a clip that the stack ships.
+
+Each voice needs its model in oMLX. When the model of a language is missing, `./stack ai say` reads the text in the house voice.
+
+`[ai] speech_url` (with `[ai] speech_key`) names another speech server. Any server that answers the speech API of OpenAI will do. For each language, `[ai.voices]` names the model and the voice:
 
 ```toml
 [ai]
@@ -1026,27 +1127,45 @@ model = "tts-1"
 voice = "onyx"
 ```
 
-An entry replaces that language's voice whole; a language without one keeps the stack's own. `clip = "stacky-de"` clones the stack's German voice on a server that can (oMLX), and is sent only when set. `./stack ai say --voice <name>` knows the voices in force. `./stack up ai` downloads the models of these voices into the engine the stack runs, when a model is one of the stack's own or written as a Hugging Face repo (`mlx-community/...`); a server the stack does not run is left alone. A speech server in your home is recommended: a hosted one hears everything the stack says to your family.
+An entry replaces the voice of that language as a whole. A language without an entry keeps the stack's own voice. `clip = "stacky-de"` clones the stack's German voice on a server that can do this (oMLX). The stack sends `clip` only when you set it. `./stack ai say --voice <name>` knows the voices in force.
 
-A short phrase that is said often, such as "Moment.", can play without a request to the speech server. Add `--keep`: the first time, the stack synthesizes the phrase, plays it and keeps the audio. After that, the phrase plays from the kept audio, also when the speech server is busy or stopped. `--prepare` makes and keeps the audio and plays nothing. Kept audio is for one voice, its model and its pace. Another voice, a changed model or a changed `speech_speed` is synthesized again. The stack keeps it in `~/famstack-data/ai/voice-snippets/<language>/`, one file for each phrase. The file name is the phrase's words and a short hash, for example `de/gern-geschehen-91b0e4aa.mp3`, so you can find and play a phrase. You can delete that folder, because the stack makes the audio again when it is needed. Without `--keep` or `--prepare`, the stack keeps nothing.
+`./stack up ai` downloads the models of these voices into the engine that the stack runs. This applies when a model is one of the stack's models, or is written as a Hugging Face repo (`mlx-community/...`). The command leaves a server that the stack does not run alone.
 
-**What leaves the house.** With a hosted provider, the text of your documents, notes, chat questions and voice messages is sent to that provider and processed by whoever runs it. The command warns whenever an address is outside your home network; machines on your LAN or your Tailscale network count as home.
+Use a speech server in your home. A hosted speech server hears everything that the stack says to your family.
 
-**The engine the stack manages.** `./stack ai switch managed` moves the stack to the engine the ai stacklet runs on this Mac. It runs `./stack up ai`, which installs oMLX when it is missing. When that fails, the stack keeps the previous server.
+**Short phrases that repeat.** The stack can skip the speech server for a frequent phrase. An example is "Moment.". To do this, add `--keep`. The first time, the stack synthesizes the phrase, plays it and keeps the audio. Later, the phrase plays from the kept audio.
 
-Once `[ai]` names a server, `./stack up ai` asks no question and keeps the server you chose. After a switch to your own server, `./stack up ai` installs only speech-to-text on this Mac. That is also the setup for an AI app that you run on this Mac: `./stack ai switch localhost:<port>`, then `./stack up ai`. `./stack list` then shows the ai row as `localhost`. After a switch to a remote server, `./stack down ai` stops a local engine that still runs, and frees its memory.
+This also works when the speech server is busy or stopped.
+
+`--prepare` makes and keeps the audio and plays nothing. Without `--keep` or `--prepare`, the stack keeps nothing.
+
+Kept audio belongs to one voice, its model and its pace. The stack synthesizes the phrase again for another voice. It does the same for a changed model or a changed `speech_speed`.
+
+The stack keeps the audio in `~/famstack-data/ai/voice-snippets/<language>/`, one file for each phrase. The file name is the words of the phrase and a short hash, for example `de/gern-geschehen-91b0e4aa.mp3`. This way, you can find and play a phrase. You can delete the folder, because the stack makes the audio again when it needs it.
+
+**What leaves the house.** With a hosted provider, your texts go to that provider. These are your documents, notes, chat questions and voice messages. Whoever runs the provider processes them. The command warns whenever an address is outside your home network. Machines on your LAN or your Tailscale network count as home.
+
+**The engine that the stack manages.** `./stack ai switch managed` moves the stack to the engine that the `ai` stacklet runs on this Mac. It runs `./stack up ai`, which installs oMLX when oMLX is missing. When that fails, the stack keeps the previous server.
+
+Once `[ai]` names a server, `./stack up ai` asks no question and keeps the server that you chose. After a switch to your own server, `./stack up ai` installs only speech-to-text on this Mac.
+
+The same holds for an AI app that you run on this Mac. Run `./stack ai switch localhost:<port>`, then `./stack up ai`. `./stack list` then shows the `ai` row as `localhost`.
+
+After a switch to a remote server, `./stack down ai` stops a local engine that still runs. This frees its memory.
 
 famstack downloads no model onto your own server, because the server is yours.
 
 ### ChatAI (`chatai`) deprecated
 
-Open WebUI: a ChatGPT-style interface for your local LLM.
+#### What is chatai?
 
-**Deprecated in 0.4.0, removed in 0.5.0.** It still works, and `./stack up chatai` says so on every start. Asking the AI now happens in the family chat, through Stacky, the `agent` stacklet (beta).
+`chatai` is Open WebUI, a ChatGPT-style interface for your local LLM.
 
-**Why Open WebUI?** Most polished open source chat UI. Multiple models, conversation history, file uploads. Feels like ChatGPT but runs locally.
+**Deprecated in 0.4.0, removed in 0.5.0.** It still works, and `./stack up chatai` says so on every start. Ask the AI in the family chat instead. Stacky, the `agent` stacklet (beta), answers there.
 
-**The tradeoff:** another container using RAM. Skip on 16 GB Macs. AI still works for document classification and voice transcription without a chat UI.
+**Why Open WebUI?** It is the most polished open source chat UI. It offers several models, conversation history and file uploads. It feels like ChatGPT but runs locally.
+
+**The tradeoff:** it is another container that uses RAM. Skip it on 16 GB Macs. The AI still classifies documents and transcribes voice without a chat UI.
 
 ```bash
 ./stack up chatai
@@ -1059,9 +1178,11 @@ Open WebUI: a ChatGPT-style interface for your local LLM.
 
 ### Code (`code`) optional
 
-Forgejo: a community fork of Gitea. Lightweight private git server.
+#### What is code?
 
-**Why Forgejo?** Simple, fast, low resource usage. Useful if you want the docs stacklet's "mirror to git" feature, or somewhere to version-track household text files.
+`code` is Forgejo, a community fork of Gitea. It is a lightweight private git server.
+
+**Why Forgejo?** It is simple, fast and uses few resources. Use it for the "mirror to git" feature of the `docs` stacklet. You can also use it to version-track household text files.
 
 ```bash
 ./stack up code
@@ -1075,25 +1196,47 @@ Forgejo: a community fork of Gitea. Lightweight private git server.
 
 ### Memory (`memory`) optional
 
-The persistent layer of the household brain: a curated knowledge vault, rendered as a browsable family wiki. Needs the `code` stacklet.
+#### What is memory?
 
-**Why a wiki?** Filed documents are answers waiting for questions. The memory stacklet turns what the archivist files into a wiki of your family life: a home page, topic pages, correspondents. The wiki shows only what the family shares, because every paired device reads the same wiki. Each person's own notes, private topics and page are on the memory pages, which check who asks. Everything lives as Markdown in the `family/memory` Forgejo repo, so every change is a git commit you can review or revert. Prefer Obsidian? Clone the repo and open it as a vault; the wiki is just a nicer pair of eyes on the same files.
+`memory` is the persistent layer of the household brain. It is a curated knowledge vault that famstack renders as a browsable family wiki. It needs the `code` stacklet.
+
+**Why a wiki?** Filed documents are answers that wait for questions. The `memory` stacklet turns what the archivist files into a wiki of your family life. The wiki has a home page, topic pages and correspondents.
+
+The wiki shows only what the family shares, because every paired device reads the same wiki. Each person's own notes, private topics and page are on the memory pages. These pages check who asks.
+
+Everything lives as Markdown in the `family/memory` Forgejo repo. Every change is a git commit that you can review or revert. If you prefer Obsidian, clone the repo and open it as a vault. The wiki shows the same files.
+
+#### How do I start memory?
 
 ```bash
 ./stack up memory
 ```
 
-Setup seeds the vault with three things: the classification ontology (the topics and document types the archivist files against), household facts, and a hand-curated correspondents layer with aliases, so "Springfield Insurance" and "Springfield Ins. Co." resolve to the same page instead of becoming duplicates.
+Setup seeds the vault with three things:
 
-The wiki maintains itself. A curator sidecar (`stack-memory-curator`) watches the vault. When new filings settle, it regenerates the topic pages involved a few minutes after the burst. Each topic page takes one LLM call. It updates the cards on the home page and the person pages within seconds, without the model. A change to a family list updates its topic pages and the pages of the people its items are for, also within seconds.
+- the classification ontology, which holds the topics and document types that the archivist files against
+- household facts
+- a hand-curated correspondents layer with aliases
 
-Once a night, the curator rebuilds everything with the model: the home page, the person pages, the topic pages and the cross-references. It does this at night because the GPU is free then. The text of the home page and the person pages is therefore up to a day old. The cards themselves are searchable at once.
+The aliases make "Springfield Insurance" and "Springfield Ins. Co." resolve to the same page. They do not become duplicates.
 
-To update the wiki now, run `./stack memory wiki update`. It regenerates what the filings since the last night touched, the home page and their person pages included. `./stack memory wiki update --all` runs the whole nightly rebuild. Both commands return when the pages are written.
+#### How does the wiki update itself?
 
-`--member`, `--topic` and `--home` regenerate only those pages now. `[memory]` in `stack.toml` holds the settings (see [Configuration](#configuration)). Edits happen in Forgejo, and every wiki page links to its source. The commit log is therefore also the household's learning history.
+A curator sidecar (`stack-memory-curator`) watches the vault. When new filings settle, it regenerates the topic pages involved a few minutes after the burst. Each topic page takes one LLM call.
 
-**Who the family is.** Every person the family knows has a file of their own in the vault, `family/people/<id>.md`: the full name, the other names the family uses, and the chat account if they have one.
+The curator updates the cards on the home page and the person pages within seconds, without the model. A change to a family list updates its topic pages within seconds. It also updates the pages of the people that the items are for.
+
+Once a night, the curator rebuilds everything with the model. This covers the home page, the person pages, the topic pages and the cross-references. It runs at night because the GPU is free then. For that reason, the text of the home page and the person pages can be up to a day old. The cards themselves are searchable at once.
+
+To update the wiki now, run `./stack memory wiki update`. It regenerates what the filings since the last night touched, including the home page and their person pages. `./stack memory wiki update --all` runs the whole nightly rebuild. Both commands return when the pages are written.
+
+`--member`, `--topic` and `--home` regenerate only those pages now. `[memory]` in `stack.toml` holds the settings (see [Configuration](#configuration)).
+
+Edits happen in Forgejo, and every wiki page links to its source. The commit log is therefore also the household's learning history.
+
+#### Who is in the family?
+
+Every person that the family knows has a file of their own in the vault, `family/people/<id>.md`. The file holds the full name and the other names that the family uses. It also holds the chat account, if the person has one.
 
 ```markdown
 ---
@@ -1105,38 +1248,91 @@ account: bart
 ---
 ```
 
-Each `./stack up memory` adds a file for every account in `users.toml` that has none, so an update reaches an existing install with a restart of the memory stacklet. An existing file is never rewritten: it is the family's. Add someone without an account, such as a baby, with `./stack memory person add "Maggie Simpson" --alias Margaret --as marge`: the file is named after the first name, `--id` gives another when two people share one, and a name that already belongs to someone is refused. Add further names a person goes by to their file. A person with an account is a member of the household. The memory pages give every person a page under the names their file gives, and the wiki's home page lists the members. The archivist files a document under a person by any of their names ("Margaret" on a birth certificate is Maggie) and creates a `Person:` tag for a person without an account the first time a document names them. Transcription and the diary listen for every name in the files. A file the wiki cannot read is named in the curator's log (`docker logs stack-memory-curator`) and left out, and no page is removed until it reads again. A change to any file rebuilds the person pages within a few minutes, or right away with `./stack memory wiki update --home --members`. Edit the files in Forgejo, in Obsidian, or with `./stack memory write family/people/<id>.md --by <you> --from <file>`.
+Each `./stack up memory` adds a file for every account in `users.toml` that has none. An update therefore reaches an existing install with a restart of the `memory` stacklet. The command never rewrites an existing file, because the file belongs to the family.
 
-**The family diary.** Everything posted in the Memories room becomes a diary entry. What one person sends in one go is one entry: a pause of 5 minutes, or a message "--", starts the next. A reply in an entry's thread adds to it. An entry already on a card keeps its messages; a later run never regroups it. A go that has not ended when the curator runs (no pause of 5 minutes yet, no "--") is filed on the next run. Each night the curator transcribes the new recordings, has the AI read each entry (a title, a summary, the people, topics from the ontology, facts), writes one card per entry to the vault under `family/diary/entries/`, and rebuilds the diary pages in the wiki from those cards. At 07:30 local time the archivist posts each new card as a quiet notice in the thread under its memory; the first time, one notice in the room says how to correct a card, and after two weeks without a new memory one notice invites the next, once per quiet stretch (`diary_job_at` in the archivist's `bot.toml` sets the time; it catches up after a night the Mac slept through). A family member corrects a card by replying in its thread, typed or spoken; the correction is committed to the vault under their name, and a corrected or hand-edited card is never overwritten by a later run. The archivist says nothing else in the Memories room. The user guide has the family's side: [The Memories room](user-guide.md#the-memories-room).
+To add someone without an account, such as a baby, run:
 
-**Where the AI's texts on the memory pages are kept.** The curator writes a short text for some pages, such as the top of a diary month. It keeps these texts in `~/famstack-data/memory/aibox/boxes.json`. Forgejo holds no copy, because the folder is outside the family's memory. Deleting the memory's data folder deletes the texts, and the curator then writes them again. No diary entry is lost.
+```bash
+./stack memory person add "Maggie Simpson" --alias Margaret --as marge
+```
 
-**Notes of several messages in a topic room or a person's own room.** The archivist can file what one person sends in one go in a topic room as one note. Every room starts with `!config entries single`, and a member turns on notes of several messages with `!config entries grouped`. A room with several people and no topic refuses the setting. A room with `!config entries grouped` keeps it. A member turns it off again with `!config entries single`. With `topic_window_minutes = 0`, each message is its own note. A group that is still open when a room goes back to `single` is filed once. One setting in the archivist's `bot.toml` sets the pause for every room:
+- The file is named after the first name. Use `--id` to give another name when two people share one.
+- The command refuses a name that already belongs to someone.
+- Add further names that a person goes by to their file.
+
+A person with an account is a member of the household. The memory pages give every person a page under the names that their file gives. The home page of the wiki lists the members.
+
+The archivist files a document under a person by any of their names. For example, "Margaret" on a birth certificate is Maggie. The first time a document names a person without an account, the archivist creates a `Person:` tag for them. Transcription and the diary listen for every name in the files.
+
+The curator leaves out a file that the wiki cannot read and names it in its log (`docker logs stack-memory-curator`). It removes no page until the file reads again.
+
+A change to any file rebuilds the person pages within a few minutes. To rebuild them right away, run `./stack memory wiki update --home --members`.
+
+You can edit the files in Forgejo or in Obsidian. You can also run `./stack memory write family/people/<id>.md --by <you> --from <file>`.
+
+#### How does the family diary work?
+
+Everything that people post in the Memories room becomes a diary entry. What one person sends in one go is one entry. A pause of 5 minutes, or a message "--", starts the next entry. A reply in the thread of an entry adds to it.
+
+An entry that is already on a card keeps its messages. A later run never regroups it. A go that has not ended when the curator runs is filed on the next run. A go has not ended when there is no pause of 5 minutes yet and no "--".
+
+Each night, the curator does these steps:
+
+1. It transcribes the new recordings.
+2. It has the AI read each entry. The AI writes a title and a summary. It also names the people, the topics from the ontology and the facts.
+3. It writes one card for each entry to the vault under `family/diary/entries/`.
+4. It rebuilds the diary pages in the wiki from those cards.
+
+At 07:30 local time, the archivist posts each new card as a quiet notice in the thread under its memory. `diary_job_at` in the archivist's `bot.toml` sets the time. The job catches up after a night that the Mac slept through.
+
+The first time, one notice in the room says how to correct a card. After two weeks without a new memory, one notice invites the next one. It does this once for each quiet stretch.
+
+A family member corrects a card by replying in its thread, typed or spoken. The curator commits the correction to the vault under their name. A later run never overwrites a card that a person corrected or edited by hand.
+
+The archivist says nothing else in the Memories room. The user guide describes what the family sees: [The Memories room](user-guide.md#the-memories-room).
+
+#### Where are the texts of the AI on the memory pages kept?
+
+The curator writes a short text for some pages, such as the top of a diary month. It keeps these texts in `~/famstack-data/memory/aibox/boxes.json`. Forgejo holds no copy, because the folder is outside the memory of the family.
+
+When you delete the data folder of the memory, you delete the texts. The curator then writes them again. No diary entry is lost.
+
+#### How do I file several messages as one note?
+
+The archivist can file what one person sends in one go in a topic room as one note. The same works in a person's own room.
+
+Every room starts with `!config entries single`. A member turns on notes of several messages with `!config entries grouped`. A room with `!config entries grouped` keeps the setting. A member turns it off again with `!config entries single`.
+
+A room with several people and no topic refuses the setting. A group that is still open when a room goes back to `single` is filed once.
+
+One setting in the archivist's `bot.toml` sets the pause for every room:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `topic_window_minutes` | `30` | The pause after a person's last message that closes the group. A message "--" closes it earlier. With `0`, each message is its own note. |
+| `topic_window_minutes` | `30` | The pause after the last message of a person that closes the group. A message "--" closes it earlier. With `0`, each message is its own note. |
 
-Run `./stack restart core` after you change a setting. The user guide has the family's side.
+Run `./stack restart core` after you change a setting. The user guide describes what the family sees.
 
-**Renaming a topic.** The archivist names a topic after its room. For example, the room "Thema: Nähprojekte" makes the folder `nahprojekte`. To give the topic another id and title, run:
+#### How do I rename a topic?
+
+The archivist names a topic after its room. For example, the room "Thema: Nähprojekte" makes the folder `nahprojekte`. To give the topic another id and title, run:
 
 ```bash
 ./stack memory topic rename nahprojekte naehprojekte "Nähprojekte"
 ```
 
 - The title is optional. Without it, the topic keeps its title.
-- The command moves the topic's folder, its list and the list's archive in one commit. Every card of the bucket that had the old id gets the new id.
-- The topic room continues to work. The archivist files into the new folder, and the agent knows the room's topic.
-- `--bucket homer` renames a topic of Homer's own. Its list and the list's archive are in Homer's own lists (`homer/lists/`), and they move with it. A list of the family's with the same id stays with the family. `--dry-run` shows the change and writes nothing.
+- The command moves the folder of the topic, its list and the archive of the list in one commit. Every card of the bucket that had the old id gets the new id.
+- The topic room continues to work. The archivist files into the new folder, and the agent knows the topic of the room.
+- `--bucket homer` renames a topic of Homer's own. Its list and the archive of the list are in Homer's own lists (`homer/lists/`), and they move with it. A list of the family with the same id stays with the family. `--dry-run` shows the change and writes nothing.
 - The command lists the links into the old folder that people wrote by hand. Correct these links yourself, because the command does not change text that people wrote.
 
 | | |
 |---|---|
-| Wiki port | `42070` (domain mode: `memory.<your-domain>`; `wiki.<your-domain>` redirects there) |
+| Wiki port | `42070` (domain mode: `memory.<your-domain>`, and `wiki.<your-domain>` redirects there) |
 | Data | `~/famstack-data/memory/vault/` (a checkout of Forgejo `family/memory`) |
 
-Useful commands:
+#### Which commands does memory have?
 
 ```bash
 ./stack memory search <term>      # full-text query over the vault
