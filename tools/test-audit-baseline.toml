@@ -61,7 +61,8 @@
 "tests/unit/stacklets/test_ai_switch.py" = 12
 "tests/unit/stacklets/test_ai_voice_download.py" = 1
 "tests/unit/stacklets/test_ai_whisper_bind.py" = 1
-"tests/unit/stacklets/test_archivist_diary.py" = 6
+# Each test replaces the diary subprocess, which needs the memory container.
+"tests/unit/stacklets/test_archivist_diary.py" = 8
 "tests/unit/stacklets/test_archivist_routing.py" = 2
 "tests/unit/stacklets/test_archivist_welcome.py" = 1
 "tests/unit/stacklets/test_backup_configure.py" = 14
@@ -122,7 +123,8 @@
 "tests/unit/surface/test_installer_ai_route.py" = 27
 "tests/unit/surface/test_join_a_device.py" = 2
 "tests/unit/surface/test_join_notice.py" = 4
-"tests/unit/surface/test_memory_card_page.py" = 1
+# The server reads both values once at import, so a test sets them on the cached module.
+"tests/unit/surface/test_memory_card_page.py" = 2
 "tests/unit/surface/test_memory_links.py" = 7
 "tests/unit/surface/test_memory_list_page.py" = 2
 "tests/unit/surface/test_memory_pages.py" = 1
