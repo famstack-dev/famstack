@@ -389,7 +389,7 @@ class TestCaptureBinaryFailures:
     shape failed, so the reply layer can word the error correctly."""
 
     @pytest.mark.asyncio
-    async def test_a_password_protected_pdf_returns_a_binary_failure(self):
+    async def test_a_password_protected_pdf_is_named_as_locked(self):
         """Given a locked PDF, when capture cannot render it, it returns
         the file-shaped failure instead of raising."""
         import io
@@ -411,7 +411,37 @@ class TestCaptureBinaryFailures:
         )
 
         assert out.status == "extract_failed"
-        assert out.failure_reason == "binary"
+        assert out.failure_reason == "password_protected"
+        assert out.source_title_hint == "locked.pdf"
+        assert mirror.captures == []
+
+    @pytest.mark.asyncio
+    async def test_a_group_with_a_locked_pdf_is_named_as_locked(self):
+        """A text and a locked PDF sent together get the password reply."""
+        import io
+
+        from pypdf import PdfWriter
+        from stack.filing.group_note import Part
+
+        writer = PdfWriter()
+        writer.add_blank_page(width=300, height=400)
+        writer.encrypt("secret", owner_password="owner")
+        pdf = io.BytesIO()
+        writer.write(pdf)
+
+        mirror = FakeMirror()
+        out = await _pipeline(mirror=mirror).capture_group(
+            parts=[
+                Part("$t1", "text", text="the contract", sent_at="2026-11-20T10:00:00Z"),
+                Part("$f1", "file", file_data=pdf.getvalue(),
+                     mime="application/pdf", filename="locked.pdf",
+                     sent_at="2026-11-20T10:01:00Z"),
+            ],
+            sender_mxid="@homer:s",
+        )
+
+        assert out.failure_reason == "password_protected"
+        assert out.source_title_hint == "locked.pdf"
         assert mirror.captures == []
 
     @pytest.mark.asyncio

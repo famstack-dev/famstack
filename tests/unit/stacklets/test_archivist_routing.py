@@ -647,6 +647,54 @@ class TestOutcomeGlyph:
         assert reacts == [self.CROSS]
 
 
+class TestALockedPdfReply:
+    """A PDF that opens only with a password gets the same line in the
+    documents room and in a capture room, worded in the bot's language."""
+
+    def _bot(self, tmp_path, language="en"):
+        bot = _build_bot(tmp_path, services=SimpleNamespace(
+            vault=VaultContext(language=language, shared_bucket="family")))
+        bot.language = language
+        answers = []
+
+        async def _react(room_id, eid, emoji):
+            return None
+
+        async def _answer(room_id, text, reply_to, **kw):
+            answers.append(text)
+
+        bot._react = _react
+        bot._answer = _answer
+        return bot, answers
+
+    async def test_the_documents_room_says_to_remove_the_password(self, tmp_path):
+        from stacklets.docs.bot.document_pipeline import FilingOutcome
+
+        bot, answers = self._bot(tmp_path)
+        await bot._documents.reply(
+            "!d:server", FilingOutcome(status="password_protected", display_name="tax.pdf"),
+            "$up")
+        assert "tax.pdf" in answers[0]
+        assert "opens only with a password" in answers[0]
+        assert "send it again" in answers[0]
+
+    async def test_a_capture_room_says_to_remove_the_password(self, tmp_path):
+        bot, answers = self._bot(tmp_path)
+        o = CaptureOutcome(status="extract_failed", failure_reason="password_protected",
+                           source_title_hint="locked.pdf")
+        await bot._captures.reply("!c:server", o, "$up")
+        assert "locked.pdf" in answers[0]
+        assert "opens only with a password" in answers[0]
+
+    async def test_a_capture_room_answers_in_german(self, tmp_path):
+        bot, answers = self._bot(tmp_path, language="de")
+        o = CaptureOutcome(status="extract_failed", failure_reason="password_protected",
+                           source_title_hint="locked.pdf")
+        await bot._captures.reply("!c:server", o, "$up")
+        assert "Passwort" in answers[0]
+        assert "locked.pdf" in answers[0]
+
+
 class TestAFailedClassificationCanBeRetried:
     """The document is filed even when the AI server fails. The reply used
     to tell the family to run `stack up ai`, which is wrong on a stack

@@ -94,6 +94,26 @@ def is_password_protected(pdf_bytes: bytes) -> bool:
         return False
 
 
+def read_failure(files) -> dict:
+    """Why could none of these uploads be read? As ``CaptureOutcome`` fields.
+
+    A locked PDF is named apart from other unreadable files, because the
+    sender can fix it: remove the password and send it again.
+
+    Args:
+        files: ``(bytes, mime, filename)`` of each upload.
+
+    Returns:
+        ``password_protected`` with the first locked PDF's file name,
+        else ``binary``.
+    """
+    for data, mime, name in files:
+        if mime == "application/pdf" and data and is_password_protected(data):
+            return {"failure_reason": "password_protected",
+                    "source_title_hint": name or None}
+    return {"failure_reason": "binary"}
+
+
 def has_ocr_text_layer(pdf_bytes: bytes) -> bool:
     """Best-effort: does the text layer look machine-OCR'd, not authored?
 

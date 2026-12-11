@@ -54,6 +54,7 @@ from .pdf_analysis import (
     has_ocr_text_layer,
     has_text_layer,
     pdf_page_count,
+    read_failure,
     should_attach_vision,
 )
 from .pdf_render import render_pages
@@ -154,7 +155,10 @@ class CaptureOutcome:
     qualifies an ``extract_failed`` status with
     where the failure originated: ``url`` (article body didn't extract),
     ``transcription`` (whisper or the cleanup LLM gave up on a voice
-    memo), or ``binary`` (PDF/image couldn't be read). The reply layer
+    memo), ``password_protected`` or ``binary``.
+    ``password_protected`` means a PDF opens only with a password.
+    Its ``source_title_hint`` holds the file name.
+    ``binary`` means a PDF or image could not be read. The reply layer
     renders a different message per reason so the user isn't told
     "couldn't read that link" when they sent a voice memo.
     """
@@ -392,7 +396,8 @@ class CapturePipeline:
         note = note_of(parts, person=_localpart(sender_mxid), account=sender_mxid,
                        read_binary=self._source_from_binary)
         if note is None:
-            return CaptureOutcome(status="extract_failed", failure_reason="binary")
+            return CaptureOutcome(status="extract_failed", **read_failure(
+                (p.file_data, p.mime, p.filename) for p in parts if p.kind == "file"))
         return await self._publish(
             source=note.content, kind="note", sender_mxid=sender_mxid,
             display_link=note_footer(first_url(note.content.text), spoken=note.spoken),
@@ -502,9 +507,7 @@ class CapturePipeline:
             source_uri=source_uri,
         )
         if source is None:
-            return CaptureOutcome(
-                status="extract_failed", failure_reason="binary",
-            )
+            return CaptureOutcome(status="extract_failed", **read_failure([(file_data, mime, filename)]))
         source = self._cap_pdf_body(source)
         source = await self._maybe_reformat_pdf(source, kind)
         return await self._publish(
