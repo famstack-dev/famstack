@@ -1,6 +1,6 @@
 # Admin Guide
 
-famstack is an opinionated, batteries-included stack built on established open source projects (Immich, Paperless, Matrix, MLX). The glue is the part that matters: everything is wired together and reachable through chat, so your family actually uses it instead of just you.
+famstack is an opinionated, batteries-included stack built on established open source projects (Immich, Paperless, Matrix, MLX). The glue is the part that matters. Everything is wired together and reachable through chat. Because of this, your family uses it, not only you.
 
 This guide is for the person who runs the server: hardware, install, the stacklets, day-to-day operations, troubleshooting. One page on purpose. Search it with `Cmd+F`.
 
@@ -54,7 +54,7 @@ If you do not have Homebrew yet, see [Install](#install) below.
 
 > Do this before you sign anyone in on a phone.
 
-famstack is a server. Every phone, every Immich app, every Element X session points at the Mac's IP on your home network. If your router hands the Mac a different DHCP lease next week, every device stops connecting and you reconfigure the household.
+famstack is a server. Every phone, every Immich app and every Element X session points at the Mac's IP address on your home network. If your router gives the Mac a different DHCP lease next week, every device stops connecting. You then reconfigure the household.
 
 Pick one, in order of preference:
 
@@ -146,7 +146,7 @@ What actually fills the disk:
 - Photo library: depends on you. Plan for what you would back up to iCloud, plus about 20 percent overhead for Immich thumbnails.
 - Documents: small. Even 10 years of household paperwork rarely exceeds a few GB after OCR.
 
-`data_dir` defaults to `~/famstack-data` but accepts any path. If your internal SSD is tight, point it at an external drive in `stack.toml` before running `./stack up photos` for the first time.
+`data_dir` defaults to `~/famstack-data` but accepts any path. If your internal SSD is small, set `data_dir` to an external drive in `stack.toml`. Do this before you run `./stack up photos` for the first time.
 
 ### Keep the Mac awake
 
@@ -156,7 +156,7 @@ A sleeping Mac runs nothing: no bot answers, no photo uploads, no scheduled comm
 sudo pmset -a sleep 0
 ```
 
-The screen may still turn off. `./stack doctor` warns while the Mac is set to sleep, also when something like `caffeinate` holds it awake for now. The stack runs as your user, so the Mac also has to be logged in after a restart: switch on automatic login in System Settings > Users & Groups (macOS offers it only while FileVault is off).
+The screen may still turn off. `./stack doctor` warns while the Mac is set to sleep, also when something like `caffeinate` holds it awake for now. The stack runs as your user. Because of this, the Mac must be logged in after a restart. Switch on automatic login in System Settings > Users & Groups. macOS offers this setting only while FileVault is off.
 
 ---
 
@@ -166,7 +166,7 @@ The screen may still turn off. `./stack doctor` warns while the Mac is set to sl
 
 One dependency: **[Homebrew](https://brew.sh)**.
 
-Installing Homebrew pulls in the Xcode Command Line Tools (which gives you `git` and `python3`), and the famstack installer uses `brew` to install OrbStack and, if you enable the AI stacklet, oMLX plus its build dependencies. So if you have Homebrew, you have everything you need.
+Homebrew installs the Xcode Command Line Tools. These give you `git` and `python3`. The famstack installer uses `brew` to install OrbStack. If you enable the AI stacklet, it also installs oMLX and its build dependencies. With Homebrew, you have everything you need.
 
 If it is not installed:
 
@@ -248,7 +248,7 @@ What it does, in order:
 1. **Asks to start.** It says what it will do and waits for Enter. If you answer `n`, it stops before it writes or starts anything.
 2. **Checks Homebrew.** If missing, prints the install one-liner and waits.
 3. **Checks Docker.** If missing, offers to install OrbStack via Homebrew. If installed but not running, asks you to start it and waits.
-4. **Writes config.** `stack.toml` (central config, gitignored, yours to edit) with the time zone of this Mac and a language proposed from it, `en` or `de`; and `.stack/secrets.toml` with the generated admin password (treat it like a password manager export).
+4. **Writes config.** It writes `stack.toml`, the central config. Git ignores it and you can edit it. It holds the time zone of this Mac and a language, `en` or `de`, proposed from that time zone. It also writes `.stack/secrets.toml` with the generated admin password. Treat that file like a password manager export.
 5. **Asks how the AI runs.** It asks this once, in the language it proposed. Enter picks the first route. The answer goes into `[ai]` in `stack.toml`, as the setup page writes it:
 
    | Route | What `[ai]` gets |
@@ -259,10 +259,21 @@ What it does, in order:
 
    The installer does not ask when `[ai]` already names a route. When it goes on without a route, the setup page asks for one.
 6. **Brings up `core`.** The tools server with the dashboard, the bot runner and the auto-updates. With famstack's oMLX, the installer then starts the AI's install in the background. It is the same job that the AI's tile on the dashboard starts. The installer does not wait for it. The dashboard shows each step and the download in percent.
-7. **Installs the `famstack` command.** A small script in Homebrew's `bin` directory that runs this checkout's `./stack`, so `famstack status` works from any directory. If another command called `famstack` is already on your PATH, the installer leaves it alone and the final screen says `./stack` instead.
-8. **Opens the dashboard** on this Mac, `http://127.0.0.1:42002/dashboard`, with the [admin key](#what-is-the-admin-key), and prints this link. Port 42002 is the Mac's address: core publishes it on this Mac only. Other devices use the home address, port 42000. Only the Mac's address shows the family's passwords, and only to a browser that holds the admin key.
+7. **Installs the `famstack` command.** It is a small script in Homebrew's `bin` directory that runs this checkout's `./stack`. With it, `famstack status` works from any directory. If another command called `famstack` is already on your PATH, the installer leaves it alone. The final screen then says `./stack` instead.
+8. **Opens the dashboard** on this Mac at `http://127.0.0.1:42002/dashboard`. The link carries the [admin key](#what-is-the-admin-key). The installer prints the link.
+   Port 42002 is the Mac's address, and core publishes it on this Mac only. Other devices use the home address, port 42000. Only the Mac's address shows the family's passwords, and only to a browser that holds the admin key.
 
-The rest happens in the browser. The dashboard asks your name, greets you, and asks who else is at home: your family's name, everyone in it (the first two marked as parents; tap a name to change that, to choose words like sister or brother for them, or to say who looks after the server), and your family's own web address if you have one. It names your chat server, which can never change: `@homer:simpsons.com` with the address, `@homer:simpson` without one. Your browser's language becomes the family's language if famstack speaks it. Everyone you add gets an account in each service you add, with their first name, lowercase, as username and four random words as first password (see [Security](#how-are-first-passwords-made-and-changed)). Then the dashboard opens, with your family at the top; add the chat and the rest from there.
+The rest happens in the browser. The dashboard asks your name and greets you. It then asks who else is at home:
+
+- your family's name
+- everyone in the family
+- your family's own web address, if you have one
+
+The first two people are marked as parents. To change that, tap a name. You can also choose words like sister or brother for a person, or say who looks after the server.
+
+The dashboard names your chat server. This name can never change. With a web address it is `@homer:simpsons.com`. Without one it is `@homer:simpson`. If famstack speaks your browser's language, that language becomes the family's language.
+
+Everyone you add gets an account in each service you add. The username is the first name in lowercase. The first password is four random words (see [Security](#how-are-first-passwords-made-and-changed)). Then the dashboard opens with your family at the top. Add the chat and the other stacklets from there.
 
 The browser writes the family the way `./stack family set` does: `users.toml` and `stack.toml`. Only the Mac's address takes changes: setting the family, starting a service, the setup questions and the AI's downloads. Other devices on the home network see the dashboard and each service's state. When they open the setup, a page tells them to use the Mac.
 
@@ -272,7 +283,7 @@ If something fails partway through, fix the underlying issue (usually Docker not
 
 #### Without a terminal: install from a family file
 
-A script, a provisioning tool or a test installs without questions from a file that describes the family, in TOML or JSON (the format is in [core-reference.md](core-reference.md#how-to-write-the-family-from-one-file-stack-family)):
+A script, a provisioning tool or a test can install without questions. It reads a file that describes the family, in TOML or JSON. The format is in [core-reference.md](core-reference.md#how-to-write-the-family-from-one-file-stack-family). Run:
 
 ```toml
 name   = "Simpson"
@@ -291,7 +302,9 @@ words = "she"
 ./stack install --family simpsons.toml --yes
 ```
 
-It checks Homebrew and Docker and stops with a plain message when one is missing, writes `stack.toml` (time zone and language detected), the admin password and the family, starts core, and prints where the dashboard is. A family file with problems is refused before anything is written, with every problem named. Without `--yes` it asks for one confirmation, and refuses to run without a terminal. Running it again changes nothing. Messages is not started: set it up from the dashboard, or with `./stack up messages`.
+It checks Homebrew and Docker. It stops with a plain message when one is missing. It writes `stack.toml` with the detected time zone and language, the admin password and the family. Then it starts core and prints where the dashboard is.
+
+The installer refuses a family file with problems before it writes anything, and it names every problem. Without `--yes` it asks for one confirmation, and refuses to run without a terminal. Running it again changes nothing. Messages is not started: set it up from the dashboard, or with `./stack up messages`.
 
 Writing `stack.toml` and `users.toml` yourself before the first `./stack up` keeps working as before.
 
@@ -299,7 +312,7 @@ Writing `stack.toml` and `users.toml` yourself before the first `./stack up` kee
 
 On the Mac that runs famstack, open the address the installer printed: `http://localhost:42030` in port mode. You should see Element.
 
-Element runs in a browser only over HTTPS or on `localhost`. In port mode the Mac's LAN address is plain HTTP, so on any other computer the browser shows "does not support this browser" and Element never finishes loading. Other computers and phones use the Element apps instead (below), or you set up domain mode with HTTPS.
+Element runs in a browser only over HTTPS or on `localhost`. In port mode the Mac's LAN address is plain HTTP. Because of this, the browser of any other computer shows "does not support this browser". Element never finishes loading. Use the Element apps on other computers and phones (see below). Or set up domain mode with HTTPS.
 
 - **Username**: your first name, lowercase.
 - **Password**: your first password, on the setup page on the Mac (see [Security](#how-are-first-passwords-made-and-changed)).
@@ -339,16 +352,16 @@ Sign-in flow:
 6. Allow notifications when prompted. Without this, you do not get pings for new messages.
 7. Turn on threads: **Settings > Labs > Threads**, then restart the app. The archivist answers in threads and takes corrections there, and the diary cards sit in the thread under each memory. Without it, Element X shows those replies as a flat list. It is a beta in Element X, and works.
 
-Verify: send a message from the phone. It should appear in the browser session within a second. Reverse it. If both directions work, you are done. If only one direction works, it is almost always a notification permission issue, not a Matrix issue.
+Verify: send a message from the phone. It should appear in the browser session within a second. Reverse it. If both directions work, you are done. If only one direction works, check the notification permission first. It is almost always the cause, not Matrix.
 
 Repeat for every family member. Each one logs in with their own first-name account.
 
 #### Element (other computers)
 
-The browser on another computer cannot run Element in port mode (see [Sign in](#4-sign-in-browser)). Download the Element desktop app from [element.io/download](https://element.io/download) instead (the "Desktop" section; there is no Element X for computers):
+The browser on another computer cannot run Element in port mode (see [Sign in](#4-sign-in-browser)). Download the Element desktop app from [element.io/download](https://element.io/download) instead. Use the "Desktop" section. There is no Element X for computers.
 
 1. Open Element and click **Sign in**.
-2. Next to the homeserver, click **Edit** and enter the server in full, with `http://` at the front:
+2. Next to the homeserver, click **Edit**. Enter the full server address, with `http://` at the start:
 
    ```
    http://<mac-lan-ip>:42031
@@ -455,7 +468,11 @@ If it is someone from your family, reply to this message with the Reply function
 - `allow as lisa`
 ```
 
-Tap **Allow or dismiss it** on your own paired phone. The link opens **Devices waiting to join** on your own profile, with the browser, the time and the code. The tap alone allows nothing. Compare the code with the screen in front of you, or with what the family member tells you. Then tap the person, or **Shared**, under **Allow as**: the tap only chooses, and the page says whom the browser will be signed in as. Tap **Allow** to let the browser in, or **Dismiss** to end the request. Only an admin's paired device and the Mac show the waiting browsers.
+Tap **Allow or dismiss it** on your own paired phone. The link opens **Devices waiting to join** on your own profile. The page shows the browser, the time and the code. The tap alone allows nothing.
+
+Compare the code with the screen in front of you, or with what the family member tells you. Then tap the person, or **Shared**, under **Allow as**. This tap only chooses. The page says whom the browser will be signed in as.
+
+Tap **Allow** to let the browser in. Tap **Dismiss** to end the request. Only an admin's paired device and the Mac show the waiting browsers.
 
 If you have no paired device yet, allow the browser from the Server room. The message lists a line `allow as <person>` for each person. Reply to it with one of these lines. A reply `allow` and a reply `dismiss` work too, although the message does not list them:
 
@@ -1509,11 +1526,23 @@ wiki_nightly = "03:30"           # nightly full rebuild, local time ("" disables
 
 Key things to know:
 
-- **domain**: leave empty to start. Services are reachable via `<host>:<port>`. Set a domain later for pretty URLs like `photos.home.example.family`, served by the infra stacklet's proxy. It needs two DNS records pointing at the Mac's LAN IP, `*.<domain>` and `<domain>` itself, because the wildcard covers neither the bare name's DNS nor its certificate. Add both as DNS rewrites in AdGuard, and at your DNS provider for devices that bypass AdGuard. Domain mode makes the Mac the DNS server of your whole network and takes some networking knowledge to set up; read [stacklets/infra/README.md](../stacklets/infra/README.md) first.
+- **domain**: leave it empty to start. Services are then reachable at `<host>:<port>`. Set a domain later for pretty URLs like `photos.home.example.family`. The infra stacklet's proxy serves them.
+
+  A domain needs two DNS records that point at the Mac's LAN IP: `*.<domain>` and `<domain>` itself. Both are needed because the wildcard covers neither the bare name's DNS nor its certificate. Add both as DNS rewrites in AdGuard. Add them also at your DNS provider, for devices that bypass AdGuard.
+
+  Domain mode makes the Mac the DNS server of your whole network. It takes some networking knowledge to set up. Read [stacklets/infra/README.md](../stacklets/infra/README.md) first.
 - **dns_provider**: with a domain, `"hetzner"` or `"cloudflare"` serves everything over HTTPS, with certificates Caddy obtains through the provider's API. Empty serves plain HTTP. The API token is stored with `./stack infra dns-token`, never in `stack.toml`.
 - **host**: the hostname used in port-mode URLs and hints. Empty = auto-detect the LAN IP (right for households: phones need it). Set to `localhost` for a single-machine setup, or to a fixed name like `mac-mini.local` if the LAN IP keeps shifting.
 - **data_dir**: where all persistent data lives. Back this up. Outside the git repo.
-- **language**: asked during install, proposed from your timezone. `[core] language` is the family's language: the bots answer in it, document categories are seeded in it, voice messages are transcribed in it, and the archivist writes every filing's title, summary and facts in it, whatever language the document or capture is in (the original stays untouched). A room can choose another language, or keep the source's, with `!config language <code>|source|default`. Changing it later seeds the other set of tags alongside the first with `./stack restart docs`; the first set stays. `[ai] language` is the language the stack speaks to you, the voice that reads answers aloud. The installer sets it to the family language; set it to `en` for an English voice in a German household. `stack doctor` warns when `[core] language` is missing, which only happens on installs from before the installer wrote it.
+- **language**: asked during install, and proposed from your timezone. `[core] language` is the family's language. It has these effects:
+  - The bots answer in it.
+  - Document categories are seeded in it.
+  - Voice messages are transcribed in it.
+  - The archivist writes every filing's title, summary and facts in it, whatever the language of the document or capture. The original stays untouched.
+
+  A room can choose another language, or keep the source's, with `!config language <code>|source|default`. To change `[core] language` later, edit it and run `./stack restart docs`. This seeds the other set of tags next to the first. The first set stays.
+
+  `[ai] language` is the language the stack speaks to you, the voice that reads answers aloud. The installer sets it to the family language. To get an English voice in a German household, set it to `en`. `stack doctor` warns when `[core] language` is missing. This happens only on installs from before the installer wrote it.
 - **AI model**: installer picks one for your RAM tier. Alternatives are listed as comments in `stack.toml`. To switch, uncomment a different line and run `./stack ai prepare`.
 
 ### users.toml
@@ -1534,7 +1563,11 @@ role = "member"
 
 Admins get accounts on every stacklet. Members get accounts on the stacklets listed in their `stacklets` field.
 
-Two optional keys describe the family: `relation` (`parent`, `child`, `grandparent` or `other`) and `words` (`she` or `he`; leave it out to use the name only). `./stack family` shows the family as famstack reads it. `./stack family set --from family.toml` writes the whole family from one file, with the family's name, its own web address if it has one, and the people; the file's format is in [core-reference.md](core-reference.md#how-to-write-the-family-from-one-file-stack-family). It keeps what each person already has, and refuses to add, rename or remove people once the chat is set up.
+Two optional keys describe the family. `relation` is `parent`, `child`, `grandparent` or `other`. `words` is `she` or `he`. Leave `words` out to use the name only.
+
+`./stack family` shows the family as famstack reads it. `./stack family set --from family.toml` writes the whole family from one file. The file holds the family's name and the people. It also holds the family's own web address, if it has one.
+
+The file's format is in [core-reference.md](core-reference.md#how-to-write-the-family-from-one-file-stack-family). The command keeps what each person already has. It refuses to add, rename or remove people once the chat is set up.
 
 ### .stack/secrets.toml
 
@@ -1547,9 +1580,9 @@ Auto-generated passwords for service accounts. Created once, reused on every `./
 
 ### Email (`[mail]`)
 
-> Needs the `core` stacklet running; `docs` + `code` to file what arrives.
+> Needs the `core` stacklet running. It also needs `docs` and `code` to file what arrives.
 
-famstack can watch IMAP mailboxes and deliver new mail into chat rooms. The mail bot (part of `core`) fetches; the archivist files the message and its attachments. Configure mailboxes in `stack.toml`:
+famstack can watch IMAP mailboxes and deliver new mail into chat rooms. The mail bot (part of `core`) fetches the mail. The archivist files the message and its attachments. Configure mailboxes in `stack.toml`:
 
 ```toml
 [mail]
@@ -1580,17 +1613,23 @@ Then `./stack restart core` to apply.
 ./stack core mail                 # all accounts: log in, count INBOX, list folders
 ./stack core mail --account work  # just one
 ```
-This logs in read-only and prints the server's **real folder names** (Gmail's `[Gmail]/All Mail`, a localized `Gesendet`, nested paths), which often differ from the webmail labels. Use it to confirm the `folder` value points where you expect, and to debug a wrong host/password before pointing the bot at the mailbox.
+This logs in read-only and prints the server's **real folder names**. Examples are Gmail's `[Gmail]/All Mail`, a localized `Gesendet` and nested paths. These names often differ from the webmail labels. Use it to confirm that the `folder` value points where you expect. Use it also to debug a wrong host or password before you point the bot at the mailbox.
 
 Key things to know:
 
-- **Invite both bots into the room.** `@mail-bot` delivers, `@archivist-bot` files. Type the handle into Element's invite box; fresh bot accounts don't show up in directory search.
-- **Where mail files = who is in the room.** A room with two or more people files under the shared bucket; a private room or DM (one person) files under that person; a `Topic: ...` room files under the topic. Route work mail and family mail to different rooms to keep them separate.
+- **Invite both bots into the room.** `@mail-bot` delivers and `@archivist-bot` files. Type the handle into Element's invite box. Fresh bot accounts do not show up in directory search.
+- **Where mail files = who is in the room.** A room with two or more people files under the shared bucket. A private room or DM (one person) files under that person. A `Topic: ...` room files under the topic. To keep work mail and family mail apart, route them to different rooms.
 - **App passwords.** Gmail, iCloud and most providers need an app-specific password with IMAP enabled, not your login password.
-- **Backfill with `since`.** It is a floor by the date the server received a message. Start narrow (last week) to check it works, then widen (the whole year); widening re-scans and already-filed mail is skipped. Omit `since` to pull the entire folder on first run.
-- **Noise filtering.** `filter_noise` (default on) drops automated and marketing mail before it reaches the room: newsletters and mailing lists (a `List-Unsubscribe` or `List-Id` header), `Precedence: bulk`, auto-replies (`Auto-Submitted`), and machine senders (`noreply@`, `mailer-daemon@`, `bounce@`). Detection is header-only, never body text, so personal mail that merely mentions "unsubscribe" is not dropped. Set `filter_noise = false` to ingest everything.
-- **Read-only.** The fetcher never marks mail read or deletes it. It remembers what it has handled by Message-ID and IMAP UID, so restarts don't re-file.
-- **Links are defanged.** URLs in mail are filed as non-clickable plain text, so a phishing link can't be tapped by reflex.
+- **Backfill with `since`.** It is a floor by the date the server received a message. Start narrow, for example the last week, to check that it works. Then widen it, for example to the whole year. Widening re-scans, and the bot skips mail that is already filed. Omit `since` to pull the entire folder on the first run.
+- **Noise filtering.** `filter_noise` is on by default. It drops automated and marketing mail before the mail reaches the room:
+  - newsletters and mailing lists (a `List-Unsubscribe` or `List-Id` header)
+  - `Precedence: bulk`
+  - auto-replies (`Auto-Submitted`)
+  - machine senders (`noreply@`, `mailer-daemon@`, `bounce@`)
+
+  Detection reads headers only, never body text. Personal mail that only mentions "unsubscribe" is not dropped. To ingest everything, set `filter_noise = false`.
+- **Read-only.** The fetcher never marks mail read and never deletes it. It remembers what it has handled by Message-ID and IMAP UID. Because of this, a restart does not file mail twice.
+- **Links are defanged.** The archivist files URLs in mail as non-clickable plain text. Nobody can tap a phishing link by reflex.
 
 ---
 
@@ -1608,7 +1647,7 @@ Key things to know:
 
 #### What happens when a stacklet is already starting?
 
-Only one run of a stacklet goes on at a time. A **run** is one `up`, `down`, `restart` or `destroy` of a stacklet. A run can start from the terminal, the dashboard, the Server Room or the menu bar app. For example, a second `./stack up photos` while the first is still installing does not start:
+Only one run of a stacklet goes on at a time. A **run** is one `up`, `down`, `restart` or `destroy` of a stacklet. A run can start from these places: the terminal, the dashboard, the Server Room and the menu bar app. For example, a second `./stack up photos` does not start while the first is still installing:
 
 ```
   ✗  photos is already starting (from the terminal, since 18:40, pid 4711)
@@ -1635,7 +1674,7 @@ A start, stop or restart from the Server Room does not wait. While another run g
 
 `./stack update` does not move the checkout while a start waits at its setup questions. It names that start and changes nothing.
 
-Thus "Start all three" on the setup page starts the three stacklets one after the other. One run at a time is necessary, because the first start of a stacklet ends with a restart of core. During that restart, core's card door and the bot runner do not answer, and a run of another stacklet that used them failed. `./stack update` also waits until the current run ended.
+Thus "Start all three" on the setup page starts the three stacklets one after the other. One run at a time is necessary because the first start of a stacklet ends with a restart of core. During that restart, core's card door and the bot runner do not answer. A run of another stacklet that used them failed. `./stack update` also waits until the current run ended.
 
 Each run writes its steps to the run log of the stacklet, `.stack/runs/<id>.jsonl`. The log holds the current run or the last run, because a new run replaces it. The dashboard reads the log and shows each run on the tile of the stacklet, wherever the run started.
 
@@ -1660,12 +1699,11 @@ After the first setup, the Server Room starts and stops it as usual.
 ./stack logs <stacklet>       # tail logs
 ./stack errors                # recent error logs across all stacklets
 ./stack host                  # disk, memory, uptime
-./stack updates               # check for newer Docker images
 ```
 
 ### Scheduled commands
 
-`./stack core schedule` runs a stacklet command at a time, in your timezone. It survives restarts: a time that passed while the Mac was off or asleep runs once within its grace (15 minutes by default), later it is logged as missed.
+`./stack core schedule` runs a stacklet command at a time, in your timezone. The schedule survives restarts. Suppose a time passed while the Mac was off or asleep. The command then runs once if the grace period (15 minutes by default) has not ended. If the grace period has also passed, the command does not run and the schedule logs it as missed.
 
 ```bash
 ./stack core schedule add dates "daily 07:00" -- memory list show dates
@@ -1677,7 +1715,7 @@ After the first setup, the Server Room starts and stops it as usual.
 ./stack core schedule remove tea
 ```
 
-It runs inside core's API service, so it runs while core runs. `./stack doctor` says when it has stopped checking, or when runs were missed in the last day.
+It runs inside core's API service. Because of this, it runs while core runs. `./stack doctor` says when it has stopped checking, or when runs were missed in the last day.
 
 ### Reading a web page
 
@@ -1739,12 +1777,17 @@ All commands output JSON when piped. Use `--json` to force it, `--pretty` to for
 
 ### The menu bar app (beta)
 
-A macOS menu bar app shows the stack at a glance: what needs you (with the
-command that fixes it), each stacklet with start, stop, restart, open and
-logs, errors from the last 24 hours, and the Mac's disk and memory. A
-**Setup** tab shows the family, address mode, language, AI and data dir, and
-opens `stack.toml` and `users.toml` for editing. It runs the `stack` CLI and
-nothing else, so it starts no services and keeps no state of its own.
+A macOS menu bar app shows the stack at a glance. It shows:
+
+- what needs you, with the command that fixes it
+- each stacklet, with start, stop, restart, open and logs
+- errors from the last 24 hours
+- the Mac's disk and memory
+
+A **Setup** tab shows the family, address mode, language, AI and data dir.
+It opens `stack.toml` and `users.toml` for editing. The app runs the `stack`
+CLI and nothing else. Because of this, it starts no services and keeps no
+state of its own.
 
 **Setup…** at the bottom of the panel opens the dashboard's setup page
 (`http://127.0.0.1:42002/setup`, the Mac's address) in the browser, with the
@@ -1761,9 +1804,9 @@ which Homebrew already installed:
 
 That builds the app (about a minute the first time), puts it in
 `/Applications` (or `~/Applications` when that is not writable) and opens it.
-The app is signed for the Mac it was built on, so install it on the Mac that
-runs it. After `./stack update`, run `./stack app install` again to update the
-app; `update` reminds you when the app is installed.
+The app is signed for the Mac it was built on. Because of this, install it
+on the Mac that runs it. After `./stack update`, run `./stack app install`
+again to update the app. `update` reminds you when the app is installed.
 
 **Which machine.** **Setup → Connection** switches between this Mac and
 another one:
@@ -1783,11 +1826,20 @@ newer commands (doctor, errors, memory, setup) and says so.
 
 ## Backups
 
-This is the part everyone skips and regrets. famstack ships an opt-in backup stacklet that covers the irreplaceable data. That is the photo originals, the scanned documents, everything in your family chat including the voice messages, and the family memory with its diary and lists. Immich's and Paperless's databases are not covered yet, and neither is Forgejo as a whole (its database, its users and any other repositories). Layer it with Time Machine or a periodic tar if you want full coverage today.
+This is the part everyone skips and regrets. famstack ships an opt-in backup stacklet that covers the irreplaceable data:
+
+- the photo originals
+- the scanned documents
+- everything in your family chat, including the voice messages
+- the family memory with its diary and lists
+
+The stacklet does not cover Immich's and Paperless's databases yet. It does not cover Forgejo as a whole either (its database, its users and any other repositories). For full coverage today, add Time Machine or a periodic tar.
 
 ### The backup stacklet
 
-Run `stack up backup`. You need an APFS-formatted external drive plugged in. The setup wizard asks for the disk name, encryption (default: plain APFS), and a nightly time (default 02:00). It then installs a cron entry that runs `stack backup sync` at that hour, and walks you through granting Full Disk Access to `/usr/sbin/cron` in System Settings. The FDA grant is what lets the scheduled sync reach the archive disk; without it, cron jobs are sandbox-blocked from `/Volumes/*` on macOS Catalina and later. One drag-and-drop, then every cron job on this Mac inherits the access.
+Run `stack up backup`. You need an APFS-formatted external drive plugged in. The setup wizard asks for the disk name, encryption (default: plain APFS) and a nightly time (default 02:00). It then installs a cron entry that runs `stack backup sync` at that hour.
+
+The wizard also walks you through granting Full Disk Access (FDA) to `/usr/sbin/cron` in System Settings. The FDA grant lets the scheduled sync reach the archive disk. Without it, macOS Catalina and later block cron jobs from `/Volumes/*` in the sandbox. You grant it once by drag and drop. Then every cron job on this Mac inherits the access.
 
 **What gets backed up**
 
@@ -1800,27 +1852,35 @@ Run `stack up backup`. You need an APFS-formatted external drive plugged in. The
 | Family memory: cards, diary, lists, as dated git bundles | `/Volumes/<disk>/data/memory/vault/` |
 | Files behind memory pages | `/Volumes/<disk>/data/memory/media/` |
 
-Immich's and Paperless's Postgres databases are still not covered. You get those files back but lose albums, tags, custom fields and saved views. They use the same database dumps the chat server already uses, so wiring them up is a small change rather than a new design.
+Immich's and Paperless's Postgres databases are still not covered. You get those files back. You lose albums, tags, custom fields and saved views. They can use the same database dumps that the chat server already uses. Wiring them up is a small change, not a new design.
 
 **Disks from an earlier release**
 
-Backups written by 0.3.0-beta.3 and earlier used one flat directory per source, `data/photos-library/` where this release writes `data/photos/library/`. Both layouts are read, and a sync keeps using whichever directory it finds, so leaving it alone is a valid choice. To move to the current layout, connect the disk and run `stack backup migrate`. It renames the directories in place, so nothing is copied however much is on the disk, and the files keep the immutable flag that makes the archive append-only. Add `--dry-run` to see what it would do first.
+Backups written by 0.3.0-beta.3 and earlier used one flat directory per source. For example, they used `data/photos-library/` where this release writes `data/photos/library/`. famstack reads both layouts. A sync keeps using the directory it finds. You can leave the old layout as it is.
+
+To move to the current layout, connect the disk and run `stack backup migrate`. It renames the directories in place. Nothing is copied, however much data is on the disk. The files keep the immutable flag that makes the archive append-only. To see what the command would do first, add `--dry-run`.
 
 **How the protection works**
 
-Every file written to the archive gets the kernel `uchg` flag. macOS refuses to modify or delete uchg files, even with `sudo`. `rsync --ignore-existing` means files already in the archive are skipped on every run, so the backup is append-only by design and accidental `rm -rf` on your main system cannot propagate.
+Every file written to the archive gets the kernel `uchg` flag. macOS refuses to modify or delete `uchg` files, even with `sudo`. `rsync --ignore-existing` skips files that are already in the archive on every run. Because of this, the backup is append-only by design. An accidental `rm -rf` on your main system cannot propagate.
 
-A second check watches the sources themselves. Before each run the engine compares every source against **the number of files it held on the previous run**, recorded in its own history. A source that is suddenly empty, or that has lost more than half its files, aborts the whole run so you look before anything else happens. There is nothing to configure: the baseline is the source's own past, so it means the same thing whether you have fifty files or five hundred thousand. A source that has never had any data, like the chat media store before anyone sends a photo, is simply skipped and reported.
+A second check watches the sources themselves. Before each run, the engine compares every source with **the number of files it held on the previous run**. The engine records this number in its own history. The engine aborts the whole run when a source is suddenly empty or has lost more than half its files. You then look before anything else happens.
 
-A **canary file** is a tripwire (named after the canary miners used to take underground to detect bad air). famstack plants a small file with known contents inside `~/famstack-data`; before every sync the engine reads it and refuses to proceed if the contents have changed. If something has been encrypting or modifying files under the data directory, the canary will not match what was planted and the sync aborts before opening the archive, so the corrupted state cannot propagate.
+You configure nothing. The baseline is the source's own past. Because of this, the check means the same for fifty files and for five hundred thousand.
+
+The engine skips a source that has never had any data. An example is the chat media store before anyone sends a photo. The engine reports the skipped source.
+
+A **canary file** is a tripwire. It is named after the canary that miners took underground to detect bad air.
+
+famstack plants a small file with known contents inside `~/famstack-data`. Before every sync, the engine reads it. If the contents have changed, the engine refuses to proceed. If something has been encrypting or modifying files under the data directory, the canary does not match what famstack planted. The sync then aborts before it opens the archive. The corrupted state cannot propagate.
 
 **Database dumps**
 
-Files that never change are easy: rsync copies them and the kernel locks them. A database is the opposite. Its files change under you continuously, and a copy taken mid-write will not restore. So databases are dumped instead.
+Files that never change are easy: rsync copies them and the kernel locks them. A database is the opposite. Its files change continuously, and a copy taken mid-write does not restore. For this reason, the backup dumps databases instead.
 
-Before each sync the backup stacklet runs `pg_dump` against every database that declares itself, and packs the dump into one dated `.tar.gz`. `pg_dump` takes its own consistent view, so nothing stops and nobody gets logged out while it runs. The tarballs then ride to the archive disk as an ordinary append-only source: each run adds one, no run ever touches an older one.
+Before each sync, the backup stacklet runs `pg_dump` against every database that declares itself. It packs the dump into one dated `.tar.gz`. `pg_dump` takes its own consistent view. Nothing stops and nobody gets logged out while it runs. The tarballs then go to the archive disk as an ordinary append-only source. Each run adds one tarball, and no run touches an older one.
 
-The chat server is the first thing wired up, and it is the one that matters most. The media store holds your family's actual voice recordings; the database is what makes them messages. Without it you would restore a folder of anonymous audio blobs with no sender, no room and no date.
+The chat server is the first database that the backup covers, and it matters most. The media store holds your family's actual voice recordings. The database is what makes them messages. Without it, you restore a folder of anonymous audio files. They have no sender, no room and no date.
 
 A Synapse dump is around 200 KB and contains:
 
@@ -1831,11 +1891,13 @@ A Synapse dump is around 200 KB and contains:
 | `*.signing.key` | The server's identity |
 | `MANIFEST.json` | What this file is, what produced it, and how to put it back |
 
-The manifest also records the exact image versions and digests that were running when the dump was taken. A dump only restores into something compatible with what wrote it, and the failure is not subtle: a Paperless 3.x database will not boot under 2.x, and there is no downgrade. The digest matters more than the tag, because `latest` names a different image every month and nothing identifiable in five years. Nothing reads this yet. It is recorded now because it is the one part of a dump that cannot be added afterwards.
+The manifest also records the exact image versions and digests that were running when the dump was taken. A dump restores only into something compatible with what wrote it. The failure is not subtle: a Paperless 3.x database does not boot under 2.x, and there is no downgrade. The digest matters more than the tag. The tag `latest` names a different image every month. Because of this, it identifies nothing in five years.
 
-Those config files carry live secrets, including the database password. That is deliberate, because a dump without them restores a server nobody can log into, and it is one more reason the archive disk is a physical object you keep somewhere safe.
+Nothing reads the manifest yet. It is recorded now because it is the one part of a dump that you cannot add afterwards.
 
-The last seven tarballs are kept on the internal disk; the archive disk keeps every one ever made. Pruning locally is safe precisely because the archive never deletes.
+Those config files carry live secrets, including the database password. This is deliberate. A dump without them restores a server that nobody can log into. It is also one more reason to keep the archive disk as a physical object in a safe place.
+
+The last seven tarballs stay on the internal disk. The archive disk keeps every tarball ever made. Pruning locally is safe because the archive never deletes.
 
 **The family memory**
 
@@ -1845,7 +1907,7 @@ A night with no new change writes no new dump, and the sync output says the memo
 
 **Restoring the chat server**
 
-Recover the dump and the media together, and do the database first. Media the database does not know about is harmless; a message whose recording is missing is broken.
+Recover the dump and the media together. Do the database first. Media that the database does not know about is harmless. A message whose recording is missing is broken.
 
 ```bash
 # 1. Take the dump off the archive disk and unpack it
@@ -1874,7 +1936,7 @@ cp -R /Volumes/<disk>/data/messages/media/* \
 ./stack up messages
 ```
 
-`MANIFEST.json` inside every tarball repeats the essentials, so this works even years from now with no famstack and no documentation to hand.
+`MANIFEST.json` inside every tarball repeats the essentials. Because of this, the restore works even years from now. You need no famstack and no documentation.
 
 **Daily operation**
 
@@ -1885,7 +1947,7 @@ stack down backup         # remove the cron entry; canary, logs and archive cont
 stack destroy backup      # also remove BACKUP_DATA_DIR; archive disk and Keychain are preserved
 ```
 
-The scheduled nightly run leaves the disk mounted between runs (cron cannot trigger eject under the macOS sandbox; files are kernel-locked regardless). Manual `stack backup sync` from Terminal does eject when it finishes. Results post to the `#famstack` Matrix room via stacker-bot.
+The scheduled nightly run leaves the disk mounted between runs, because cron cannot trigger an eject under the macOS sandbox. The kernel locks the files regardless. A manual `stack backup sync` from Terminal ejects the disk when it finishes. Results post to the `#famstack` Matrix room through stacker-bot.
 
 **Recovery (no special tooling needed)**
 
@@ -1904,14 +1966,14 @@ A `stack backup restore` command and `on_restore` hooks for database recovery ar
 |---|---|
 | Ransomware encrypts your Mac | Yes (uchg + canary) |
 | Accidental `rm -rf` on `~/famstack-data` | Yes (rsync never deletes from the archive) |
-| You delete a photo on your phone | Yes (Immich propagates the delete to disk; the archive keeps the original) |
+| You delete a photo on your phone | Yes. Immich propagates the delete to disk. The archive keeps the original. |
 | Vault drive stolen from your house | Only if you opted in to APFS encryption |
-| Vault drive hardware failure | No (single physical copy; offsite engine planned) |
-| Fire or flood | No (archive is in the same building; offsite engine planned) |
+| Vault drive hardware failure | No. There is a single physical copy. An offsite engine is planned. |
+| Fire or flood | No. The archive is in the same building. An offsite engine is planned. |
 
 **Limitations to know about**
 
-Only APFS or HFS+ disks attached via USB or Thunderbolt. Network shares (SMB/NFS/Synology) are refused at probe time because the kernel cannot enforce `uchg` over a network filesystem. One target only; encrypted offsite via restic is planned, not shipped.
+Only APFS or HFS+ disks attached through USB or Thunderbolt work. The probe refuses network shares (SMB, NFS, Synology) because the kernel cannot enforce `uchg` over a network filesystem. The backup writes to one target only. Encrypted offsite backup with restic is planned, not shipped.
 
 ### Everything else
 
@@ -1921,7 +1983,7 @@ The agent keeps its chats in `~/famstack-data/agent/`. The folder `chat-archive/
 
 What is **not** in `~/famstack-data` and needs separate handling:
 
-- `stack.toml`, `users.toml`, `.stack/secrets.toml` in the repo. Small but irreplaceable. Gitignored on purpose, so they will not survive a fresh `git clone`.
+- `stack.toml`, `users.toml`, `.stack/secrets.toml` in the repo. Small but irreplaceable. Git ignores them on purpose. Because of this, they do not survive a fresh `git clone`.
 - oMLX models (in `~/.omlx/models`). Re-downloadable.
 
 A 30-second one-liner for the config:
@@ -2485,7 +2547,7 @@ For a single stacklet:
 brew uninstall omlx
 ```
 
-Whisper.cpp is built inside `~/famstack-data/ai/`, so `./stack destroy ai` removes it. The launchd plist is unloaded too.
+Whisper.cpp is built inside `~/famstack-data/ai/`. Because of this, `./stack destroy ai` removes it. The launchd plist is unloaded too.
 
 ---
 
@@ -2509,7 +2571,7 @@ Stop it, or change the port mapping in `stacklets/<name>/docker-compose.yml`.
 
 ### Element shows "this browser is not supported"
 
-The browser is fine; the address is the problem. Element needs HTTPS or `localhost`, and in port mode the Mac's LAN address is plain HTTP. "Continue anyway" then leads to a page that never finishes loading.
+The browser is fine. The address is the problem. Element needs HTTPS or `localhost`. In port mode the Mac's LAN address is plain HTTP. "Continue anyway" then leads to a page that never finishes loading.
 
 - On the Mac that runs famstack: open `http://localhost:42030`.
 - On any other computer: use the Element desktop app, see [Element (other computers)](#element-other-computers).
@@ -2564,7 +2626,7 @@ If 32 GB still swaps, close Slack, Chrome and anything else with 50 tabs. Local 
 ./stack host
 ```
 
-Shows free space. If the photo library filled the disk, move `data_dir` to an external SSD: edit `stack.toml`, stop photos, move the directory, restart.
+Shows free space. If the photo library filled the disk, move `data_dir` to an external SSD. Edit `stack.toml`, stop photos, move the directory and restart.
 
 ### Want to start fresh
 
@@ -2582,12 +2644,12 @@ Run the diagnostic first. It logs in and lists the real folders:
 ./stack core mail
 ```
 
-- **"connection failed" / "authentication failed".** Use an **app password** (not your login password) with IMAP enabled at the provider, and check `imap_host`/`imap_port` (993 for SSL). The `credential:` line reads `(EMPTY …)` when the secret-store key doesn't match the account name; it must be `mail__<NAME>_IMAP_PASSWORD` (account name uppercased) in `.stack/secrets.toml`.
+- **"connection failed" / "authentication failed".** Use an **app password**, not your login password, with IMAP enabled at the provider. Check `imap_host` and `imap_port` (993 for SSL). The `credential:` line reads `(EMPTY …)` when the secret-store key does not match the account name. The key must be `mail__<NAME>_IMAP_PASSWORD` in `.stack/secrets.toml`, with the account name in uppercase.
 - **Mail shows in the room but never gets filed.** The **archivist must be a member of that room**. Invite `@archivist-bot` by typing the handle into Element's invite box (bot accounts don't show in directory search).
 - **Edited `stack.toml` but nothing changed.** `stack core mail` and the bot read the *rendered* config, which only refreshes on `./stack restart core`. Restart after any `[mail]` change.
 - **Wrong or empty folder.** IMAP folder names differ from the webmail labels (Gmail's `[Gmail]/All Mail`, a localized `Gesendet`). `stack core mail` lists the exact names to copy into `folder`.
 - **A whole inbox of old mail flooded in.** Set a `since` date floor and start narrow (last week), then widen it. With `since` unset, the first poll takes the whole folder.
-- **Wanted mail is missing.** `filter_noise` (default on) drops newsletters and automated mail; set `filter_noise = false` to keep everything.
+- **Wanted mail is missing.** `filter_noise` is on by default and drops newsletters and automated mail. To keep everything, set `filter_noise = false`.
 - **Threads render oddly on mobile.** Element X needs **beta features** enabled (Settings, then Labs) for threads.
 
 ### TCP connections stuck in TIME_WAIT (macOS)
@@ -2598,7 +2660,7 @@ After ~50 days of uptime, new TCP connections start failing or the server feels 
 netstat -an | grep TIME_WAIT | wc -l
 ```
 
-If this returns thousands (10k+), you've hit a [known XNU kernel bug](https://photon.codes/blog/we-found-a-ticking-time-bomb-in-macos-tcp-networking): a 32-bit unsigned integer overflow in `tcp_now` freezes the internal TCP timestamp clock after 49 days 17 hours 2 minutes 47 seconds of continuous uptime. Once frozen, TIME_WAIT connections never expire.
+If this returns thousands (10k or more), you have hit a [known XNU kernel bug](https://photon.codes/blog/we-found-a-ticking-time-bomb-in-macos-tcp-networking). A 32-bit unsigned integer overflow in `tcp_now` freezes the internal TCP timestamp clock. This happens after 49 days 17 hours 2 minutes 47 seconds of continuous uptime. Once the clock is frozen, TIME_WAIT connections never expire.
 
 **Diagnose:**
 
@@ -2613,7 +2675,7 @@ netstat -an | grep TIME_WAIT | wc -l
 sysctl kern.boottime
 ```
 
-**Fix:** Reboot the Mac. No sysctl, no network restart, no OrbStack restart will clear it — only a full system reboot resets the kernel counter.
+**Fix:** Reboot the Mac. No sysctl, no network restart and no OrbStack restart clears the problem. Only a full system reboot resets the kernel counter.
 
 **Prevent:** Reboot the server once a month. A simple cron job as a reminder:
 
@@ -2643,7 +2705,7 @@ famstack is a small project run by a small group of people who care about it. Th
 - **[GitHub](https://github.com/famstack-dev/famstack)**: bug reports, feature requests, pull requests. A star is the single biggest signal we have to know whether to keep going.
 - **[Bluesky](https://bsky.app/profile/famstack.dev)** and **[X](https://x.com/arthwaredev)**: release notes, benchmarks, occasional opinion.
 
-If famstack saved you from another year of manually copying photos off your phone with a cable, the kindest thing you can do is tell one other family about it. That is how this kind of project survives.
+If famstack saved you from another year of copying photos off your phone with a cable, tell one other family about it. That is how this kind of project survives.
 
 ---
 
