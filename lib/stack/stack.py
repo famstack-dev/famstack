@@ -777,6 +777,13 @@ class Stack:
         # 127.0.0.1 in domain mode (only Caddy reaches containers)
         rendered["PORT_BIND_IP"] = "127.0.0.1" if self._cfg("core", "domain") else "0.0.0.0"
 
+        # A stacklet's env.py derives variables that a template cannot,
+        # such as several service settings from one stack.toml list.
+        env_module = Path(s["path"]) / "env.py"
+        if env_module.exists():
+            from .stacklet_code import load
+            rendered = load(Path(s["path"]), env_module).render(self.config, rendered)
+
         return rendered
 
     # ── Single sign-on (OpenID Connect) ───────────────────────────────

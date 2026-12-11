@@ -85,6 +85,7 @@ extensions should not grow a directory in the admin's home. Any
 stacklets/photos/
   stacklet.toml          ← manifest (required)
   docker-compose.yml     ← container definitions
+  env.py                 ← optional stacklet-owned derived environment
   caddy.snippet          ← reverse proxy route (domain mode)
   hooks/
     on_configure.py      ← first run: setup questions, as forms
@@ -107,6 +108,7 @@ there, it's used. If it's not, it's skipped. Hooks can be `.py`
 |---|---|---|
 | `stacklet.toml` | Always read | Identity, config, dependencies |
 | `docker-compose.yml` | `stack up` / `stack down` | Container definitions |
+| `env.py` | Environment rendering | Optional `render(config, env)` hook for service-specific derived variables |
 | `caddy.snippet` | Caddyfile assembly (domain mode) | Reverse proxy route |
 | `hooks/on_configure` | Once on first `stack up` | Setup questions as forms (API keys, server names) |
 | `hooks/on_prepare` | `stack <id> prepare`, and every `stack up` before its turn | Long installs and downloads that need neither Docker nor core |
@@ -214,6 +216,13 @@ secrets, so re-enabling reuses the same credentials.
 **`defaults`** — key-value pairs with `{template}` variables. Rendered
 against `stack.toml` values on every `stack up`. The rendered output is
 written to the stacklet's `.env` file.
+
+**`env.py`** — optional service-owned environment derivation. It defines
+`render(config, env)` and returns the final environment dictionary. Use it
+when one safe `stack.toml` setting must produce service-specific variables
+that static templates cannot express. For example, the docs stacklet turns
+one `[docs].ocr_languages` list into Paperless's `+`-joined OCR selection and
+space-separated extra language packages.
 
 Available template variables:
 

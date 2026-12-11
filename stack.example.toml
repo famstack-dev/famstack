@@ -190,6 +190,12 @@ language = "en"
 # allow = ["kettle"]
 # allow = ["kettle status", "kettle boil"]
 
+[docs]
+# Tesseract OCR language codes. Multiple languages improve mixed-language
+# documents but cost more CPU per page.
+# Default:
+# ocr_languages = ["deu", "eng"]
+
 [backup]
 # Nightly append-only backup of stacklet data. Enable the backup stacklet
 # (`stack up backup`) to install the cron entry that runs the sync and to
