@@ -66,7 +66,7 @@ import time
 from pathlib import Path
 
 # This script's own folder, importable as the script runs and as uvicorn loads it.
-from setup_controls import ANDROID
+from setup_controls import ANDROID, ANSWERED
 
 REPO = Path(__file__).resolve().parents[1]
 TOOLS_SERVER = REPO / "stacklets" / "core" / "tools-server"
@@ -129,10 +129,9 @@ AI_SHOTS = {"ai-managed-pending": {"ai": "managed"},
 # own history has none.
 LETTER_FILED = {"ai-none-letter-filed", "ai-none-dashboard"}
 # What the AI answered the stack's one short question, kept in the instance
-# (`stacklets/ai/answer.py`) as its run keeps it, in each shot of a
+# (`lib/stack/ai/kept_answer.py`) as its run keeps it, in each shot of a
 # finished setup: the dashboard ("done"), "Ready" and the AI's parts. A shot
 # not named here has no answer for its `[ai]`: "Ask your AI a first question".
-ANSWERED = {"ok": True, "model": "mlx-community/Qwen3.5-9B-MLX-4bit"}
 NO_ANSWER = {"ok": False, "reason": "server", "model": ANSWERED["model"],
              "server_error": "HTTP 500: Failed to load the default metallib. library not found"}
 AI_ANSWERED = {"done": ANSWERED, "ready": ANSWERED, "ai-ready": ANSWERED,
@@ -302,10 +301,7 @@ def _shots(host, states: list[str], out: Path, *, language: str, view: str) -> l
     from datetime import datetime, timezone
     from playwright.sync_api import sync_playwright
 
-    import tomllib
-
     import phone_reach
-    from stacklets.ai import answer
     from tests import dashboard_host
 
     out.mkdir(parents=True, exist_ok=True)
@@ -346,10 +342,7 @@ def _shots(host, states: list[str], out: Path, *, language: str, view: str) -> l
                     host.history = (dashboard_host.FIRST_DOCUMENT if step in LETTER_FILED
                                     else dashboard_host.STATES[state].history)
                     ai.enter(**AI_SHOTS.get(step, {}))
-                    (host.root / answer.FILE).unlink(missing_ok=True)
-                    if step in AI_ANSWERED:
-                        toml = tomllib.loads((host.root / "stack.toml").read_text())
-                        answer.keep(host.root, toml.get("ai", {}), AI_ANSWERED[step])
+                    ai.keep_answer(AI_ANSWERED.get(step))
                     release = _ai_job(AI_JOBS.get(step))
                     for width, size in WIDTHS.items():
                         written.append(_shot(browser, f"http://127.0.0.1:{port}{path}", ready, size,

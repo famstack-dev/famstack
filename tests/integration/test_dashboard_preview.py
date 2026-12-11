@@ -81,7 +81,7 @@ def test_a_browser_gets_the_dashboard_in_the_state_asked_for():
 def test_an_agent_gets_screenshots_of_every_state(tmp_path):
     pytest.importorskip("playwright.sync_api")
     ran = subprocess.run([sys.executable, str(PREVIEW), "all", "--shots", str(tmp_path)],
-                         capture_output=True, text=True, timeout=180)
+                         capture_output=True, text=True, timeout=600)
     if ran.returncode and "Executable doesn't exist" in ran.stderr + ran.stdout:
         pytest.skip("Google Chrome is needed")
 

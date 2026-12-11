@@ -36,9 +36,11 @@ Nothing here reaches the network or runs Docker.
 from __future__ import annotations
 
 import json
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from stack.ai import kept_answer
 from werkzeug import Response
 
 __all__ = ["AIStandIn", "MAC_SIZES", "MacSize", "introduction"]
@@ -112,10 +114,19 @@ class AIStandIn:
         speech = self.size.speech if speech is None else speech
         recommended.memory_gb = lambda: float(memory)
         self.server.clear()
-        OMLX(self.server, wants_key=True, holds=True)
+        # The first words come first: the server answers with the first route
+        # that matches, and the oMLX's own chat route answers "OK".
         self._first_words()
+        OMLX(self.server, wants_key=True, holds=True)
         url = self.server.url_for("/v1")
         self._toml.write_text(self._config(url, KEY, provider=ai, speech=speech))
+
+    def keep_answer(self, found: dict) -> None:
+        """Keep `found` as the AI's answer for the `[ai]` the instance holds
+        now, or forget the kept answer with None."""
+        (self._toml.parent / kept_answer.FILE).unlink(missing_ok=True)
+        if found is not None:
+            kept_answer.keep(self._toml.parent, tomllib.loads(self._toml.read_text()).get("ai", {}), found)
 
     def close(self) -> None:
         """Stop the oMLX's server."""
