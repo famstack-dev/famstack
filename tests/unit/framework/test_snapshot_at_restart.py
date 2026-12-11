@@ -195,14 +195,14 @@ def test_a_failed_snapshot_keeps_docs_from_starting_on_the_new_release(checkout,
     """Given a snapshot that fails (`.snapshots` cannot be made), when the
     admin restarts docs in any of the four ways, then docs is stopped and
     not started on rc.2, and the stack names the cause and the two ways
-    on."""
+    on. The image of docs is pulled before the stop."""
     (checkout.data / ".snapshots").write_text("not a folder")
     checkout.docker.forget()
 
     ran = checkout.stack(*command)
 
     assert ran.code == 1
-    assert set(checkout.docker.compose_steps()) == {"stop"}
+    assert "up" not in checkout.docker.compose_steps()
     assert checkout.docker.state_of("docs") == "stopped"
     assert ".snapshots" in ran.err
     assert "stack restart docs" in ran.err
@@ -212,14 +212,16 @@ def test_a_failed_snapshot_keeps_docs_from_starting_on_the_new_release(checkout,
 def test_a_record_that_fails_stops_nothing(checkout):
     """Given a migration record of docs that cannot be read, when the
     admin runs `stack restart`, then nothing stops: docs still runs rc.1,
-    and the stack names the record and the two ways on."""
+    and the stack names the record and the two ways on. The images are
+    pulled before the record, which changes nothing that runs."""
     (checkout.data / "docs" / ".migrations.json").write_text("{not json")
     checkout.docker.forget()
 
     ran = checkout.stack("restart", "--with-snapshot")
 
     assert ran.code == 1
-    assert checkout.docker.compose_steps() == []
+    steps = checkout.docker.compose_steps()
+    assert "stop" not in steps and "up" not in steps
     assert checkout.docker.state_of("docs") == "running"
     assert ".migrations.json" in ran.err
     assert "--with-snapshot" in ran.err
@@ -364,7 +366,8 @@ def test_a_record_that_cannot_be_kept_stops_nothing(checkout):
         locked.chmod(0o700)
 
     assert ran.code == 1
-    assert checkout.docker.compose_steps() == []
+    steps = checkout.docker.compose_steps()
+    assert "stop" not in steps and "up" not in steps
     assert checkout.docker.state_of("docs") == "running"
     assert "snapshot-pending" in ran.err
     assert "Traceback" not in ran.err
@@ -401,7 +404,9 @@ def test_an_unreadable_record_names_its_file_and_the_two_ways_on(checkout):
     ran = checkout.stack("restart", "--with-snapshot", "docs")
 
     assert ran.code == 1
-    assert checkout.docker.compose_steps() == []
+    steps = checkout.docker.compose_steps()
+    assert "stop" not in steps and "up" not in steps
+    assert checkout.docker.state_of("docs") == "stopped"
     assert str(pending_record(checkout, "docs")) in ran.err
     assert "stack restart docs --with-snapshot" in ran.err
     assert "stack restart docs\n" in ran.err

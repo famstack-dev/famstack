@@ -22,6 +22,7 @@ units = [
     "caddy",
     "cli",
     "clock",
+    "compose_images",
     "config_file",
     "configure",
     "core_refresh",

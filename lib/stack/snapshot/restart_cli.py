@@ -37,7 +37,7 @@ from .release import Before
 from .store import Taken
 
 __all__ = ["confirm_down_all", "keep_and_say", "kept_running", "problem_line", "record_or_exit",
-           "start_then_recreate", "stop_all_but_kept", "stop_unless_kept",
+           "start_rank", "start_then_recreate", "stop_all_but_kept", "stop_unless_kept",
            "stopped_or_exit", "take_or_exit"]
 
 # Infra runs AdGuard, the DNS server of the home network and often of the
@@ -46,6 +46,17 @@ __all__ = ["confirm_down_all", "keep_and_say", "kept_running", "problem_line", "
 # The other stacklets start before infra's recreate, against the old
 # infra. No stacklet that ships requires infra.
 KEPT_RUNNING = frozenset({"infra"})
+
+
+def start_rank(stacklet_id: str) -> tuple[bool, str]:
+    """The sort key among stacklets ready to start: those of
+    `KEPT_RUNNING` first, then by id. Infra serves DNS for the house and
+    often for the Mac. The stacklets after it can then reach a registry
+    or another host by name again.
+
+        sorted(["photos", "infra", "docs"], key=start_rank)   # ["infra", "docs", "photos"]
+    """
+    return (stacklet_id not in KEPT_RUNNING, stacklet_id)
 
 
 def kept_running(ids: list[str], running: set[str], with_snapshot: bool) -> list[str]:

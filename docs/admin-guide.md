@@ -2056,6 +2056,8 @@ A stacklet is named only if it is running and the release changed files inside i
 
 The restart keeps infra running, because in domain mode infra is the DNS server of your home network. The restart stops and starts the other stacklets first. Then it recreates infra's containers in place. The house has no DNS only for that recreate. A restart with `--with-snapshot` stops infra with the other stacklets. Its snapshot needs infra stopped.
 
+The restart downloads and builds the images of all its stacklets before it stops any of them. A build fails when a registry is down, for example. Then the restart stops nothing. It shows the build error and exits with 1. The old containers keep running. When infra starts together with other stacklets, it starts first.
+
 The stack takes a [snapshot](#snapshots-and-rollback) only when you ask for one. With `--with-snapshot`, the restart takes
 a snapshot of each stacklet before it starts on the new release. If the release then breaks a page, `./stack rollback`
 goes back to it.

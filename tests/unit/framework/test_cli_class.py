@@ -312,6 +312,18 @@ class TestCLIManyStacklets:
         assert result["ok"]
         assert result["started"] == ["a", "b"]
 
+    def test_infra_starts_before_every_other_stacklet(self, tmp_path):
+        """Infra serves DNS for the house and often for the Mac. Started
+        together with others (`up all`, a restart with a snapshot), it goes
+        first, because their pulls and health checks may need a name
+        resolved. Alphabetical order put it after chatai, code and docs."""
+        cli, _ = _make_cli(tmp_path, {
+            "chatai": {}, "code": {}, "docs": {}, "infra": {}, "photos": {},
+        })
+        result = cli.up_many(["photos", "docs", "infra", "code", "chatai"])
+        assert result["ok"]
+        assert result["started"] == ["infra", "chatai", "code", "docs", "photos"]
+
     def test_unknown_id_stops_nothing(self, tmp_path, monkeypatch):
         """A typo in one id must not leave the others half stopped."""
         cli, _ = _make_cli(tmp_path, {"a": {}})
