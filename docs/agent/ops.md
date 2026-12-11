@@ -32,7 +32,7 @@ If a precondition is missing, `./stack` prints exactly what to do. Don't improvi
 | `./stack configure <id>` | yes | no | asks or answers a stacklet's setup questions, installs nothing; `--json` prints the next form or `{"ready": true}` |
 | `./stack down <id>...` | yes | no | stops containers; data preserved. Several ids: spaces or commas |
 | `./stack down all` | yes | no | stops every running stacklet in reverse dep order |
-| `./stack restart [<id>...]` | yes | no | `down` + `up`; several ids as for `down`; with no argument, only the stacklets running stale code. No snapshot unless `--with-snapshot`: then a stacklet that starts on a new release gets a snapshot in `~/famstack-data/.snapshots/` first, while it is stopped; the newest 3 stay. A snapshot that fails starts nothing on the new release: the stacklet waits, and `stack up` refuses it, until `stack restart <id> --with-snapshot` takes the snapshot or `stack restart <id>` starts it without one |
+| `./stack restart [<id>...]` | yes | no | `down` + `up`; several ids as for `down`; with no argument, only the stacklets running stale code. A running infra is not stopped: the restart recreates it in place after the other stacklets are up, because it serves DNS for the house. `--with-snapshot` stops it with the others. No snapshot unless `--with-snapshot`: then a stacklet that starts on a new release gets a snapshot in `~/famstack-data/.snapshots/` first, while it is stopped; the newest 3 stay. A snapshot that fails starts nothing on the new release: the stacklet waits, and `stack up` refuses it, until `stack restart <id> --with-snapshot` takes the snapshot or `stack restart <id>` starts it without one |
 | `./stack destroy <id>...` | yes | **YES** | removes containers + `~/famstack-data/<id>/` + secrets; a not set up stacklet's data folder with files only after its own question or `--yes` |
 | `./stack uninstall` | yes | **YES, EVERYTHING** | tears down every stacklet, removes the config; deletes all data and its secrets only when the admin types `delete` |
 | `./stack snapshot create <id>...` | no | no | Stops the stacklets and takes a snapshot of their data in `~/famstack-data/.snapshots/<time>/`. Then it starts them again. It refuses a stacklet whose last snapshot failed or whose rollback stopped halfway, with the text of `stack up`. |
@@ -73,7 +73,7 @@ If a precondition is missing, `./stack` prints exactly what to do. Don't improvi
 
 **Output contract:** every command returns JSON when piped or when `--json` is passed. Force human output with `--pretty`. Exit code 0 == success. Exit code 75 from `up`, `down`, `restart` or `destroy` == another run of that stacklet is still going on (one run per stacklet at a time); nothing was changed, wait and try again. A run of another stacklet, and `stack update`, does not fail: it waits until the current run ended (one run of the stack at a time) and says so.
 
-**Applying config/compose changes to a running stacklet:** `stack up <id>` is the apply command for a change of your own on the release it runs, and `stack restart <id>` applies a new release. `stack up` re-renders `.env` and recreates that stacklet's containers. It force-recreates unconditionally (`docker.py compose_up`), because compose's config hash does not cover `env_file` *contents*, so a plain `up -d` would leave a container on stale env. That makes `up` and `restart` (= `down` + `up`) similar in cost; `restart` stops everything first and runs the stop hooks. Plain `docker compose restart` does neither: it won't re-render env or create new services.
+**Applying config/compose changes to a running stacklet:** `stack up <id>` is the apply command for a change of your own on the release it runs, and `stack restart <id>` applies a new release. `stack up` re-renders `.env` and recreates that stacklet's containers. It force-recreates unconditionally (`docker.py compose_up`), because compose's config hash does not cover `env_file` *contents*, so a plain `up -d` would leave a container on stale env. That makes `up` and `restart` (= `down` + `up`) similar in cost; `restart` stops everything first (except a running infra, which it recreates last) and runs the stop hooks. Plain `docker compose restart` does neither: it won't re-render env or create new services.
 
 ## Invariants
 
@@ -104,7 +104,7 @@ Refuse without explicit, scoped human approval:
 | Changing `stack.toml [core] language` | Re-seeds Paperless taxonomy. Orphan tags require manual cleanup. |
 | Switching `[core] domain` empty ↔ non-empty | Switches port mode ↔ domain mode. Needs `*.<domain>` and `<domain>` DNS records to the Mac, and the infra stacklet up. |
 | Pointing the router's DNS at the Mac (infra) | Every device on the LAN then resolves through AdGuard; the Mac or AdGuard going down takes name resolution for the whole house with it. The admin changes the router, never an agent; note the previous DNS setting first. |
-| `./stack down infra` / `./stack destroy infra` | With the router pointing at the Mac, the house loses DNS until infra is back or the router is switched back. |
+| `./stack down infra` / `./stack down all` / `./stack destroy infra` | With the router pointing at the Mac, the house loses DNS until infra is back or the router is switched back. |
 
 ## Ports (42xxx range)
 

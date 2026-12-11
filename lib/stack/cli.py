@@ -79,7 +79,8 @@ def _refresh_core(stck, stacklet_id, first_run=False):
     port an old container of another stacklet still holds, so a recreate
     of core alone would fail to bind and leave the dashboard down.
     `stack restart` stops every stale stacklet before it starts any, and
-    applies core's new code and env together.
+    applies core's new code and env together. A running infra is the
+    exception: it stays up and is recreated last (`restart_cli.KEPT_RUNNING`).
 
     Runs inside the command's run (`runs.hold`), so no other run is going
     on: one that used core during the recreate (memory's migrations write
@@ -2299,14 +2300,15 @@ def handle_restart(stck, args):
     ids = _many_ids(args)
     if ids:
         # Stop the lot before starting any, as `all` does, so nothing comes
-        # back up against a dependency that is about to go down.
+        # back up against a dependency that is about to go down. Infra
+        # stays up and is recreated last (`restart_cli.KEPT_RUNNING`).
         with _restart_run(stck, cli._known(ids), cli._known(ids)) as unprepared:
             ids = _left(ids, unprepared)
             before = restart_cli.record_or_exit(stck, ids, with_snapshot)
-            down_result = cli.down_many(ids)
+            down_result = restart_cli.stop_all_but_kept(stck, cli, ids, with_snapshot)
             taken = restart_cli.take_or_exit(stck, before)
             restart_cli.stopped_or_exit(stck, cli._known(ids), down_result)
-            up_result = cli.up_many(ids)
+            up_result = restart_cli.start_then_recreate(stck, cli, ids, with_snapshot)
         restart_cli.keep_and_say(stck, taken)
         if not up_result.get("ok"):
             _failed_to_start(_counting(up_result, unprepared))
@@ -2335,10 +2337,10 @@ def handle_restart(stck, args):
         with runs.reserve(stck.instance_dir, resting), \
                 _restart_run(stck, touched, []) as unprepared:
             before = restart_cli.record_or_exit(stck, _left(installed, unprepared), with_snapshot)
-            down_result = cli.down_many(_left(sorted(stck.running_ids()), unprepared))
+            down_result = restart_cli.stop_all_but_kept(stck, cli, _left(sorted(stck.running_ids()), unprepared), with_snapshot)
             taken = restart_cli.take_or_exit(stck, before)
             restart_cli.stopped_or_exit(stck, touched, down_result)
-            up_result = cli.up_many(_left(installed, unprepared))
+            up_result = restart_cli.start_then_recreate(stck, cli, _left(installed, unprepared), with_snapshot)
         restart_cli.keep_and_say(stck, taken)
         if not up_result.get("ok"):
             _failed_to_start(_counting(up_result, unprepared))
@@ -2352,7 +2354,7 @@ def handle_restart(stck, args):
 
     with _restart_run(stck, [args.stacklet], cli._known([args.stacklet])):
         before = restart_cli.record_or_exit(stck, [args.stacklet], with_snapshot)
-        down_result = cli.down(args.stacklet)
+        down_result = restart_cli.stop_unless_kept(stck, cli, args.stacklet, with_snapshot)
         taken = restart_cli.take_or_exit(stck, before)
         restart_cli.stopped_or_exit(stck, [args.stacklet], down_result)
         result = cli.up(args.stacklet)
@@ -2401,14 +2403,15 @@ def _restart_stale(stck, cli, yes=False, with_snapshot=False):
 
     # Stopped together and started together, as `restart a b` does, so
     # the migrations run after every stale stacklet is back, in
-    # dependency order.
+    # dependency order. Infra stays up and is recreated last, after the
+    # other stacklets' migrations.
     with _restart_run(stck, stale, stale) as unprepared:
         ids = _left(stale, unprepared)
         before = restart_cli.record_or_exit(stck, ids, with_snapshot)
-        down_result = cli.down_many(ids)
+        down_result = restart_cli.stop_all_but_kept(stck, cli, ids, with_snapshot)
         taken = restart_cli.take_or_exit(stck, before)
         restart_cli.stopped_or_exit(stck, stale, down_result)
-        result = _counting(cli.up_many(ids), unprepared)
+        result = _counting(restart_cli.start_then_recreate(stck, cli, ids, with_snapshot), unprepared)
     failed = {e["stacklet"]: e["result"].get("error", "") for e in result["errors"]}
     for sid in stale:
         if sid in failed:
