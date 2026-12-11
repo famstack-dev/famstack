@@ -15,6 +15,10 @@ A stacklet whose take failed waits for its snapshot, and
     taken = restart_cli.take_or_exit(stck, before)        # nothing starts without it
     cli.up_many(["docs"])
     restart_cli.keep_and_say(stck, taken)                 # the newest 3 stay
+
+A restart without a snapshot keeps infra running (`kept_running`): it
+stops the other stacklets (`stop_all_but_kept`, `stop_unless_kept`),
+starts them, then recreates infra in place (`start_then_recreate`).
 """
 
 from __future__ import annotations
@@ -29,7 +33,69 @@ from .errors import SnapshotError
 from .release import Before
 from .store import Taken
 
-__all__ = ["keep_and_say", "problem_line", "record_or_exit", "stopped_or_exit", "take_or_exit"]
+__all__ = ["keep_and_say", "kept_running", "problem_line", "record_or_exit",
+           "start_then_recreate", "stop_all_but_kept", "stop_unless_kept",
+           "stopped_or_exit", "take_or_exit"]
+
+# Infra runs AdGuard, the DNS server of the home network and often of the
+# Mac. A restart recreates it in place instead of stopping it, because a
+# stop takes name resolution away from every device until infra starts.
+KEPT_RUNNING = frozenset({"infra"})
+
+
+def kept_running(ids: list[str], running: set[str], with_snapshot: bool) -> list[str]:
+    """The stacklets among `ids` that a restart recreates in place instead
+    of stopping: each one of `KEPT_RUNNING` that runs. None with
+    `with_snapshot`, because a snapshot needs its stacklets stopped.
+
+        kept_running(["docs", "infra"], {"docs", "infra"}, False)   # ["infra"]
+        kept_running(["docs", "infra"], {"docs"}, False)            # []
+    """
+    if with_snapshot:
+        return []
+    return [sid for sid in ids if sid in KEPT_RUNNING and sid in running]
+
+
+def stop_all_but_kept(stck, cli, ids: list[str], with_snapshot: bool) -> dict:
+    """Stop `ids` (`cli.down_many`), except the stacklets `kept_running`
+    leaves up.
+
+        stop_all_but_kept(stck, cli, ["docs", "infra"], with_snapshot=False)
+        # stops docs only
+    """
+    kept = kept_running(ids, stck.running_ids(), with_snapshot)
+    return cli.down_many([sid for sid in ids if sid not in kept])
+
+
+def stop_unless_kept(stck, cli, stacklet: str, with_snapshot: bool) -> dict:
+    """Stop one stacklet (`cli.down`), unless `kept_running` leaves it up.
+    Its `up` then recreates it in place.
+
+        stop_unless_kept(stck, cli, "infra", with_snapshot=False)   # {"ok": True}
+    """
+    if kept_running([stacklet], stck.running_ids(), with_snapshot):
+        return {"ok": True}
+    return cli.down(stacklet)
+
+
+def start_then_recreate(stck, cli, ids: list[str], with_snapshot: bool) -> dict:
+    """Start `ids` (`cli.up_many`) after a stop by `stop_all_but_kept`, as
+    one result. The stacklets that the stop left running are recreated
+    last, because they stay up while the others start. `kept_running`
+    names the same ones as at the stop, because they still run.
+
+        start_then_recreate(stck, cli, ["docs", "infra"], with_snapshot=False)
+        # {"ok": True, "started": ["docs", "infra"], "errors": [], "first_run": []}
+    """
+    kept = kept_running(ids, stck.running_ids(), with_snapshot)
+    others = [sid for sid in ids if sid not in kept]
+    started = cli.up_many(others) if others else {"ok": True, "started": [], "errors": [], "first_run": []}
+    if not kept:
+        return started
+    recreated = cli.up_many(kept)
+    return {**started, "ok": bool(started.get("ok") and recreated.get("ok")),
+            **{key: [*started.get(key, []), *recreated.get(key, [])]
+               for key in ("started", "errors", "first_run")}}
 
 
 def record_or_exit(stck, ids: list[str], with_snapshot: bool) -> Before:
