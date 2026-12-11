@@ -477,3 +477,39 @@ class TestCLIDestroy:
 
         cli.destroy("myapp")
         assert not (tmp_path / ".stack" / "myapp.setup-done").exists()
+
+
+# ── Error hints ─────────────────────────────────────────────────────────
+
+def test_a_sentence_hint_prints_as_written(capsys):
+    from stack.cli import print_error
+
+    print_error({"error": "build failed",
+                 "hint": "See the Docker build output above."})
+
+    err = capsys.readouterr().err
+    assert "See the Docker build output above." in err
+    assert "Run first:" not in err
+
+
+def test_a_missing_dependency_hint_reads_as_a_command_to_run_first(tmp_path, capsys):
+    from stack.cli import print_error
+
+    cli, _ = _make_cli(tmp_path, {
+        "dep": {}, "app": {"requires": ["dep"]},
+    })
+    result = cli.stack.up("app")
+
+    print_error(result)
+
+    assert "Run first: stack up dep" in capsys.readouterr().err
+
+
+def test_an_error_without_a_hint_prints_no_hint_line(capsys):
+    from stack.cli import print_error
+
+    print_error({"error": "boom"})
+
+    err = capsys.readouterr().err
+    assert "boom" in err
+    assert "Run first:" not in err

@@ -1749,7 +1749,7 @@ class Stack:
             return {
                 "error": f"{manifest.get('name', stacklet_id)} waits for the AI: the stack "
                          "runs without one ([ai] provider = \"none\")",
-                "hint": "./stack ai switch managed, or ./stack ai switch <url>",
+                "hint": "Run first: ./stack ai switch managed, or ./stack ai switch <url>",
             }
 
         for dep in manifest.get("requires", []):
@@ -1759,7 +1759,7 @@ class Stack:
                 return {
                     "error": f"{dep_name} must be set up first",
                     "missing": [dep],
-                    "hint": f"stack up {dep}",
+                    "hint": f"Run first: stack up {dep}",
                 }
 
         # ── Render env + generate secrets ─────────────────────────

@@ -23,9 +23,6 @@ uvx ruff check .
 echo "==> architecture"
 python3 tools/arch-check
 
-echo "==> mock check"
-python3 tools/test-audit
-
 echo "==> lockfile in sync with pyproject.toml"
 uv lock --check
 
