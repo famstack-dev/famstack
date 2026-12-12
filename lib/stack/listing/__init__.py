@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import retired
-from ..prompt import BOLD, DIM, ORANGE, RESET, status_list
+from ..prompt import BOLD, DIM, ORANGE, RESET, short_path, status_list
 
 
 def extension_facts(extension_dirs: list[Path]) -> dict:
@@ -36,12 +36,10 @@ def print_rows(result: dict) -> None:
 def _print_extensions(extensions: list[dict], result: dict) -> None:
     """The extensions' section. A replaced extension gets a line below the
     rows, because its row alone reads as one to start."""
-    from ..cli import _short_path
-
-    where = ", ".join(_short_path(d) for d in result.get("extension_dirs", []))
+    where = ", ".join(short_path(d) for d in result.get("extension_dirs", []))
     print(f"  {BOLD}Extensions{RESET}  {DIM}{where}{RESET}" if where
           else f"  {BOLD}Extensions{RESET}")
     status_list(extensions)
     for old in result.get("replaced_extensions", []):
         print(f"  {ORANGE}⚠{RESET}  The {old['by']} stacklet replaces {old['id']}. "
-              f"You can remove {_short_path(old['path'])}\n")
+              f"You can remove {short_path(old['path'])}\n")
