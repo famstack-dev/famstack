@@ -1469,9 +1469,9 @@ To update one extension, give its id:
 
 **What `update` does:**
 
-1. It compares the installed version with the newest version in the repository. If they are the same, the extension is **up to date**. A change to a different extension of the same repository is not an update.
+1. It compares the installed version with the newest version in the repository. If they are the same, the extension is **up to date**. If `.source.toml` had no `[files]` table yet, `update` writes the rebuilt table into `.source.toml` and changes nothing else. A change to a different extension of the same repository is not an update.
 2. It takes the run lock of the extension and checks that it is not running. If it is running, `update` stops for this extension.
-3. It checks the files that `add` or the last `update` wrote. `.source.toml` records each of these files. If one of them is changed or missing, `update` stops for this extension.
+3. It checks the files that `add` or the last `update` wrote. `.source.toml` records each of these files. If the extension was added by an older version without `[files]`, `update` fetches the recorded commit once to rebuild that list. If one of the installed files is changed or missing, `update` stops for this extension.
 4. It extracts the new version into `~/famstack-extensions/.incoming/`. It skips a `.env` file that the repository contains, because `./stack up` writes this file. It replaces a shipped `.source.toml` with its own.
 5. It checks that the extension is still stopped. It also checks `.source.toml` and the recorded files again, in case they changed while `update` asked a question.
 6. It moves all other files of the old folder into the new version. For example, it keeps the `.env` file that `./stack up` writes. It also keeps a local configuration file or a `.venv`. If the new version has a folder with the same name as your folder, `update` moves your files into it.
@@ -1503,7 +1503,7 @@ An extension from a repository other than the catalog shows [the warning](#exten
 | The new version has a file with the same path as a file that you added. | Move your file away, then run `update` again. |
 | The extension is not installed. | Install it with `./stack extensions add <id>`. |
 | You put the folder there yourself (no `.source.toml`). | Update it with your own tools, for example `git pull`. |
-| The `.source.toml` of the extension lists no files or has an invalid `[files]` entry. | Move the folder away and install the extension again with `add`. |
+| The `.source.toml` of the extension has an empty or invalid `[files]` table, or its recorded commit can no longer be fetched to rebuild `[files]`. | Move the folder away and install the extension again with `add`. |
 | `update` cannot read a file or a folder in the extension. | Read the path in the message. Correct the permissions of that file. |
 | The new version is not usable. Its manifest is unreadable, its `id` changed or it is gone. This also includes an escaping symlink. | Ask the author of the extension. |
 | `update` cannot get the repository, or its default branch is missing. | Read the reason from git. Check the network and the address of the repository. |

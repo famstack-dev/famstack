@@ -77,8 +77,12 @@ first extension dir, when it installs an extension there.
   `.source.toml`. It rejects symlinks that escape the extension folder.
 - Discovery reads the folder like any other stacklet folder.
 - `stack extensions` never changes a folder without `.source.toml`. Such a
-  folder was put there by hand. `update` refuses a `.source.toml` without
-  valid `[files]` entries by name.
+  folder was put there by hand. When `.source.toml` has no `[files]` table,
+  `update` fetches the recorded `commit` once to rebuild `[files]` with the
+  same archive rules as `add`. It writes `[files]` into `.source.toml` even
+  when already up to date. If that commit can no longer be fetched, `update`
+  refuses and names the commit. An empty or invalid `[files]` table is refused
+  by name.
 - `stack up` of an extension from a repository other than the catalog shows
   the URL of that repository in one line.
 

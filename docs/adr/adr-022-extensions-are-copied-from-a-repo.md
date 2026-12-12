@@ -99,10 +99,19 @@ line endings and git filters do not change it.
 A folder without `.source.toml` was put there by hand. `stack extensions` lists
 such a folder, but never changes it.
 
-A `.source.toml` without `[files]` (or with an empty or invalid `[files]`
-table) still says where the extension came from. `list` and `stack up` read it
-as before. `update` refuses such an extension by name, because it cannot tell
-the files of the extension from the files of the admin. Every key in `[files]`
+A `.source.toml` without `[files]` (written by an older version of `add`) still
+says where the extension came from. `list` and `stack up` read it as before.
+When `update` runs on such a record, it fetches the recorded `commit` once. It
+rebuilds `[files]` from `path` at that commit with the same archive checks and
+leave-outs as `add`. Then `update` proceeds like any other update.
+
+If the extension is already up to date, `update` still writes the rebuilt
+`[files]` table into `.source.toml`. It changes nothing else. Later runs then
+need no fetch of the old commit. If the recorded commit can no longer be
+fetched, `update` refuses that extension. The refusal names the commit and says
+how to add the extension again.
+
+An empty or invalid `[files]` table is refused directly. Every key in `[files]`
 must stay inside the extension folder without `.` or `..` segments.
 
 The strings in `.source.toml` are TOML basic strings. A file name outside ASCII
@@ -173,9 +182,10 @@ does not change it. The invariant: `update` deletes only files that `add` or
 - `update` fetches the default branch of the repository, as `add` and `list`
   do. Because of this, `update` installs what `list` calls an update.
   Extensions from the same repository share one fetch.
-- When the tree of the path in the repository is the same as `tree`, the
-  extension is up to date. `update` then checks nothing else, and the exit
-  code is 0.
+- When the tree of the path in the repository matches `tree`, the extension is
+  up to date and the exit code is 0. If `.source.toml` has no `[files]` table
+  yet, `update` writes the rebuilt `[files]` into `.source.toml` and changes
+  nothing else.
 - When an update is available, `update` holds the run lock of the extension
   from the running check through the swap. It refuses when another command
   holds that lock, or when the extension has running containers or
