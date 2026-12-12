@@ -16,6 +16,9 @@ A stacklet whose take failed waits for its snapshot, and
     cli.up_many(["docs"])
     restart_cli.keep_and_say(stck, taken)                 # the newest 3 stay
 
+`stack down all` uses `KEPT_RUNNING` too: `confirm_down_all` asks before
+it stops a stacklet that serves DNS.
+
 A restart without a snapshot keeps infra running (`kept_running`): it
 stops the other stacklets (`stop_all_but_kept`, `stop_unless_kept`),
 starts them, then recreates infra in place (`start_then_recreate`).
@@ -27,13 +30,13 @@ import sys
 from typing import NoReturn
 
 from .. import run_log
-from ..prompt import DIM, GREEN, ORANGE, RED, RESET
+from ..prompt import DIM, GREEN, ORANGE, RED, RESET, confirm
 from . import pending, release
 from .errors import SnapshotError
 from .release import Before
 from .store import Taken
 
-__all__ = ["keep_and_say", "kept_running", "problem_line", "record_or_exit",
+__all__ = ["confirm_down_all", "keep_and_say", "kept_running", "problem_line", "record_or_exit",
            "start_then_recreate", "stop_all_but_kept", "stop_unless_kept",
            "stopped_or_exit", "take_or_exit"]
 
@@ -276,3 +279,28 @@ def _exit(stck, ids: list[str], cause: str, lines: list[str]) -> NoReturn:
                               {"error": f"No snapshot: {cause}", "stacklet": sid})
     print("\n".join(lines), file=sys.stderr)
     sys.exit(1)
+
+
+def confirm_down_all(stck, yes: bool) -> set[str]:
+    """Return the running stacklets when `down all` may go on, otherwise exit.
+
+    `down all` asks first when a stacklet in `KEPT_RUNNING` runs, because
+    that stacklet serves DNS for the house. `--yes` skips the question.
+    With no terminal and no `--yes` it exits 1. A "no" exits 0 with
+    nothing stopped.
+    """
+    running = stck.running_ids()
+    serving = sorted(KEPT_RUNNING & set(running))
+    if not serving or yes:
+        return running
+    names = ", ".join(serving)
+    print(f"  {ORANGE}\u26a0{RESET}  {names} serves DNS for the home network. "
+          f"Devices that use this Mac as their DNS lose name resolution "
+          f"until {names} is up again.")
+    if not sys.stdin.isatty():
+        print("Pass --yes to confirm (non-interactive)", file=sys.stderr)
+        sys.exit(1)
+    if not confirm("Stop every stacklet?", default=False):
+        print(f"  {DIM}Aborted, nothing was stopped{RESET}\n")
+        sys.exit(0)
+    return running

@@ -566,7 +566,7 @@ def finish_on_the_build(report: Report) -> None:
     release's rollback would only finish the old one.
     """
     report.section("6. Back on the build, the open record finished")
-    stack(report, "down", "all", timeout=900)
+    stack(report, "down", "all", "--yes", timeout=900)
     stack(report, "update", releases.BUILD, "--yes")
     stack(report, "snapshot", "list")
     refused = stack(report, "rollback", "--yes", timeout=600, tail=10)
@@ -580,7 +580,7 @@ def finish_on_the_build(report: Report) -> None:
                    f"after it: exit {finish.code}; the record names {done}")
     if "finished" not in done:
         end_the_record_by_hand(report)
-    stack(report, "down", "all", timeout=900)
+    stack(report, "down", "all", "--yes", timeout=900)
     stack(report, "update", releases.BUILD, "--yes")
     names = snapshot_names()
     free_before = audit.free_kb(DATA)

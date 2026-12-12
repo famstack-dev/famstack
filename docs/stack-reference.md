@@ -1244,6 +1244,10 @@ dependency order.
 
 Use `stack down all` to stop every currently-running stacklet in reverse
 dependency order (dependents first, deps last), with containers or without.
+When infra runs, the command first says that infra serves DNS for the home
+network and asks whether to stop everything. Add `--yes` to skip the
+question. Without a terminal and without `--yes`, the command stops nothing
+and exits 1.
 
 ```
 1. hooks/on_stop.sh — stop native services (host stacklets only)

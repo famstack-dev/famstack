@@ -270,7 +270,7 @@ def _stop_instance(mac: Mac) -> None:
     rollback that its kills poll) is killed by its poll, on every exit.
     """
     if mac.checkout.exists():
-        mac.run(["./stack", "down", "all"], cwd=mac.checkout, timeout=900)
+        mac.run(["./stack", "down", "all", "--yes"], cwd=mac.checkout, timeout=900)
         mac.run(["./stack", "uninstall", "--yes"], cwd=mac.checkout, stdin="delete\n", timeout=900)
 
 
