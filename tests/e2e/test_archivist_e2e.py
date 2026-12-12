@@ -226,15 +226,15 @@ async def test_homer_uploads_invoice_archivist_classifies_and_files_it(
 async def test_homer_replies_to_filing_and_archivist_reprocesses(
     bdd, openai, paperless, paperless_scope, homer, sample_invoice_pdf,
 ):
-    """Homer replies to a filing with a correction; the archivist re-runs
-    classification with the reply as a hint and confirms with a
-    `document.reclassified` envelope.
+    """Homer replies to a filing with a correction; the archivist corrects
+    the card from the reply and confirms with a `document.reclassified`
+    envelope.
 
     Scenario
     --------
     Given  the archivist filed Homer's invoice (correspondent Duff Insurance)
-    When   Homer replies to the filing message with "this is from Globex"
-    Then   the archivist reprocesses doc and posts a reclassified
+    When   Homer replies to the filing message with a new title
+    Then   the archivist corrects the document and posts a reclassified
            confirmation carrying the user's hint in its envelope
     """
     scope = paperless_scope
@@ -242,7 +242,7 @@ async def test_homer_replies_to_filing_and_archivist_reprocesses(
 
     title = scope.tag("Duff Insurance - Kfz-Versicherung reprocess")
     expected_correspondent = scope.tag("Duff Insurance")
-    bdd.given("the OpenAI mock will classify, reformat, then reclassify")
+    bdd.given("the OpenAI mock will classify, reformat, then correct")
     # Initial filing pass: classify + reformat.
     stub_classify(openai, {
         "title": title, "topics": [scope.tag("Insurance")], "persons": ["Homer"],
@@ -251,13 +251,10 @@ async def test_homer_replies_to_filing_and_archivist_reprocesses(
         "facts": ["EUR 340.00/year"], "action_items": [],
     })
     stub_reformat(openai, "# Kfz-Versicherung\n\nDuff Insurance.")
-    # Reprocess pass (triggered by the reply): classify only.
-    stub_classify(openai, {
-        "title": title, "topics": [scope.tag("Insurance")], "persons": ["Homer"],
-        "correspondent": scope.tag("Globex"), "document_type": "Invoice",
-        "date": "2026-03-15", "summary": "Reclassified: correspondent is Globex.",
-        "facts": ["EUR 340.00/year"], "action_items": [],
-    })
+    # The reply is a card correction: one `correct` call that answers only
+    # what the reply changes. The correspondent stays as filed.
+    corrected_title = scope.tag("Globex - Kfz-Versicherung reprocess")
+    openai.correct_fields({"title": corrected_title})
 
     bdd.given("the #documents room exists and Homer has access")
     room_id = await resolve_room(homer, DOCS_ROOM_ALIAS)
@@ -287,7 +284,7 @@ async def test_homer_replies_to_filing_and_archivist_reprocesses(
     bdd.ok(f"filed doc #{paperless_id}, event {filing.event_id}")
 
     bdd.when("Homer replies to the filing with a correction")
-    hint = "this is from Globex, not Duff Insurance"
+    hint = f'the title is "{corrected_title}"'
     await homer.room_send(
         room_id, "m.room.message",
         {
@@ -335,7 +332,7 @@ async def test_homer_corrects_a_filing_by_writing_in_its_thread(
 
     title = scope.tag("Duff Insurance - Kfz-Versicherung thread")
     expected_correspondent = scope.tag("Duff Insurance")
-    bdd.given("the OpenAI mock will classify, reformat, then reclassify")
+    bdd.given("the OpenAI mock will classify, reformat, then correct")
     stub_classify(openai, {
         "title": title, "topics": [scope.tag("Insurance")], "persons": ["Homer"],
         "correspondent": expected_correspondent, "document_type": "Invoice",
@@ -343,12 +340,7 @@ async def test_homer_corrects_a_filing_by_writing_in_its_thread(
         "facts": ["EUR 340.00/year"], "action_items": [],
     })
     stub_reformat(openai, "# Kfz-Versicherung\n\nDuff Insurance.")
-    stub_classify(openai, {
-        "title": title, "topics": [scope.tag("Insurance")], "persons": ["Marge"],
-        "correspondent": expected_correspondent, "document_type": "Invoice",
-        "date": "2026-03-15", "summary": "Reclassified: this one is Marge's.",
-        "facts": ["EUR 340.00/year"], "action_items": [],
-    })
+    openai.correct_fields({"title": scope.tag("Duff Insurance - Marges Kfz-Versicherung thread")})
 
     bdd.given("the #documents room exists and Homer has access")
     room_id = await resolve_room(homer, DOCS_ROOM_ALIAS)
@@ -383,7 +375,7 @@ async def test_homer_corrects_a_filing_by_writing_in_its_thread(
     bdd.detail(f"thread root = {upload_event_id}")
 
     bdd.when("Homer types a correction inside that thread")
-    hint = "this one is Marge's, not mine"
+    hint = "the title is Marges Kfz-Versicherung"
     await homer.room_send(
         room_id, "m.room.message",
         {
@@ -523,7 +515,7 @@ async def test_topic_room_welcomes_only_once(bdd, openai, paperless, code, homer
     """
     bdd.scenario("Homer creates a topic room and posts two messages")
 
-    welcome_marker = "drop in this room"  # from `welcome_topic` (en)
+    welcome_marker = "everything about"  # from `welcome_topic_single` (en)
 
     def _is_welcome(e) -> bool:
         return (

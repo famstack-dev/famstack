@@ -418,8 +418,9 @@ async def test_documents_room_ignores_entries_mode(
     await ensure_joined(homer, room_id)
 
     bdd.when("`!config entries grouped` is sent in the documents room")
+    # A room with several people and no topic refuses the setting.
     await _ask_config(
-        homer, room_id, "!config entries grouped", expect="!config entries single",
+        homer, room_id, "!config entries grouped", expect="works in a topic room",
     )
 
     bdd.and_("Homer uploads an invoice")
