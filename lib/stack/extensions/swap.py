@@ -355,7 +355,14 @@ def _two_rename_swap(folder: Path, staging: Path, moves: list[str]) -> None:
     _drop_incoming(folder.parent)
 
 
-def replace(repo: Fetched, offer: Offer, folder: Path, installed: Source) -> Path:
+def replace(
+    repo: Fetched,
+    offer: Offer,
+    folder: Path,
+    installed: Source,
+    *,
+    on_disk: Source | None = None,
+) -> Path:
     """Replace the installed extension in `folder` with `offer`, preserving kept files.
 
     Re-reads `.source.toml` and re-checks recorded file hashes after staging (catching
@@ -366,11 +373,11 @@ def replace(repo: Fetched, offer: Offer, folder: Path, installed: Source) -> Pat
     staging = stage(repo, offer, folder.parent)
     try:
         current = read_source(folder)
-        if current is None or current != installed:
+        if current is None or current != (on_disk or installed):
             raise CopyFailed(f"{SOURCE_FILE} changed or was removed while updating")
-        if edited := edited_files(folder, current):
+        if edited := edited_files(folder, installed):
             raise FolderEdited(edited)
-        moves = plan_moves(folder, staging, kept_files(folder, current))
+        moves = plan_moves(folder, staging, kept_files(folder, installed))
     except BaseException as e:
         _drop_staging(staging)
         raise _as_copy_failed(e) from None

@@ -11,6 +11,7 @@ leftover-staging checks and status output out of `cli.py`.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import sys
 from pathlib import Path
 
@@ -18,14 +19,10 @@ from .. import docker, runs
 from ..prompt import GREEN, RED, RESET, TEAL, short_path
 from .consent import NEEDS_YES, foreign_consent
 from .repo import FetchFailed, catalog_url, fetch, same_repo
-from .source import CopyFailed, FolderEdited, Source, edited_files, read_source
+from .source import SOURCE_FILE, CopyFailed, FolderEdited, Source, edited_files, read_source, write_source
 from .swap import leftover_incoming, replace
 
 _BY_HAND = "installed by hand: stack extensions does not change it"
-_NO_FILES = (
-    "its record lists no files, so its files cannot be told from yours: "
-    "move the folder away and add it again"
-)
 _EDITS_SHOWN = 5
 
 
@@ -89,8 +86,6 @@ def _pre_fetch_refusal(
         return _BY_HAND
     if src.files_error:
         return src.files_error
-    if src.files is None:
-        return _NO_FILES
     if not runs.is_held(stck.instance_dir, sid) and (leftovers := leftover_incoming(folder)):
         where = ", ".join(short_path(p) for p in leftovers)
         return (
@@ -143,8 +138,11 @@ def _update_from(
         try:
             repo = stack_ctx.enter_context(fetch(url))
         except FetchFailed as e:
-            for sid, _, _ in members:
-                _update_refused(sid, f"could not fetch {url}", [str(e)])
+            for sid, _, src in members:
+                if src.files is None:
+                    _update_refused(sid, "not updated", _missing_commit_problems(sid, src, trusted, str(e)))
+                else:
+                    _update_refused(sid, f"could not fetch {url}", [str(e)])
             return False
         results = [
             _update_one(stck, repo, sid, folder, src, trusted, yes, running_containers)
@@ -161,8 +159,16 @@ def _update_one(
         return _check_and_replace(stck, repo, sid, folder, src, trusted, yes, running_containers)
     except FolderEdited as e:
         _update_refused(sid, "not updated", _edited_problems(folder, e.files))
+    except FetchFailed as e:
+        _update_refused(sid, "not updated", _missing_commit_problems(sid, src, trusted, str(e)))
     except CopyFailed as e:
         _update_refused(sid, "not updated", [str(e)])
+    except runs.AlreadyRunning:
+        _update_refused(
+            sid,
+            "not updated",
+            [f"another stack command is in progress for {sid}. Wait for it to finish, then try again."],
+        )
     return False
 
 
@@ -187,42 +193,45 @@ def _check_and_replace(
         _update_refused(sid, "not updated", [f"{repo.url} no longer has {where}"])
         return False
     if offer.tree == src.tree:
+        if src.files is None:
+            with runs.claim(stck.instance_dir, [sid]):
+                rebuilt = repo.files_at(src.commit, src.path)
+                if read_source(folder) != src:
+                    raise CopyFailed(f"{SOURCE_FILE} changed or was removed while updating")
+                write_source(folder, dataclasses.replace(src, files=rebuilt))
         _update_line(sid, "up to date")
         return True
     if problems := _update_problems(offer, sid):
         _update_refused(sid, "not updated", problems)
         return False
 
-    try:
-        with runs.claim(stck.instance_dir, [sid]):
-            if running := _running_problem(stck, sid, folder, running_containers):
+    with runs.claim(stck.instance_dir, [sid]):
+        if running := _running_problem(stck, sid, folder, running_containers):
+            _update_refused(sid, "not updated", [running])
+            return False
+        effective = (
+            dataclasses.replace(src, files=repo.files_at(src.commit, src.path))
+            if src.files is None
+            else src
+        )
+        # Checked before any question so edits are refused immediately; `replace` checks again after.
+        if edited := edited_files(folder, effective):
+            raise FolderEdited(edited)
+
+        consent = trusted or foreign_consent(stck, repo, offer, f"Update {sid}?", yes)
+        if consent is None:
+            _update_refused(sid, NEEDS_YES)
+            return False
+        if not consent:
+            _update_line(sid, "not updated")
+            return True
+
+        if not (trusted or yes):
+            if running := _running_problem(stck, sid, folder, running_containers, refresh=True):
                 _update_refused(sid, "not updated", [running])
                 return False
-            # Checked before any question so edits are refused immediately; `replace` checks again after.
-            if edited := edited_files(folder, src):
-                raise FolderEdited(edited)
 
-            consent = trusted or foreign_consent(stck, repo, offer, f"Update {sid}?", yes)
-            if consent is None:
-                _update_refused(sid, NEEDS_YES)
-                return False
-            if not consent:
-                _update_line(sid, "not updated")
-                return True
-
-            if not (trusted or yes):
-                if running := _running_problem(stck, sid, folder, running_containers, refresh=True):
-                    _update_refused(sid, "not updated", [running])
-                    return False
-
-            replace(repo, offer, folder, src)
-    except runs.AlreadyRunning:
-        _update_refused(
-            sid,
-            "not updated",
-            [f"another stack command is in progress for {sid}. Wait for it to finish, then try again."],
-        )
-        return False
+        replace(repo, offer, folder, effective, on_disk=src)
 
     _update_line(sid, f"updated to {repo.short}", f"{GREEN}✓{RESET}")
     if stck.is_installed(sid):
@@ -230,6 +239,14 @@ def _check_and_replace(
         if (folder / "bot" / "bot.toml").is_file():
             print(f"     Reload its bot with: {TEAL}stack restart core{RESET}")
     return True
+
+
+def _missing_commit_problems(sid: str, src: Source, trusted: bool, detail: str) -> list[str]:
+    target = sid if trusted else (src.url if src.path == "." else f"{src.url} {sid}")
+    return [
+        f"could not fetch installed commit {src.commit}: {detail}",
+        f"Move the folder away and add the extension again with: stack extensions add {target}",
+    ]
 
 
 def _update_problems(offer, sid: str) -> list[str]:
