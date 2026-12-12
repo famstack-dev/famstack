@@ -27,6 +27,9 @@ from tests.unit.framework.snapshot_instance import (  # noqa: F401 (the fixtures
 
 UPDATE = ("update", "v0.4.0-rc.2")
 
+# The manifest of docs in a release that builds its image.
+DOCS_BUILT_TOML = 'id = "docs"\nname = "Documents"\ncategory = "test"\nbuild = true\n'
+
 
 def on_rc1(checkout: Checkout) -> Checkout:
     """The checkout on rc.1, the release that docs and photos run."""
@@ -77,7 +80,7 @@ def test_a_failed_snapshot_of_the_update_starts_nothing_on_the_new_release(check
     checkout is on rc.2, docs is stopped and not started on it, and the
     update ends with exit 1 and the restart that takes the snapshot: a
     one-way migration must not run without the way back that was asked
-    for."""
+    for. The image of docs was pulled before the stop."""
     on_rc1(checkout)
     (checkout.data / ".snapshots").write_text("not a folder")
 
@@ -85,9 +88,33 @@ def test_a_failed_snapshot_of_the_update_starts_nothing_on_the_new_release(check
 
     assert ran.code == 1
     assert head(checkout) == checkout.rc2
-    assert set(checkout.docker.compose_steps()) == {"stop"}
+    assert "up" not in checkout.docker.compose_steps()
     assert checkout.docker.state_of("docs") == "stopped"
     assert "stack restart docs" in ran.err and "--with-snapshot" in ran.err
+
+
+def test_an_update_whose_build_fails_keeps_docs_running(checkout):
+    """Given a release that builds the image of docs and a build that
+    fails (the registry of its base image is down), when the admin runs
+    `stack update` to it, then the checkout is on that release, docs was
+    neither stopped nor started, it still runs, and the update ends with
+    exit 1 and names the failed build."""
+    (checkout.root / "stacklets" / "docs" / "stacklet.toml").write_text(
+        DOCS_BUILT_TOML)
+    checkout.release("v0.4.0-rc.3")
+    rc3 = checkout.git("rev-parse", "--short", "HEAD")
+    on_rc1(checkout)
+    checkout.docker.fail("build", "failed to resolve python:3.12-slim", stacklet="docs")
+
+    ran = checkout.stack("update", "v0.4.0-rc.3", "--yes")
+
+    assert ran.code == 1, ran.err + ran.out
+    assert head(checkout) == rc3
+    steps = checkout.docker.compose_steps()
+    assert "stop" not in steps and "up" not in steps
+    assert checkout.docker.state_of("docs") == "running"
+    assert "failed to resolve python:3.12-slim" in ran.err + ran.out
+    assert "Nothing was stopped" in ran.err + ran.out
 
 
 def test_the_plan_names_the_restart_and_how_to_take_a_snapshot(checkout):

@@ -8,9 +8,16 @@ pull an image in that time either. A restart therefore leaves infra
 running and recreates it in place once the other stacklets are up. Only a restart
 with `--with-snapshot` stops it, because its snapshot needs it stopped.
 
+Every pull and build of a restart happens before it stops anything. A
+build that fails, for example because a registry is down, then stops
+nothing, and the old containers keep running. With `--with-snapshot` the
+Mac still has DNS while it pulls, and infra starts first after the
+snapshot.
+
 The tests run `./stack` as the admin does, as a process of its own
 (`python -m stack`). The checkout is a fabricated git repository with
-three stacklets: `docs`, `infra` and `photos`. All three run the first
+three stacklets: `docs`, `infra` and `photos`. `docs` and `infra` build
+an image, `photos` only pulls one. All three run the first
 commit. The second commit changes `lib/`, which makes every one of them
 stale. Docker is the stand-in `docker_with_projects`, which follows
 `compose up` and `compose stop` and records every command. `tmutil` is a
@@ -32,6 +39,9 @@ REPO = Path(__file__).resolve().parents[3]
 
 STACKLETS = ("docs", "infra", "photos")
 
+# The stacklets whose images are built here, as core, infra and memory do.
+BUILT = ("docs", "infra")
+
 # How long one `./stack` command may take here.
 STACK_SECONDS = 60
 
@@ -52,7 +62,8 @@ class Checkout:
         for sid in STACKLETS:
             folder = self.root / "stacklets" / sid
             folder.mkdir(parents=True)
-            (folder / "stacklet.toml").write_text(f'id = "{sid}"\nname = "{sid}"\n')
+            build = "build = true\n" if sid in BUILT else ""
+            (folder / "stacklet.toml").write_text(f'id = "{sid}"\nname = "{sid}"\n{build}')
             (folder / "docker-compose.yml").write_text(
                 f"name: stack-{sid}\nservices:\n  {sid}:\n    image: busybox\n"
                 f"    container_name: stack-{sid}\n")
@@ -105,6 +116,18 @@ class Checkout:
             if argv[:1] != ["compose"] or "-f" not in argv:
                 continue
             step = next((a for a in argv if a in ("up", "stop", "down")), None)
+            if step:
+                found.append((Path(argv[argv.index("-f") + 1]).parent.name, step))
+        return found
+
+    def image_steps(self) -> list[tuple[str, str]]:
+        """Each compose `pull`, `build`, `up`, `stop` and `down` Docker
+        got, oldest first, as `(stacklet, step)`."""
+        found = []
+        for argv in self.docker.commands():
+            if argv[:1] != ["compose"] or "-f" not in argv:
+                continue
+            step = next((a for a in argv if a in ("pull", "build", "up", "stop", "down")), None)
             if step:
                 found.append((Path(argv[argv.index("-f") + 1]).parent.name, step))
         return found
@@ -176,14 +199,15 @@ def test_a_restart_without_infra_leaves_it_alone(checkout):
 def test_a_restart_with_a_snapshot_stops_infra_with_the_others(checkout):
     """Given docs, infra and photos run stale code, when the admin runs
     `./stack restart --with-snapshot --yes`, then infra is stopped and
-    started with the others in dependency order, as before: its snapshot
-    needs it stopped, and the admin asked for that stop."""
+    started with the others: its snapshot
+    needs it stopped, and the admin asked for that stop. Infra starts
+    first, so the house has DNS again before the others start."""
     ran = checkout.stack("restart", "--with-snapshot", "--yes")
 
     assert ran.code == 0, ran.err + ran.out
     steps = checkout.steps()
     assert stopped(steps, "infra"), steps
-    assert ups(steps) == ["docs", "infra", "photos"], steps
+    assert ups(steps) == ["infra", "docs", "photos"], steps
 
 
 def test_a_restart_with_infra_stopped_does_not_start_it(checkout):
@@ -197,3 +221,48 @@ def test_a_restart_with_infra_stopped_does_not_start_it(checkout):
     assert ran.code == 0, ran.err + ran.out
     assert "infra" not in [sid for sid, _ in checkout.steps()]
     assert checkout.docker.state_of("infra") == "stopped"
+
+
+# ── Images are ready before anything stops ───────────────────────────────
+
+@pytest.mark.parametrize("argv", [["restart", "--yes"], ["restart", "--with-snapshot", "--yes"]],
+                         ids=["plain", "snapshot"])
+def test_a_restart_pulls_and_builds_before_it_stops_anything(checkout, argv):
+    """Given docs, infra and photos run stale code, when the admin runs
+    `./stack restart`, with or without a snapshot, then each stacklet's
+    images are pulled and the built ones built before the first stop,
+    and none after it. With a snapshot infra is stopped too, and the Mac
+    may resolve names through it, so a pull after the stop could fail."""
+    ran = checkout.stack(*argv)
+
+    assert ran.code == 0, ran.err + ran.out
+    steps = checkout.image_steps()
+    first_stop = next(i for i, (_, step) in enumerate(steps) if step in ("stop", "down"))
+    before, after = steps[:first_stop], steps[first_stop:]
+    assert {(sid, "pull") for sid in STACKLETS} <= set(before), steps
+    assert {(sid, "build") for sid in BUILT} <= set(before), steps
+    assert [s for s in after if s[1] in ("pull", "build")] == [], steps
+
+
+@pytest.mark.parametrize("argv", [["restart", "docs"], ["restart", "docs", "photos", "--yes"],
+                                  ["restart", "--yes"], ["restart", "all"],
+                                  ["restart", "--with-snapshot", "--yes"]],
+                         ids=["one", "ids", "stale", "all", "snapshot"])
+def test_a_restart_whose_build_fails_stops_nothing(checkout, argv):
+    """Given docs, infra and photos run, and docs's image does not build
+    (the registry of its base image is down), when the admin runs
+    `./stack restart`, then the build's error is shown, no stacklet is
+    stopped or recreated, each still runs, and the command exits 1. No
+    snapshot is taken. Before, the restart stopped docs first and left it
+    down."""
+    checkout.docker.fail("build", "failed to resolve python:3.12-slim", stacklet="docs")
+
+    ran = checkout.stack(*argv)
+
+    assert ran.code == 1, ran.err + ran.out
+    assert "failed to resolve python:3.12-slim" in ran.err
+    assert "docs" in ran.err
+    assert checkout.steps() == [], checkout.steps()
+    assert all(checkout.docker.state_of(sid) == "running" for sid in STACKLETS)
+    assert not (checkout.data / ".snapshots").exists() or \
+        not any((checkout.data / ".snapshots").iterdir())

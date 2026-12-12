@@ -54,6 +54,7 @@ from . import run_log
 from .removal import handle_destroy, handle_uninstall
 from .prompt import ORANGE, TEAL, GREEN, RED, DIM, BOLD, RESET
 from .devices import cli as devices_cli
+from . import compose_images
 from .snapshot import cli as snapshot_cli, guard as snapshot_guard, lifecycle, restart_cli, rollback_cli
 from . import update_restart
 from .config_file import StackTomlUnreadable, configured_data_dir, read_stack_toml
@@ -556,6 +557,19 @@ class CLI:
 
     def __init__(self, stack: Stack):
         self.stack = stack
+        # The stacklets whose images `prepare_images` pulled and built in
+        # this process. Their starts skip both steps.
+        self._images_ready: set[str] = set()
+
+    def prepare_images(self, stacklet_ids: list[str]) -> dict:
+        """Pull and build the images of `stacklet_ids` before a restart
+        stops them. Their starts in this process then skip both steps.
+        The result is that of `compose_images.prepare`: `ok`,
+        `prepared`, `errors`.
+        """
+        result = compose_images.prepare(self.stack, stacklet_ids)
+        self._images_ready.update(result["prepared"])
+        return result
 
     def up(self, stacklet_id: str, answers: dict | None = None) -> dict:
         """Full up: Stack.up() + Docker compose + health check.
@@ -653,28 +667,14 @@ class CLI:
 
         compose_file = docker.find_compose_file(stacklet_dir)
         if compose_file:
-            compose_env = {
-                **env_dict,
-                "STACK_DATA_DIR": str(self.stack.data),
-                "STACK_DOMAIN": self.stack._cfg("core", "domain"),
-            }
-
-            # On every up, not only the first: a release that moves a
-            # service to a new image tag leaves that image missing here,
-            # and `compose up` would download it with its output captured,
-            # a silent wait of minutes behind the start spinner.
-            with self.stack.output.spinner("Pulling images"):
-                docker.compose_pull(compose_file, env=compose_env)
-            if manifest.get("build"):
-                with self.stack.output.spinner("Building service") as sp:
-                    code = docker.compose_build(compose_file, env=compose_env)
-                    if code != 0:
-                        sp.fail("Build failed")
-                        return {
-                            "error": f"Failed to build services (exit {code})",
-                            "hint": "See the Docker build output above. "
-                                    "Containers were not recreated.",
-                        }
+            compose_env = compose_images.compose_env(self.stack, env_dict)
+            # A restart pulls and builds before it stops anything
+            # (`prepare_images`). Its starts do not do that again.
+            if stacklet_id not in self._images_ready:
+                failed = compose_images.pull_and_build(
+                    self.stack, compose_file, compose_env, bool(manifest.get("build")))
+                if failed:
+                    return failed
 
             with self.stack.output.spinner("Starting containers"):
                 code, err = docker.compose_up(compose_file, env=compose_env)
@@ -1041,7 +1041,7 @@ def _dependency_order(stacklets: list[dict], include: set[str]) -> list[str]:
         for sid, s in by_id.items()
     }
 
-    ready = sorted([sid for sid, d in remaining_deps.items() if not d])
+    ready = sorted([sid for sid, d in remaining_deps.items() if not d], key=restart_cli.start_rank)
     order: list[str] = []
     while ready:
         sid = ready.pop(0)
@@ -1051,7 +1051,7 @@ def _dependency_order(stacklets: list[dict], include: set[str]) -> list[str]:
                 deps.discard(sid)
                 if not deps and other not in order and other not in ready:
                     ready.append(other)
-        ready.sort()
+        ready.sort(key=restart_cli.start_rank)
 
     # Cycle fallback: any leftovers are appended so we still try to bring
     # them up. A cycle is a manifest bug; we surface it by not silently
@@ -2304,6 +2304,7 @@ def handle_restart(stck, args):
         # stays up and is recreated last (`restart_cli.KEPT_RUNNING`).
         with _restart_run(stck, cli._known(ids), cli._known(ids)) as unprepared:
             ids = _left(ids, unprepared)
+            compose_images.ready_or_exit(stck, cli, cli._known(ids), ids)
             before = restart_cli.record_or_exit(stck, ids, with_snapshot)
             down_result = restart_cli.stop_all_but_kept(stck, cli, ids, with_snapshot)
             taken = restart_cli.take_or_exit(stck, before)
@@ -2336,6 +2337,7 @@ def handle_restart(stck, args):
         resting = [st["id"] for st in stck.discover() if st["id"] not in touched]
         with runs.reserve(stck.instance_dir, resting), \
                 _restart_run(stck, touched, []) as unprepared:
+            compose_images.ready_or_exit(stck, cli, touched, _left(installed, unprepared))
             before = restart_cli.record_or_exit(stck, _left(installed, unprepared), with_snapshot)
             down_result = restart_cli.stop_all_but_kept(stck, cli, _left(sorted(stck.running_ids()), unprepared), with_snapshot)
             taken = restart_cli.take_or_exit(stck, before)
@@ -2353,6 +2355,7 @@ def handle_restart(stck, args):
         return
 
     with _restart_run(stck, [args.stacklet], cli._known([args.stacklet])):
+        compose_images.ready_or_exit(stck, cli, [args.stacklet], [args.stacklet])
         before = restart_cli.record_or_exit(stck, [args.stacklet], with_snapshot)
         down_result = restart_cli.stop_unless_kept(stck, cli, args.stacklet, with_snapshot)
         taken = restart_cli.take_or_exit(stck, before)
@@ -2407,6 +2410,7 @@ def _restart_stale(stck, cli, yes=False, with_snapshot=False):
     # other stacklets' migrations.
     with _restart_run(stck, stale, stale) as unprepared:
         ids = _left(stale, unprepared)
+        compose_images.ready_or_exit(stck, cli, stale, ids)
         before = restart_cli.record_or_exit(stck, ids, with_snapshot)
         down_result = restart_cli.stop_all_but_kept(stck, cli, ids, with_snapshot)
         taken = restart_cli.take_or_exit(stck, before)
