@@ -178,12 +178,12 @@ class TestWelcomeTextFor:
         ctx = bot._room_context(room)
         text = bot._rooms.welcome_text_for(room, ctx)
         # Variant-specific marker: the DM-shaped welcome calls itself
-        # the user's personal capture surface.
-        assert "personal" in text.lower()
+        # the room as the user's own.
+        assert "yours" in text.lower()
 
     def test_capture_welcome_mentions_topic_pro_tip(self, tmp_path):
         """The fallback welcome teaches the user how to escalate a
-        generic room into a topic room via the `Thema:` prefix --
+        generic room into a topic room via the `Topic:` prefix --
         self-explanation cascade."""
         bot = _bot(tmp_path)
         room = _room(
@@ -192,7 +192,7 @@ class TestWelcomeTextFor:
         )
         ctx = bot._room_context(room)
         text = bot._rooms.welcome_text_for(room, ctx)
-        assert "Thema:" in text
+        assert "Topic:" in text
 
 
 # ── Per-room welcome gate ────────────────────────────────────────────────
