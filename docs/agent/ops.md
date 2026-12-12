@@ -33,6 +33,7 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 | `./stack update [<tag>]` | yes | no | Moves the checkout to a release and restarts what it changes. |
 | `./stack extensions list` | yes | no | Lists the catalog's extensions and what is installed. Creates no extension dir. |
 | `./stack extensions add <id\|git-url> [<id>]` | refuses a second time | no | Copies one extension into the first extension dir. Starts nothing. Warns first for any repo but the catalog. `--yes` skips only the question. |
+| `./stack extensions update [<id>...]` | yes | no | Updates installed extensions from their repo's default branch. Keeps admin files and starts or stops nothing. |
 | `./stack list` / `./stack status` | yes | no | Reports state / runs health checks. |
 | `./stack logs <id>` / `errors` / `host` | yes | no | Tails container logs / shows recent error logs (24 hours) / shows disk, memory and uptime. |
 | `./stack app install` | yes | no | Builds the menu bar app, puts it in `/Applications` and opens it. Run it again after an update. |
@@ -82,6 +83,7 @@ A plain `up -d` would leave a container on a stale environment. Therefore `up` a
 - `ai prepare` refuses while the oMLX app runs, and a download the disk has no room for. For your own AI server it builds only Whisper, with speech on and no server of yours that transcribes. With no route or no AI, it does nothing.
 - `ai check` asks the server `[ai]` names one tiny question with `[ai] default`. The answer is ok with the model, or the server's own error and exit 1. `--when-ready` first waits until the server lists its models. `--last` prints the kept answer and asks nothing. `ai check` keeps its answer in `.stack/ai.answer.json`, as `stack up ai`, `stack ai switch` and `stack ai key new` do. A failed answer for the current address, model and key keeps the setup's AI step open.
 - `ai key show` says whether the key is still `local` and whether `[ai]` holds the same key, as `stack doctor` does. `ai key new` writes a new key into oMLX and `[ai]`, restarts oMLX and starts again what uses it. It changes nothing while `stack up` refuses a running stacklet that uses the key, and names `stack restart <ids>`. The oMLX app and other servers keep their own key.
+- `extensions update [<id>...]` replaces each installed extension with the newest version on its repo's default branch. It refuses a running extension and tells you to run `stack down <id>` first. It also refuses a changed recorded file. For a `.source.toml` without `[files]`, it rebuilds the list from the recorded commit first. It keeps every file it did not write (`.env`, local config, `.venv`). Apply the new code with `stack up <id>`, and run `stack restart core` when the extension ships a bot. Non-catalog repos warn first, and `--yes` skips only the question.
 
 ## Invariants
 
