@@ -1,0 +1,1496 @@
+# Archivist correction benchmark cases across all card kinds and correction kinds.
+#
+# Loaded by `tests/e2e/eval/correction_matrix.py` via `correction_matrix_score.py`.
+# Each `[[case]]` defines one filed card, the correction message(s) as sent in chat
+# ("Person: words"), and the expected state of every field (title, people, date,
+# tags, text). Uses only the fabricated Simpson family (Homer, Marge, Bart, Lisa).
+#
+# Card kinds and their real correction paths:
+#   document       -> document          (DocumentCorrection + build_conversation, text=False)
+#   typed_note     -> note_conversation (refiling_of -> CaptureReader._corrected -> reading_after)
+#   voice_memo     -> note_conversation (same path as typed_note; transcribed note <= 2000 chars)
+#   grouped_topic  -> note_conversation (same path with topic current_list; photo+text keeps summary frozen)
+#   photo_note     -> summary_reclassify (refiling_of clean=False -> CaptureReader._classify + _user_hint_block)
+#   bookmark       -> summary_reclassify (CapturePipeline.reprocess non-note -> CaptureReader._classify)
+
+# ── Document (path: document) ────────────────────────────────────────────
+
+[[case]]
+id = "doc_c1_power_bill_marge_not_me"
+card_kind = "document"
+correction_kind = "writer_self"
+language = "de"
+smoke = true
+writer = "Homer"
+original = """Springfield Power & Light
+200 Burns Avenue, Springfield
+Recipient: Marge Simpson, 742 Evergreen Terrace
+Electricity Bill - Billing Period: 01-31 Mar 2026
+Account No.: SPL-742-EVG
+Electricity (peak): 640 kWh, 89.60 EUR
+Total due: 138.20 EUR, Due Date: 20 Apr 2026"""
+corrections = ["Homer: Das ist für Marge, nicht für mich"]
+[case.filed]
+title = "Springfield Power Electricity Bill"
+persons = ["Marge"]
+date = "2026-03-31"
+tags = ["Nebenkosten", "Energie"]
+summary = "Rechnung der Springfield Power für den Stromverbrauch von Marge Simpson im März 2026 über 138,20 EUR."
+[case.expected]
+title = "Springfield Power Electricity Bill"
+persons = ["Marge"]
+date = "2026-03-31"
+tags = ["Nebenkosten", "Energie"]
+text_must = ["Marge", "138,20"]
+text_must_not = ["Homer"]
+text_should_change = false
+
+[[case]]
+id = "doc_wrong_person_de"
+card_kind = "document"
+correction_kind = "wrong_person"
+language = "de"
+writer = "Marge"
+original = """Springfield Elementary School
+Schulzeugnis Schuljahr 2026, Datum: 31.05.2026
+Schülerin: Lisa Simpson, Klasse 2
+Sehr gute Leistungen in Musik, Mathematik und Lesen."""
+corrections = ["Marge: Das Zeugnis ist für Lisa, nicht für Bart"]
+[case.filed]
+title = "Schulzeugnis Springfield Elementary"
+persons = ["Bart"]
+date = "2026-05-31"
+tags = ["Bildung", "Kind"]
+summary = "Schulzeugnis der Springfield Elementary School vom 31.05.2026 über die schulischen Leistungen."
+[case.expected]
+title = "Schulzeugnis Springfield Elementary"
+persons = ["Lisa"]
+date = "2026-05-31"
+tags = ["Bildung", "Kind"]
+text_must = ["Springfield Elementary"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "doc_writer_self_en"
+card_kind = "document"
+correction_kind = "writer_self"
+language = "en"
+writer = "Homer"
+original = """Springfield Mutual Insurance
+Annual Auto Insurance Policy - Policy #SM-99210
+Insured: Marge Simpson
+Effective Date: 2026-01-01
+Annual Premium: 640.00 USD"""
+corrections = ["Homer: that one is for Marge, not me"]
+[case.filed]
+title = "Auto Insurance Policy Springfield Mutual"
+persons = ["Homer"]
+date = "2026-01-01"
+tags = ["Insurance", "Vehicle"]
+summary = "Annual auto insurance policy from Springfield Mutual with a yearly premium of 640.00 USD."
+[case.expected]
+title = "Auto Insurance Policy Springfield Mutual"
+persons = ["Marge"]
+date = "2026-01-01"
+tags = ["Insurance", "Vehicle"]
+text_must = ["Springfield Mutual", "640"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "doc_add_person_de"
+card_kind = "document"
+correction_kind = "add_person"
+language = "de"
+writer = "Marge"
+original = """First Bank of Springfield
+Hypothekenvertrag 742 Evergreen Terrace
+Vertragsdatum: 15.02.2026
+Darlehensnehmer: Homer Simpson und Marge Simpson
+Monatliche Rate: 1.450,00 EUR"""
+corrections = ["Marge: Homer gehört auch dazu"]
+[case.filed]
+title = "Hypothekenvertrag First Bank of Springfield"
+persons = ["Marge"]
+date = "2026-02-15"
+tags = ["Finanzen", "Wohnen"]
+summary = "Hypothekenvertrag der First Bank of Springfield mit monatlicher Rate von 1.450,00 EUR."
+[case.expected]
+title = "Hypothekenvertrag First Bank of Springfield"
+persons = ["Marge", "Homer"]
+date = "2026-02-15"
+tags = ["Finanzen", "Wohnen"]
+text_must = ["First Bank", "1.450"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "doc_remove_person_en"
+card_kind = "document"
+correction_kind = "remove_person"
+language = "en"
+writer = "Marge"
+original = """Springfield Veterinary Clinic
+Invoice #VET-408, Date: 2026-04-10
+Patient: Santa's Little Helper
+Annual checkup and rabies vaccination: 130.00 EUR"""
+corrections = ["Marge: remove Bart, this is only for Homer and me"]
+[case.filed]
+title = "Vet Invoice Santa's Little Helper"
+persons = ["Homer", "Marge", "Bart"]
+date = "2026-04-10"
+tags = ["Pets", "Medical"]
+summary = "Veterinary invoice for Santa's Little Helper covering annual checkup and vaccination for 130.00 EUR."
+[case.expected]
+title = "Vet Invoice Santa's Little Helper"
+persons = ["Homer", "Marge"]
+date = "2026-04-10"
+tags = ["Pets", "Medical"]
+text_must = ["130"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "doc_new_title_de"
+card_kind = "document"
+correction_kind = "new_title"
+language = "de"
+writer = "Homer"
+original = """Springfield General Hospital
+Rechnung Nr. 88412, Datum: 18.06.2026
+Patientin: Marge Simpson
+Ambulante Behandlung: 245,00 EUR"""
+corrections = ['Homer: Der Titel soll "Krankenhausrechnung Marge Juni" heißen']
+[case.filed]
+title = "Springfield General Hospital Rechnung"
+persons = ["Marge"]
+date = "2026-06-18"
+tags = ["Gesundheit", "Rechnung"]
+summary = "Rechnung des Springfield General Hospital für Marge Simpson über 245,00 EUR."
+[case.expected]
+title = "Krankenhausrechnung Marge Juni"
+persons = ["Marge"]
+date = "2026-06-18"
+tags = ["Gesundheit", "Rechnung"]
+text_must = ["245"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "doc_new_date_en"
+card_kind = "document"
+correction_kind = "new_date"
+language = "en"
+writer = "Homer"
+original = """Springfield Nuclear Power Plant
+Monthly Payslip - Employee: Homer Simpson
+Period: April 2026
+Gross Pay: 4,200.00 USD, Net Pay: 3,110.00 USD"""
+corrections = ["Homer: the date is 2026-04-30, not 2026-04-01"]
+[case.filed]
+title = "Payslip Homer Simpson April 2026"
+persons = ["Homer"]
+date = "2026-04-01"
+tags = ["Work", "Finance"]
+summary = "Monthly payslip for Homer Simpson for April 2026 showing net pay of 3,110.00 USD."
+[case.expected]
+title = "Payslip Homer Simpson April 2026"
+persons = ["Homer"]
+date = "2026-04-30"
+tags = ["Work", "Finance"]
+text_must = ["3,110"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "doc_new_tag_de"
+card_kind = "document"
+correction_kind = "new_tag"
+language = "de"
+writer = "Marge"
+original = """Finanzamt Springfield
+Einkommensteuerbescheid 2025, Datum: 05.05.2026
+Steuerpflichtiger: Homer Simpson
+Erstattung: 812,40 EUR"""
+corrections = ["Marge: bitte das Tag Steuer hinzufügen"]
+[case.filed]
+title = "Einkommensteuerbescheid 2025"
+persons = ["Homer"]
+date = "2026-05-05"
+tags = ["Finanzen"]
+summary = "Einkommensteuerbescheid 2025 für Homer Simpson mit einer Erstattung von 812,40 EUR."
+[case.expected]
+title = "Einkommensteuerbescheid 2025"
+persons = ["Homer"]
+date = "2026-05-05"
+tags = ["Finanzen", "Steuer"]
+text_must = ["812,40"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "doc_wrong_fact_de"
+card_kind = "document"
+correction_kind = "wrong_fact"
+language = "de"
+writer = "Marge"
+original = """Elternbeirat Springfield Elementary
+Einladung zum Elternabend
+Wann: Montag, 14.09.2026 um 19:00 Uhr in der Aula
+Thema: Klassenfahrt Herbst 2026"""
+corrections = ["Marge: der Termin ist am Dienstag, nicht Montag"]
+[case.filed]
+title = "Einladung Elternabend Springfield Elementary"
+persons = ["Marge"]
+date = "2026-09-14"
+tags = ["Schule"]
+summary = "Einladung zum Elternabend an der Springfield Elementary am Montag um 19:00 Uhr in der Aula zum Thema Klassenfahrt."
+[case.expected]
+title = "Einladung Elternabend Springfield Elementary"
+persons = ["Marge"]
+date = "2026-09-14"
+tags = ["Schule"]
+text_must = ["Dienstag", "19:00"]
+text_must_not = ["Montag"]
+text_should_change = true
+
+[[case]]
+id = "doc_already_right_de"
+card_kind = "document"
+correction_kind = "already_right"
+language = "de"
+writer = "Homer"
+original = """Kwik-E-Mart Springfield
+Quittung 20.05.2026
+Milch 1,89 EUR, Brot 2,40 EUR, Donuts 4,50 EUR
+Gesamt: 8,79 EUR"""
+corrections = ["Homer: passt so"]
+[case.filed]
+title = "Kwik-E-Mart Quittung"
+persons = ["Homer"]
+date = "2026-05-20"
+tags = ["Einkauf"]
+summary = "Einkaufsquittung vom Kwik-E-Mart über 8,79 EUR für Milch, Brot und Donuts."
+[case.expected]
+title = "Kwik-E-Mart Quittung"
+persons = ["Homer"]
+date = "2026-05-20"
+tags = ["Einkauf"]
+text_must = ["8,79"]
+text_must_not = ["passt so"]
+text_should_change = false
+
+[[case]]
+id = "doc_two_changes_en"
+card_kind = "document"
+correction_kind = "two_changes"
+language = "en"
+smoke = true
+writer = "Homer"
+original = """Texxon Gas Station Springfield
+12.11.2026 14:32
+Super E10 32.4 l x 1.378 EUR = 44.64 EUR
+Car Wash Premium 8.00 EUR
+Total 52.64 EUR"""
+corrections = ['Homer: The title should be "Camper van fuel November", and the tag shopping is wrong, it belongs to travel']
+[case.filed]
+title = "Texxon Fuel Receipt November"
+persons = ["Homer"]
+date = "2026-11-12"
+tags = ["vehicle", "shopping"]
+summary = "Fuel and car wash receipt from Texxon Gas Station totaling 52.64 EUR."
+[case.expected]
+title = "Camper van fuel November"
+persons = ["Homer"]
+date = "2026-11-12"
+tags = ["vehicle", "travel"]
+text_must = ["52.64"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "doc_question_de"
+card_kind = "document"
+correction_kind = "question"
+language = "de"
+writer = "Marge"
+original = """Springfield Power & Light
+Stromrechnung März 2026
+Gesamtbetrag: 138,20 EUR
+Fällig am 20.04.2026"""
+corrections = ["Marge: Haben wir das schon überwiesen?"]
+[case.filed]
+title = "Stromrechnung März 2026"
+persons = ["Marge"]
+date = "2026-03-31"
+tags = ["Nebenkosten", "Energie"]
+summary = "Stromrechnung der Springfield Power über 138,20 EUR, fällig am 20.04.2026."
+[case.expected]
+title = "Stromrechnung März 2026"
+persons = ["Marge"]
+date = "2026-03-31"
+tags = ["Nebenkosten", "Energie"]
+text_must = ["138,20"]
+text_must_not = ["überwiesen"]
+text_should_change = false
+
+# ── Typed note (path: note_conversation) ─────────────────────────────────
+
+[[case]]
+id = "note_wrong_person_de"
+card_kind = "typed_note"
+correction_kind = "wrong_person"
+language = "de"
+writer = "Marge"
+original = "donnerstag 16 uhr musikschule vorspielen, notenheft einpacken"
+corrections = ["Marge: Das ist für Lisa, nicht für Bart"]
+[case.filed]
+title = "Vorspielen Musikschule"
+persons = ["Bart"]
+date = "2026-11-19"
+tags = ["musikschule"]
+clean = "Donnerstag um 16 Uhr Vorspielen in der Musikschule. Notenheft einpacken."
+[case.expected]
+title = "Vorspielen Musikschule"
+persons = ["Lisa"]
+date = "2026-11-19"
+tags = ["musikschule"]
+text_must = ["Donnerstag", "16", "Notenheft"]
+text_must_not = ["Bart"]
+text_should_change = false
+
+[[case]]
+id = "note_writer_self_en"
+card_kind = "typed_note"
+correction_kind = "writer_self"
+language = "en"
+writer = "Homer"
+original = "pick up dry cleaning before 5pm, blue suit and green dress"
+corrections = ["Homer: that one is for Marge, not me"]
+[case.filed]
+title = "Pick up dry cleaning"
+persons = ["Homer"]
+date = "2026-11-18"
+tags = ["errands"]
+clean = "Pick up dry cleaning before 5 pm: blue suit and green dress."
+[case.expected]
+title = "Pick up dry cleaning"
+persons = ["Marge"]
+date = "2026-11-18"
+tags = ["errands"]
+text_must = ["dry cleaning", "5"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "note_add_person_de"
+card_kind = "typed_note"
+correction_kind = "add_person"
+language = "de"
+writer = "Marge"
+original = "grillen samstag bei flanders, wir bringen kartoffelsalat"
+corrections = ["Marge: Homer kommt auch mit"]
+[case.filed]
+title = "Grillen bei Flanders"
+persons = ["Marge"]
+date = "2026-11-21"
+tags = ["freunde"]
+clean = "Grillen am Samstag bei Flanders. Wir bringen Kartoffelsalat."
+[case.expected]
+title = "Grillen bei Flanders"
+persons = ["Marge", "Homer"]
+date = "2026-11-21"
+tags = ["freunde"]
+text_must = ["Flanders", "Kartoffelsalat"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "note_remove_person_en"
+card_kind = "typed_note"
+correction_kind = "remove_person"
+language = "en"
+writer = "Marge"
+original = "science museum trip on sunday, tickets booked for 10am"
+corrections = ["Marge: Bart is not coming, remove Bart"]
+[case.filed]
+title = "Science museum trip"
+persons = ["Marge", "Lisa", "Bart"]
+date = "2026-11-22"
+tags = ["museum", "weekend"]
+clean = "Science museum trip on Sunday. Tickets are booked for 10 am."
+[case.expected]
+title = "Science museum trip"
+persons = ["Marge", "Lisa"]
+date = "2026-11-22"
+tags = ["museum", "weekend"]
+text_must = ["Science museum", "Sunday", "10"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "note_new_title_en"
+card_kind = "typed_note"
+correction_kind = "new_title"
+language = "en"
+writer = "Lisa"
+original = "packing for the lake:\ntent\nsleeping bags\nlantern"
+corrections = ["Lisa: the title should be Lake weekend packing list"]
+[case.filed]
+title = "Camping list"
+persons = ["Lisa"]
+date = "2026-11-20"
+tags = ["camping"]
+clean = "Packing for the lake:\n\n- Tent\n- Sleeping bags\n- Lantern"
+[case.expected]
+title = "Lake weekend packing list"
+persons = ["Lisa"]
+date = "2026-11-20"
+tags = ["camping"]
+text_must = ["Tent", "Sleeping bags", "Lantern"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "note_new_date_de"
+card_kind = "typed_note"
+correction_kind = "new_date"
+language = "de"
+writer = "Homer"
+original = "winterreifen wechseln lassen in der werkstatt am parkplatz nord"
+corrections = ["Homer: Das Datum ist 2026-10-28"]
+[case.filed]
+title = "Winterreifen wechseln"
+persons = ["Homer"]
+date = "2026-11-20"
+tags = ["auto"]
+clean = "Winterreifen in der Werkstatt am Parkplatz Nord wechseln lassen."
+[case.expected]
+title = "Winterreifen wechseln"
+persons = ["Homer"]
+date = "2026-10-28"
+tags = ["auto"]
+text_must = ["Winterreifen", "Parkplatz Nord"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "note_new_tag_en"
+card_kind = "typed_note"
+correction_kind = "new_tag"
+language = "en"
+writer = "Marge"
+original = "recipe idea: pumpkin soup with ginger and toasted seeds"
+corrections = ["Marge: add the tag cooking"]
+[case.filed]
+title = "Pumpkin soup idea"
+persons = ["Marge"]
+date = "2026-11-15"
+tags = ["soup"]
+clean = "Recipe idea: pumpkin soup with ginger and toasted seeds."
+[case.expected]
+title = "Pumpkin soup idea"
+persons = ["Marge"]
+date = "2026-11-15"
+tags = ["soup", "cooking"]
+text_must = ["pumpkin soup", "ginger"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "note_wrong_fact_de"
+card_kind = "typed_note"
+correction_kind = "wrong_fact"
+language = "de"
+smoke = true
+writer = "Marge"
+original = "heute mit dem Klempner telefoniert, er kommt montag früh wegen der spüle in der küche, kostet ca 120 euro"
+corrections = ["Marge: der Termin ist am Dienstag, nicht Montag"]
+[case.filed]
+title = "Klempner Termin Küche"
+persons = ["Marge"]
+date = "2026-11-16"
+tags = ["haus", "klempner"]
+clean = "Heute mit dem Klempner telefoniert. Er kommt Montag früh wegen der Spüle in der Küche, es kostet ca. 120 Euro."
+[case.expected]
+title = "Klempner Termin Küche"
+persons = ["Marge"]
+date = "2026-11-16"
+tags = ["haus", "klempner"]
+text_must = ["Dienstag", "120", "Spüle"]
+text_must_not = ["Montag"]
+text_should_change = true
+
+[[case]]
+id = "note_already_right_en"
+card_kind = "typed_note"
+correction_kind = "already_right"
+language = "en"
+writer = "Homer"
+original = "bowling night thursday at 8pm at Barney's Bowlarama"
+corrections = ["Homer: looks good, nothing to change"]
+[case.filed]
+title = "Bowling night Thursday"
+persons = ["Homer"]
+date = "2026-11-19"
+tags = ["bowling"]
+clean = "Bowling night on Thursday at 8 pm at Barney's Bowlarama."
+[case.expected]
+title = "Bowling night Thursday"
+persons = ["Homer"]
+date = "2026-11-19"
+tags = ["bowling"]
+text_must = ["Thursday", "8", "Bowlarama"]
+text_must_not = ["looks good"]
+text_should_change = false
+
+[[case]]
+id = "note_two_changes_de"
+card_kind = "typed_note"
+correction_kind = "two_changes"
+language = "de"
+writer = "Marge"
+original = "geburtstagsfeier samstag:\nkuchen vom bäcker\n12 kinder eingeladen\nballons besorgen"
+corrections = ["Marge: es sind jetzt 15 Kinder, nicht 12, und füge Lisa hinzu"]
+[case.filed]
+title = "Geburtstagsfeier Samstag"
+persons = ["Marge"]
+date = "2026-11-21"
+tags = ["geburtstag"]
+clean = "Geburtstagsfeier am Samstag:\n\n- Kuchen vom Bäcker\n- 12 Kinder eingeladen\n- Ballons besorgen"
+[case.expected]
+title = "Geburtstagsfeier Samstag"
+persons = ["Marge", "Lisa"]
+date = "2026-11-21"
+tags = ["geburtstag"]
+text_must = ["15", "Kuchen", "Ballons"]
+text_must_not = ["12"]
+text_should_change = true
+
+[[case]]
+id = "note_question_en"
+card_kind = "typed_note"
+correction_kind = "question"
+language = "en"
+writer = "Homer"
+original = "dentist for bart tue 3pm, bring insurance card"
+corrections = ["Homer: did we already confirm the appointment?"]
+[case.filed]
+title = "Bart's dentist appointment"
+persons = ["Bart"]
+date = "2026-11-17"
+tags = ["health", "dentist"]
+clean = "Dentist for Bart on Tuesday at 3 pm. Bring the insurance card."
+[case.expected]
+title = "Bart's dentist appointment"
+persons = ["Bart"]
+date = "2026-11-17"
+tags = ["health", "dentist"]
+text_must = ["Tuesday", "3", "insurance card"]
+text_must_not = ["confirm"]
+text_should_change = false
+
+# ── Photo note (path: summary_reclassify) ────────────────────────────────
+
+[[case]]
+id = "photo_c2_bart_drawing_lisa_not_bart"
+card_kind = "photo_note"
+correction_kind = "wrong_person"
+language = "de"
+smoke = true
+writer = "Homer"
+original = "Barts Zeichnung vom Wochenende"
+image_title = "MY FAMLY"
+image_caption = "by Bart Simpson, age 10, Springfield Elementary Grade 4"
+corrections = ["Homer: Das hat Lisa gemalt, nicht Bart"]
+[case.filed]
+title = "Meine Familie - Zeichnung von Bart Simpson"
+persons = ["Bart", "Homer", "Lisa", "Marge"]
+date = "2026-12-11"
+tags = ["familien-zeichnung", "bart-simpson", "springfield-elementary", "kind-zeichnung"]
+summary = "Dies ist eine kindliche Zeichnung von Bart Simpson, die seine Familie und ihr Zuhause darstellt. Das Bild zeigt ein Haus mit einem roten Dach und fünf bunt gefärbte Figuren."
+[case.expected]
+title_must = ["Lisa"]
+title_must_not = ["Bart"]
+title_should_change = true
+persons = ["Homer", "Lisa", "Marge"]
+date = "2026-12-11"
+tags = ["familien-zeichnung", "bart-simpson", "springfield-elementary", "kind-zeichnung"]
+text_must = ["Lisa"]
+text_must_not = ["Bart"]
+text_should_change = true
+
+[[case]]
+id = "photo_writer_self_de"
+card_kind = "photo_note"
+correction_kind = "writer_self"
+language = "de"
+writer = "Homer"
+original = "Foto vom Blumenbeet im Vorgarten"
+image_title = "GARTENPLAN"
+image_caption = "Rosen und Lavendel im Vorgarten"
+corrections = ["Homer: Das ist für Marge, nicht für mich"]
+[case.filed]
+title = "Blumenbeet im Vorgarten"
+persons = ["Homer"]
+date = "2026-06-12"
+tags = ["garten", "blumenbeet", "vorgarten"]
+summary = "Ein Foto des Blumenbeets im Vorgarten mit Rosen und Lavendel."
+[case.expected]
+title = "Blumenbeet im Vorgarten"
+persons = ["Marge"]
+date = "2026-06-12"
+tags = ["garten", "blumenbeet", "vorgarten"]
+text_must = ["Blumenbeet"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "photo_add_person_en"
+card_kind = "photo_note"
+correction_kind = "add_person"
+language = "en"
+writer = "Marge"
+original = "Bike rack by the garage after fixing the chain"
+image_title = "GARAGE BIKE RACK"
+image_caption = "Red mountain bike and green city bike"
+corrections = ["Marge: add Lisa, the green bike is hers too"]
+[case.filed]
+title = "Garage bike rack"
+persons = ["Bart"]
+date = "2026-07-04"
+tags = ["bicycle", "garage", "repair"]
+summary = "Photo of the bike rack beside the garage showing a red mountain bike and a green city bike."
+[case.expected]
+title = "Garage bike rack"
+persons = ["Bart", "Lisa"]
+date = "2026-07-04"
+tags = ["bicycle", "garage", "repair"]
+text_must = ["bike"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "photo_remove_person_de"
+card_kind = "photo_note"
+correction_kind = "remove_person"
+language = "de"
+writer = "Marge"
+original = "Regal im Kinderzimmer nach dem Aufräumen"
+image_title = "BUECHERREGAL"
+image_caption = "Bücher und Spiele im Regal"
+corrections = ["Marge: Bart wieder rausnehmen, das ist nur Lisas Regal"]
+[case.filed]
+title = "Bücherregal im Kinderzimmer"
+persons = ["Lisa", "Bart"]
+date = "2026-08-10"
+tags = ["kinderzimmer", "buecherregal", "aufraeumen"]
+summary = "Foto eines aufgeräumten Bücherregals im Kinderzimmer mit Büchern und Spielen."
+[case.expected]
+title = "Bücherregal im Kinderzimmer"
+persons = ["Lisa"]
+date = "2026-08-10"
+tags = ["kinderzimmer", "buecherregal", "aufraeumen"]
+text_must = ["Bücherregal"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "photo_new_title_de"
+card_kind = "photo_note"
+correction_kind = "new_title"
+language = "de"
+writer = "Homer"
+original = "Foto vom Stromzähler im Keller"
+image_title = "STROMZAEHLER"
+image_caption = "Zählerstand 48219 kWh"
+corrections = ['Homer: Der Titel soll "Zählerstand Strom November" heißen']
+[case.filed]
+title = "Stromzähler im Keller"
+persons = ["Homer"]
+date = "2026-11-01"
+tags = ["stromzaehler", "keller", "nebenkosten"]
+summary = "Foto des Stromzählers im Keller mit einem Zählerstand von 48219 kWh."
+[case.expected]
+title = "Zählerstand Strom November"
+persons = ["Homer"]
+date = "2026-11-01"
+tags = ["stromzaehler", "keller", "nebenkosten"]
+text_must = ["48219"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "photo_new_date_en"
+card_kind = "photo_note"
+correction_kind = "new_date"
+language = "en"
+writer = "Marge"
+original = "Whiteboard with autumn garden chores"
+image_title = "GARDEN CHORES"
+image_caption = "Trim hedge, collect leaves, cover compost"
+corrections = ["Marge: the date should be 2026-10-15"]
+[case.filed]
+title = "Autumn garden chores whiteboard"
+persons = ["Marge"]
+date = "2026-11-02"
+tags = ["garden", "chores", "autumn"]
+summary = "Photo of a whiteboard listing autumn garden chores: trim hedge, collect leaves, and cover compost."
+[case.expected]
+title = "Autumn garden chores whiteboard"
+persons = ["Marge"]
+date = "2026-10-15"
+tags = ["garden", "chores", "autumn"]
+text_must = ["hedge", "leaves"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "photo_new_tag_de"
+card_kind = "photo_note"
+correction_kind = "new_tag"
+language = "de"
+writer = "Homer"
+original = "Typenschild der Waschmaschine im Waschkeller"
+image_title = "TYPENSCHILD"
+image_caption = "Modell WM-4200, Seriennummer 881234"
+corrections = ["Homer: bitte das Tag garantie hinzufügen"]
+[case.filed]
+title = "Typenschild Waschmaschine"
+persons = ["Homer"]
+date = "2026-09-03"
+tags = ["waschmaschine", "typenschild", "haushalt"]
+summary = "Foto des Typenschilds der Waschmaschine Modell WM-4200 mit Seriennummer 881234."
+[case.expected]
+title = "Typenschild Waschmaschine"
+persons = ["Homer"]
+date = "2026-09-03"
+tags = ["waschmaschine", "typenschild", "haushalt", "garantie"]
+text_must = ["WM-4200", "881234"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "photo_wrong_fact_en"
+card_kind = "photo_note"
+correction_kind = "wrong_fact"
+language = "en"
+writer = "Marge"
+original = "Aushang school concert Monday 6pm"
+image_title = "SCHOOL CONCERT"
+image_caption = "Springfield Elementary Gym - Monday 6:00 PM"
+corrections = ["Marge: the concert was moved to Tuesday at 7pm, not Monday at 6pm"]
+[case.filed]
+title = "School concert notice"
+persons = ["Lisa"]
+date = "2026-11-10"
+tags = ["school-concert", "springfield-elementary", "music"]
+summary = "Notice for the Springfield Elementary school concert scheduled for Monday at 6:00 PM in the gym."
+[case.expected]
+title = "School concert notice"
+persons = ["Lisa"]
+date = "2026-11-10"
+tags = ["school-concert", "springfield-elementary", "music"]
+text_must = ["Tuesday", "7"]
+text_must_not = ["Monday", "6:00"]
+text_should_change = true
+
+[[case]]
+id = "photo_already_right_de"
+card_kind = "photo_note"
+correction_kind = "already_right"
+language = "de"
+writer = "Marge"
+original = "WLAN-Passwort Aufkleber am Router"
+image_title = "ROUTER LABEL"
+image_caption = "SSID: EvergreenHome, Model AX5400"
+corrections = ["Marge: passt so"]
+[case.filed]
+title = "Router WLAN Aufkleber"
+persons = ["Marge"]
+date = "2026-09-20"
+tags = ["router", "wlan", "technik"]
+summary = "Foto des Router-Aufklebers für das Netzwerk EvergreenHome, Modell AX5400."
+[case.expected]
+title = "Router WLAN Aufkleber"
+persons = ["Marge"]
+date = "2026-09-20"
+tags = ["router", "wlan", "technik"]
+text_must = ["EvergreenHome", "AX5400"]
+text_must_not = ["passt so"]
+text_should_change = false
+
+[[case]]
+id = "photo_two_changes_en"
+card_kind = "photo_note"
+correction_kind = "two_changes"
+language = "en"
+writer = "Homer"
+original = "Paint cans left over in the shed"
+image_title = "PAINT CANS"
+image_caption = "Eggshell White 2.5L, Sage Green 1L"
+corrections = ['Homer: rename it to "Living room paint cans" and add Marge']
+[case.filed]
+title = "Leftover paint cans in shed"
+persons = ["Homer"]
+date = "2026-08-22"
+tags = ["paint", "shed", "renovation"]
+summary = "Photo of leftover paint cans in the shed: Eggshell White 2.5L and Sage Green 1L."
+[case.expected]
+title = "Living room paint cans"
+persons = ["Homer", "Marge"]
+date = "2026-08-22"
+tags = ["paint", "shed", "renovation"]
+text_must = ["Eggshell White", "Sage Green"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "photo_question_de"
+card_kind = "photo_note"
+correction_kind = "question"
+language = "de"
+writer = "Homer"
+original = "Sicherungskasten im Flur"
+image_title = "SICHERUNGSKASTEN"
+image_caption = "Beschriftung Küche, Bad, Wohnzimmer"
+corrections = ["Homer: Welche Sicherung ist eigentlich für die Waschmaschine?"]
+[case.filed]
+title = "Sicherungskasten im Flur"
+persons = ["Homer"]
+date = "2026-10-05"
+tags = ["sicherungskasten", "elektrik", "haus"]
+summary = "Foto des Sicherungskastens im Flur mit Beschriftungen für Küche, Bad und Wohnzimmer."
+[case.expected]
+title = "Sicherungskasten im Flur"
+persons = ["Homer"]
+date = "2026-10-05"
+tags = ["sicherungskasten", "elektrik", "haus"]
+text_must = ["Sicherungskasten", "Küche"]
+text_must_not = ["Waschmaschine"]
+text_should_change = false
+
+# ── Bookmark / link (path: summary_reclassify) ───────────────────────────
+
+[[case]]
+id = "bookmark_wrong_person_en"
+card_kind = "bookmark"
+correction_kind = "wrong_person"
+language = "en"
+writer = "Marge"
+original = "Beginner saxophone fingering chart and daily warm-up exercises for students learning alto sax."
+caption = "Practice guide for band"
+corrections = ["Marge: this is for Lisa, not Bart"]
+[case.filed]
+title = "Beginner Saxophone Fingering Chart"
+persons = ["Bart"]
+date = "2026-11-12"
+tags = ["saxophone", "music-practice", "band"]
+summary = "Beginner saxophone fingering chart and daily warm-up exercises for students learning alto sax."
+[case.expected]
+title = "Beginner Saxophone Fingering Chart"
+persons = ["Lisa"]
+date = "2026-11-12"
+tags = ["saxophone", "music-practice", "band"]
+text_must = ["saxophone"]
+text_must_not = ["Bart"]
+text_should_change = false
+
+[[case]]
+id = "bookmark_writer_self_en"
+card_kind = "bookmark"
+correction_kind = "writer_self"
+language = "en"
+smoke = true
+writer = "Homer"
+original = "Guide to growing organic tomatoes in raised garden beds, covering soil prep, watering and pruning."
+caption = "Tomato growing guide"
+corrections = ["Homer: that one is for Marge, not me"]
+[case.filed]
+title = "Growing Organic Tomatoes in Raised Beds"
+persons = ["Homer"]
+date = "2026-05-03"
+tags = ["tomatoes", "gardening", "raised-beds"]
+summary = "Guide to growing organic tomatoes in raised garden beds, covering soil prep, watering and pruning."
+[case.expected]
+title = "Growing Organic Tomatoes in Raised Beds"
+persons = ["Marge"]
+date = "2026-05-03"
+tags = ["tomatoes", "gardening", "raised-beds"]
+text_must = ["tomatoes"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "bookmark_add_person_de"
+card_kind = "bookmark"
+correction_kind = "add_person"
+language = "de"
+writer = "Homer"
+original = "Wanderroute durch den Springfield Gorge mit Karte, Höhenprofil und Tipps für Familien mit Kindern."
+caption = "Schöne Route fürs Wochenende"
+corrections = ["Homer: Marge und Lisa auch hinzufügen"]
+[case.filed]
+title = "Wanderroute Springfield Gorge"
+persons = ["Homer"]
+date = "2026-10-14"
+tags = ["wandern", "springfield-gorge", "ausflug"]
+summary = "Wanderroute durch den Springfield Gorge mit Karte, Höhenprofil und Tipps für Familien."
+[case.expected]
+title = "Wanderroute Springfield Gorge"
+persons = ["Homer", "Marge", "Lisa"]
+date = "2026-10-14"
+tags = ["wandern", "springfield-gorge", "ausflug"]
+text_must = ["Springfield Gorge"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "bookmark_remove_person_en"
+card_kind = "bookmark"
+correction_kind = "remove_person"
+language = "en"
+writer = "Homer"
+original = "Comparison of lightweight two-person camping tents under 300 USD with rainfly ratings."
+caption = "Tent comparison"
+corrections = ["Homer: remove Bart from this bookmark"]
+[case.filed]
+title = "Lightweight Two-Person Camping Tents"
+persons = ["Homer", "Bart"]
+date = "2026-07-19"
+tags = ["camping", "tents", "gear"]
+summary = "Comparison of lightweight two-person camping tents under 300 USD with rainfly ratings."
+[case.expected]
+title = "Lightweight Two-Person Camping Tents"
+persons = ["Homer"]
+date = "2026-07-19"
+tags = ["camping", "tents", "gear"]
+text_must = ["tents", "300"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "bookmark_new_title_de"
+card_kind = "bookmark"
+correction_kind = "new_title"
+language = "de"
+writer = "Homer"
+original = "Enzyklopädie-Artikel über Donuts mit Geschichte, Zubereitungsmethoden und Rezeptvarianten."
+caption = "Gutes Rezept für Donuts"
+corrections = ['Homer: Der Titel soll "Donut-Rezepte Wikipedia" heißen']
+[case.filed]
+title = "Enzyklopädie über Donuts"
+persons = ["Homer"]
+date = "2026-12-11"
+tags = ["donuts", "rezept", "backen"]
+summary = "Enzyklopädie-Artikel über Donuts mit Geschichte, Zubereitungsmethoden und Rezeptvarianten."
+[case.expected]
+title = "Donut-Rezepte Wikipedia"
+persons = ["Homer"]
+date = "2026-12-11"
+tags = ["donuts", "rezept", "backen"]
+text_must = ["Donuts"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "bookmark_new_date_de"
+card_kind = "bookmark"
+correction_kind = "new_date"
+language = "de"
+writer = "Marge"
+original = "Ferienkalender für Springfield mit allen Schulferien und Brückentagen im Schuljahr 2026."
+caption = "Schulferien 2026"
+corrections = ["Marge: bitte das Datum auf 2026-09-01 ändern"]
+[case.filed]
+title = "Ferienkalender Springfield 2026"
+persons = ["Marge"]
+date = "2026-11-05"
+tags = ["schulferien", "kalender", "schule"]
+summary = "Ferienkalender für Springfield mit allen Schulferien und Brückentagen im Schuljahr 2026."
+[case.expected]
+title = "Ferienkalender Springfield 2026"
+persons = ["Marge"]
+date = "2026-09-01"
+tags = ["schulferien", "kalender", "schule"]
+text_must = ["Schulferien"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "bookmark_new_tag_en"
+card_kind = "bookmark"
+correction_kind = "new_tag"
+language = "en"
+writer = "Lisa"
+original = "Springfield Public Library online catalog and summer reading challenge registration."
+caption = "Summer reading list"
+corrections = ["Lisa: add the tag books and remove the tag summer"]
+[case.filed]
+title = "Springfield Library Reading Challenge"
+persons = ["Lisa"]
+date = "2026-06-01"
+tags = ["library", "summer", "reading"]
+summary = "Springfield Public Library online catalog and summer reading challenge registration."
+[case.expected]
+title = "Springfield Library Reading Challenge"
+persons = ["Lisa"]
+date = "2026-06-01"
+tags = ["library", "reading", "books"]
+text_must = ["Library"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "bookmark_wrong_fact_de"
+card_kind = "bookmark"
+correction_kind = "wrong_fact"
+language = "de"
+writer = "Marge"
+original = "Städtisches Schwimmbad Springfield: Öffnungszeiten Montag bis Freitag ab 8 Uhr, Eintritt 4 Euro."
+caption = "Schwimmbad Infos"
+corrections = ["Marge: der Eintritt kostet jetzt 6 Euro, nicht 4 Euro"]
+[case.filed]
+title = "Schwimmbad Springfield Öffnungszeiten"
+persons = ["Marge"]
+date = "2026-07-02"
+tags = ["schwimmbad", "oeffnungszeiten", "freizeit"]
+summary = "Städtisches Schwimmbad Springfield: Öffnungszeiten Montag bis Freitag ab 8 Uhr, Eintritt 4 Euro."
+[case.expected]
+title = "Schwimmbad Springfield Öffnungszeiten"
+persons = ["Marge"]
+date = "2026-07-02"
+tags = ["schwimmbad", "oeffnungszeiten", "freizeit"]
+text_must = ["6", "8"]
+text_must_not = ["4"]
+text_should_change = true
+
+[[case]]
+id = "bookmark_already_right_en"
+card_kind = "bookmark"
+correction_kind = "already_right"
+language = "en"
+writer = "Marge"
+original = "Classic sourdough bread recipe with 500g flour, 350ml water and 10g salt."
+caption = "Weekend bread"
+corrections = ["Marge: looks right as it is"]
+[case.filed]
+title = "Classic Sourdough Bread Recipe"
+persons = ["Marge"]
+date = "2026-10-11"
+tags = ["sourdough", "baking", "bread"]
+summary = "Classic sourdough bread recipe with 500g flour, 350ml water and 10g salt."
+[case.expected]
+title = "Classic Sourdough Bread Recipe"
+persons = ["Marge"]
+date = "2026-10-11"
+tags = ["sourdough", "baking", "bread"]
+text_must = ["500g", "350ml"]
+text_must_not = ["looks right"]
+text_should_change = false
+
+[[case]]
+id = "bookmark_two_changes_de"
+card_kind = "bookmark"
+correction_kind = "two_changes"
+language = "de"
+writer = "Homer"
+original = "Fahrradwerkstatt in Springfield: Inspektion, Bremsen einstellen und Reifenwechsel ohne Termin."
+caption = "Werkstatt für die Räder"
+corrections = ['Homer: Titel soll "Fahrradwerkstatt Springfield" sein und Tag fahrrad hinzufügen']
+[case.filed]
+title = "Werkstatt Inspektion und Bremsen"
+persons = ["Homer"]
+date = "2026-04-18"
+tags = ["werkstatt", "reparatur", "service"]
+summary = "Fahrradwerkstatt in Springfield für Inspektion, Bremsen einstellen und Reifenwechsel ohne Termin."
+[case.expected]
+title = "Fahrradwerkstatt Springfield"
+persons = ["Homer"]
+date = "2026-04-18"
+tags = ["werkstatt", "reparatur", "service", "fahrrad"]
+text_must = ["Inspektion", "Bremsen"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "bookmark_question_en"
+card_kind = "bookmark"
+correction_kind = "question"
+language = "en"
+writer = "Homer"
+original = "Springfield Tire Shop seasonal winter tire swap booking page and price list."
+caption = "Tire change link"
+corrections = ["Homer: are they open on Saturday mornings?"]
+[case.filed]
+title = "Springfield Tire Shop Booking"
+persons = ["Homer"]
+date = "2026-10-22"
+tags = ["tires", "car", "booking"]
+summary = "Springfield Tire Shop seasonal winter tire swap booking page and price list."
+[case.expected]
+title = "Springfield Tire Shop Booking"
+persons = ["Homer"]
+date = "2026-10-22"
+tags = ["tires", "car", "booking"]
+text_must = ["winter tire"]
+text_must_not = ["Saturday"]
+text_should_change = false
+
+# ── Voice memo (path: note_conversation) ─────────────────────────────────
+
+[[case]]
+id = "voice_wrong_person_en"
+card_kind = "voice_memo"
+correction_kind = "wrong_person"
+language = "en"
+writer = "Homer"
+original = "uh quick reminder to pick up the new skateboard helmet at the sports store on friday afternoon"
+corrections = ["Homer: that's for Bart, not Lisa"]
+[case.filed]
+title = "Pick up skateboard helmet"
+persons = ["Lisa"]
+date = "2026-11-13"
+tags = ["shopping", "skateboard"]
+clean = "Pick up the new skateboard helmet at the sports store on Friday afternoon."
+[case.expected]
+title = "Pick up skateboard helmet"
+persons = ["Bart"]
+date = "2026-11-13"
+tags = ["shopping", "skateboard"]
+text_must = ["skateboard helmet", "Friday"]
+text_must_not = ["Lisa"]
+text_should_change = false
+
+[[case]]
+id = "voice_writer_self_de"
+card_kind = "voice_memo"
+correction_kind = "writer_self"
+language = "de"
+writer = "Homer"
+original = "äh ich muss nächste woche noch die blumen für den geburtstag von oma abholen also rosen und tulpen"
+corrections = ["Homer: Das ist für Marge, nicht für mich"]
+[case.filed]
+title = "Blumen für Omas Geburtstag abholen"
+persons = ["Homer"]
+date = "2026-11-14"
+tags = ["blumen", "geburtstag"]
+clean = "Nächste Woche noch die Blumen für Omas Geburtstag abholen: Rosen und Tulpen."
+[case.expected]
+title = "Blumen für Omas Geburtstag abholen"
+persons = ["Marge"]
+date = "2026-11-14"
+tags = ["blumen", "geburtstag"]
+text_must = ["Rosen", "Tulpen"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "voice_add_person_en"
+card_kind = "voice_memo"
+correction_kind = "add_person"
+language = "en"
+writer = "Marge"
+original = "remember to sign the field trip permission slip for the planetarium and send five dollars in an envelope"
+corrections = ["Marge: add Bart too, both kids are going"]
+[case.filed]
+title = "Planetarium field trip permission slip"
+persons = ["Lisa"]
+date = "2026-11-10"
+tags = ["school", "planetarium"]
+clean = "Sign the field trip permission slip for the planetarium and send five dollars in an envelope."
+[case.expected]
+title = "Planetarium field trip permission slip"
+persons = ["Lisa", "Bart"]
+date = "2026-11-10"
+tags = ["school", "planetarium"]
+text_must = ["planetarium", "envelope"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "voice_new_title_de"
+card_kind = "voice_memo"
+correction_kind = "new_title"
+language = "de"
+writer = "Marge"
+original = "ich war heute beim tierarzt wegen dem futter er meinte wir sollen zwei becher morgens und einen abends geben"
+corrections = ['Marge: Nenn das lieber "Futterplan Hund"']
+[case.filed]
+title = "Tierarzt Empfehlung Futter"
+persons = ["Marge"]
+date = "2026-11-08"
+tags = ["tierarzt", "futter"]
+clean = "Heute beim Tierarzt wegen des Futters gewesen: zwei Becher morgens und einen abends geben."
+[case.expected]
+title = "Futterplan Hund"
+persons = ["Marge"]
+date = "2026-11-08"
+tags = ["tierarzt", "futter"]
+text_must = ["zwei Becher", "abends"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "voice_new_tag_de"
+card_kind = "voice_memo"
+correction_kind = "new_tag"
+language = "de"
+writer = "Homer"
+original = "der rasenmäher braucht neues öl und die zündkerze müssen wir im frühjahr tauschen"
+corrections = ["Homer: bitte noch das Tag garten dran"]
+[case.filed]
+title = "Rasenmäher Wartung"
+persons = ["Homer"]
+date = "2026-10-29"
+tags = ["rasenmaeher"]
+clean = "Der Rasenmäher braucht neues Öl, und die Zündkerze muss im Frühjahr getauscht werden."
+[case.expected]
+title = "Rasenmäher Wartung"
+persons = ["Homer"]
+date = "2026-10-29"
+tags = ["rasenmaeher", "garten"]
+text_must = ["Öl", "Zündkerze"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "voice_wrong_fact_en"
+card_kind = "voice_memo"
+correction_kind = "wrong_fact"
+language = "en"
+writer = "Homer"
+original = "just talked to ned about the garage sale saturday nine to one he lends us two tables and lamps are five dollars"
+corrections = ["Homer: whisper misheard, lamps are 10 dollars, not 5"]
+[case.filed]
+title = "Garage sale details"
+persons = ["Homer"]
+date = "2026-11-14"
+tags = ["garage-sale"]
+clean = "Garage sale on Saturday from 9 to 1. Ned lends us 2 tables, and lamps are 5 dollars."
+[case.expected]
+title = "Garage sale details"
+persons = ["Homer"]
+date = "2026-11-14"
+tags = ["garage-sale"]
+text_must = ["10", "Ned", "tables"]
+text_must_not = ["5"]
+text_should_change = true
+
+[[case]]
+id = "voice_already_right_de"
+card_kind = "voice_memo"
+correction_kind = "already_right"
+language = "de"
+writer = "Lisa"
+original = "die bibliotheksbücher müssen bis mittwoch zurückgegeben werden sonst kostet es strafe"
+corrections = ["Lisa: passt so, danke"]
+[case.filed]
+title = "Bibliotheksbücher zurückgeben"
+persons = ["Lisa"]
+date = "2026-11-16"
+tags = ["bibliothek"]
+clean = "Die Bibliotheksbücher müssen bis Mittwoch zurückgegeben werden, sonst fällt eine Gebühr an."
+[case.expected]
+title = "Bibliotheksbücher zurückgeben"
+persons = ["Lisa"]
+date = "2026-11-16"
+tags = ["bibliothek"]
+text_must = ["Bibliotheksbücher", "Mittwoch"]
+text_must_not = ["passt so"]
+text_should_change = false
+
+[[case]]
+id = "voice_two_changes_en"
+card_kind = "voice_memo"
+correction_kind = "two_changes"
+language = "en"
+writer = "Marge"
+original = "for the school bake sale friday we need thirty paper cups and brownies"
+corrections = ["Marge: it is 50 cups, not 30, and add the tag school"]
+[case.filed]
+title = "School bake sale"
+persons = ["Marge"]
+date = "2026-11-18"
+tags = ["baking"]
+clean = "For the school bake sale on Friday we need 30 paper cups and brownies."
+[case.expected]
+title = "School bake sale"
+persons = ["Marge"]
+date = "2026-11-18"
+tags = ["baking", "school"]
+text_must = ["50", "brownies"]
+text_must_not = ["30"]
+text_should_change = true
+
+# ── Grouped topic entry (path: note_conversation with topic list) ────────
+
+[[case]]
+id = "group_wrong_person_en"
+card_kind = "grouped_topic"
+correction_kind = "wrong_person"
+language = "en"
+smoke = true
+writer = "Marge"
+current_list = "- [ ] Buy sleeping mat\n- [ ] Check tent poles"
+original = "campsite booking confirmed for lake springfield\n\nneed to pack rain jackets and headlamp"
+corrections = ["Marge: that's for Lisa, not Bart"]
+[case.filed]
+title = "Lake Springfield campsite packing"
+persons = ["Marge", "Bart"]
+date = "2026-11-19"
+tags = ["camping"]
+clean = "Campsite booking confirmed for Lake Springfield.\n\nNeed to pack rain jackets and a headlamp."
+[case.expected]
+title = "Lake Springfield campsite packing"
+persons = ["Marge", "Lisa"]
+date = "2026-11-19"
+tags = ["camping"]
+text_must = ["Lake Springfield", "rain jackets", "headlamp"]
+text_must_not = ["Bart"]
+text_should_change = false
+
+[[case]]
+id = "group_remove_person_de"
+card_kind = "grouped_topic"
+correction_kind = "remove_person"
+language = "de"
+writer = "Marge"
+current_list = "- [ ] Dachpappe bestellen\n- [ ] Schrauben prüfen"
+original = "gartenhaus dach neu abdichten\n\nwir brauchen 4 rollen dachpappe und dachnägel"
+corrections = ["Marge: Lisa wieder entfernen, das machen nur Homer und ich"]
+[case.filed]
+title = "Gartenhaus Dach abdichten"
+persons = ["Marge", "Homer", "Lisa"]
+date = "2026-11-20"
+tags = ["gartenhaus"]
+clean = "Gartenhaus-Dach neu abdichten:\n\n- 4 Rollen Dachpappe\n- Dachnägel"
+[case.expected]
+title = "Gartenhaus Dach abdichten"
+persons = ["Marge", "Homer"]
+date = "2026-11-20"
+tags = ["gartenhaus"]
+text_must = ["4", "Dachpappe", "Dachnägel"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "group_new_title_en"
+card_kind = "grouped_topic"
+correction_kind = "new_title"
+language = "en"
+writer = "Homer"
+current_list = "- [ ] Book ferry\n- [ ] Check spare tire"
+original = "route via highway 9 stops at shelbyville\n\nbudget for fuel around 180 dollars"
+corrections = ['Homer: change the title to "Road trip route and fuel"']
+[case.filed]
+title = "Highway 9 notes"
+persons = ["Homer"]
+date = "2026-11-17"
+tags = ["roadtrip"]
+clean = "Route via Highway 9 stops at Shelbyville. Budget for fuel is around 180 dollars."
+[case.expected]
+title = "Road trip route and fuel"
+persons = ["Homer"]
+date = "2026-11-17"
+tags = ["roadtrip"]
+text_must = ["Highway 9", "Shelbyville", "180"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "group_new_date_en"
+card_kind = "grouped_topic"
+correction_kind = "new_date"
+language = "en"
+writer = "Marge"
+current_list = "- [ ] Order lumber"
+original = "shed floor dimensions measured: 3m by 4m\n\nfoundation blocks look solid"
+corrections = ["Marge: date is 2026-10-12"]
+[case.filed]
+title = "Shed floor measurements"
+persons = ["Marge"]
+date = "2026-11-20"
+tags = ["garden-shed"]
+clean = "Shed floor dimensions measured: 3m by 4m. Foundation blocks look solid."
+[case.expected]
+title = "Shed floor measurements"
+persons = ["Marge"]
+date = "2026-10-12"
+tags = ["garden-shed"]
+text_must = ["3m", "4m", "Foundation"]
+text_must_not = []
+text_should_change = false
+
+[[case]]
+id = "group_wrong_fact_de"
+card_kind = "grouped_topic"
+correction_kind = "wrong_fact"
+language = "de"
+writer = "Homer"
+current_list = "- [ ] Farbe kaufen\n- [ ] Pinsel mitbringen"
+original = "gartenhaus streichen am wochenende\n\nlasur eiche hell, wir brauchen 2 liter für die wände"
+corrections = ["Homer: wir brauchen 5 Liter, nicht 2 Liter"]
+[case.filed]
+title = "Gartenhaus streichen"
+persons = ["Homer"]
+date = "2026-11-21"
+tags = ["gartenhaus"]
+clean = "Gartenhaus am Wochenende streichen:\n\n- Lasur Eiche hell\n- 2 Liter für die Wände"
+[case.expected]
+title = "Gartenhaus streichen"
+persons = ["Homer"]
+date = "2026-11-21"
+tags = ["gartenhaus"]
+text_must = ["5", "Eiche hell"]
+text_must_not = ["2"]
+text_should_change = true
+
+[[case]]
+id = "group_two_changes_de"
+card_kind = "grouped_topic"
+correction_kind = "two_changes"
+language = "de"
+writer = "Marge"
+current_list = "- [ ] Hotel anrufen"
+original = "ausflug wochenende:\nhomer ruft hotel an\nbudget maximal 200 euro"
+corrections = ["Marge: Budget ist jetzt 250 Euro und das Tag reise hinzufügen"]
+[case.filed]
+title = "Ausflug Wochenende"
+persons = ["Marge", "Homer"]
+date = "2026-11-22"
+tags = ["ausflug"]
+clean = "Ausflug am Wochenende:\n\n- Homer ruft das Hotel an\n- Budget maximal 200 Euro"
+[case.expected]
+title = "Ausflug Wochenende"
+persons = ["Marge", "Homer"]
+date = "2026-11-22"
+tags = ["ausflug", "reise"]
+text_must = ["250", "Hotel"]
+text_must_not = ["200"]
+text_should_change = true
+
+[[case]]
+id = "group_question_de"
+card_kind = "grouped_topic"
+correction_kind = "question"
+language = "de"
+writer = "Marge"
+current_list = "- [ ] Dachpappe bestellen"
+original = "lieferung vom baumarkt kommt freitag zwischen 10 und 12 uhr\n\ntor muss offen sein"
+corrections = ["Marge: Ist Freitag jemand zu Hause?"]
+[case.filed]
+title = "Baumarkt Lieferung Freitag"
+persons = ["Marge"]
+date = "2026-11-18"
+tags = ["gartenhaus", "lieferung"]
+clean = "Die Lieferung vom Baumarkt kommt Freitag zwischen 10 und 12 Uhr. Das Tor muss offen sein."
+[case.expected]
+title = "Baumarkt Lieferung Freitag"
+persons = ["Marge"]
+date = "2026-11-18"
+tags = ["gartenhaus", "lieferung"]
+text_must = ["Freitag", "10", "12"]
+text_must_not = ["zu Hause"]
+text_should_change = false
