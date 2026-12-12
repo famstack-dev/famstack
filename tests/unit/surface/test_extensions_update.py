@@ -954,6 +954,22 @@ def test_an_update_that_cannot_fetch_shows_gits_reason(stack, extensions, catalo
     assert (extensions / "hue" / "stacklet.toml").is_file()
 
 
+def test_an_old_record_whose_repo_cannot_be_fetched_names_the_repo(stack, extensions, catalog):
+    """Given `.source.toml` without `[files]` and a repo that cannot be cloned, when
+    `update` runs, then it names the repo it could not fetch and does not tell the
+    admin to add the extension again."""
+    stack("extensions", "add", "hue")
+    strip_files_table(extensions / "hue")
+    catalog.rename(catalog.with_name("moved"))
+
+    ran = stack("extensions", "update", "hue")
+
+    assert ran.code == 1
+    assert "could not fetch" in ran.err
+    assert "installed commit" not in ran.err
+    assert "add the extension again" not in ran.err
+
+
 def test_a_repo_whose_default_branch_vanished_is_refused_plainly(stack, extensions, tmp_path):
     """Given a repo whose remote HEAD points to a deleted branch, when `update` runs,
     then it refuses with a plain message naming the missing default branch."""
