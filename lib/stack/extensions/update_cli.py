@@ -138,11 +138,8 @@ def _update_from(
         try:
             repo = stack_ctx.enter_context(fetch(url))
         except FetchFailed as e:
-            for sid, _, src in members:
-                if src.files is None:
-                    _update_refused(sid, "not updated", _missing_commit_problems(sid, src, trusted, str(e)))
-                else:
-                    _update_refused(sid, f"could not fetch {url}", [str(e)])
+            for sid, _, _ in members:
+                _update_refused(sid, f"could not fetch {url}", [str(e)])
             return False
         results = [
             _update_one(stck, repo, sid, folder, src, trusted, yes, running_containers)
@@ -192,10 +189,13 @@ def _check_and_replace(
         where = "a stacklet at its root" if src.path == "." else src.path
         _update_refused(sid, "not updated", [f"{repo.url} no longer has {where}"])
         return False
+    # An older record has no file list: rebuild it from the recorded commit
+    # before the run lock, because the fetch can take a while and the lock
+    # only needs to cover the checks and the write.
+    rebuilt = repo.files_at(src.commit, src.path) if src.files is None else None
     if offer.tree == src.tree:
-        if src.files is None:
+        if rebuilt is not None:
             with runs.claim(stck.instance_dir, [sid]):
-                rebuilt = repo.files_at(src.commit, src.path)
                 if read_source(folder) != src:
                     raise CopyFailed(f"{SOURCE_FILE} changed or was removed while updating")
                 write_source(folder, dataclasses.replace(src, files=rebuilt))
@@ -209,11 +209,7 @@ def _check_and_replace(
         if running := _running_problem(stck, sid, folder, running_containers):
             _update_refused(sid, "not updated", [running])
             return False
-        effective = (
-            dataclasses.replace(src, files=repo.files_at(src.commit, src.path))
-            if src.files is None
-            else src
-        )
+        effective = src if rebuilt is None else dataclasses.replace(src, files=rebuilt)
         # Checked before any question so edits are refused immediately; `replace` checks again after.
         if edited := edited_files(folder, effective):
             raise FolderEdited(edited)
