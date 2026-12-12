@@ -11,7 +11,7 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 ## Hardware preconditions
 
 - macOS on Apple Silicon (M1 or later), with 16 GB RAM minimum. 32 GB is recommended for AI quality, especially in languages other than English.
-- Homebrew. It is the only manual dependency.
+- Homebrew. It is the only manual dependency, and it pulls everything else.
 - OrbStack, running. Do not use Docker Desktop: it can cause high CPU usage and a slow system. The installer warns when it finds only Docker Desktop.
 - If a precondition is missing, `./stack` prints what to do. Do not improvise.
 
@@ -52,13 +52,13 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 | `./stack core firewall` | yes | no | Reads macOS's firewall without admin rights. Says whether it keeps phones away from the chat, and gives the fix. Changes nothing. |
 | `./stack infra dns-token` | yes | no | Stores or replaces the DNS provider API token (HTTPS in domain mode). `./stack up infra` applies it. |
 
-**Output contract.** Every command returns JSON when piped or with `--json`. `--pretty` forces human output, and exit code 0 means success. Exit code 75 from `up`, `down`, `restart` or `destroy` means another run of that stacklet is going on and nothing changed. Wait.
+**Output contract.** Every command returns JSON when piped or with `--json`. `--pretty` forces human output, and exit code 0 means success. Exit code 75 from `up`, `down`, `restart` or `destroy` means another run of that stacklet is going on and nothing changed. A stacklet has one run at a time. Wait and try again.
 
 The stack runs one run at a time. A run of another stacklet, or `stack update`, waits in a queue and says so.
 
 **Applying a config or compose change to a running stacklet.** Run `stack up <id>` to apply a change of your own on the release the stacklet runs. Run `stack restart <id>` to apply a new release. `stack up` renders `.env` again and recreates that stacklet's containers. It always recreates them, because compose's config hash does not cover the contents of `env_file`.
 
-A plain `up -d` would leave a container on a stale environment. Therefore `up` and `restart` cost about the same. `restart` is `down` plus `up`: it stops everything first and runs the stop hooks. A plain `docker compose restart` renders no environment again and creates no new services.
+A plain `up -d` would leave a container on a stale environment. Therefore `up` and `restart` cost about the same. `restart` is `down` plus `up`: it stops everything first and runs the stop hooks. A running infra is the exception: `restart` recreates it last. A plain `docker compose restart` renders no environment again and creates no new services.
 
 ## Command details
 
@@ -74,13 +74,13 @@ A plain `up -d` would leave a container on a stale environment. Therefore `up` a
 - `family set --from <file>` takes `-` for stdin. It refuses with every problem named and writes nothing. It refuses new, renamed or removed people once messages is set up.
 - `devices pair <person>` prints the QR code and its address in the terminal, also over ssh. It waits until the person's phone opened it. It exits 1 when the code expired or Ctrl-C ended it. `--json` prints the address and its end, and does not wait.
 - `devices allow <code>` lets in the browser that waits with that code, in any case, dash or not. It asks core's tools server on the Mac's address, as the allow page does. Without `--as` or `--shared`, the device is the first admin's. Ten wrong codes in a minute make the command wait a minute.
-- `devices dismiss <code>` ends that request. The browser is not let in. It says nobody let it in, and shows a new code when it asks again. The Server room runs both for an admin, also as a reply to the waiting notice.
+- `devices dismiss <code>` ends that request. The browser is not let in. It says nobody let it in, and shows a new code when it asks again. The Server room runs both for an admin, also as a reply `allow` or `dismiss` to the waiting notice.
 - `devices admin-link` prints the link that opens the Mac's address (`http://127.0.0.1:42002`) with the admin key, the key and the ssh tunnel. It makes the key on its first run (`.stack/admin-key`, mode 0600). `--json` prints the same as one object. See [How does a device get paired?](../admin-guide.md#how-does-a-device-get-paired) and [What is the admin key?](../admin-guide.md#what-is-the-admin-key).
 - `ai switch <url>` checks the server, asks it one tiny question and keeps the answer. It installs and restarts nothing, and warns when the address is outside the home network. `--key -` reads the key from stdin.
 - `ai switch managed` runs `stack up ai`, which installs oMLX when it is missing. It keeps the previous server if that fails. With `--no-start` it writes `[ai]` only, and `stack up ai` then installs and starts the engine. The setup page's "Install oMLX" runs it, then starts the AI as a job. Its "Use your own AI server" runs `ai switch <url>`.
-- `ai prepare` installs oMLX from Homebrew and downloads the language model and the house voice. With speech on, it also gets Whisper and its model. It skips what is done and resumes a stopped download. `stack up ai` runs it first. It holds only the AI's run lock, which lets other stacklets start meanwhile.
+- `ai prepare` installs oMLX from Homebrew and downloads the language model and the house voice. With speech on, it also gets Whisper and its model for the oMLX the stack runs. It skips what is done and resumes a stopped download. `stack up ai` runs it first. It holds only the AI's run lock, which lets other stacklets start meanwhile.
 - `ai prepare` refuses while the oMLX app runs, and a download the disk has no room for. For your own AI server it builds only Whisper, with speech on and no server of yours that transcribes. With no route or no AI, it does nothing.
-- `ai check` asks the server `[ai]` names one tiny question with `[ai] default`. The answer is ok with the model, or the server's own error and exit 1. `--when-ready` first waits until the server lists its models. `--last` prints the kept answer and asks nothing. `stack up ai`, `stack ai switch` and `stack ai key new` also write the kept answer to `.stack/ai.answer.json`. A failed answer for the current address, model and key keeps the setup's AI step open.
+- `ai check` asks the server `[ai]` names one tiny question with `[ai] default`. The answer is ok with the model, or the server's own error and exit 1. `--when-ready` first waits until the server lists its models. `--last` prints the kept answer and asks nothing. `ai check` keeps its answer in `.stack/ai.answer.json`, as `stack up ai`, `stack ai switch` and `stack ai key new` do. A failed answer for the current address, model and key keeps the setup's AI step open.
 - `ai key show` says whether the key is still `local` and whether `[ai]` holds the same key, as `stack doctor` does. `ai key new` writes a new key into oMLX and `[ai]`, restarts oMLX and starts again what uses it. It changes nothing while `stack up` refuses a running stacklet that uses the key, and names `stack restart <ids>`. The oMLX app and other servers keep their own key.
 
 ## Invariants
