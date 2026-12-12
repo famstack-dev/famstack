@@ -34,10 +34,10 @@ type        = "host"
 # a screen elsewhere, whatever its questions are.
 attended_setup = true
 # Beta: it does not back up every stacklet's data yet. Covered: photo
-# originals, the document files, the chat with its database and media, and
-# the family memory (its git repository and the files behind memory
-# pages). Not yet: the Immich and Paperless databases, and Forgejo as a
-# whole. The configuration can still change between releases.
+# originals and the Immich database, the document files and the Paperless
+# database, the chat with its database and media, and the family memory
+# (its git repository and the files behind memory pages). Not yet: Forgejo
+# as a whole. The configuration can still change between releases.
 stage       = "beta"
 
 # Backup runs once per night via a host-installed cron entry. The cron

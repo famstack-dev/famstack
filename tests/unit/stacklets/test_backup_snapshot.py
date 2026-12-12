@@ -351,6 +351,38 @@ class TestTheShippedManifest:
         assert spec.database == "synapse"
         assert spec.user == "synapse"
 
+    def test_the_photos_snapshot_declaration_parses(self, tmp_path):
+        specs = discover_snapshots(
+            _ROOT, self._enabled(tmp_path, "photos"), Path("/data"),
+        )
+
+        assert [s.id for s in specs] == ["photos/immich"]
+        spec = specs[0]
+        # The compose file creates the database from DB_DATABASE_NAME and
+        # DB_USERNAME, whose defaults are these two names.
+        assert spec.container == "stack-photos-db"
+        assert spec.database == "immich"
+        assert spec.user == "postgres"
+
+    def test_the_docs_snapshot_declaration_parses(self, tmp_path):
+        specs = discover_snapshots(
+            _ROOT, self._enabled(tmp_path, "docs"), Path("/data"),
+        )
+
+        assert [s.id for s in specs] == ["docs/paperless"]
+        spec = specs[0]
+        # The compose file creates the database from DB_NAME and DB_USER.
+        assert spec.container == "stack-docs-db"
+        assert spec.database == "paperless"
+        assert spec.user == "paperless"
+
+    def test_a_stacklet_not_set_up_adds_no_database_snapshot(self, tmp_path):
+        specs = discover_snapshots(
+            _ROOT, self._enabled(tmp_path, "messages"), Path("/data"),
+        )
+
+        assert [s.id for s in specs] == ["messages/synapse"]
+
     def test_it_carries_the_files_a_homeserver_cannot_restore_without(
         self, tmp_path,
     ):

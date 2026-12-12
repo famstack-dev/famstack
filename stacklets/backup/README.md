@@ -215,11 +215,12 @@ uploads (voice messages, photos, files), the Matrix timeline as
 snapshots, and the family memory (cards, diary, lists) as git bundles of
 the curator's clone, with the files behind memory pages.
 
-Not yet: Immich's and Paperless's databases. Both use the same
-`[[backup.snapshot]]` contract the chat server already uses, so each is a
-declaration plus a restore check rather than new design work. Without
-them you get those files back but lose albums, tags, custom fields and
-saved views.
+The Immich and Paperless databases are snapshots too. They use the same
+`[[backup.snapshot]]` contract as the chat server. Each dump keeps
+albums, faces, shares, tags, correspondents, custom fields and saved
+views. Restore an Immich dump into the same database image, because the
+dump needs that image's vector extensions. The manifest records the
+image digest.
 
 Not covered: Forgejo as a whole (its database, its users, and every
 other repository in it).
