@@ -28,7 +28,6 @@ from .ai.server import openai_key
 from .config_file import read_stack_toml
 from .configure import FORMS, NOTHING, NOTHING_TO_ASK, asking, run_on_configure
 from .docker import find_compose_file
-from .extensions import catalog_url, read_source, same_repo
 from .hooks import HookResolver, build_hook_ctx
 from .host_address import for_containers
 from .live import follow
@@ -1736,11 +1735,14 @@ class Stack:
         # Code copied from a repo other than the catalog was reviewed by
         # nobody here. `stack extensions add` warned once in full; every
         # start says where it came from, in one line.
-        origin = read_source(stacklet_dir) if s.get("source") == "extension" else None
-        if origin and not same_repo(origin.url, catalog_url(self.config)):
-            foreign = f"{stacklet_id} comes from {origin.url}, not the {self.product_name()} catalog"
-            self.output.warn(foreign)
-            warnings.append(foreign)
+        if s.get("source") == "extension":
+            from .extensions.repo import catalog_url, same_repo
+            from .extensions.source import read_source
+            origin = read_source(stacklet_dir)
+            if origin and not same_repo(origin.url, catalog_url(self.config)):
+                foreign = f"{stacklet_id} comes from {origin.url}, not the {self.product_name()} catalog"
+                self.output.warn(foreign)
+                warnings.append(foreign)
 
         # ── Check dependencies ────────────────────────────────────
         # Without an AI for now (`AI_OFF`) a stacklet that needs it

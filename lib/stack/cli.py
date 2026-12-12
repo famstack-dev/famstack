@@ -52,7 +52,7 @@ from .secrets import SecretsUnreadable
 from . import runs
 from . import run_log
 from .removal import handle_destroy, handle_uninstall
-from .prompt import ORANGE, TEAL, GREEN, RED, DIM, BOLD, RESET
+from .prompt import ORANGE, TEAL, GREEN, RED, DIM, BOLD, RESET, short_path
 from .devices import cli as devices_cli
 from . import compose_images
 from .snapshot import cli as snapshot_cli, guard as snapshot_guard, lifecycle, restart_cli, rollback_cli
@@ -1295,13 +1295,6 @@ def running_version_of(stck) -> str:
     return running_version(checkout.describe() if checkout.is_git() else "", VERSION)
 
 
-def _short_path(path) -> str:
-    """Home-relative path for display."""
-    home = str(Path.home())
-    text = str(path)
-    return text.replace(home, "~", 1) if text.startswith(home) else text
-
-
 def _split_by_origin(stacklets: list[dict]) -> tuple[list[dict], list[dict]]:
     """Stacklets the release ships, then the ones loaded from elsewhere.
 
@@ -1319,7 +1312,7 @@ def print_extensions_section(extensions: list[dict], dirs: list) -> None:
     from .prompt import status_list
     if not extensions:
         return
-    where = ", ".join(_short_path(d) for d in dirs)
+    where = ", ".join(short_path(d) for d in dirs)
     print(f"  {BOLD}Extensions{RESET}  {DIM}{where}{RESET}" if where
           else f"  {BOLD}Extensions{RESET}")
     status_list(extensions)
@@ -2964,21 +2957,28 @@ def print_family(report: dict) -> None:
 # ── Extensions ────────────────────────────────────────────────────────────
 
 def handle_extensions(stck, args):
-    """`stack extensions list|add`: the catalog, and installing from a repo.
+    """`stack extensions list|add|update`: the catalog, installing from a
+    repo, and updating from it.
 
     `add` copies one stacklet out of a git repo into the first extension
     dir and starts nothing; `stack up <id>` does that, as for any other.
-    The mechanics are in `extensions.py`, the decisions in ADR-022.
+    `update` replaces installed ones with the newest version of their repo
+    and starts or stops nothing. The mechanics live in `stack.extensions`,
+    the decisions in ADR-022.
     """
     if args.extensions_action == "list":
         _extensions_list(stck)
     elif args.extensions_action == "add":
         _extensions_add(stck, args)
+    elif args.extensions_action == "update":
+        from .extensions.update_cli import run_update
+        run_update(stck, args)
     else:
         print(f"\n  {BOLD}stack extensions{RESET}\n")
         print(f"    {TEAL}{'list':<25}{RESET}What the catalog offers and what is installed")
         print(f"    {TEAL}{'add <id>':<25}{RESET}Install an extension from the catalog")
-        print(f"    {TEAL}{'add <git-url> [<id>]':<25}{RESET}Install one from any git repo\n")
+        print(f"    {TEAL}{'add <git-url> [<id>]':<25}{RESET}Install one from any git repo")
+        print(f"    {TEAL}{'update [<id>...]':<25}{RESET}Update installed extensions from their repo\n")
 
 
 def _refuse(error: str, problems: list[str] | None = None) -> NoReturn:
@@ -2997,7 +2997,7 @@ def _extensions_list(stck) -> None:
     is installed is listed even when the catalog cannot be reached: it is
     on this Mac.
     """
-    from .extensions import catalog_url, read_source, same_repo, short_url
+    from .extensions import catalog_url, leftover_incoming, read_source, same_repo, short_url
 
     url = catalog_url(stck.config)
     catalog, failure = _read_catalog(stck, url)
@@ -3013,11 +3013,14 @@ def _extensions_list(stck) -> None:
         print(f"  {ORANGE}\u26a0{RESET}  Could not reach the catalog: {failure}")
         if catalog:
             print(f"     {DIM}As fetched on {catalog['fetched']}:{RESET}")
+    outdated = []
     for entry in (catalog or {}).get("extensions", []):
         detail = ""
         if mine := ours.pop(entry["path"], None):
-            detail = ("installed" if mine[1].tree == entry["tree"]
-                      else f"{ORANGE}installed, update available{RESET}")
+            detail = "installed"
+            if mine[1].tree != entry["tree"]:
+                detail = f"{ORANGE}installed, update available{RESET}"
+                outdated.append(mine[0]["id"])
         row(entry["id"], entry["name"], entry["stage"], detail)
     for s, _ in ours.values():
         row(s["id"], s["name"], s["stage"], "installed")
@@ -3031,8 +3034,16 @@ def _extensions_list(stck) -> None:
     if by_hand:
         print(f"\n  {BOLD}Installed by hand{RESET}")
         for s in by_hand:
-            row(s["id"], s["name"], s["stage"], _short_path(s["path"]))
-    print(f"\n  {DIM}Install:{RESET}  stack extensions add <id | git-url>\n")
+            row(s["id"], s["name"], s["stage"], short_path(s["path"]))
+    print()
+    for s, _ in installed:
+        if not runs.is_held(stck.instance_dir, s["id"]) and (leftovers := leftover_incoming(Path(s["path"]))):
+            where = ", ".join(short_path(p) for p in leftovers)
+            print(f"  {ORANGE}\u26a0{RESET}  {s['id']}: leftover files from an earlier update in {where}")
+            print("     Move any files you want to keep back, then remove that folder.")
+    if outdated:
+        print(f"  {DIM}Update:{RESET}   stack extensions update {' '.join(outdated)}")
+    print(f"  {DIM}Install:{RESET}  stack extensions add <id | git-url>\n")
 
 
 def _read_catalog(stck, url: str) -> tuple[dict | None, str | None]:
@@ -3054,11 +3065,11 @@ def _read_catalog(stck, url: str) -> tuple[dict | None, str | None]:
 
 def _extensions_add(stck, args) -> None:
     """Install one extension, from the catalog by id or from any git URL."""
-    from .extensions import FetchFailed, catalog_url, fetch, is_url, same_repo
+    from .extensions import FetchFailed, catalog_url, fetch, is_url, recordable_source, same_repo
 
     catalog = catalog_url(stck.config)
     if is_url(args.source):
-        url, wanted = args.source, args.id
+        url, wanted = recordable_source(args.source), args.id
     elif args.id:
         _refuse("Name one extension: stack extensions add <id>, "
                 "or stack extensions add <git-url> <id>")
@@ -3073,13 +3084,13 @@ def _extensions_add(stck, args) -> None:
         _refuse(f"Could not fetch {url}", [str(e)])
     if installed:
         offer, target = installed
-        print(f"\n  {GREEN}✓{RESET}  {offer.name} installed in {_short_path(target)}")
+        print(f"\n  {GREEN}✓{RESET}  {offer.name} installed in {short_path(target)}")
         # The extension knows its next step: hue pairs with a bridge and has
         # nothing to start. `stack up` is named when it runs something, or
         # when there is no README to say what comes next.
         readme = target / "README.md"
         if readme.is_file():
-            print(f"  Next: read {_short_path(readme)}")
+            print(f"  Next: read {short_path(readme)}")
         if _runs_on_up(target) or not readme.is_file():
             print(f"  Start it with: {TEAL}stack up {offer.id}{RESET}")
         print()
@@ -3097,8 +3108,7 @@ def _install_from(stck, repo, wanted, trusted, yes):
     """Pick, check, warn and copy. The offer and its folder, or None when
     the admin said no; a refusal exits. `trusted` is the catalog: its
     extensions were reviewed, so they install without the warning."""
-    from .extensions import CopyFailed, install
-    from .prompt import confirm
+    from .extensions import CopyFailed, NEEDS_YES, foreign_consent, install
 
     offer = _pick_offer(repo, wanted, trusted)
     if offer is None:
@@ -3107,14 +3117,12 @@ def _install_from(stck, repo, wanted, trusted, yes):
         _refuse(f"{offer.id or repo.url} cannot be installed", problems)
     _refuse_if_taken(stck, offer.id)
 
-    if not trusted:
-        _print_foreign_warning(stck.product_name(), repo, offer)
-        if not yes:
-            if not sys.stdin.isatty():
-                _refuse("Pass --yes to confirm (non-interactive)")
-            if not confirm(f"Install {offer.id}?", default=False):
-                print(f"  {DIM}Nothing installed{RESET}\n")
-                return None
+    consent = trusted or foreign_consent(stck, repo, offer, f"Install {offer.id}?", yes)
+    if consent is None:
+        _refuse(NEEDS_YES)
+    if not consent:
+        print(f"  {DIM}Nothing installed{RESET}\n")
+        return None
     try:
         return offer, install(repo, offer, stck.mounted_extension_dir)
     except CopyFailed as e:
@@ -3163,29 +3171,6 @@ def _refuse_if_taken(stck, sid: str) -> None:
         _refuse(f"{sid} is already installed in {s['path']}")
     if (target := stck.mounted_extension_dir / sid).exists():
         _refuse(f"{target} already exists")
-
-
-def _print_foreign_warning(product: str, repo, offer) -> None:
-    """What an admin needs before running code nobody reviewed: where it
-    is from, which commit, and what of it runs where."""
-    brings = repo.brings(offer)
-    commands = f"stack {offer.id} {', '.join(brings.commands)}" if brings.commands else ""
-    runs = [(label, value) for label, value in (
-        ("containers", ", ".join(brings.containers)),
-        ("host hooks", ", ".join(brings.hooks)),
-        ("migrations", ", ".join(brings.migrations)),
-        ("CLI plugin", commands),
-        ("bot", ", ".join(brings.bots)),
-    ) if value] or [("only files", "no containers, hooks, commands or bot")]
-
-    print(f"\n  {ORANGE}!{RESET} {BOLD}{offer.id} is not from the {product} catalog.{RESET} "
-          f"Nobody at {product}\n    has reviewed this code.\n")
-    print(f"    {'Source':<9}{repo.url}")
-    print(f"    {'Commit':<9}{repo.short}  {repo.date}  \"{repo.subject}\"")
-    for number, (label, value) in enumerate(runs):
-        print(f"    {'Brings' if number == 0 else '':<9}{label:<13}{value}")
-    print("\n    Its hooks and CLI plugin run on this Mac as you, with access to\n"
-          "    the stack's secrets. Install only code you trust.\n")
 
 
 def handle_version(stck, args):
@@ -3259,6 +3244,7 @@ _HELP_COMMANDS = [
         ("update [<tag>]",     "Move the checkout to a release (says what to restart)"),
         ("extensions list",    "What the extension catalog offers and what is installed"),
         ("extensions add <id|url>", "Install an extension from the catalog or a git repo"),
+        ("extensions update [<id>]", "Update installed extensions from their repo"),
         ("app install",        "Build the menu bar app and put it in Applications"),
         ("install",            "Install: dependency checks, core, then the dashboard"),
         ("install --family <file>", "Install from a family file; with --yes it asks nothing"),
@@ -3449,6 +3435,12 @@ def _main():
                    help="Which extension, for a repo that holds several")
     p.add_argument("--yes", action="store_true",
                    help="Install from a repo other than the catalog without asking "
+                        "(the warning is still printed)")
+    p = ext_sub.add_parser("update")
+    p.add_argument("ids", nargs="*", metavar="id",
+                   help="Extensions to update (default: every one installed from a repo)")
+    p.add_argument("--yes", action="store_true",
+                   help="Update from a repo other than the catalog without asking "
                         "(the warning is still printed)")
     p = sub.add_parser("setup"); p.add_argument("stacklet")
     p = sub.add_parser("configure")

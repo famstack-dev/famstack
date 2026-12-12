@@ -12,6 +12,7 @@ import os
 import sys
 import threading
 import time
+from pathlib import Path
 
 
 # ── Color detection ───────────────────────────────────────────────────────────
@@ -87,6 +88,13 @@ def kv(label, value, label_width=12):
 
 def bullet(text):
     out(f"  \u2022 {text}")
+
+
+def short_path(path: Path | str) -> str:
+    """Replace the user's home prefix with `~` for display."""
+    home = str(Path.home())
+    text = str(path)
+    return text.replace(home, "~", 1) if text.startswith(home) else text
 
 
 # ── Status list ───────────────────────────────────────────────────────────────

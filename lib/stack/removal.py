@@ -50,7 +50,7 @@ from pathlib import Path
 
 from . import docker, global_command, run_log, runs
 from .secrets import SecretsUnreadable
-from .prompt import DIM, GREEN, ORANGE, RED, RESET, TEAL
+from .prompt import DIM, GREEN, ORANGE, RED, RESET, TEAL, short_path
 from .snapshot import pending
 
 __all__ = ["handle_destroy", "handle_uninstall"]
@@ -165,12 +165,12 @@ def _leftover_confirmed(args, name: str, data_path: Path) -> bool:
     was given, or the admin typed `destroy` at the question, which names
     the folder and its file count. Without a terminal and without `--yes`
     it refuses: exit 1, nothing deleted."""
-    from .cli import _short_path, print_error
+    from .cli import print_error
 
     files = sum(1 for path in data_path.rglob("*") if path.is_file())
     if not files or getattr(args, "yes", False):
         return True
-    where = _short_path(data_path)
+    where = short_path(data_path)
     count = f"{files} file{'' if files == 1 else 's'}"
     if not sys.stdin.isatty():
         print_error({"error": f"{name} is not set up, but {where} holds {count}. Nothing was deleted.",
@@ -424,16 +424,14 @@ def _secrets_may_go(stck, data: Path | None, set_up: bool, exclude: list[str]) -
 def _keep_secrets(stck, data: Path | None) -> None:
     """Say that the secrets stay, why, where they are, and how to delete
     them with the data later."""
-    from .cli import _short_path
-
     secrets = stck.instance_dir / ".stack" / SECRETS_FILE
     if not secrets.exists():
         return
-    print(f"\n  {ORANGE}Kept the secrets in {_short_path(secrets)}{RESET}")
+    print(f"\n  {ORANGE}Kept the secrets in {short_path(secrets)}{RESET}")
     if data is None:
         print("  No stack.toml names the data folder ([core] data_dir), so no data was deleted.")
     else:
-        print(f"  The data folder {_short_path(data)} does not exist, so no data was deleted.")
+        print(f"  The data folder {short_path(data)} does not exist, so no data was deleted.")
         print("  Is its disk mounted, or was the folder moved?")
     print("  The secrets hold the passwords of the databases in the data folder.")
     print(f"  {DIM}To delete both: 'stack install' with the same data folder, then 'stack uninstall'.{RESET}")
@@ -453,16 +451,14 @@ def _data_deleted(stck, data: Path, exclude: list[str]) -> bool:
     """Ask the data question about `data` and delete it on `delete`. True
     when it is gone, so its secrets may go too; False when it is kept: any
     other answer, a closed terminal or Ctrl+C."""
-    from .cli import _short_path
-
-    display = _short_path(data)
+    display = short_path(data)
     print(f"\n  {RED}Data directory: {display}{RESET}")
     print(f"  {RED}This contains all your photos, messages, documents, etc.{RESET}")
     # Extension stacklets are source code, not data, and they live in
     # the data dir by default. Say so before the wipe, not after.
     for d in stck.extension_dirs:
         if d.exists() and d.is_relative_to(data):
-            print(f"  {RED}It also contains your extension stacklets ({_short_path(d)}).{RESET}")
+            print(f"  {RED}It also contains your extension stacklets ({short_path(d)}).{RESET}")
     print(f"  {RED}This action is irreversible.{RESET}\n")
     if not _typed("delete", "  Type 'delete' to remove all data: ", aborted=""):
         print(f"  {DIM}Data kept at {display}{RESET}")
