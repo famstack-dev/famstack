@@ -60,10 +60,25 @@ first extension dir, when it installs an extension there.
 - `add` writes the copy into `<first extension dir>/.incoming/` first and then
   renames it into place. Discovery does not look into `.incoming`.
 - `add` writes `<id>/.source.toml` with `url`, `path`, `branch`, `commit`
-  and `tree`. `tree` is the git tree of `path` at `commit`.
+  and `tree`. `tree` is the git tree of `path` at `commit`. The `[files]`
+  table records each file and symlink that `add` wrote, with its kind and
+  sha256.
+- `stack extensions update [<id>...]` replaces an installed extension with
+  the newest version of its path on the default branch of its repository.
+  It refuses when the extension is running or when a file in `[files]` is
+  changed or missing.
+- `update` moves each file that is not in `[files]` into the new version,
+  for example `.env`. It never deletes such a file on failure. It writes
+  the new version into `.incoming/` of the same extension dir and swaps
+  the folders atomically with `SIGINT`, `SIGHUP` and `SIGTERM` held back. It starts and stops
+  nothing: run `stack down <id>` first and `stack up <id>` after (plus
+  `stack restart core` when the extension ships a bot).
+- Archive extraction leaves out a root `.env` and replaces a shipped
+  `.source.toml`. It rejects symlinks that escape the extension folder.
 - Discovery reads the folder like any other stacklet folder.
 - `stack extensions` never changes a folder without `.source.toml`. Such a
-  folder was put there by hand.
+  folder was put there by hand. `update` refuses a `.source.toml` without
+  valid `[files]` entries by name.
 - `stack up` of an extension from a repository other than the catalog shows
   the URL of that repository in one line.
 
