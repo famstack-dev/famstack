@@ -20,6 +20,7 @@ import json
 import os
 import re
 import stat
+import tempfile
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -122,9 +123,10 @@ def valid_record_path(path: str) -> bool:
 def _parse_files_table(raw: dict) -> tuple[dict[str, str] | None, str | None]:
     """Validate the optional `[files]` table from parsed TOML.
 
-    Returns `(files, error)`. Missing or empty `[files]` yields `(None, None)`.
-    Malformed entries yield `(None, reason)` so callers can still read origin
-    fields while refusing an unsafe update.
+    Returns `(files, error)`. A missing `[files]` table (written by an older
+    version of `add`) yields `(None, None)` so `update` can rebuild it from the
+    recorded commit. An empty or malformed `[files]` table yields `(None, reason)`
+    so callers still read origin fields while `update` refuses cleanly.
     """
     if "files" not in raw:
         return None, None
@@ -132,7 +134,7 @@ def _parse_files_table(raw: dict) -> tuple[dict[str, str] | None, str | None]:
     if not isinstance(listed, dict):
         return None, "its record has an invalid [files] table"
     if not listed:
-        return None, None
+        return None, "its record lists no files: move the folder away and add it again"
     validated: dict[str, str] = {}
     for path, record in listed.items():
         if not isinstance(path, str) or not valid_record_path(path):
@@ -171,6 +173,22 @@ def read_source(folder: Path) -> Source | None:
         files=files,
         files_error=files_error,
     )
+
+
+def write_source(folder: Path, source: Source) -> None:
+    """Atomically write `source` to `folder/.source.toml` with mode 0644."""
+    tmp_path: Path | None = None
+    try:
+        fd, raw_tmp = tempfile.mkstemp(prefix=f"{SOURCE_FILE}.", dir=folder)
+        tmp_path = Path(raw_tmp)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(source.text())
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, folder / SOURCE_FILE)
+    except OSError as e:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+        raise CopyFailed(f"cannot write {folder / SOURCE_FILE}: {e.strerror}") from None
 
 
 def file_record(path: Path) -> str | None:

@@ -674,24 +674,118 @@ def test_update_of_a_folder_put_there_by_hand_is_refused(stack, extensions):
     assert sorted(os.listdir(by_hand)) == ["stacklet.toml"]
 
 
-def test_a_record_without_its_files_is_refused_by_name_and_still_says_where_it_came_from(
-        stack, extensions, catalog, multi):
-    """Given `.source.toml` written by an older `add` without `[files]`, when `update`
-    runs, then it refuses by name while `list` and `stack up` still show its origin."""
+def strip_files_table(folder: Path) -> None:
+    """Rewrite `folder/.source.toml` without `[files]`, matching an older `add`."""
+    record = folder / ".source.toml"
+    record.write_text(record.read_text().split("\n\n")[0] + "\n")
+
+
+def test_old_record_without_files_updates_and_keeps_local_files(stack, extensions, catalog):
+    """Given `.source.toml` from an older `add` without `[files]`, when `update` runs
+    against an unchanged folder with `.env` and a local file, then it rebuilds `[files]`
+    from the recorded commit, updates the extension, and keeps both local files."""
     stack("extensions", "add", "hue")
-    stack("extensions", "add", multi, "b", "--yes")
-    for sid in ("hue", "b"):
-        record = extensions / sid / ".source.toml"
-        record.write_text(record.read_text().split("[files]")[0])
+    hue = extensions / "hue"
+    strip_files_table(hue)
+    (hue / ".env").write_text("HUE_BRIDGE=10.0.0.9\n")
+    (hue / "local.toml").write_text('room = "kitchen"\n')
     commit(catalog, {"hue/cli/lights.py": LIGHTS}, "feat(hue): switch the lights")
 
     ran = stack("extensions", "update", "hue")
+
+    assert ran.code == 0, everything(ran)
+    assert (hue / "cli" / "lights.py").read_text() == LIGHTS
+    assert (hue / ".env").read_text() == "HUE_BRIDGE=10.0.0.9\n"
+    assert (hue / "local.toml").read_text() == 'room = "kitchen"\n'
+    recorded = source_of(hue)
+    assert recorded["commit"] == git(catalog, "rev-parse", "HEAD")
+    assert "cli/lights.py" in recorded["files"]
+    assert ".env" not in recorded["files"]
+    assert "local.toml" not in recorded["files"]
+
+
+def test_old_record_without_files_refuses_an_edited_shipped_file(stack, extensions, catalog):
+    """Given `.source.toml` without `[files]` and an edited shipped file on disk, when
+    `update` runs, then it rebuilds `[files]` from the recorded commit, refuses naming
+    the edited file, and leaves the folder unchanged."""
+    stack("extensions", "add", "hue")
+    hue = extensions / "hue"
+    strip_files_table(hue)
+    (hue / "cli" / "status.py").write_text("# my own version\n")
+    before = snapshot(hue)
+    commit(catalog, {"hue/cli/lights.py": LIGHTS}, "feat(hue): switch the lights")
+
+    ran = stack("extensions", "update", "hue")
+
+    assert ran.code == 1
+    assert "changed since it was installed" in ran.err
+    assert "cli/status.py" in ran.err
+    assert snapshot(hue) == before
+    assert not (hue / "cli" / "lights.py").exists()
+
+
+def test_old_record_with_missing_commit_refuses_by_commit_and_others_update(
+        stack, extensions, catalog):
+    """Given `.source.toml` without `[files]` whose recorded commit was pruned after a
+    force-push, when `update` runs across two extensions, then the first is refused with
+    its commit named and how to add it again, while the second still updates."""
+    stack("extensions", "add", "hue")
+    stack("extensions", "add", "lamp")
+    hue = extensions / "hue"
+    old_commit = source_of(hue)["commit"]
+    strip_files_table(hue)
+    before_hue = snapshot(hue)
+    # Rewrite the root commit and prune the old one to simulate a force-push.
+    (catalog / "hue" / "cli" / "lights.py").write_text(LIGHTS)
+    (catalog / "lamp" / "README.md").write_text("Plug it in.\n")
+    git(catalog, "add", "-A")
+    git(catalog, "commit", "-q", "--amend", "-m", "feat: rewritten history")
+    git(catalog, "reflog", "expire", "--expire=now", "--all")
+    git(catalog, "gc", "--prune=now", "--quiet")
+
+    ran = stack("extensions", "update")
+
+    assert ran.code == 1
+    assert old_commit in ran.err
+    assert "stack extensions add" in ran.err
+    assert snapshot(hue) == before_hue
+    assert not (hue / "cli" / "lights.py").exists()
+    assert (extensions / "lamp" / "README.md").read_text() == "Plug it in.\n"
+
+
+def test_old_record_already_at_newest_writes_files_table_and_changes_nothing_else(
+        stack, extensions, catalog):
+    """Given `.source.toml` without `[files]` that is already at the newest commit, when
+    `update` runs, then it writes the rebuilt `[files]` table into `.source.toml` and
+    leaves every other file untouched."""
+    stack("extensions", "add", "hue")
+    hue = extensions / "hue"
+    expected_files = source_of(hue)["files"]
+    (hue / ".env").write_text("HUE_BRIDGE=10.0.0.9\n")
+    (hue / "local.toml").write_text('room = "kitchen"\n')
+    strip_files_table(hue)
+    before_others = {k: v for k, v in snapshot(hue).items() if k != ".source.toml"}
+
+    ran = stack("extensions", "update", "hue")
+
+    assert ran.code == 0, everything(ran)
+    assert "up to date" in line_of(ran.out, "hue")
+    assert source_of(hue)["files"] == expected_files
+    after_others = {k: v for k, v in snapshot(hue).items() if k != ".source.toml"}
+    assert after_others == before_others
+
+
+def test_a_record_without_files_still_says_where_it_came_from(stack, extensions, multi):
+    """Given `.source.toml` without `[files]`, when `list` and `stack up` run, then both
+    still identify its origin rather than treating it as installed by hand."""
+    stack("extensions", "add", "hue")
+    stack("extensions", "add", multi, "b", "--yes")
+    strip_files_table(extensions / "hue")
+    strip_files_table(extensions / "b")
+
     listed = stack("extensions", "list")
     up = make_stack(stack.instance).up("b")
 
-    assert ran.code == 1
-    assert "lists no files" in ran.err and "add it again" in ran.err
-    assert not (extensions / "hue" / "cli" / "lights.py").exists()
     assert "by hand" not in listed.out
     assert f"b comes from {multi}, not the stack catalog" in up["warnings"]
 

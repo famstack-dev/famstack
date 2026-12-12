@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path, PurePosixPath
 
-from .source import SOURCE_FILE, STACK_WRITES, CopyFailed, Source
+from .source import SOURCE_FILE, STACK_WRITES, CopyFailed, Source, record_files, valid_record_path
 
 # The catalog: extensions the project reviewed, one per root folder.
 # `[core] extension_catalog` points elsewhere, for a fork or a test.
@@ -52,6 +52,9 @@ _READ_FIRST = ("stacklet.toml", "docker-compose.yml", "bot/bot.toml")
 # Root entries dropped during archive extraction: `.env` is rendered by
 # `stack up`, and `.source.toml` is written by `stack extensions`.
 _STRIPPED_AT_ROOT = frozenset({STACK_WRITES.lower(), SOURCE_FILE.lower()})
+
+# Full SHA-1 or SHA-256 commit hash accepted when fetching a recorded commit.
+_COMMIT_RE = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
 
 
 class FetchFailed(Exception):
@@ -336,6 +339,7 @@ class Fetched:
             self.commit = _git("rev-parse", "--verify", "HEAD", cwd=self.repo)
         except FetchFailed:
             raise FetchFailed(f"{url} has no default branch (empty repository or missing HEAD)") from None
+        self._fetched_commits: set[str] = {self.commit}
         self.branch = _git("rev-parse", "--abbrev-ref", "HEAD", cwd=self.repo)
         short, commit_date, subject = _git(
             "log", "-1", "--format=%h%x00%cs%x00%s", cwd=self.repo,
@@ -410,15 +414,41 @@ class Fetched:
         found.hooks = sorted(set(found.hooks))
         return found
 
-    def archive(self, path: str, into: Path) -> None:
-        """Export the tree at `path` flat into `into`, safely validated."""
+    def archive(self, path: str, into: Path, ref: str = "HEAD") -> None:
+        """Export the tree at `path` of `ref` flat into `into`, safely validated."""
+        if path != "." and not valid_record_path(path):
+            raise CopyFailed(f"invalid extension path: {path!r}")
         tar = self.repo.parent / "extension.tar"
         try:
             _git("archive", "--format=tar", f"--output={tar}",
-                 f"HEAD:{'' if path == '.' else path}", cwd=self.repo)
+                 f"{ref}:{'' if path == '.' else path}", cwd=self.repo)
+            _extract_archive(tar, into)
         except FetchFailed as e:
             raise CopyFailed(str(e)) from None
-        _extract_archive(tar, into)
+        finally:
+            tar.unlink(missing_ok=True)
+
+    def _ensure_commit(self, commit: str) -> None:
+        """Fetch `commit` into this clone once if not already present."""
+        if commit in self._fetched_commits:
+            return
+        if not _COMMIT_RE.fullmatch(commit):
+            raise FetchFailed(f"invalid commit hash {commit!r}")
+        _git("fetch", "--quiet", "--depth", "1", "--filter=blob:none",
+             "origin", commit, cwd=self.repo)
+        _git("rev-parse", "--verify", f"{commit}^{{commit}}", cwd=self.repo)
+        self._fetched_commits.add(commit)
+
+    def files_at(self, commit: str, path: str) -> dict[str, str]:
+        """Rebuild `[files]` for `path` at `commit` using the same archive rules as `add`."""
+        self._ensure_commit(commit)
+        with tempfile.TemporaryDirectory(prefix="stack-rebuild-") as tmp:
+            staging = Path(tmp)
+            self.archive(path, staging, ref=commit)
+            files = record_files(staging)
+        if not files:
+            raise CopyFailed(f"commit {commit} has no files at {path}")
+        return files
 
 
 @contextmanager
