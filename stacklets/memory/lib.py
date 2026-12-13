@@ -1042,7 +1042,8 @@ def ensure_brain_projection_admin(
 
 
 def seed_files(seed_dir: Optional[Path] = None, *,
-               shared_bucket: str = DEFAULT_SHARED_BUCKET) -> dict[str, str]:
+               shared_bucket: str = DEFAULT_SHARED_BUCKET,
+               language: str = "en") -> dict[str, str]:
     """What a new memory starts with: each shipped seed file's path in the
     memory, and its text.
 
@@ -1050,11 +1051,28 @@ def seed_files(seed_dir: Optional[Path] = None, *,
     path it has there. A leading `_shared/` segment is the household's
     bucket: `seeds/_shared/correspondents/README.md` is
     `family/correspondents/README.md`, or under whatever the bucket is named.
+
+    A file named `<name>.<language>.md` is the page `<name>.md` in that
+    language (`index.de.md`). For the household's `language` it takes the
+    page's place; for any other language it is left out, so the family
+    sees its first pages in its own language and the English page stays
+    the default.
     """
     src = (seed_dir or SEEDS_DIR).resolve()
-    return {_resolve_seed_repo_path(path.relative_to(src).as_posix(), shared_bucket):
-            path.read_text(encoding="utf-8")
-            for path in sorted(p for p in src.rglob("*") if p.is_file())}
+    files = {path.relative_to(src).as_posix(): path.read_text(encoding="utf-8")
+             for path in sorted(p for p in src.rglob("*") if p.is_file())}
+    pages = {}
+    for rel, text in files.items():
+        if match := _TRANSLATED_SEED.fullmatch(rel):
+            if match["language"] == language:
+                pages[f"{match['page']}.md"] = text
+        else:
+            pages.setdefault(rel, text)
+    return {_resolve_seed_repo_path(rel, shared_bucket): text for rel, text in pages.items()}
+
+
+# A seed page in another language: `index.de.md` is `index.md` in German.
+_TRANSLATED_SEED = re.compile(r"(?P<page>.+)\.(?P<language>[a-z]{2})\.md")
 
 
 def people_folder(shared_bucket: str = DEFAULT_SHARED_BUCKET) -> str:

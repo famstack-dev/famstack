@@ -147,6 +147,23 @@ class TestSeedFiles:
         assert "ontology.toml" in files
         assert not [path for path in files if path.startswith("_shared/")]
 
+    def test_a_translated_page_replaces_the_page_only_in_its_language(self, seed_dir):
+        (seed_dir / "index.md").write_text("# Family Memory\n")
+        (seed_dir / "index.de.md").write_text("# Familiengedächtnis\n")
+
+        german = seed_files(seed_dir, shared_bucket="simpsons", language="de")
+        english = seed_files(seed_dir, shared_bucket="simpsons", language="en")
+
+        assert german["index.md"] == "# Familiengedächtnis\n"
+        assert english["index.md"] == "# Family Memory\n"
+        assert "index.de.md" not in german and "index.de.md" not in english
+
+    def test_a_german_household_gets_the_shipped_home_page_in_german(self):
+        home = seed_files(shared_bucket="family", language="de")["index.md"]
+
+        assert "title: Familiengedächtnis" in home
+        assert "<!-- begin: generated -->" in home and "<!-- end: generated -->" in home
+
 
 class TestTheAdminsSeeTheMemory:
     """The household's admins are members of the family org's Owners team,
