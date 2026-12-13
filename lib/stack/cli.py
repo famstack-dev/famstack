@@ -399,7 +399,7 @@ Euer Server versteht jetzt Text und beantwortet Fragen. Alles auf eurem Mac.
 
 - **oMLX**: das Sprachmodell, über Metal auf dem Grafikchip
 
-💡 Die anderen Dienste nutzen die KI von selbst: Dokumente werden eingeordnet. Die Sprachfunktionen sind aus. Sprachnachrichten werden also nicht abgetippt, und Antworten werden nicht vorgelesen.""",
+💡 Die anderen Dienste nutzen die KI von selbst: Dokumente werden eingeordnet. Die Sprachfunktionen sind aus. Sprachnachrichten werden also nicht automatisch zu Text transkribiert, und Antworten werden nicht vorgelesen.""",
 
         "ai_speech": """\
 🧠 **Die KI läuft!** Lokal, auf dem Grafikchip eures Macs.
@@ -412,7 +412,7 @@ Euer Server versteht jetzt Text, schreibt Sprachnachrichten mit und spricht. All
 - **Sprache zu Text**: macht aus Sprachnachrichten Text
 - **Text zu Sprache**: liest Antworten vor
 
-💡 Die anderen Dienste nutzen die KI von selbst. Dokumente werden eingeordnet, Sprachnachrichten abgetippt.""",
+💡 Die anderen Dienste nutzen die KI von selbst. Dokumente werden eingeordnet, Sprachnachrichten automatisch zu Text transkribiert.""",
 
         "chatai": """\
 💬 **ChatAI läuft!** Euer privates ChatGPT.

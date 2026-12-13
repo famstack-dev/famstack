@@ -27,6 +27,7 @@ from pathlib import Path
 from ._matrix import MatrixClient
 from ._server import synapse_port, synapse_url
 from stack.own_service import OWN_SERVICE_HOST
+from stack.profile import speech_is_off
 from stack.users import (user_id, get_admin_password, get_user_password, has_account_on,
                          TECH_ADMIN_USERNAME)
 from ._admins import admin_user_ids, ensure_admins, family_room_ids, summary
@@ -281,7 +282,8 @@ def _post_welcome_messages(bot, room_ids, server_name, config=None,
 
     # ── Memories room welcome ────────────────────────────────────────
     if "memories" in room_ids:
-        memories_plain, memories_html = memories(language)
+        speech = not speech_is_off((config or {}).get("stack", {}))
+        memories_plain, memories_html = memories(language, speech=speech)
         ok, detail = bot.send("memories", memories_plain, html=memories_html)
         # Not fatal: the room and the accounts are already built. But a
         # silent failure leaves a new family in an empty room with

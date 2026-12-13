@@ -35,13 +35,16 @@ def server_room(language: str, *, family: str = "") -> tuple[str, str]:
     return plain, html
 
 
-def memories(language: str) -> tuple[str, str]:
-    """The Memories room's welcome, as (plain, html).
+def memories(language: str, *, speech: bool = True) -> tuple[str, str]:
+    """The Memories room's welcome, as (plain, html). `speech` is False when
+    speech is off (`[ai] speech = false`): then the welcome says that voice
+    messages wait for speech, because none is transcribed until it is on.
 
         memories("de")[0].splitlines()[0]   # "Das ist die Erinnerungssammlung eurer Familie."
     """
     w = _MEMORIES["de" if language == "de" else "en"]
-    return w["plain"], w["html"]
+    voice = w["voice_on" if speech else "voice_off"]
+    return w["plain"].format(voice=voice), w["html"].format(voice=voice)
 
 
 # ── The words ─────────────────────────────────────────────────────────────
@@ -86,8 +89,7 @@ _MEMORIES = {
             "Record voice messages with your kids, capture what made today special, "
             "snap a photo at the zoo, keep a holiday diary. "
             "Let the kids talk to their future selves.\n\n"
-            "Voice messages are transcribed, and your memories become a family "
-            "diary you can read back. Nothing leaves your home.\n\n"
+            "{voice} Nothing leaves your home.\n\n"
             "We made it a habit to press record once or twice a week at the dinner table "
             "and capture a couple of moments. What was funny, what was special, "
             "what the kids want to tell their future selves.\n\n"
@@ -98,13 +100,17 @@ _MEMORIES = {
             "<p>Record voice messages with your kids, capture what made today special, "
             "snap a photo at the zoo, keep a holiday diary. "
             "Let the kids talk to their future selves.</p>"
-            "<p>Voice messages are transcribed, and your memories become a "
-            "<b>family diary</b> you can read back. Nothing leaves your home.</p>"
+            "<p>{voice} Nothing leaves your home.</p>"
             "<p>We made it a habit to press record once or twice a week at the dinner table "
             "and capture a couple of moments. What was funny, what was special, "
             "what the kids want to tell their future selves.</p>"
             "<p><em>There's no wrong way to use this. Just start recording.</em></p>"
         ),
+        "voice_on": ("Voice messages are transcribed, and your memories become a family "
+                     "diary you can read back."),
+        "voice_off": ("Your memories become a family diary you can read back. Voice "
+                      "messages wait here until your admin turns speech on, then they "
+                      "are transcribed too."),
     },
     "de": {
         "plain": (
@@ -112,8 +118,7 @@ _MEMORIES = {
             "Nimm mit euren Kindern Sprachnachrichten auf, halte fest, was den Tag besonders "
             "gemacht hat, mach ein Foto im Zoo, führ ein Urlaubstagebuch. "
             "Lass die Kinder mit ihrem späteren Ich sprechen.\n\n"
-            "Sprachnachrichten werden abgetippt, und aus euren Erinnerungen wird ein "
-            "Familientagebuch, in dem ihr später nachlesen könnt. Nichts verlässt euer Zuhause.\n\n"
+            "{voice} Nichts verlässt euer Zuhause.\n\n"
             "Wir haben es uns angewöhnt, ein- oder zweimal pro Woche beim Abendessen auf "
             "Aufnahme zu drücken und ein paar Momente festzuhalten. Was lustig war, was "
             "besonders war, was die Kinder ihrem späteren Ich sagen wollen.\n\n"
@@ -124,13 +129,18 @@ _MEMORIES = {
             "<p>Nimm mit euren Kindern Sprachnachrichten auf, halte fest, was den Tag besonders "
             "gemacht hat, mach ein Foto im Zoo, führ ein Urlaubstagebuch. "
             "Lass die Kinder mit ihrem späteren Ich sprechen.</p>"
-            "<p>Sprachnachrichten werden abgetippt, und aus euren Erinnerungen wird ein "
-            "<b>Familientagebuch</b>, in dem ihr später nachlesen könnt. "
-            "Nichts verlässt euer Zuhause.</p>"
+            "<p>{voice} Nichts verlässt euer Zuhause.</p>"
             "<p>Wir haben es uns angewöhnt, ein- oder zweimal pro Woche beim Abendessen auf "
             "Aufnahme zu drücken und ein paar Momente festzuhalten. Was lustig war, was "
             "besonders war, was die Kinder ihrem späteren Ich sagen wollen.</p>"
             "<p><em>Hier gibt es kein Richtig oder Falsch. Fang einfach an aufzunehmen.</em></p>"
         ),
+        "voice_on": ("Sprachnachrichten werden automatisch zu Text transkribiert, und aus "
+                     "euren Erinnerungen wird ein Familientagebuch, in dem ihr später "
+                     "nachlesen könnt."),
+        "voice_off": ("Aus euren Erinnerungen wird ein Familientagebuch, in dem ihr später "
+                      "nachlesen könnt. Sprachnachrichten bleiben hier liegen, bis euer Admin "
+                      "die Sprachfunktion einschaltet. Dann werden auch sie automatisch zu "
+                      "Text transkribiert."),
     },
 }

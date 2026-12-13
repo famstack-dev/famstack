@@ -12,7 +12,7 @@ snapshot whose refs have not changed since its newest tarball writes
 none. Snapshots run *before*
 the sync so a dump is never newer than the media it references: media
 without a database row is a harmless orphan, a row without its media is
-a broken message. Each engine writes a structured result
+a broken entry. Each engine writes a structured result
 to ``$BACKUP_DATA_DIR/logs/history.jsonl``; the orchestrator reads
 that file, formats a per-target summary, and posts it to the
 ``#famstack`` room as ``stacker-bot``.

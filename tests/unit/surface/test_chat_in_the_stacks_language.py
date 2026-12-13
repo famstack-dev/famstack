@@ -67,11 +67,11 @@ def setup_run(tmp_path, monkeypatch, httpserver):
     against a stand-in Synapse, from a directory that is not the
     instance's; returns the stand-in with what was posted, and the
     instance. `bot_password` is the stacker bot's stored password, None
-    for a first setup that makes one."""
-    def run(language: str, *, bot_password: str | None = "duff"):
+    for a first setup that makes one; `extra` is more of stack.toml."""
+    def run(language: str, *, bot_password: str | None = "duff", extra: str = ""):
         stored = {"core__STACKER_BOT_PASSWORD": bot_password} if bot_password else {}
         instance = write_instance(tmp_path, language=language, secrets=stored,
-                                  core='stack_owner = "Simpson"')
+                                  core='stack_owner = "Simpson"', extra=extra)
         synapse = Synapse(httpserver, server=SERVER, admin_password="donuts")
         stack = make_stack(instance)
         # The command finds Synapse at the manifest's port; the stand-in
@@ -128,6 +128,21 @@ def test_the_server_rooms_welcome_lists_no_commands(setup_run, language, heading
     [welcome] = synapse.posted_to("famstack")[:1]
     assert heading not in welcome and "./stack status" not in welcome
     assert "./stack up docs" in welcome
+
+
+@pytest.mark.parametrize("language, promise, waits", [
+    ("en", "Voice messages are transcribed", "until your admin turns speech on"),
+    ("de", "Sprachnachrichten werden automatisch zu Text transkribiert", "bis euer Admin die Sprachfunktion einschaltet"),
+])
+def test_with_speech_off_the_memories_welcome_says_voice_messages_wait(setup_run, language,
+                                                                       promise, waits):
+    """Given `[ai] speech = false`, when `stack messages setup` runs, then
+    the Memories room's welcome promises no transcription and says that
+    voice messages wait until speech is on."""
+    synapse, _ = setup_run(language, extra="[ai]\nspeech = false\n")
+
+    [welcome] = synapse.posted_to("memories")
+    assert promise not in welcome and waits in welcome
 
 
 def test_setup_stores_the_bots_password_in_the_instance(setup_run, tmp_path):

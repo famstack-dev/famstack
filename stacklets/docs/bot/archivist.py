@@ -344,12 +344,17 @@ class ArchivistBot(MicroBot):
         """Say that a voice message is not read, because speech is off.
 
         The answer comes only where the archivist would capture: not for a
-        bot, not in the memories room, not in another bot's thread, and as
-        the room mode allows. Without it a person thinks the memo was filed.
+        bot, not in another bot's thread, and as the room mode allows.
+        Without it a person thinks the memo was filed. In the memories room
+        a memo says that it waits: the diary keeps it and transcribes it on
+        a later run with speech on. A voice reply in a thread there gets no
+        answer.
         """
         if self.is_bot_user(event.sender):
             return
         if self._diary.is_room(self._room_context(room)):
+            if self.get_thread_root(event) is None:
+                await self._answer(room.room_id, self.t("voice_memo_waits"), event.event_id)
             return
         if not await self._thread_is_ours(room.room_id, event):
             return

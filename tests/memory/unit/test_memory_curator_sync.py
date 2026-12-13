@@ -355,6 +355,25 @@ class TestANewMemory:
         assert sorted(_git(forgejo, "ls-tree", "-r", "--name-only", "main").splitlines()) == \
             ["ontology.toml", "simpsons/correspondents/README.md"]
 
+    async def test_a_new_memory_is_seeded_in_the_households_language(
+            self, forgejo, seeds, tmp_path):
+        """Given a seed page with a German version, when the curator of a
+        German household seeds a new memory, then the page is the German
+        one, at the page's own path, and the German file itself is not
+        in the memory."""
+        from stacklets.memory.bot.curator import Vault
+
+        (seeds / "index.md").write_text("# Family Memory\n")
+        (seeds / "index.de.md").write_text("# Familiengedächtnis\n")
+        _git(forgejo.parent, "init", "-q", "--bare", "-b", "main", forgejo.name)
+        vault = Vault(tmp_path / "vault", seeds=seeds, language="de")
+
+        result = await vault.sync()
+
+        assert result.state == "ok"
+        assert _git(forgejo, "show", "main:index.md") == "# Familiengedächtnis"
+        assert "index.de.md" not in _git(forgejo, "ls-tree", "-r", "--name-only", "main")
+
     def test_asked_through_its_api_the_curator_clones_and_seeds_at_once(
             self, forgejo, seeds, tmp_path):
         """What the install does once it has made the repository: it asks

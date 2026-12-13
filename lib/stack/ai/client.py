@@ -846,7 +846,9 @@ class Transcriber:
             url = url[: -len("/audio/transcriptions")]
         if not url:
             raise LLMUnavailableError(
-                "No whisper endpoint configured. Set up AI with './stack up ai'"
+                "No speech-to-text address (WHISPER_URL): speech is off or the AI "
+                "is not set up. To turn speech on, set 'speech = true' under [ai] "
+                "in stack.toml, then run './stack up ai'"
             )
         # Native whisper-server doesn't authenticate, but the SDK insists
         # on *some* key — same trick as LLM.from_env.

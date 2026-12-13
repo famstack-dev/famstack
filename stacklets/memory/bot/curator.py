@@ -1055,10 +1055,12 @@ class Vault:
     """
 
     def __init__(self, path: Path, *, server_name: str = "",
-                 shared_bucket: str = DEFAULT_SHARED_BUCKET, seeds: Path | None = None):
+                 shared_bucket: str = DEFAULT_SHARED_BUCKET, seeds: Path | None = None,
+                 language: str = "en"):
         self.path = path
-        # What a new memory is given as its first commit (`seed_files`).
-        self.shared_bucket, self.seeds = shared_bucket, seeds
+        # What a new memory is given as its first commit (`seed_files`),
+        # in the household's language.
+        self.shared_bucket, self.seeds, self.language = shared_bucket, seeds, language
         self._env = {**os.environ, "GIT_CONFIG_GLOBAL": "/tmp/curator-gitconfig"}
         # `quotePath = false`: git writes a path that is not ASCII
         # ("Einkauf für Oma.md") as a quoted escape in `ls-files` and `diff`
@@ -1127,7 +1129,8 @@ class Vault:
         try:
             if not self.store.is_new():
                 return
-            seeds = seed_files(self.seeds, shared_bucket=self.shared_bucket)
+            seeds = seed_files(self.seeds, shared_bucket=self.shared_bucket,
+                               language=self.language)
             written = self.store.commit([Put(path, text, base="") for path, text in seeds.items()],
                                         by=MEMORY_BOT, kind="seed", title=SEED_TITLE)
         except StoreError as e:
@@ -1705,7 +1708,7 @@ class Cycle:
         brain_dir = Path(os.environ.get("BRAIN_REPO_DIR", "/data/memory/brain"))
         shared_bucket = os.environ.get("SHARED_BUCKET", "family")
         vault = Vault(vault_dir, server_name=os.environ.get("MATRIX_SERVER_NAME", ""),
-                      shared_bucket=shared_bucket)
+                      shared_bucket=shared_bucket, language=os.environ.get("LANGUAGE", "en"))
         return cls(vault, Brain(brain_dir, vault_dir), brain_dir=brain_dir,
                    shared_bucket=shared_bucket,
                    state_dir=curator_state_dir(),
