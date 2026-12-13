@@ -338,6 +338,8 @@ A topic room can keep several messages as one note. A voice memo there joins the
 
 With speech off, the archivist answers a voice memo once: it cannot read voice messages now, and nothing is filed. Ask the admin to turn speech on.
 
+In the Memories room, a voice memo with speech off waits. The archivist answers each memo with one reply that says so. The memo goes into the diary after the admin turns speech on.
+
 ---
 
 ## Email

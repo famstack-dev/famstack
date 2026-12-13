@@ -3,8 +3,10 @@
 With no transcriber configured (`[ai] speech = false`) a voice message
 cannot be read. The framework gives it to no handler, so a person would
 think it was filed. The room's archivist, the one bot that takes
-captures, says so once and names how to turn speech on. Other bots in
-the room stay silent. With speech on nothing changes.
+captures, says so once and names how to turn speech on. In the
+memories room it says that a memo waits for speech, because the diary
+transcribes it later. Other bots in the room stay silent. With speech on
+nothing changes.
 
 The bots are driven through `_dispatch`, as the bot runner calls them.
 """
@@ -119,12 +121,27 @@ async def test_speech_off_a_voice_reply_in_another_bots_thread_gets_no_answer(tm
 
 
 @pytest.mark.asyncio
-async def test_speech_off_the_memories_room_gets_no_answer(tmp_path):
+async def test_speech_off_a_voice_reply_in_the_memories_room_gets_no_answer(tmp_path):
     bot = _archivist(tmp_path)
     bot._diary.is_room = lambda ctx: True
     await bot._dispatch(ROOM_ID, _voice(thread_root="$diarycard"))
 
     assert bot.sent == []
+
+
+@pytest.mark.asyncio
+async def test_speech_off_a_memo_in_the_memories_room_says_it_waits(tmp_path):
+    """The diary keeps a memo and transcribes it once speech is on, so the
+    answer says it waits instead of "nothing was filed"."""
+    bot = _archivist(tmp_path)
+    bot._diary.is_room = lambda ctx: True
+    await bot._dispatch(ROOM_ID, _voice())
+
+    assert len(bot.sent) == 1
+    room_id, text, reply_to = bot.sent[0]
+    assert room_id == ROOM_ID and reply_to == "$voice1"
+    assert "diary" in text and "speech = true" in text
+    assert "nothing was filed" not in text
 
 
 @pytest.mark.asyncio
