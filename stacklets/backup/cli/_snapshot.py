@@ -511,7 +511,7 @@ def _manifest(
         "note": (
             "Restore the database first, then the media files from the "
             "matching archive. Media without a database row is harmless; "
-            "a database row without its media is a broken message."
+            "a database row without its media is a broken entry."
         ),
     }
 
