@@ -135,10 +135,12 @@ _MEMORIES = {
             "besonders war, was die Kinder ihrem späteren Ich sagen wollen.</p>"
             "<p><em>Hier gibt es kein Richtig oder Falsch. Fang einfach an aufzunehmen.</em></p>"
         ),
-        "voice_on": ("Sprachnachrichten werden abgetippt, und aus euren Erinnerungen wird ein "
-                     "Familientagebuch, in dem ihr später nachlesen könnt."),
+        "voice_on": ("Sprachnachrichten werden automatisch zu Text transkribiert, und aus "
+                     "euren Erinnerungen wird ein Familientagebuch, in dem ihr später "
+                     "nachlesen könnt."),
         "voice_off": ("Aus euren Erinnerungen wird ein Familientagebuch, in dem ihr später "
                       "nachlesen könnt. Sprachnachrichten bleiben hier liegen, bis euer Admin "
-                      "die Sprachfunktion einschaltet. Dann werden auch sie abgetippt."),
+                      "die Sprachfunktion einschaltet. Dann werden auch sie automatisch zu "
+                      "Text transkribiert."),
     },
 }

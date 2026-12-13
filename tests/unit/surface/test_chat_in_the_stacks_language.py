@@ -132,7 +132,7 @@ def test_the_server_rooms_welcome_lists_no_commands(setup_run, language, heading
 
 @pytest.mark.parametrize("language, promise, waits", [
     ("en", "Voice messages are transcribed", "until your admin turns speech on"),
-    ("de", "Sprachnachrichten werden abgetippt", "bis euer Admin die Sprachfunktion einschaltet"),
+    ("de", "Sprachnachrichten werden automatisch zu Text transkribiert", "bis euer Admin die Sprachfunktion einschaltet"),
 ])
 def test_with_speech_off_the_memories_welcome_says_voice_messages_wait(setup_run, language,
                                                                        promise, waits):
