@@ -29,6 +29,7 @@ READS:
 
 SOURCES (answer used a memory card, searched or read):
   end answer with: Sources: [<page title>](<link line from search output, verbatim>)
+  "Sources:" in my answer's language (de -> "Quellen:")
   only pages I read; never shorten|reuse|invent a link; no link line -> title only
   max 3 sources; nothing from the memory -> no Sources line
 
