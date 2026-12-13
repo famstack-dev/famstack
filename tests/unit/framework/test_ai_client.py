@@ -694,8 +694,11 @@ class TestTranscriberFromEnv:
         not silently fall through to api.openai.com (the SDK's default)."""
         monkeypatch.delenv("WHISPER_URL", raising=False)
         monkeypatch.delenv("WHISPER_KEY", raising=False)
-        with pytest.raises(LLMUnavailableError):
+        with pytest.raises(LLMUnavailableError) as raised:
             Transcriber.from_env()
+        # With speech off this is an ordinary setting, so the message names
+        # how to turn speech on, not only that something is missing.
+        assert "speech = true" in str(raised.value)
 
     async def test_the_speech_model_comes_from_the_environment(
             self, httpserver: HTTPServer, monkeypatch):
