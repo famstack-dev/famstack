@@ -11,10 +11,6 @@ läuft auf eurem eigenen Server und gehört ganz euch.
 Mit der **Suche** oben links findet ihr alles. Ihr könnt auch in den
 Ordnern in der Seitenleiste stöbern. Jede Seite zeigt, woher sie kommt.
 
-Eine Seite schreibt oder ändert ihr im Repository **family/memory** in
-Forgejo. Jede Änderung wird als Version gespeichert, die ihr jederzeit
-wieder ansehen könnt.
-
 <!-- begin: generated -->
 ## Euer Familienüberblick
 

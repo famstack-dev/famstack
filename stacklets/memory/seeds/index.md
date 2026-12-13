@@ -11,9 +11,6 @@ entirely yours.
 Use the **search** box at the top left to find anything, or browse the
 folders in the sidebar. Each page links back to where it came from.
 
-To add or edit a page, open the **family/memory** repository in Forgejo.
-Every change is saved as a version you can always look back on.
-
 <!-- begin: generated -->
 ## Your family overview
 
