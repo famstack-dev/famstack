@@ -128,8 +128,10 @@ def test_after_the_rollback_the_stack_names_the_release_of_the_snapshot(updated)
 
     ran = updated.stack("version")
 
-    assert "0.4.0-rc.1" in ran.out
-    assert "rc.2" not in ran.out
+    # The checkout's tag, not the stack's own version: the release this
+    # code ships as can itself be named rc.2.
+    assert "checkout at v0.4.0-rc.1" in ran.out
+    assert "v0.4.0-rc.2" not in ran.out
 
 
 def test_the_snapshot_stays_after_the_rollback(updated):
