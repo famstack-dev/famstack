@@ -82,7 +82,8 @@ def note_reading(result: "CardCorrection", rebuild: "Rebuild", *, words: str, pr
         # 'Lunch on Friday at 1.' (a reply of `rebuild` says "it's at 1")
     """
     said = text_of(rebuild.events)
-    clean, why = _text_after(result.text, rebuild, words=words, prior=prior, said=said)
+    clean, why = _text_after(result.text, rebuild, words=words, prior=prior, said=said,
+                             refused=result.refused)
     items = list(result.changes.action_items)
     classification = {**result.fields, "summary": rebuild.summary, "facts": list(rebuild.facts),
                       "action_items": _todos(items, said) if todos else []}
@@ -99,7 +100,9 @@ def summary_reading(result: "CardCorrection", rebuild: "Rebuild", *, model: str 
     The summary is the card's text. A rewrite replaces it, and each fact
     of the card follows the changed values (`apply.substituted`). The
     photo or the page is not read again, so a correction of one field
-    changes nothing else. The reading has no clean version.
+    changes nothing else. The reading has no clean version. A rewrite
+    that the split correction refused keeps the summary, and the reading
+    gives the reason, so the answer says that the text stays.
 
         summary_reading(result, rebuild, model="qwen").classification["summary"]
         # 'Lisa painted the lighthouse.' (a reply said "Lisa painted it, not Bart")
@@ -107,7 +110,8 @@ def summary_reading(result: "CardCorrection", rebuild: "Rebuild", *, model: str 
     facts = result.changes.fact_changes
     classification = {**result.fields, "summary": result.text or rebuild.summary,
                       "facts": [substituted(f, facts) for f in rebuild.facts], "action_items": []}
-    return Reading(classification, None, "", {"conversation_template": result.template}, model,
+    why = f"{result.refused}; the card keeps the text it shows" if result.refused else ""
+    return Reading(classification, None, why, {"conversation_template": result.template}, model,
                    result.template, unknown=result.unknown, corrected=True)
 
 
@@ -138,7 +142,7 @@ _TODO_WORD = 4
 
 
 def _text_after(text: str | None, rebuild: "Rebuild", *, words: str, prior: str,
-                said: str) -> tuple[str, str]:
+                said: str, refused: str = "") -> tuple[str, str]:
     """A corrected note's clean version, and the reason for a refusal.
 
     The reason is "" when the text is kept. A ``text`` is the model's
@@ -153,10 +157,16 @@ def _text_after(text: str | None, rebuild: "Rebuild", *, words: str, prior: str,
 
     A rewrite that the check refuses also keeps the shown text. The
     reason says so. The note's words alone would lose the edits and every
-    earlier correction.
+    earlier correction. ``refused`` is the reason of the split
+    correction's own check, which compares the rewrite with the shown
+    text (`clean_words.rewrite_problems`); that refusal keeps the shown
+    text in the same way.
 
         _text_after(None, rebuild, ...)   # (rebuild.current, "")
     """
+    if refused:
+        shown = rebuild.current or kept_rebuilt(words, prior, events=said)[0]
+        return shown, f"{refused}; the card keeps the text it shows"
     if text:
         clean, why = kept_rebuilt(words, text, events=said, shown=rebuild.current or prior)
         if why and rebuild.current:

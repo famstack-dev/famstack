@@ -27,6 +27,9 @@ A note with corrections is corrected in three steps
 (`stack.filing.correction.split`). A rewritten text gets a shorter form
 of the same rule (`kept_rebuilt`). Every number and
 name of the words is in it, unless a correction or an edit replaced it.
+Every rewrite of a card's text, also a summary's, is checked against the
+text it started from (`rewrite_problems`): the new values are in it, and
+it lost and added no value that the corrections do not name.
 A rebuild is not refused for its wording (ADR-018 §7).
 
     >>> kept("ok budget max 200, ask Homer", "Budget: at most 200. Ask Homer.")
@@ -194,6 +197,57 @@ def rebuild_problems(words: str, clean: str, *, events: str, shown: str = "") ->
     return [*(f"lost {t}" for t in lost), *(f"added {n}" for n in added)]
 
 
+def rewrite_problems(before: str, after: str, *, facts, said: str) -> list[str]:
+    """What a correction's rewrite of the text `before` did wrong, as `after`.
+
+    ``facts`` are the fact changes the rewrite was asked for (old and new
+    value, `stack.filing.correction.extract.FactChange`). ``said`` is the
+    text of the corrections. Three things are wrong:
+
+    - **missed**: a number or name of a fact's new value is not in
+      `after`, or no number that the corrections give and `before` lacks
+      is. "lamps are 10 dollars, not 5" must give the 10, not the 9 of
+      "9 to 1" elsewhere in the text. Several corrections can change one
+      value in turn ("250", then "300"), so one of their numbers is enough.
+    - **lost**: a number or name of `before` is not in `after`, and no
+      fact's old value and no correction holds it. A summary rewritten
+      to "48 euros." for "48, not 84" loses its date and account. As in
+      `rebuild_problems`, a new value of one kind that the corrections
+      give and `after` holds excuses every lost value of that kind,
+      because the model does not always name the facts it changes
+      ("it was actually on sunday" replaces the "Saturday").
+    - **added**: a number of `after` is in neither `before`, a
+      correction nor a fact's new value.
+
+    `before` is the text the rewrite started from, with the edits people
+    made, so a value they added by hand counts as the card's own.
+
+        >>> from types import SimpleNamespace as Fact
+        >>> rewrite_problems("Lamps are 5 dollars, 9 to 1.", "Lamps are 9 dollars, 9 to 1.",
+        ...                  facts=[Fact(old="5", new="10")], said="10 not 5")
+        ['missed 10']
+        >>> rewrite_problems("Swim on Monday at 4, lane 12.", "Swim on Tuesday.",
+        ...                  facts=[Fact(old="Monday", new="Tuesday")], said="it is tuesday")
+        ['lost 4', 'lost 12']
+    """
+    olds = " ".join(f.old or "" for f in facts)
+    news = " ".join(f.new or "" for f in facts)
+    given = [n for n in dict.fromkeys(_numbers(said)) if not _has(before, n)]
+    gives_number = any(_has(after, n) for n in given)
+    missed = [t for t in dict.fromkeys([*_numbers(news), *_capitalised(news),
+                                        *([] if gives_number else given)])
+              if not _has(after, t)]
+    gives_name = bool(_given_names(before, after, said))
+    lost = [*(n for n in dict.fromkeys(_numbers(before)) if not gives_number
+              and not _has(after, n) and not _has(olds, n) and not _has(said, n)),
+            *(n for n in dict.fromkeys(_names(before)) if not gives_name
+              and not _has(after, n) and not _has(olds, n) and not _has(said, n))]
+    added = [n for n in dict.fromkeys(_numbers(after))
+             if not _has(before, n) and not _has(said, n) and not _has(news, n)]
+    return [*(f"missed {t}" for t in missed), *(f"lost {t}" for t in lost),
+            *(f"added {n}" for n in added)]
+
+
 def below_the_card(clean: str) -> str:
     r"""`clean` with its headings moved so the highest is at level 3.
 
@@ -306,6 +360,11 @@ def _names(text: str) -> list[str]:
         if len(word) > 1 and word[0].isupper() and not _opens_sentence(text, m.start()):
             names.append(word)
     return names
+
+
+def _capitalised(text: str) -> list[str]:
+    """Every capitalised word of `text`, also one that opens it ("Lisa")."""
+    return [m.group() for m in _WORD.finditer(text) if len(m.group()) > 1 and m.group()[0].isupper()]
 
 
 def _given_names(words: str, clean: str, corrections: str) -> list[str]:

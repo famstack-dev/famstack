@@ -14,9 +14,8 @@ import asyncio
 from stack.filing.correction.apply import apply_changes, substituted
 from stack.filing.correction.extract import FactChange, FieldChanges, read_changes
 from stack.cards.events import Correction
-from stack.filing.correction.note import note_reading
-from stack.filing.correction.split import CardCorrection, correct
-from stack.filing.refile import Rebuild
+from stack.filing.correction.document import DocumentCorrection
+from stack.filing.correction.split import correct
 from stack.people import Person
 from tests.model import whole_changes
 
@@ -186,21 +185,90 @@ def test_an_empty_rewrite_gives_none():
     assert run(corrector, DRAWING, "gemalt hat Lisa") is None
 
 
-# ── The note's text check ──
+# ── The rewrite's check ──
 
-def test_a_rewrite_may_keep_the_values_of_the_text_it_starts_from():
-    """Given a voice memo whose words say "nine to one" and whose card
-    says "9 to 1", when a reply fixes the lamps' price, then the rewrite
-    that keeps "9 to 1" is filed: those values are no additions."""
-    words = ("just talked to ned about the garage sale saturday nine to one he lends us "
-             "two tables and lamps are five dollars")
-    shown = "Garage sale on Saturday from 9 to 1. Ned lends us 2 tables, and lamps are 5 dollars."
-    rebuild = Rebuild("Homer", shown, (Correction("homer", "2026-11-14T10:00:00+00:00",
-                                                  "lamps are 10 dollars, not 5"),),
-                      {"title": "Garage sale", "persons": ["homer"]}, current=shown)
-    rewrite = shown.replace("5 dollars", "10 dollars")
-    result = CardCorrection({"title": "Garage sale", "persons": ["homer"]}, (), (), rewrite,
-                            FieldChanges(content_fact_wrong=True,
-                                         fact_changes=(FactChange("5", "10"),)), "t")
-    reading = note_reading(result, rebuild, words=words, prior=shown, todos=False, model=None)
-    assert reading.clean == rewrite
+GARAGE_SALE = {"title": "Garage sale", "persons": ["Homer"], "tags": [],
+               "text": "Garage sale on Saturday from 9 to 1. Lamps are 5 dollars."}
+LAMPS = whole_changes({"content_fact_wrong": True, "fact_changes": [{"old": "5", "new": "10"}]})
+
+
+def test_a_rewrite_keeps_the_values_of_the_text_it_starts_from():
+    """Given a card that says "9 to 1" and lamps at 5 dollars, when Homer
+    says they are 10 and the rewrite keeps "9 to 1", then the rewrite is
+    filed: the card's own values are no additions."""
+    rewrite = "Garage sale on Saturday from 9 to 1. Lamps are 10 dollars."
+    corrected = run(Corrector(LAMPS, {"text": rewrite}), GARAGE_SALE,
+                    "lamps are 10 dollars, not 5", writer="Homer")
+    assert corrected.text == rewrite
+
+
+def test_a_rewrite_that_puts_another_value_of_the_text_in_the_corrected_place_keeps_the_text():
+    """Given the same card, when the rewrite gives the lamps the 9 of
+    "9 to 1" instead of the 10 Homer said, then the card keeps its text
+    and the reason names the missing 10, also when the model named no
+    fact."""
+    rewrite = "Garage sale on Saturday from 9 to 1. Lamps are 9 dollars."
+    no_facts = whole_changes({"content_fact_wrong": True})
+    for changes in (LAMPS, no_facts):
+        corrected = run(Corrector(changes, {"text": rewrite}), GARAGE_SALE,
+                        "lamps are 10 dollars, not 5", writer="Homer")
+        assert corrected.text is None and "missed 10" in corrected.refused
+
+
+def test_a_rewrite_without_named_facts_may_replace_a_value_the_reply_gives():
+    """Given a card that says "Saturday", when Marge writes "it was actually
+    on sunday" and the model names no fact, then the rewrite with "Sunday"
+    is taken: the new value the reply gives replaces the old one."""
+    card = {"title": "Kite flight", "persons": ["Bart"], "tags": [],
+            "text": "The kite flight is on Saturday at the park, and Bart brings the tail."}
+    rewrite = card["text"].replace("Saturday", "Sunday")
+    corrected = run(Corrector(whole_changes({"content_fact_wrong": True}), {"text": rewrite}),
+                    card, "it was actually on sunday")
+    assert corrected.text == rewrite and corrected.refused == ""
+
+
+def test_a_rewrite_that_drops_a_value_a_person_added_by_hand_keeps_the_text():
+    """Given a note whose shown text has hand-edited values (4 pm, lane 12,
+    2 towels), when Marge moves it to Tuesday and the rewrite drops them,
+    then the card keeps its text and the reason names what was lost."""
+    card = {"title": "Swimming", "persons": ["Lisa"], "tags": [],
+            "text": "Swimming on Monday at 4 pm, lane 12, bring 2 towels."}
+    changes = whole_changes({"content_fact_wrong": True,
+                             "fact_changes": [{"old": "Monday", "new": "Tuesday"}]})
+    corrected = run(Corrector(changes, {"text": "Swimming on Tuesday."}), card, "it is tuesday")
+    assert corrected.text is None
+    assert corrected.refused == "lost 4; lost 12; lost 2"
+
+
+def test_a_document_summary_rewritten_to_the_corrected_value_alone_keeps_the_summary():
+    """Given a power bill's summary with its amount, date and account,
+    when Homer says it is 48, not 84, and the rewrite answers "48 euros.",
+    then the document keeps its summary, and its other fields still
+    follow the correction."""
+    summary = "Power bill of 84 euros for March, due on 2026-04-15, account 4711."
+    filed = {"title": "Stromrechnung", "topics": ["strom"], "persons": ["homer"],
+             "date": "2026-03-01", "summary": summary}
+    correction = DocumentCorrection.of(filed, title="scan")
+    changes = whole_changes({"content_fact_wrong": True, "fact_changes": [{"old": "84", "new": "48"}],
+                             "title": "Stromrechnung März"})
+    result = asyncio.run(correction.correct(
+        Corrector(changes, {"text": "48 euros."}),
+        [Correction("homer", "", "der Titel ist Stromrechnung März, es sind 48 Euro, nicht 84")],
+        people=SIMPSONS))
+    after = correction.after(result)
+    assert after["summary"] == summary and result.refused
+    assert after["title"] == "Stromrechnung März"
+
+
+def test_a_photo_summary_rewritten_to_a_name_alone_keeps_the_summary():
+    """Given a photo's summary of Bart's painting of the Springfield
+    lighthouse, when Marge says Lisa painted it and the rewrite answers
+    "Lisa.", then the card keeps its summary; the whole rewrite is taken."""
+    card = {"title": "Leuchtturm", "persons": ["Bart"], "tags": [],
+            "text": "Bart painted the Springfield lighthouse at the shore in 2025."}
+    changes = whole_changes({"content_fact_wrong": True,
+                             "fact_changes": [{"old": "Bart", "new": "Lisa"}]})
+    short = run(Corrector(changes, {"text": "Lisa."}), card, "gemalt hat Lisa", kind="photo")
+    assert short.text is None and "lost Springfield" in short.refused
+    whole = "Lisa painted the Springfield lighthouse at the shore in 2025."
+    assert run(Corrector(changes, {"text": whole}), card, "gemalt hat Lisa", kind="photo").text == whole

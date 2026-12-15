@@ -23,7 +23,12 @@ fields and the text stay. The code holds that too, whatever the model
 answers: when every reply is a question, nothing changes, and step 2
 applies only what the replies name (`apply`). A failed answer writes nothing: when step 1 is
 unreadable, or step 3 is needed and gives no text, `correct` gives None,
-and the caller reports that the correction was not applied. A failed
+and the caller reports that the correction was not applied. A text of
+step 3 that misses a new value, or loses or adds a value that the
+replies do not name, is refused (`clean_words.rewrite_problems`): a
+summary rewritten to "48 euros." for "48, not 84" would lose the rest of
+the card's summary. The card then keeps its text, the fields change as
+the replies name them, and `CardCorrection.refused` says why. A failed
 transport raises to the caller, as for every other model call.
 
 The classifier makes the calls (`correction_changes`, `corrected_text`):
@@ -37,6 +42,7 @@ from dataclasses import dataclass, replace
 from typing import Protocol
 
 from stack.ai.transcripts import fingerprint
+from stack.filing.clean_words import rewrite_problems
 from stack.filing.correction.apply import apply_changes, named_facts
 from stack.filing.correction.changes import Corrected
 from stack.filing.correction.extract import FieldChanges, extract_messages, read_changes
@@ -62,7 +68,9 @@ class CardCorrection:
     is the card's new text when a fact in it was wrong, else None: the
     text stays. ``changes`` is what step 1 answered, for the to-dos and
     the fact values. ``template`` names the prompts that made it, for the
-    card's sidecar.
+    card's sidecar. ``refused`` says why the rewrite was not taken
+    (`clean_words.rewrite_problems`), else it is "": the text then stays,
+    and the fields change as the replies name them.
 
         CardCorrection({"title": "BBQ", "persons": ["Lisa"]}, ("persons",), (), None,
                        FieldChanges(persons_add=("Lisa",)), "3f9a01c2")
@@ -74,6 +82,7 @@ class CardCorrection:
     text: str | None
     changes: FieldChanges
     template: str
+    refused: str = ""
 
 
 async def correct(corrector: Corrector, card: Mapping, corrections: Sequence[str], *,
@@ -110,7 +119,7 @@ async def correct(corrector: Corrector, card: Mapping, corrections: Sequence[str
     corrected: Corrected = apply_changes(fields, changes, said=said, people=people,
                                          tag_names=tag_names,
                                          writers=[r[0] for r in replies if len(r) == 2])
-    text = None
+    text, refused = None, ""
     prompts = [asked[0]["content"]]
     shown = str(card.get("text") or "")
     if changes.content_fact_wrong and shown.strip():
@@ -119,5 +128,7 @@ async def correct(corrector: Corrector, card: Mapping, corrections: Sequence[str
         if not text:
             return None
         prompts.append(rewrite[0]["content"])
+        if problems := rewrite_problems(shown, text, facts=changes.fact_changes, said=said):
+            text, refused = None, "; ".join(problems)
     return CardCorrection(corrected.fields, corrected.changed, corrected.unknown, text,
-                          changes, fingerprint(*prompts))
+                          changes, fingerprint(*prompts), refused)
