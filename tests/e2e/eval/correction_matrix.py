@@ -14,9 +14,9 @@ in `stack.filing.correction.split` (extract, apply, rewrite):
 3. `summary` (`photo_note`, `bookmark`): `CaptureReader.read` with a
    `Rebuild`, on the card's summary.
 
-After the reading, the harness applies what `stack.filing.file.file` does
-with a corrected reading: the people are mapped to the known people's
-names, and the reading's date is the card's date.
+After the reading, the harness places the people and the date of the
+corrected reading by the rules that `stack.filing.file.file` files it by
+(`corrected_people`, `corrected_date`).
 
 Opt-in and report-only, like the rest of `tests/e2e/eval/`: not a pytest module
 and nothing collects it.
@@ -55,6 +55,7 @@ from openai import AsyncOpenAI
 
 from stack.cards.events import Correction
 from stack.filing.correction.document import DocumentCorrection
+from stack.filing.file import corrected_date, corrected_people
 from stack.filing.people import People
 from stack.filing.refile import Rebuild
 from stack.people import Person
@@ -76,7 +77,7 @@ SIMPSONS = [Person("homer", "Homer Simpson"), Person("marge", "Marge Simpson"),
             Person("bart", "Bart Simpson"), Person("lisa", "Lisa Simpson")]
 
 # Known Simpson family members as `stack.filing.people.People` resolves them
-# inside `stack.filing.file._place_people`.
+# for `stack.filing.file.corrected_people`.
 SIMPSON_PEOPLE = People({
     name.lower(): person.first_name
     for person in SIMPSONS
@@ -202,7 +203,7 @@ async def _run_document(endpoint: MatrixEndpoint, case: MatrixCase) -> tuple[Act
         tags=tuple(after.get("topics") or ()),
         text=str(after.get("summary") or ""),
     )
-    return got, {"changes": result.changes, "text": result.text}
+    return got, {"changes": result.changes, "text": result.text, "refused": result.refused}
 
 
 async def _run_capture(endpoint: MatrixEndpoint, case: MatrixCase) -> tuple[ActualCard, object]:
@@ -238,8 +239,8 @@ async def _run_capture(endpoint: MatrixEndpoint, case: MatrixCase) -> tuple[Actu
     text = (reading.clean or case.filed.clean) if note else str(classification.get("summary") or "")
     got = ActualCard(
         title=str(classification.get("title") or case.filed.title),
-        persons=tuple(SIMPSON_PEOPLE.place(classification.get("persons")).names),
-        date=str(classification.get("date") or case.filed.date),
+        persons=tuple(corrected_people(classification, SIMPSON_PEOPLE).names),
+        date=corrected_date(classification, filed_on=case.filed.date),
         tags=tuple(str(t) for t in classification.get("tags") or ()),
         text=text,
     )

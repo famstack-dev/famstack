@@ -57,13 +57,13 @@ from .capture import Capture, Refile, original_of
 from .identity import OnFile
 from .card_tags import tag_list, with_chosen_topics, with_room_topic
 from .cards import code_commit
-from .people import People
+from .people import People, Placed
 from .policy import Policy
 from .topic_list import topics_to_choose
 from .vocabulary import Vocabulary
 from .write import Filed, NotFiled
 
-__all__ = ["Filing", "Directory", "Reader", "Reading", "Writer", "file"]
+__all__ = ["Filing", "Directory", "Reader", "Reading", "Writer", "file", "corrected_people", "corrected_date"]
 
 
 # ── The ports ─────────────────────────────────────────────────────────
@@ -249,8 +249,8 @@ async def file(capture: Capture, policy: Policy, *, reader: Reader, writer: Writ
         classification["tags"] = refile.own_tags.restored(tag_list(classification))
     tags = tag_list(classification)
     # A correction may name a new date; the card's date is its capture day.
-    corrected_on = str(classification.get("date") or "") if reading.corrected else ""
-    captured_at = corrected_on or capture.captured_at or clock.today().isoformat()
+    filed_on = capture.captured_at or clock.today().isoformat()
+    captured_at = corrected_date(classification, filed_on=filed_on) if reading.corrected else filed_on
 
     async def write(entity: str, tags: list[str]) -> Filed | NotFiled:
         return await _write(capture, policy, writer, refile, reading, classification,
@@ -303,6 +303,30 @@ def _vocabularies(capture: Capture, policy: Policy, directory: Directory | None,
     return directory.vocabulary(folder), directory.vocabulary(folder, read_in=policy.read_in)
 
 
+# A corrected reading is filed by these two rules. A benchmark of
+# corrections calls them too, so it scores the card that `file` writes.
+
+
+def corrected_people(classification: dict, known: People) -> Placed:
+    """The people of a corrected reading: the correction decided them, so
+    they are only mapped to the names of the ``known`` people. No word of
+    the card adds a person, and no person comes back by default.
+
+        corrected_people({"persons": ["homer", "Apu"]}, known)
+        # Placed(names=['Homer'], unplaced=['Apu'])
+    """
+    return known.place(classification.get("persons"))
+
+
+def corrected_date(classification: dict, *, filed_on: str) -> str:
+    """The date of a corrected card: the one the correction names, else
+    ``filed_on``, the card's capture day.
+
+        corrected_date({"date": None}, filed_on="2026-03-01")   # '2026-03-01'
+    """
+    return str(classification.get("date") or "") or filed_on
+
+
 def _place_people(capture: Capture, classification: dict, directory: Directory | None,
                   refile: Refile | None = None, *, said: str = "",
                   corrected: bool = False) -> list[str]:
@@ -323,7 +347,7 @@ def _place_people(capture: Capture, classification: dict, directory: Directory |
         return []
     known = directory.known_people() if directory else People()
     if corrected:
-        placed = known.place(classification.get("persons"))
+        placed = corrected_people(classification, known)
         classification["persons"] = placed.names
         return placed.unplaced
     if refile and refile.people and not classification.get("persons"):
