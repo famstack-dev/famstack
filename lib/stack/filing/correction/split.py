@@ -18,18 +18,23 @@ replies ──► 1 extract ──► FieldChanges ──► 2 apply ──► f
 3. `rewrite`: only when a fact in the card's text is wrong, the model
    writes the text again with that fact fixed.
 
-A question or a reply that confirms the card names no change, so the
-fields and the text stay. The code holds that too, whatever the model
-answers: when every reply is a question, nothing changes, and step 2
-applies only what the replies name (`apply`). A failed answer writes nothing: when step 1 is
-unreadable, or step 3 is needed and gives no text, `correct` gives None,
-and the caller reports that the correction was not applied. A text of
-step 3 that misses a new value, or loses or adds a value that the
-replies do not name, is refused (`clean_words.rewrite_problems`): a
-summary rewritten to "48 euros." for "48, not 84" would lose the rest of
-the card's summary. The card then keeps its text, the fields change as
-the replies name them, and `CardCorrection.refused` says why. A failed
-transport raises to the caller, as for every other model call.
+A question or a reply that confirms the card names no change. The
+fields and the text stay. The code holds that whatever the model
+answers. When every reply is a question, nothing changes. Step 2
+applies only what the replies name (`apply`).
+
+A failed answer writes nothing. When step 1 is unreadable, `correct`
+gives None. It also gives None when step 3 is needed and gives no text.
+The caller then reports that the correction was not applied.
+
+The code refuses a text of step 3 that misses a new value
+(`clean_words.rewrite_problems`). It also refuses a text that loses or
+adds a value that the replies do not name. For example, a summary
+rewritten to "48 euros." for "48, not 84" loses the rest of the summary.
+
+The card then keeps its text. The fields change as the replies name
+them. `CardCorrection.refused` gives the reason. A failed transport
+raises to the caller, as for every other model call.
 
 The classifier makes the calls (`correction_changes`, `corrected_text`):
 each returns the model's JSON object, or `{}` when the model wrote none.
@@ -53,7 +58,7 @@ __all__ = ["CardCorrection", "Corrector", "correct"]
 
 
 class Corrector(Protocol):
-    """The two model calls of a correction; the archivist's classifier is one."""
+    """The two model calls of a correction. The archivist's classifier is one."""
 
     async def correction_changes(self, messages: list[dict[str, str]]) -> dict: ...
 
@@ -91,16 +96,17 @@ async def correct(corrector: Corrector, card: Mapping, corrections: Sequence[str
                   kind: str = "note", language: str = "",
                   current_list: str | None = None,
                   shown: Mapping | None = None) -> CardCorrection | None:
-    """`card` after `corrections`; None when the model's answer is unreadable.
+    """`card` after `corrections`, or None when the model's answer is unreadable.
 
     ``card`` holds ``title``, ``tags``, ``persons``, ``date`` and
     ``text``, as the room of the correction may see them. ``corrections``
     are the replies with their writer (`Correction.message`), and
     ``said`` their words alone (`stack.cards.events.text_of`). ``people``
-    are the person files; the model may pick only their first names.
+    are the person files. The model may pick only their first names.
+
     ``tag_names``, ``kind``, ``language`` and ``current_list`` are as in
     `extract` and `rewrite`. ``shown`` is the card as the model sees it,
-    when its tags have names other than their ids; the changes apply to
+    when its tags have names other than their ids. The changes apply to
     ``card``.
     """
     asked = extract_messages(shown or card, corrections, household=[p.first_name for p in people],
