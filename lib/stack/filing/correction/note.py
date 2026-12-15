@@ -71,11 +71,12 @@ def note_reading(result: "CardCorrection", rebuild: "Rebuild", *, words: str, pr
 
     The text is checked (`_text_after`). A to-do is kept only when a
     correction names it (`_todos`). The reading is marked as corrected,
-    so the filing core keeps its people and date as they are.
+    because the filing core must keep its people and date as they are.
 
     A card of a group with a photo or a file keeps the summary and facts
-    that follow its clean version, and the template that made them
-    (`Rebuild.summary_template`): a correction is about the person's words.
+    that follow its clean version. It also keeps the template that made
+    them (`Rebuild.summary_template`), because a correction is about the
+    person's words.
 
         note_reading(result, rebuild, words="lunch fri at 12", prior="Lunch on Friday at 12.",
                      todos=False, model="qwen").clean
@@ -99,10 +100,11 @@ def summary_reading(result: "CardCorrection", rebuild: "Rebuild", *, model: str 
 
     The summary is the card's text. A rewrite replaces it, and each fact
     of the card follows the changed values (`apply.substituted`). The
-    photo or the page is not read again, so a correction of one field
-    changes nothing else. The reading has no clean version. A rewrite
-    that the split correction refused keeps the summary, and the reading
-    gives the reason, so the answer says that the text stays.
+    photo or the page is not read again, because a correction of one
+    field must change nothing else. The reading has no clean version. A
+    rewrite that the split correction refused keeps the summary. The
+    reading gives the reason, and the answer then says that the text
+    stays.
 
         summary_reading(result, rebuild, model="qwen").classification["summary"]
         # 'Lisa painted the lighthouse.' (a reply said "Lisa painted it, not Bart")

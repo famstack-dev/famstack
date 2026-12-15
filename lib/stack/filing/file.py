@@ -85,9 +85,11 @@ class Reading:
     such as a clean note's summary. The core finds the people of the note in
     it. ``unknown`` names the people that a correction asked to add and that
     the person files do not hold. They are not on the card, and the reply
-    names them. ``corrected`` says the answer is a correction's: its
-    people and date are the card's after the correction, exactly as they
-    are, because a correction changes only the fields it names.
+    names them.
+
+    ``corrected`` says the answer is a correction's. Its people and date
+    are then the card's, exactly as they are. A correction changes only
+    the fields it names.
 
         Reading({"title": "Grill charcoal", "tags": ["grill"]}, model="qwen3")
     """
@@ -248,7 +250,7 @@ async def file(capture: Capture, policy: Policy, *, reader: Reader, writer: Writ
     if refile and refile.own_tags is not None:
         classification["tags"] = refile.own_tags.restored(tag_list(classification))
     tags = tag_list(classification)
-    # A correction may name a new date; the card's date is its capture day.
+    # A correction may name a new date. Otherwise the card's date is its capture day.
     filed_on = capture.captured_at or clock.today().isoformat()
     captured_at = corrected_date(classification, filed_on=filed_on) if reading.corrected else filed_on
 
@@ -304,12 +306,15 @@ def _vocabularies(capture: Capture, policy: Policy, directory: Directory | None,
 
 
 # A corrected reading is filed by these two rules. A benchmark of
-# corrections calls them too, so it scores the card that `file` writes.
+# corrections calls them too, because it must score the card that `file`
+# writes.
 
 
 def corrected_people(classification: dict, known: People) -> Placed:
-    """The people of a corrected reading: the correction decided them, so
-    they are only mapped to the names of the ``known`` people. No word of
+    """The people of a corrected reading, mapped to the ``known`` people.
+
+    They are only mapped to the names of the known people, because the
+    correction decided them. No word of
     the card adds a person, and no person comes back by default.
 
         corrected_people({"persons": ["homer", "Apu"]}, known)

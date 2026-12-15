@@ -27,9 +27,11 @@ A note with corrections is corrected in three steps
 (`stack.filing.correction.split`). A rewritten text gets a shorter form
 of the same rule (`kept_rebuilt`). Every number and
 name of the words is in it, unless a correction or an edit replaced it.
-Every rewrite of a card's text, also a summary's, is checked against the
-text it started from (`rewrite_problems`): the new values are in it, and
-it lost and added no value that the corrections do not name.
+
+Every rewrite of a card's text is checked against the text it started
+from (`rewrite_problems`). A summary is a text too. The new values must
+be in the rewrite. It must lose and add no value that the corrections do
+not name.
 A rebuild is not refused for its wording (ADR-018 §7).
 
     >>> kept("ok budget max 200, ask Homer", "Budget: at most 200. Ask Homer.")
@@ -40,8 +42,8 @@ A rebuild is not refused for its wording (ADR-018 §7).
     ...      corrections="Marge: budget is 250 now")
     ('Budget: at most 250. Ask Homer.', '')
 
-A pasted text keeps the headings it had (`below_the_card` moves them to
-level 3 and lower, where no reader of the card takes them for its own). A
+A pasted text keeps the headings it had. `below_the_card` moves them to
+level 3 and lower, where no reader takes them for the card's own. A
 heading the text did not have is refused.
 
 The module holds pure functions and has no I/O.
@@ -182,9 +184,9 @@ def rebuild_problems(words: str, clean: str, *, events: str, shown: str = "") ->
     gives is therefore not required, and one new value excuses every lost
     value of its kind. A number of the clean version that neither the
     words, the events nor the ``shown`` text hold is added. The shown
-    text is the text that a rewrite started from: it was filed or
-    accepted already, so its values ("9 to 1" for "nine to one") are no
-    additions. It excuses no lost value.
+    text is the text that a rewrite started from. Its values ("9 to 1"
+    for "nine to one") are no additions, because the card was filed or
+    accepted with them. It excuses no lost value.
     """
     gives_number = any(_has(clean, n) and not _has(words, n) for n in _numbers(events))
     gives_name = bool(_given_names(words, clean, events))
@@ -207,20 +209,21 @@ def rewrite_problems(before: str, after: str, *, facts, said: str) -> list[str]:
     - **missed**: a number or name of a fact's new value is not in
       `after`, or no number that the corrections give and `before` lacks
       is. "lamps are 10 dollars, not 5" must give the 10, not the 9 of
-      "9 to 1" elsewhere in the text. Several corrections can change one
-      value in turn ("250", then "300"), so one of their numbers is enough.
+      "9 to 1" elsewhere in the text. One of the corrections' numbers is
+      enough, because several corrections can change one value in turn
+      ("250", then "300").
     - **lost**: a number or name of `before` is not in `after`, and no
       fact's old value and no correction holds it. A summary rewritten
-      to "48 euros." for "48, not 84" loses its date and account. As in
-      `rebuild_problems`, a new value of one kind that the corrections
-      give and `after` holds excuses every lost value of that kind,
-      because the model does not always name the facts it changes
-      ("it was actually on sunday" replaces the "Saturday").
+      to "48 euros." for "48, not 84" loses its date and account. A new
+      value that the corrections give and `after` holds excuses every
+      lost value of its kind, as in `rebuild_problems`. The reason is
+      that the model does not always name the facts it changes ("it was
+      actually on sunday" replaces the "Saturday").
     - **added**: a number of `after` is in neither `before`, a
       correction nor a fact's new value.
 
-    `before` is the text the rewrite started from, with the edits people
-    made, so a value they added by hand counts as the card's own.
+    `before` is the text the rewrite started from. It holds the edits
+    that people made, because a value added by hand is the card's own.
 
         >>> from types import SimpleNamespace as Fact
         >>> rewrite_problems("Lamps are 5 dollars, 9 to 1.", "Lamps are 9 dollars, 9 to 1.",
