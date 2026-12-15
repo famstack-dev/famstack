@@ -396,6 +396,32 @@ def test_search_sends_no_backend_flag(vault_tools):
     assert "--backend" not in argv
 
 
+def test_a_search_with_only_keyword_sets_runs_each_set(vault_tools):
+    """The schema offers `queries` without `query`, so a model sends it alone.
+
+    Each keyword set runs as its own search. Before, the call failed on the
+    missing `query` argument and the model lost a round to retrying it.
+    """
+    argv = argv_of(vault_tools["memory_search"],
+                   queries=["Versicherung Auto", "Zahnarzt Lisa"])
+
+    patterns = [argv[i + 3] for i, arg in enumerate(argv) if arg == "stack"]
+    assert patterns == ["Versicherung|Auto", "Zahnarzt|Lisa"]
+
+
+def test_a_search_with_no_keywords_says_what_to_send(vault_tools):
+    """A call with neither `query` nor `queries` runs no search.
+
+    The model gets an error that names both parameters, so its next call
+    can carry keywords instead of repeating the empty one.
+    """
+    answer = asyncio.run(vault_tools["memory_search"]().execute(queries=[" "]))
+
+    assert answer.startswith("Error:")
+    assert "`query`" in answer and "`queries`" in answer
+    assert argv_of(vault_tools["memory_search"]) == []
+
+
 REFUSED = (b"  \xe2\x9c\x97  Partyliste still has 2 open items: Luftballons; Girlanden. "
            b"Delete it with them: add --yes\n")
 
