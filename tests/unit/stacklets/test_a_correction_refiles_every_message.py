@@ -481,6 +481,28 @@ async def test_an_answer_says_the_text_stayed_when_the_check_refused_the_rewrite
     assert "nothing changed" not in answer
 
 
+async def test_a_photo_summary_rewritten_to_the_corrected_value_alone_keeps_the_summary(
+        tmp_path, memory, httpserver):
+    """Given Marge's photo filed with a summary that holds a price and a place, when she corrects
+    the price and the model rewrites the summary to the new price alone, then the card keeps its
+    summary, and the answer says that the text stays as it was."""
+    summary = "Bart's tent for 4 people, bought in Springfield for 120 dollars."
+    model = ModelAnswers({"title": "Tent", "tags": [], "persons": [], "summary": summary}, FILED)
+    chat = ChatRoom(tmp_path, memory, httpserver, model)
+    try:
+        await chat.sends_file(MARGE, PIXEL, "tent.png", msgtype="m.image", mimetype="image/png",
+                              caption="", event_id="$tent")
+        path = chat.envelope(chat.notices()[-1])["data"]["vault_path"]
+        model.corrections.append({"clean": "150 dollars."})
+
+        await chat.says(MARGE, "It was 150 dollars, not 120", event_id="$fix", thread="$tent")
+
+        assert summary in memory.text(path)
+        assert "stays as it was" in chat.notices()[-1].body
+    finally:
+        await chat.close()
+
+
 async def test_a_reply_to_a_photo_note_filed_without_a_summary_reads_the_photo_again(
         tmp_path, memory, httpserver):
     """Given Marge's photo without a caption, filed while the model gave no summary, when she replies in its thread,
