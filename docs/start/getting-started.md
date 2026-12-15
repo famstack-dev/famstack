@@ -17,23 +17,25 @@ This page shows only the usual way.
 
 > ⚠️ **Install famstack only on a Mac in your home network.** famstack uses plain HTTP and trusts your home network.
 > Never install it on a server that the internet can reach.
-> For access from outside the house, use a VPN, for example Tailscale.
+> For access from outside the house, use a VPN, for example [Tailscale](https://famstack.dev/guides/tailscale-family-vpn-mac-home-server/).
 
 ## What do you need?
 
 | You need | Why |
 |---|---|
-| A Mac with Apple Silicon (M1 or later) | famstack runs only on Apple Silicon. |
+| A Mac with Apple Silicon (M1 or later) | famstack runs only on Apple Silicon. See [Which Mac?](https://famstack.dev/guides/prepare-your-mac-as-a-home-server/#which-mac). |
 | 16 GB of memory, 32 GB for the best AI answers | The local AI uses most of the memory. See [Hardware](../admin-guide.md#hardware). |
 | Free disk for the AI and your photos | The Docker images need 5 to 8 GB and the AI models up to 25 GB. See [A note on disk](../admin-guide.md#a-note-on-disk). |
 | The Mac on power, in your home network | The family's phones connect to the Mac in the home network. |
 | A phone with Element X | Element X is the free chat app for iPhone and Android. |
 
 Keep the Mac awake, because a sleeping Mac runs nothing.
-See [Keep the Mac awake](../admin-guide.md#keep-the-mac-awake).
+See [Keep the Mac awake](../admin-guide.md#keep-the-mac-awake) and the [energy settings](https://famstack.dev/guides/prepare-your-mac-as-a-home-server/#energy-and-sleep).
 
 Give the Mac a fixed address in your router, because the phones use this address.
-See [Before you start](../admin-guide.md#before-you-start-stable-iplan-address).
+See [Before you start](../admin-guide.md#before-you-start-stable-iplan-address) and [Static IP](https://famstack.dev/guides/prepare-your-mac-as-a-home-server/#static-ip).
+
+The guide [Set up your Mac as a home server](https://famstack.dev/guides/prepare-your-mac-as-a-home-server/) explains the other server settings: Ethernet, restarts after a power failure and backups.
 
 ## How do I prepare the Mac?
 
@@ -176,6 +178,7 @@ The installer asks where this AI runs:
 Press Enter for oMLX.
 You can change the choice later on the setup page.
 See [AI](../admin-guide.md#ai-ai).
+To learn what a local AI does on a Mac, read [How local LLMs work on your Mac](https://famstack.dev/guides/how-local-llms-work-on-mac/).
 
 ## What does the terminal show at the end?
 
@@ -367,3 +370,7 @@ For help, ask in [Discord](https://discord.gg/hfutdmmfBe) or open an issue on [G
 - Send the [User Guide](../user-guide.md) to your family. It says what to type in the chat.
 - Read [Documents](../use/documents.md) to see how famstack files a letter.
 - Read the [Admin Guide](../admin-guide.md) for backups, updates and each service.
+- Plan your backups with the [backup strategy for a Mac home server](https://famstack.dev/guides/backup-strategy-mac-home-server/).
+- Move your old photos into Photos with [How to migrate your photo library to Immich](https://famstack.dev/guides/migrate-photo-library-to-immich/).
+- Share photos in the family with [Immich for families](https://famstack.dev/guides/immich-family-sharing-setup/).
+- Reach famstack from outside the house with [Tailscale](https://famstack.dev/guides/tailscale-family-vpn-mac-home-server/).
