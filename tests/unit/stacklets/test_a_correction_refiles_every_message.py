@@ -479,3 +479,27 @@ async def test_an_answer_says_the_text_stayed_when_the_check_refused_the_rewrite
     answer = room.notices()[-1].body
     assert "stays as it was" in answer
     assert "nothing changed" not in answer
+
+
+async def test_a_reply_to_a_photo_note_filed_without_a_summary_reads_the_photo_again(
+        tmp_path, memory, httpserver):
+    """Given Marge's photo without a caption, filed while the model gave no summary, when she replies in its thread,
+    then the photo is read again with her reply as a hint, and the card shows the summary of that
+    reading: a card with no summary has no text to correct in place."""
+    model = ModelAnswers({"title": "Photo", "tags": [], "persons": [], "summary": ""}, FILED)
+    chat = ChatRoom(tmp_path, memory, httpserver, model)
+    try:
+        await chat.sends_file(MARGE, PIXEL, "tent.png", msgtype="m.image", mimetype="image/png",
+                              caption="", event_id="$tent")
+        path = chat.envelope(chat.notices()[-1])["data"]["vault_path"]
+        assert "Charcoal and propane." not in memory.text(path)
+        asked = len(model.calls)
+
+        await chat.says(MARGE, "It is the grill, not a tent", event_id="$fix", thread="$tent")
+
+        [again] = model.calls[asked:]
+        assert again["images"], "the photo is read again"
+        assert "It is the grill, not a tent" in again["user_hint"]
+        assert "Charcoal and propane." in memory.text(path)
+    finally:
+        await chat.close()

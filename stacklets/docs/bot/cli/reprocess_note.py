@@ -209,6 +209,8 @@ async def run(paperless: PaperlessAPI, classifier: Classifier, argv: list[str]) 
         # The host's `--apply` writes only the card and puts nothing on a topic's
         # list. The model is therefore not asked for to-dos.
         todos=False,
+        # A refile under today's rules reads a note's photos again.
+        reread=True,
     )
     if not model.answered or preview.entry is None:
         err(f"No proposal for {path}: the model gave no answer ({outcome.status}).")

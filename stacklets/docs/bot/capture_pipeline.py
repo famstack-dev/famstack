@@ -715,6 +715,7 @@ class CapturePipeline:
         added: "Sequence[Source]" = (),
         requested_by: str = "",
         todos: bool = True,
+        reread: bool = False,
     ) -> CaptureOutcome:
         """Classify a filed capture again, with a person's correction.
 
@@ -738,7 +739,9 @@ class CapturePipeline:
         ``capture_text``. None shows the card's topics, which the command line
         uses. ``todos`` asks the model for the new to-dos of a corrected note's
         list. The preview of the command line passes False, because nothing
-        merges them there.
+        merges them there. ``reread`` reads a note's photos again instead of
+        correcting its summary in place (`stack.filing.refile.refiling_of`).
+        The command line passes True, because it refiles under today's rules.
 
         A bookmark works as ``DocumentPipeline.reprocess`` does. The model reads
         the earlier summary again, with the replies as ``user_hint``. The page is
@@ -787,7 +790,8 @@ class CapturePipeline:
             return await self._reprocess_note(
                 note, meta=meta, sender_mxid=sender_mxid, chat=chat, added=[*added, reply],
                 initial_classification=initial_classification, write_in=write_in, read_in=read_in,
-                own_tags=own_tags, requested_by=requested_by or _localpart(sender_mxid), todos=todos)
+                own_tags=own_tags, requested_by=requested_by or _localpart(sender_mxid), todos=todos,
+                reread=reread)
         caption = caption or _caption_from(raw)
         replies = _with_reply(_replies_from(raw), sender_mxid, reply_text)
         # The summary callout doesn't carry the frontmatter tag list,
@@ -849,6 +853,7 @@ class CapturePipeline:
         self, note: NoteRead, *, meta: dict, sender_mxid: str, chat: "Sequence[Source]",
         added: "Sequence[Source]", initial_classification: dict | None, write_in: str | None,
         read_in: str | None, own_tags: OwnTags, requested_by: str, todos: bool = True,
+        reread: bool = False,
     ) -> CaptureOutcome:
         """Refile a note from all of its sources, as a filing today does (`stack.filing.refile`).
 
@@ -874,7 +879,8 @@ class CapturePipeline:
         except SourcesMismatch as e:
             logger.warning("[capture] {}: {}, reprocess skipped", note.path, e)
             return CaptureOutcome(status="capture_missing", failure_reason="sources_mismatch")
-        refiling = refiling_of(note, refile_sources(held, history=note.history, chat=chat, added=added))
+        refiling = refiling_of(note, refile_sources(held, history=note.history, chat=chat, added=added),
+                               reread=reread)
         if refiling.refused:
             return CaptureOutcome(status="capture_missing", failure_reason=refiling.refused)
         title = meta.get("title") or None
