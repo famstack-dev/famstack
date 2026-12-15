@@ -11,7 +11,30 @@ This guide is for every person in the family. To set up the server or to keep it
 
 famstack keeps what your family wants to keep as **cards**: letters, notes, links, memories and lists. A card is like an index card in a family drawer. On top, it has a title and a date. It names the people it is about, and it has a few tags and a short summary. Under them are your own words, photos and files, as you sent them.
 
-You do not fill in a form. You write in the chat as always, and the archivist writes the card. The **archivist** is famstack's filing bot.
+You do not fill in a form. You write in the chat as always, and the archivist writes the card.
+
+### Meet the archivist
+
+The **archivist** is famstack's filing bot. In the chat, its name is **Archivist**. It reads what you send in its rooms and files it as a card. It also answers your questions about the cards.
+
+The archivist is in two rooms from the start:
+
+- **Documents Room**: its own room. It files the household's paper here.
+- **Memories**: it posts the cards of the family diary here.
+
+The archivist is not in the Family Room or in your direct chats. It reads a room only after somebody invites it, because you decide where famstack keeps things.
+
+To invite the archivist into a room:
+
+1. Open the room in Element.
+2. Select **Invite**.
+3. Type `archivist` and select **Archivist**.
+
+The archivist joins at once. It posts a welcome that says what it keeps in this room. To read the welcome again, type `help` or `?`.
+
+To have a room only for yourself, start a direct chat with the archivist. The cards from that room are only yours.
+
+What the archivist keeps is different in each room. See [What does the archivist keep in each room?](#what-does-the-archivist-keep-in-each-room).
 
 ### How does a chat message become a card?
 
@@ -34,7 +57,8 @@ The link to a card stays the same. It opens the card months later too.
 |---|---|---|
 | A photo or a PDF of a letter | The Documents Room | A **document** card. See [Documents](use/documents.md). |
 | A link | A room with the archivist | A **bookmark**: the link with a summary of the page. |
-| Pasted text, a photo, a PDF or a voice memo | Your own room, or a topic room | A **note**. See [Notes and topics](use/notes.md). |
+| A photo, a PDF or a voice memo | A room with the archivist | A **note**. See [Notes and topics](use/notes.md). |
+| A text of 100 characters or more | A room with only you and the archivist | A **note** with your text. |
 | Several messages, then `--` | A topic room with grouped notes | One note for all of them. |
 | Voice messages and photos with a story | The Memories room | A **diary** card, the next morning. See [The Memories room](#the-memories-room). |
 | "Stacky, we need milk" | A room with Stacky | An item on a **list**. See [Lists](use/lists.md). |
@@ -42,7 +66,7 @@ The link to a card stays the same. It opens the card months later too.
 
 ![Four cards on a phone: a note, a bookmark, a note from a PDF and a document](assets/memory-card-types.png)
 
-A short chat message in a room with other people stays a chat message. To keep one, react with 📌.
+A text in a room with other people stays a chat message. To keep one, react with 📌.
 
 ### Who sees a card?
 
@@ -96,11 +120,75 @@ Your chat has a space called Family with these rooms:
 
 The admins and the parents are in the Documents Room. Other people join only when an admin invites them, because each person in the room sees every family document. To invite a person, open the room in Element as an admin. Select **Invite** and type the name of the person. The person stays in the room after a restart of the server.
 
-You can make more rooms. A room that you invite the archivist into becomes a [capture room](use/notes.md#your-own-notes-a-capture-room). A room named `Topic: ...` becomes a [topic room](use/notes.md). The bot posts a short welcome when it joins. The welcome says what to send in that room. To read it again, type `help` or `?`.
+You can make more rooms. A room that you [invite the archivist](#meet-the-archivist) into becomes a [capture room](use/notes.md#your-own-notes-a-capture-room). A room named `Topic: ...` becomes a [topic room](use/notes.md). The bot posts a short welcome when it joins. The welcome says what to send in that room. To read it again, type `help` or `?`.
 
 > 🔒 **Encrypted rooms and the bots.** The chat server does not turn on encryption. Your chat app can: Element X encrypts direct chats. When you invite a bot (the archivist, Stacky), you let famstack work with that room. The bot reads the room on your own Mac, encrypted or not.
 
 A bot can answer "I couldn't read that message". See [What do I do when the bot does not answer?](#what-do-i-do-when-the-bot-does-not-answer).
+
+## What does the archivist keep in each room?
+
+The archivist reads each kind of room in its own way. Its welcome in the room says the same.
+
+### The Documents Room
+
+| You send | The archivist |
+|---|---|
+| A photo, a PDF or a file | Files it in the document archive. It reads the text and adds a title, the sender and tags. |
+| `(`, then the pages as photos, then `)` | Makes one PDF of the pages and files it. |
+| A link to a PDF or a Google Docs file | Downloads the file and files it. |
+| Any text | Searches the documents and answers. |
+| `show 42` | Shows the text of document 42. |
+
+See [Documents](use/documents.md).
+
+### Your own room
+
+Your own room is a direct chat with the archivist, or a room with only you and the archivist. Every card from it is only yours.
+
+| You send | The archivist |
+|---|---|
+| A link | Keeps a bookmark: the link and a summary of the page. |
+| A text of 100 characters or more | Keeps a note with your text. |
+| A shorter text | Does nothing. To keep it, react with 📌. |
+| A photo, a PDF or a file | Reads it and keeps a note with a summary. |
+| A voice memo | Writes down your words and keeps a note. |
+
+See [Your own notes](use/notes.md#your-own-notes-a-capture-room).
+
+### A room with other people
+
+For example, the Family Room after you invite the archivist. Each card goes under the name of the person who sent the message.
+
+| You send | The archivist |
+|---|---|
+| A link | Keeps a bookmark. |
+| A text | Does nothing, because it is chat. To keep it, react with 📌. |
+| A photo, a PDF or a file | Reads it and keeps a note with a summary. |
+| A voice memo | Writes down the words and keeps a note. |
+
+To have the archivist act only when you ask, type `!config process react` in the room. Then it keeps a message only when somebody reacts with 📌. To go back, type `!config process auto`.
+
+### A topic room
+
+A **topic room** is a room with a name that starts with `Topic:`, for example `Topic: Camping`. The archivist keeps the same things as in the rooms above. Every card goes into the topic, and the topic has its own page.
+
+To keep several messages as one note, type `!config entries grouped`. Then send `--` when you are done, or wait 30 minutes. See [Notes and topics](use/notes.md).
+
+### Memories
+
+The archivist says nothing about what you post in Memories. Each night, famstack writes the diary from your voice messages and photos. The next morning, the archivist posts each new diary card in a thread under the memory. A reply to the card corrects it. See [The Memories room](#the-memories-room).
+
+### A room with a mailbox
+
+The mail bot posts each new email in the room. The archivist files each email as an email card. To file an email and its attachments as one document, react with 📎. See [Email](#email).
+
+### In every room
+
+- To ask a question, start with the archivist's name: "Archivist, when does the car insurance end?"
+- To keep a message, react with 📌 or 🔖.
+- To try a failed filing again, react with 🔁.
+- In a thread that the archivist did not start, it acts only when you write its name.
 
 ## What can I do with famstack?
 
