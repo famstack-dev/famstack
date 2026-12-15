@@ -10,14 +10,20 @@ other Mac.
 
 The question is a setup form (ADR-021): a terminal asks it, the
 dashboard's Add shows it, and `--answer start_anyway=yes` answers it
-without either. A medium or large Mac, or an agent set up already, is
-asked nothing. The answer is not stored: once the agent is set up there
-is nothing left to ask.
+without either. A medium or large Mac, an agent set up already, no AI
+(`[ai] provider = "none"`), or an own AI server on another machine is
+asked nothing: the prompts then load that machine, not this Mac's memory.
+An own server on this Mac's loopback asks as the managed route does. The
+answer is not stored: once the agent is set up there is nothing left to
+ask.
 """
+
+from urllib.parse import urlsplit
 
 from stack.forms import Form
 from stack.hooks import Cancelled
 from stack.profile import profile_of
+from stack.stack import AI_EXTERNAL, AI_OFF
 
 __all__ = ["questions", "apply"]
 
@@ -44,7 +50,24 @@ def questions(ctx, answers):
         return None
     if profile_of(ctx.stack.config).name != "small":
         return None
+    if not _ai_on_this_mac(ctx):
+        return None
     return SMALL_MAC.pending(answers)
+
+
+def _ai_on_this_mac(ctx) -> bool:
+    """Whether the agent's prompts load this Mac's memory.
+
+    An empty provider is an instance from before the route was asked, and
+    runs the AI on this Mac as the managed route does. An own server counts
+    as this Mac when its address is loopback, which is the form's default."""
+    provider = ctx.stack._cfg("ai", "provider", "")
+    if provider == AI_OFF:
+        return False
+    if provider != AI_EXTERNAL:
+        return True
+    host = urlsplit(ctx.stack._cfg("ai", "openai_url", "") or "").hostname or ""
+    return host in ("localhost", "::1") or host.startswith("127.")
 
 
 def apply(ctx, answers):
