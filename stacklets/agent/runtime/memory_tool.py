@@ -85,18 +85,29 @@ class MemorySearchTool(Tool):
 
     async def execute(
         self,
-        query: str,
+        query: str | None = None,
         queries: list[str] | None = None,
         limit: int | None = None,
         scope: str | None = None,
         person: str | None = None,
         tag: str | None = None,
     ) -> str:
+        """Run one search, or up to three from `queries`, and return the hits.
+
+        Either `query` or `queries` is enough. The schema marks neither as
+        required, so a model that sends only `queries` gets its searches,
+        not a crash on a missing argument. With neither, the model gets an
+        error it can act on and no search runs.
+        """
         # `queries` batches independent lookups into one tool call, so
         # one LLM iteration answers a question that needs two or three
         # searches. Each iteration costs a prompt prefill; the searches
         # themselves are cheap and run concurrently.
-        batch = [q for q in (queries or []) if q and q.strip()] or [query]
+        batch = [q for q in (queries or []) if q and q.strip()]
+        if not batch and query and query.strip():
+            batch = [query]
+        if not batch:
+            return "Error: give `query` with two to four keywords, or `queries`."
         batch = batch[:3]
         # Every hit is prompt the model reads before its next step: about
         # 150 tokens each, and 5-7 s of local prefill per 1k tokens.
