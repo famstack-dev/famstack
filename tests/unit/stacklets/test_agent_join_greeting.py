@@ -50,6 +50,30 @@ class TestARoomWithoutATopic:
         assert "this room's topic" not in greeting_prompt("").lower()
 
 
+class TestTheFamilysLanguage:
+    """The greeting answers no one's message, so the prompt names the language.
+
+    Every other turn carries a person's message, and the agent answers in
+    the language of that message. The greeting has none, so a model asked
+    in English greets in English.
+    """
+
+    def test_a_german_family_is_greeted_in_german(self):
+        for topic in ("camping", ""):
+            assert "German" in greeting_prompt(topic, language="de")
+
+    def test_the_language_code_is_read_by_its_first_two_letters(self):
+        assert "German" in greeting_prompt("", language="DE")
+        assert "German" in greeting_prompt("", language="de-AT")
+
+    def test_a_language_the_table_lacks_is_named_by_its_code(self):
+        assert "'sv'" in greeting_prompt("", language="sv")
+
+    def test_no_language_leaves_the_prompt_as_it_was(self):
+        assert greeting_prompt("camping", language="") == greeting_prompt("camping")
+        assert "language" not in greeting_prompt("camping").lower()
+
+
 class TestBothGreetingsShareTheHouseStyle:
 
     def test_the_model_is_told_to_look_first_and_write_once(self):

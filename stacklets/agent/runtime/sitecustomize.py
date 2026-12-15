@@ -724,6 +724,7 @@ except Exception:
 # (see join_greeting.py for why generated rather than canned).
 try:
     import asyncio as _asyncio
+    import os as _os_join
     import nanobot.channels.matrix.runtime as _matrix_join
     from brief import room_topic as _room_topic
     from join_greeting import greeting_prompt as _greeting_prompt
@@ -754,7 +755,7 @@ try:
             await self._handle_message(
                 sender_id=event.sender,
                 chat_id=room.room_id,
-                content=_greeting_prompt(topic),
+                content=_greeting_prompt(topic, _os_join.environ.get("AGENT_LANGUAGE", "")),
                 metadata={"room": label or getattr(room, "room_id", "")},
                 is_dm=False,
             )
