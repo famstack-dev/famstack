@@ -32,8 +32,8 @@ FORM = "agent.small-mac"
 def mac(tmp_path, monkeypatch, as_stack_runs_it):
     """An instance with messages set up and the agent not yet, on a Mac
     with this memory profile."""
-    def make(profile: str) -> StackCLI:
-        instance = write_instance(tmp_path, core=f'profile = "{profile}"')
+    def make(profile: str, ai: str = "") -> StackCLI:
+        instance = write_instance(tmp_path, core=f'profile = "{profile}"', extra=ai)
         (instance / ".stack" / "messages.setup-done").touch()
         return StackCLI(instance, monkeypatch)
     return make
@@ -143,6 +143,37 @@ def test_the_dashboard_offers_the_form_on_add(mac):
 @pytest.mark.parametrize("profile", ["medium", "large"])
 def test_a_larger_mac_is_not_asked(mac, profile):
     assert mac(profile)("configure", "agent", "--json").answer == {"ready": True}
+
+
+def test_a_small_mac_with_the_ai_elsewhere_is_not_asked(mac):
+    """Given a small Mac whose AI runs on another machine, when the agent is
+    configured, then nothing is asked: the long prompts load that machine, not
+    this Mac's memory."""
+    own_server = '[ai]\nprovider = "external"\nopenai_url = "http://192.0.2.7:8000/v1"\n'
+
+    assert mac("small", own_server)("configure", "agent", "--json").answer == {"ready": True}
+
+
+def test_a_small_mac_with_the_managed_ai_is_asked(mac):
+    """Given a small Mac whose AI the stack runs on it, when the agent is
+    configured, then the form asks, as without any route chosen."""
+    managed = '[ai]\nprovider = "managed"\n'
+
+    form = mac("small", managed)("configure", "agent", "--json").answer["form"]
+
+    assert form["id"] == FORM
+
+
+@pytest.mark.parametrize("address", ["http://localhost:8000/v1", "http://127.0.0.1:8000/v1"])
+def test_a_small_mac_with_its_own_ai_server_on_this_mac_is_asked(mac, address):
+    """Given a small Mac whose own AI server runs on this Mac, when the agent
+    is configured, then the form asks: the long prompts load this Mac's
+    memory as with the managed route."""
+    own_server = f'[ai]\nprovider = "external"\nopenai_url = "{address}"\n'
+
+    form = mac("small", own_server)("configure", "agent", "--json").answer["form"]
+
+    assert form["id"] == FORM
 
 
 def test_an_agent_set_up_already_is_not_asked(mac):
