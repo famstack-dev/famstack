@@ -20,23 +20,24 @@ named. A narrow answer leaves nothing to drift.
 
 A question in the thread or a reply that confirms the card names no
 change, so the answer is empty and the card stays as it is. An answer
-that is not an object is unreadable (`read_changes` gives None), and the
-caller then writes nothing. The module is pure: it builds the messages
-and reads the answer, and the caller makes the model call.
+that is not an object, or that lacks a key of the schema or gives one in
+another shape, is unreadable (`read_changes` gives None), and the caller
+then writes nothing. Part of an answer would apply part of a correction:
+`{"persons": ["Lisa"]}` for "not Bart, Lisa" would add Lisa and keep
+Bart. The module is pure: it builds the messages and reads the answer,
+and the caller makes the model call.
 """
 
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from stack.ai.transcripts import fingerprint
+from stack.filing.correction.changes import strings
 
 __all__ = ["EXTRACT_TEMPLATE", "FactChange", "FieldChanges", "extract_messages", "read_changes"]
-
-_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 _SYSTEM = """You extract ONLY the explicit changes requested by a reply to a family card.
 Return ONLY a valid JSON object matching this exact schema:
@@ -142,53 +143,67 @@ def extract_messages(card: Mapping, corrections: Sequence[str], *, household: Se
 def read_changes(answer: object) -> FieldChanges | None:
     """The field changes of the model's step 1 `answer`; None when it is unreadable.
 
-    An answer that is not an object, or an empty one, is unreadable: the
-    model failed, and the caller writes nothing. A value of the wrong
-    shape counts as no change of that field, and a plain list of people
-    or tags only adds. A date counts only as `YYYY-MM-DD`.
+    The answer must hold every key of the schema in its shape: ``persons``
+    and ``tags`` as ``{"add": [...], "remove": [...]}`` with strings,
+    ``title`` and ``date`` as a string or null, ``content_fact_wrong`` as
+    a boolean, ``fact_changes`` as a list of ``{"old", "new"}`` objects,
+    and ``action_items``, when given, as a list of strings. Any other
+    answer is unreadable: the model failed, and the caller writes nothing.
 
-        read_changes({"persons": {"add": ["Lisa"], "remove": ["Bart"]}}).persons_add   # ('Lisa',)
-        read_changes({})     # None
-        read_changes("no")   # None
+    The fact changes count only when ``content_fact_wrong`` is true,
+    because the schema asks for them only then. The date is read as the
+    model wrote it; `changes.named_changes` takes only `YYYY-MM-DD`.
+
+        read_changes({**EMPTY, "persons": {"add": ["Lisa"], "remove": ["Bart"]}}).persons_add
+        # ('Lisa',)
+        read_changes({"persons": ["Lisa"]})     # None: a part of an answer
+        read_changes("no")                      # None
     """
-    if not isinstance(answer, Mapping) or not answer:
+    if not isinstance(answer, Mapping) or not _whole(answer):
         return None
-    persons, tags = _add_remove(answer.get("persons")), _add_remove(answer.get("tags"))
+    persons, tags = answer["persons"], answer["tags"]
     facts = tuple(
         FactChange(str(f.get("old") or "").strip(), str(f.get("new") or "").strip())
-        for f in (answer.get("fact_changes") if isinstance(answer.get("fact_changes"), list) else [])
-        if isinstance(f, Mapping) and (f.get("old") or f.get("new")))
+        for f in answer["fact_changes"] if f.get("old") or f.get("new")
+    ) if answer["content_fact_wrong"] else ()
     return FieldChanges(
-        persons_add=_strings(persons.get("add")),
-        persons_remove=_strings(persons.get("remove")),
-        title=_text(answer.get("title")),
-        date=date if (date := _text(answer.get("date"))) and _ISO_DATE.match(date) else None,
-        tags_add=_strings(tags.get("add")),
-        tags_remove=_strings(tags.get("remove")),
-        content_fact_wrong=answer.get("content_fact_wrong") is True,
+        persons_add=tuple(strings(persons["add"])),
+        persons_remove=tuple(strings(persons["remove"])),
+        title=_text(answer["title"]),
+        date=_text(answer["date"]),
+        tags_add=tuple(strings(tags["add"])),
+        tags_remove=tuple(strings(tags["remove"])),
+        content_fact_wrong=answer["content_fact_wrong"],
         fact_changes=facts,
-        action_items=_strings(answer.get("action_items")),
+        action_items=tuple(strings(answer.get("action_items"))),
     )
 
 
-def _add_remove(value: object) -> Mapping:
-    """A list change as ``{"add", "remove"}``. A plain list only adds:
-    a model that answers the whole list may leave a person out, and a
-    removal must be named."""
-    if isinstance(value, Mapping):
-        return value
-    return {"add": value} if isinstance(value, list) else {}
+def _whole(answer: Mapping) -> bool:
+    """Whether `answer` holds every key of the schema, each in its shape."""
+    return (all(_add_remove(answer.get(key)) for key in ("persons", "tags"))
+            and all(key in answer and _text_or_null(answer[key]) for key in ("title", "date"))
+            and isinstance(answer.get("content_fact_wrong"), bool)
+            and isinstance(answer.get("fact_changes"), list)
+            and all(isinstance(f, Mapping) and _text_or_null(f.get("old")) and _text_or_null(f.get("new"))
+                    for f in answer["fact_changes"])
+            and _texts(answer.get("action_items", [])))
+
+
+def _add_remove(value: object) -> bool:
+    """Whether `value` is a list change, ``{"add": [...], "remove": [...]}``."""
+    return isinstance(value, Mapping) and _texts(value.get("add")) and _texts(value.get("remove"))
+
+
+def _texts(value: object) -> bool:
+    """Whether `value` is a list of strings."""
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+def _text_or_null(value: object) -> bool:
+    return value is None or isinstance(value, str)
 
 
 def _text(value: object) -> str | None:
     """A string value, stripped; None for an empty one or another type."""
     return value.strip() or None if isinstance(value, str) else None
-
-
-def _strings(value: object) -> tuple[str, ...]:
-    """A list value as strings; a single string is a list of one."""
-    if isinstance(value, str):
-        value = [value]
-    if not isinstance(value, list):
-        return ()
-    return tuple(str(v).strip() for v in value if isinstance(v, (str, int)) and str(v).strip())

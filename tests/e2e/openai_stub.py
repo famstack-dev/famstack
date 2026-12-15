@@ -186,13 +186,15 @@ class OpenAIStub:
         step 1 says a fact in the text is wrong, step 3 answers `clean`.
         The bot checks it (`clean_words.kept_rebuilt`), so it keeps every
         name and number of the note that the correction does not replace."""
-        self._queues["correct"].append(json.dumps({"content_fact_wrong": True}))
+        self._queues["correct"].append(json.dumps(_whole({"content_fact_wrong": True})))
         self._queues["retext"].append(json.dumps({"text": clean}))
 
     def correct_fields(self, changes: dict) -> None:
         """Queue one step 1 answer that changes card fields only, for
-        example `{"title": "..."}` or `{"persons": {"add": [], "remove": []}}`."""
-        self._queues["correct"].append(json.dumps(changes))
+        example `{"title": "..."}` or `{"persons": {"add": [], "remove": []}}`.
+        The keys it leaves out are answered empty, because the bot reads
+        only an answer that holds the whole schema."""
+        self._queues["correct"].append(json.dumps(_whole(changes)))
 
     def rewrite(self, keywords: list[str]) -> None:
         """Queue one search-keyword rewrite: `{"keywords": [...]}`."""
@@ -240,3 +242,10 @@ def stub_reformat(stub: OpenAIStub, markdown: str) -> None:
 
 def stub_unavailable(stub: OpenAIStub) -> None:
     stub.set_unavailable()
+
+
+def _whole(named: dict) -> dict:
+    """A step 1 answer with every key of the schema: `named`, the rest empty."""
+    empty = {"persons": {"add": [], "remove": []}, "tags": {"add": [], "remove": []},
+             "title": None, "date": None, "content_fact_wrong": False, "fact_changes": []}
+    return {**empty, **named}

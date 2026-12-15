@@ -43,6 +43,7 @@ from stacklets.docs.bot.vault_context import VaultContext
 from tests.dashboard_host import DashboardHost
 from tests.memory.unit.instance import running_memory
 from tests.memory.unit.simpsons_cards import PEOPLE
+from tests.model import whole_changes
 
 from .conftest import tools_server
 from .dsl import Browser, Page
@@ -148,7 +149,7 @@ class Model:
         return dict(next(c for c, text in LETTERS.values() if text == ocr_text))
 
     async def correction_changes(self, messages):
-        return dict(CORRECTED)
+        return whole_changes(CORRECTED)
 
 
 def archivist_pipeline(memory, data: Path) -> DocumentPipeline:

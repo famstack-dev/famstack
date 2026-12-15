@@ -44,6 +44,7 @@ from stacklets.docs.bot.extractors import TextExtractor
 from stacklets.docs.bot.git_mirror import GitMirror
 from stacklets.docs.bot.pipeline import LLMTimeoutError
 from stacklets.docs.bot.vault_context import VaultContext
+from tests.model import whole_changes
 
 BOT_ID = "@archivist-bot:simpson"
 MARGE = "@marge:simpson"
@@ -196,7 +197,7 @@ class ModelAnswers:
         self.conversations.append(messages)
         self._answer = dict(self.corrections.pop(0)) if self.corrections else {"clean": None}
         changes = {k: v for k, v in self._answer.items() if k != "clean"}
-        return {**changes, "content_fact_wrong": True} if "clean" in self._answer else changes
+        return whole_changes({**changes, "content_fact_wrong": True} if "clean" in self._answer else changes)
 
     async def corrected_text(self, messages):
         """The card's text after the correction: the answer's ``clean``,

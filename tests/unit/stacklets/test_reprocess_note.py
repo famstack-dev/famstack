@@ -25,6 +25,7 @@ from stacklets.docs.bot.cli._chat import ChatThread  # noqa: E402
 from stack.cards.sources import ORIGINAL, REPLY, Source, render_sources, sidecar_text  # noqa: E402
 from stack.frontmatter import parse as parse_frontmatter  # noqa: E402
 from tests.correction_asked import asked  # noqa: E402
+from tests.model import whole_changes  # noqa: E402
 
 PATH = "family/itchy-scratchy-land/notes/2026/10/trip-3a338e.md"
 WORDS = "homer calls the hotel thu abt the late checkin, budget max 200"
@@ -64,7 +65,7 @@ class _Model:
 
     async def correction_changes(self, messages):
         self.conversation = messages
-        return {"content_fact_wrong": bool(self.answer.get("clean"))}
+        return whole_changes({"content_fact_wrong": bool(self.answer.get("clean"))})
 
     async def corrected_text(self, messages):
         return {"text": self.answer.get("clean", "")}

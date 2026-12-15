@@ -56,6 +56,7 @@ from stacklets.docs.bot.extractors import TextExtractor
 from stacklets.docs.bot.git_mirror import GitMirror
 from stacklets.docs.bot.vault_context import VaultContext
 from tests.memory.unit.instance import git, running_memory
+from tests.model import whole_changes
 
 # ── The Simpsons and their rooms ─────────────────────────────────────────
 
@@ -150,7 +151,7 @@ class Model:
 
     async def correction_changes(self, messages):
         self.conversations.append(messages)
-        return {"content_fact_wrong": True}
+        return whole_changes({"content_fact_wrong": True})
 
     async def corrected_text(self, messages):
         """The card's text with each correction below it."""

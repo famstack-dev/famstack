@@ -23,6 +23,7 @@ from stack.frontmatter import parse
 from stacklets.docs.bot.document_pipeline import DocumentPipeline
 from tests.archivist_chat import MARGE, ChatRoom, ModelAnswers
 from tests.memory.unit.instance import running_memory
+from tests.model import whole_changes
 
 PEOPLE = {f"family/people/{pid}.md": f"---\ntype: person\ncard_id: person-{pid}\ntitle: {name}\n---\n"
           for pid, name in (("homer", "Homer Simpson"), ("marge", "Marge Simpson"),
@@ -108,7 +109,7 @@ class DocumentModel:
 
     async def correction_changes(self, messages):
         self.calls += 1
-        return dict(self.correction)
+        return whole_changes(self.correction)
 
     async def reformat(self, text, **_):
         return text

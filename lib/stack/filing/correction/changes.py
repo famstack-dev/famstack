@@ -47,7 +47,7 @@ from dataclasses import dataclass
 
 from stack.people import Person, resolve
 
-__all__ = ["Corrected", "named_changes"]
+__all__ = ["Corrected", "named_changes", "strings"]
 
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # The words by which the writer of a correction names themselves.
@@ -99,8 +99,8 @@ def named_changes(filed: Mapping, answer: object, *, said: str,
     if not isinstance(answer, Mapping):
         return Corrected(fields)
     fields["title"] = _title(str(filed.get("title") or ""), answer.get("title"))
-    fields["tags"] = _tags(_strings(filed.get("tags")), answer.get("tags"), said, tag_names or {})
-    fields["persons"], unknown = _persons(_strings(filed.get("persons")), answer.get("persons"),
+    fields["tags"] = _tags(strings(filed.get("tags")), answer.get("tags"), said, tag_names or {})
+    fields["persons"], unknown = _persons(strings(filed.get("persons")), answer.get("persons"),
                                           said, people)
     fields["date"] = _date(filed.get("date"), answer.get("date"))
     changed = tuple(k for k in ("title", "tags", "persons", "date")
@@ -140,7 +140,7 @@ def _tags(tags: list[str], answered: object, said: str,
     add, remove = _list_change(tags, answered)
     if isinstance(answered, list):
         add = [a for a in add if not any(_holds(names(t), a) for t in tags)]
-        remove = [t for t in tags if not among(_strings(answered), t)]
+        remove = [t for t in tags if not among(strings(answered), t)]
     kept = [t for t in tags
             if not (among(remove, t) and any(_names(said, n) for n in names(t)))]
     added: list[str] = []
@@ -188,16 +188,20 @@ def _list_change(current: list[str], answered: object) -> tuple[list[str], list[
     """What the answer adds to and removes from a list field: its `add`
     and `remove`, or a whole list's difference to `current`."""
     if isinstance(answered, Mapping):
-        return _strings(answered.get("add")), _strings(answered.get("remove"))
+        return strings(answered.get("add")), strings(answered.get("remove"))
     if isinstance(answered, list):
-        whole = _strings(answered)
+        whole = strings(answered)
         return ([a for a in whole if not _holds(current, a)],
                 [c for c in current if not _holds(whole, c)])
     return [], []
 
 
-def _strings(value: object) -> list[str]:
-    """A list field's values as strings. A single string is a list of one."""
+def strings(value: object) -> list[str]:
+    """A list field's values as strings. A single string is a list of one.
+
+        strings(["Lisa", " ", 7])     # ['Lisa', '7']
+        strings("Lisa")               # ['Lisa']
+    """
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, list):
@@ -263,5 +267,5 @@ def _same_person_in(names: Sequence[str], name: str, people: Sequence[Person]) -
 
 def _differs(before: object, after: object) -> bool:
     if isinstance(before, list) or isinstance(after, list):
-        return sorted(_strings(before)) != sorted(_strings(after))
+        return sorted(strings(before)) != sorted(strings(after))
     return (before or None) != (after or None)
