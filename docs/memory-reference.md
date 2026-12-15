@@ -245,38 +245,43 @@ A note is its card and its sidecar (ADR-018, `stack.cards.sources`). The format 
 [memory-format.md](memory-format.md#a-notes-sources).
 
 **What the sidecar records.** The sidecar's `made.code_commit` is `STACK_COMMIT`. Its template hashes are
-`prompt_template` and `conversation_template` (`correction_template` on cards rebuilt before the card conversation).
+`prompt_template` and `conversation_template`, the hash of the correction's prompts (`correction_template` on older cards).
 A note of a group with a photo or a file also has `summary_template`, the prompt that summed up the whole group.
 Each hashes a prompt's skeleton, with a fixed
 placeholder for every value that varies per call. Thus a hash changes with a template's wording, never with the day or
 the note.
 
-**How a card is corrected.** A note with corrections or edits is rebuilt in one call, the card conversation
-(`stack.filing.correction.conversation`, ADR-018 §7). Corrections are replies or `--msg`. Edits are a person's edits of its clean version.
-A document's correction in the chat uses the same conversation. The conversation holds these messages:
+**How a card is corrected.** A card with corrections is corrected in three steps (`stack.filing.correction.split`).
+Corrections are replies or `--msg`. Every kind of card uses the same steps: a note, a photo, a bookmark and a document.
 
-1. what was sent: a note's words, or a document's text;
-2. the card as filed, as the model's own answer: its title, tags, persons and date, and a note's clean version;
-3. one message for each correction or edit, in time order;
-4. the request to answer only what the events change.
+1. **Extract.** The model gets the card's title, tags, persons, date and text, and the replies in time order. It
+   answers only what the replies change: people to add and remove, a new title, a new date, tags to add and remove,
+   and each wrong fact in the text as an old and a new value.
+2. **Apply.** Plain code applies the answer to the card's fields. A field that the answer does not name keeps its
+   value.
+3. **Rewrite.** The model writes the text again only when a reply says that a fact in it is wrong. It gets the text,
+   the replies and the changed values.
 
-The model answers only the keys that change. The code applies them with one guard for tags and people
-(`stack.filing.correction.changes`):
+The text is a note's clean version, or the summary of a photo, a bookmark or a document. A photo and a bookmark are
+corrected in place: the photo or the page is not read again. A question or a reply that confirms the card changes
+nothing. A person's edits of a note's clean version are part of the text that the card shows, and they ask no model.
+
+The code applies the answer with one guard for tags and people (`stack.filing.correction.changes`):
 
 | Field | After the correction |
 |---|---|
-| title, date | The model's answer. |
+| title | The new title that a reply asks for. Otherwise the card's title, with each changed value replaced ("Barts Zelt" becomes "Lisas Zelt"). |
+| date | The new date that a reply gives. Otherwise unchanged. |
 | tags | The model's additions. A tag goes only when the correction names it by one of its names. |
 | persons | The model's additions and explicit removals, when the correction names a person or its writer ("only me", "Bart too"). Otherwise unchanged. |
 
-`me`, `mine` and their German forms name the writer. A whole list of people in the answer only adds. A person that
-the person files do not hold is not added, and the reply names that person. An answer that is not a JSON object
-changes nothing. The reply then says that the answer could not be read.
+`me`, `mine` and their German forms name the writer. A person that the person files do not hold is not added, and
+the reply names that person. An answer that is not a JSON object changes nothing, and neither does an empty new
+text. The reply then says that the answer could not be read.
 
-A note's rebuilt text is asked whole every time. The model writes the note as if it was right the first time. The
-text is checked by the first filing's rule, without the values that an event replaced
-(`stack.filing.clean_words.kept_rebuilt`). An answer without a text keeps the text that the card shows, with the
-edits of people.
+A rewritten note text is checked by the first filing's rule, without the values that a correction replaced
+(`stack.filing.clean_words.kept_rebuilt`). A text that the check refuses keeps the text that the card shows, with
+the edits of people.
 
 A note in a topic with a list also gets the list in the request. The model then answers `action_items`: the to-dos
 that the events add. An item is kept only when a correction holds one of its words with four letters or more. The

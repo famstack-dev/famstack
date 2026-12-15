@@ -5,13 +5,13 @@
 # ("Person: words"), and the expected state of every field (title, people, date,
 # tags, text). Uses only the fabricated Simpson family (Homer, Marge, Bart, Lisa).
 #
-# Card kinds and their real correction paths:
-#   document       -> document          (DocumentCorrection + build_conversation, text=False)
-#   typed_note     -> note_conversation (refiling_of -> CaptureReader._corrected -> reading_after)
-#   voice_memo     -> note_conversation (same path as typed_note; transcribed note <= 2000 chars)
-#   grouped_topic  -> note_conversation (same path with topic current_list; photo+text keeps summary frozen)
-#   photo_note     -> summary_reclassify (refiling_of clean=False -> CaptureReader._classify + _user_hint_block)
-#   bookmark       -> summary_reclassify (CapturePipeline.reprocess non-note -> CaptureReader._classify)
+# Card kinds and their correction paths (all three run `stack.filing.correction.split`):
+#   document       -> document (DocumentCorrection: the summary is the text)
+#   typed_note     -> note     (CaptureReader._corrected on the clean version)
+#   voice_memo     -> note     (same path as typed_note; transcribed note <= 2000 chars)
+#   grouped_topic  -> note     (same path with the topic's current_list)
+#   photo_note     -> summary  (CaptureReader._corrected: the summary is the text)
+#   bookmark       -> summary  (same path as photo_note)
 
 # ── Document (path: document) ────────────────────────────────────────────
 
@@ -335,7 +335,7 @@ text_must = ["138,20"]
 text_must_not = ["überwiesen"]
 text_should_change = false
 
-# ── Typed note (path: note_conversation) ─────────────────────────────────
+# ── Typed note (path: note) ─────────────────────────────────
 
 [[case]]
 id = "note_wrong_person_de"
@@ -591,7 +591,7 @@ text_must = ["Tuesday", "3", "insurance card"]
 text_must_not = ["confirm"]
 text_should_change = false
 
-# ── Photo note (path: summary_reclassify) ────────────────────────────────
+# ── Photo note (path: summary) ────────────────────────────────
 
 [[case]]
 id = "photo_c2_bart_drawing_lisa_not_bart"
@@ -871,7 +871,7 @@ text_must = ["Sicherungskasten", "Küche"]
 text_must_not = ["Waschmaschine"]
 text_should_change = false
 
-# ── Bookmark / link (path: summary_reclassify) ───────────────────────────
+# ── Bookmark / link (path: summary) ───────────────────────────
 
 [[case]]
 id = "bookmark_wrong_person_en"
@@ -1138,7 +1138,7 @@ text_must = ["winter tire"]
 text_must_not = ["Saturday"]
 text_should_change = false
 
-# ── Voice memo (path: note_conversation) ─────────────────────────────────
+# ── Voice memo (path: note) ─────────────────────────────────
 
 [[case]]
 id = "voice_wrong_person_en"
@@ -1324,7 +1324,7 @@ text_must = ["50", "brownies"]
 text_must_not = ["30"]
 text_should_change = true
 
-# ── Grouped topic entry (path: note_conversation with topic list) ────────
+# ── Grouped topic entry (path: note with topic list) ────────
 
 [[case]]
 id = "group_wrong_person_en"

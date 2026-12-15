@@ -10,9 +10,8 @@
     # {'title': 'Camper van fuel, March', 'tags': ['vehicle', 'travel'], 'persons': ['Homer']}
     corrected.changed     # ('title', 'tags')
 
-The model reads a correction as the card conversation (`conversation`).
-It answers what the correction changes. This module applies that answer
-to the card's fields.
+The model answers what a correction changes (`extract`). This module
+applies that answer to the card's fields (`apply` builds on it).
 
 Most corrections are about a card's content, for example a wrong number
 in a transcript. The fields therefore get one guard only. The guard keeps

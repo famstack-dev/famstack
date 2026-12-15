@@ -157,8 +157,9 @@ class Refiling:
     all the person's. ``clean`` says the card shows a clean version (no
     summary callout) and the note is filed as one again. A note with an
     upload and no words of the person's is not: it is summed up.
-    ``rebuild`` is what such a note's corrections and edits rebuild it
-    from, None when nobody corrected or edited it. ``filer`` is who filed
+    ``rebuild`` is what the note's corrections and edits rebuild it
+    from, None when nobody corrected or edited it. For a card that shows
+    a summary, its summary and facts are what the corrections change. ``filer`` is who filed
     the note, ``capture_id`` its first message's id. ``refused`` is why it
     cannot be refiled ("" when it can): `no_original`.
 
@@ -242,11 +243,16 @@ def refiling_of(note: NoteRead, sources: Sequence[Source]) -> Refiling:
     clean = bool(tidied.strip()) and (summed_up or not _shows_a_summary(note.text))
     return Refiling(
         sources=tuple(sources), words=words, clean=clean, corrections=corrections_of(sources),
-        rebuild=_rebuild_of(first, sources, note.history, note.fields,
-                            interpretation_of(note.text, summed_up=summed_up),
-                            briefing_after(note.text, summed_up=summed_up),
-                            str((sidecar.get("made") or {}).get("summary_template") or ""))
-        if clean and first else None,
+        rebuild=(_rebuild_of(first, sources, note.history, note.fields,
+                             interpretation_of(note.text, summed_up=summed_up),
+                             briefing_after(note.text, summed_up=summed_up),
+                             str((sidecar.get("made") or {}).get("summary_template") or ""))
+                 if clean else
+                 # A card that shows a summary is corrected in place: the
+                 # summary is its text, and its photo is not read again.
+                 _rebuild_of(first, sources, None, note.fields,
+                             briefing=interpretation_of(note.text)))
+        if first else None,
         images=tuple(s.media_link for s in sent if s.kind == "image" and s.media_link),
         filer=_filer(sidecar, first),
         capture_id=first.id if first else "",

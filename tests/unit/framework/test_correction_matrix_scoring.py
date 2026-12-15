@@ -1,9 +1,9 @@
-"""Unit tests for the correction matrix case table, per-field scorer, and split Step 2.
+"""Unit tests for the correction matrix case table and its per-field scorer.
 
 Offline only: exercises TOML loading, coverage invariants across every path and
 correction kind, the four per-field verdicts (`right`, `wrong`,
 `changed_when_should_stay`, `unchanged_when_should_change`), summary table
-formatting, and `apply_split_fields` without any network or model calls.
+formatting, without any network or model calls.
 
 Run only this file:
     uv run --extra test pytest tests/unit/framework/test_correction_matrix_scoring.py -n 2
@@ -20,8 +20,6 @@ for _p in (_ROOT / "lib", _EVAL):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from stack.people import Person
-
 from correction_matrix_score import (
     CARD_PATHS,
     FIELDS,
@@ -33,19 +31,6 @@ from correction_matrix_score import (
     load_cases,
     score_case,
 )
-from correction_matrix_split import (
-    ExtractedChanges,
-    FactChange,
-    apply_split_fields,
-    parse_extracted,
-)
-
-SIMPSONS = [
-    Person("homer", "Homer Simpson"),
-    Person("marge", "Marge Simpson"),
-    Person("bart", "Bart Simpson"),
-    Person("lisa", "Lisa Simpson"),
-]
 
 REQUIRED_CORRECTION_KINDS = {
     "wrong_person",
@@ -81,7 +66,7 @@ def test_case_table_covers_every_path_and_correction_kind() -> None:
     for c in cases:
         if c.smoke:
             smoke_by_path[c.path] = smoke_by_path.get(c.path, 0) + 1
-    assert smoke_by_path == {"document": 2, "note_conversation": 2, "summary_reclassify": 2}
+    assert smoke_by_path == {"document": 2, "note": 2, "summary": 2}
 
 
 def test_c1_and_c2_regression_cases_present() -> None:
@@ -195,90 +180,10 @@ def test_format_report_renders_tables_and_failures() -> None:
     got = ActualCard("Neu", ("Homer",), "2026-04-02", ("Nebenkosten",), case.filed.summary)
     sc = score_case(case, got, raw_answer={"persons": {"add": ["Homer"], "remove": ["Marge"]}},
                     elapsed_s=2.5, llm_calls=1)
-    report = format_report([sc], variant="current", model="test-model")
+    report = format_report([sc], model="test-model")
     assert "Per path:" in report
     assert "Per correction kind:" in report
     assert "Failing cases (1/1):" in report
     assert "changed_when_should_stay" in report
     for field_name in FIELDS:
         assert field_name in report
-
-
-# ── Split variant Step 2 (pure application) ──────────────────────────────
-
-
-def test_split_step2_c1_keeps_marge_when_writer_negated() -> None:
-    by_id = {c.id: c for c in load_cases()}
-    c1 = by_id["doc_c1_power_bill_marge_not_me"]
-    extracted = parse_extracted({
-        "persons": {"add": ["Marge"], "remove": ["Homer"]},
-        "title": None,
-        "date": None,
-        "tags": {"add": [], "remove": []},
-        "content_fact_wrong": False,
-        "fact_changes": [],
-    })
-    got = apply_split_fields(c1.filed, extracted, people=SIMPSONS)
-    assert got.persons == ("Marge",)
-    assert got.title == c1.filed.title
-    assert got.tags == c1.filed.tags
-    assert got.date == c1.filed.date
-    assert got.text == c1.filed.summary
-
-
-def test_split_step2_c2_replaces_old_value_in_title_and_keeps_other_people() -> None:
-    by_id = {c.id: c for c in load_cases()}
-    c2 = by_id["photo_c2_bart_drawing_lisa_not_bart"]
-    extracted = ExtractedChanges(
-        persons_add=("Lisa",),
-        persons_remove=("Bart",),
-        content_fact_wrong=True,
-        fact_changes=(FactChange(old="Bart", new="Lisa"),),
-    )
-    got = apply_split_fields(c2.filed, extracted, people=SIMPSONS)
-    assert got.title == "Meine Familie - Zeichnung von Lisa Simpson"
-    assert got.persons == ("Homer", "Lisa", "Marge")
-    assert got.tags == c2.filed.tags
-
-
-def test_split_step2_only_changes_title_when_it_contains_old_value() -> None:
-    filed = FiledCard(
-        title="Klempner Termin Küche",
-        persons=("Marge",),
-        date="2026-11-16",
-        tags=("haus",),
-        clean="Er kommt Montag.",
-    )
-    extracted = ExtractedChanges(
-        content_fact_wrong=True,
-        fact_changes=(FactChange(old="Montag", new="Dienstag"),),
-    )
-    got = apply_split_fields(filed, extracted, people=SIMPSONS)
-    assert got.title == "Klempner Termin Küche"
-
-    possessive = FiledCard(
-        title="Barts Zeichnung: Meine Familie",
-        persons=("Bart",),
-        date="2026-12-11",
-        tags=("kunst",),
-        summary="Zeichnung von Bart.",
-    )
-    got_poss = apply_split_fields(
-        possessive,
-        ExtractedChanges(fact_changes=(FactChange(old="Bart", new="Lisa"),)),
-        people=SIMPSONS,
-    )
-    assert got_poss.title == "Lisas Zeichnung: Meine Familie"
-
-
-def test_split_step2_ignores_unknown_people_and_bad_dates() -> None:
-    filed = FiledCard("Title", ("Homer",), "2026-05-01", ("tag1",), clean="Body")
-    extracted = parse_extracted({
-        "persons": {"add": ["Ned", "Marge"], "remove": []},
-        "date": "next Tuesday",
-        "tags": {"add": ["tag2"], "remove": ["tag1"]},
-    })
-    got = apply_split_fields(filed, extracted, people=SIMPSONS)
-    assert got.persons == ("Homer", "Marge")
-    assert got.date == "2026-05-01"
-    assert got.tags == ("tag2",)

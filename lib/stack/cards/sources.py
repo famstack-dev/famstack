@@ -17,8 +17,8 @@ each source came from and how the card was made. Quote n belongs to
               "prompt_template": "7c2e91a4", "requested_by": "marge"}}
 
 `made.conversation_template` joins `prompt_template` when a refile worked
-in corrections or edits. It is the hash of the card conversation that did
-this (ADR-018 §7). A card that an earlier version refiled can hold
+in corrections. It is the hash of the correction's prompts
+(`stack.filing.correction.split`). A card that an earlier version refiled can hold
 `made.correction_template` instead. `made.summary_template` names the
 prompt that summed up a group with a photo or a file. It also marks the
 note: its briefing follows the clean version (`sums_up`).

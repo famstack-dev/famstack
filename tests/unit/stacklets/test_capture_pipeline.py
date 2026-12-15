@@ -92,14 +92,17 @@ class FakeClassifier:
             "title": "Captured", "tags": ["AI"], "persons": ["Homer"], "summary": "s",
         }
         self._raises = raises
-        # What the correction prompt or the card conversation answers for a
-        # note rebuilt from its events.
+        # The text a correction's rewrite answers; empty says that no fact
+        # in the text is wrong.
         self._corrected = corrected
         self.saw_conversation = None
 
-    async def correct_card(self, messages, *, text, todos=False):
+    async def correction_changes(self, messages):
         self.saw_conversation = messages
-        return {"clean": self._corrected, "prompt_template": "c0e1c2d3"}
+        return {"content_fact_wrong": bool(self._corrected)}
+
+    async def corrected_text(self, messages):
+        return {"text": self._corrected}
 
     async def classify_capture(self, *, text, person_names, existing_tags,
                                images=None, user_hint=None,

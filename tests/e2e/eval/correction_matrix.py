@@ -2,48 +2,44 @@
 
 Runs each case from `tests/e2e/eval/cases/correction_matrix.toml` against a
 live OpenAI-compatible model endpoint without chat, containers, or a running
-stack. Two variants can be measured on the same cases with the same per-field
-checks (`title`, `people`, `date`, `tags`, `text`):
+stack, and checks each field of the corrected card (`title`, `people`,
+`date`, `tags`, `text`).
 
-- `--variant current` (default): drives every case through the real shipped
-  code of its path:
-  1. `document`: `DocumentCorrection` + `build_conversation(..., text=False)`
-     + `Classifier.correct_card(..., text=False)` + `DocumentCorrection.after`.
-  2. `note_conversation` (`typed_note`, `voice_memo`, `grouped_topic`):
-     `card_of` + `build_conversation(..., text=True)` +
-     `Classifier.correct_card(..., text=True)` + `reading_after` +
-     `People.place_answer` and `captured_at` as `stack.filing.file.file` applies them.
-  3. `summary_reclassify` (`photo_note`, `bookmark`):
-     `Classifier.classify_capture(..., clean_words=False)` with the exact
-     `user_hint`, `initial_classification`, image/body inputs, and
-     `People.place_answer` that `CapturePipeline.reprocess` and `CaptureReader`
-     produce today.
-- `--variant split`: eval-only three-step prototype (`correction_matrix_split.py`):
-  narrow extraction call -> plain Python field application -> conditional text
-  rewrite only when a content fact is wrong.
+Every case runs through the product code of its path, and every path ends
+in `stack.filing.correction.split` (extract, apply, rewrite):
+
+1. `document`: `DocumentCorrection.of(...).correct(...)` and `.after(...)`.
+2. `note` (`typed_note`, `voice_memo`, `grouped_topic`): `CaptureReader.read`
+   with a `Rebuild`, on the note's clean version.
+3. `summary` (`photo_note`, `bookmark`): `CaptureReader.read` with a
+   `Rebuild`, on the card's summary.
+
+After the reading, the harness applies what `stack.filing.file.file` does
+with a corrected reading: the people are mapped to the known people's
+names, and the reading's date is the card's date.
 
 Opt-in and report-only, like the rest of `tests/e2e/eval/`: not a pytest module
 and nothing collects it.
 
     AI_DEFAULT_MODEL=<model> EVAL_AI_URL=<base url> EVAL_AI_KEY=<key> \\
         uv run --extra test python tests/e2e/eval/correction_matrix.py \\
-        [--variant current|split] [--smoke] [--path document] [-k c1] [--show]
+        [--smoke] [--path document] [-k c1] [--runs 3] [--show]
 
-Cost:
-- `--smoke`: 6 cases (2 per path), 1 call per case for `current` (plus 1
-  one-time vision probe for `photo_note`), 1 to 2 calls per case for `split`.
-- Full matrix: 60 cases (~60 calls for `current`, ~72 calls for `split`).
+Cost: 1 model call per case, and 1 more when a fact in the card's text is
+wrong. `--smoke` runs 6 cases (2 per path), the full matrix 60 cases
+(about 72 calls per run).
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
-import io
 import os
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 _ROOT = Path(__file__).resolve().parents[3]
 for _path in (_ROOT / "lib", Path(__file__).resolve().parent):
@@ -56,17 +52,15 @@ import_stacklets([_ROOT / "stacklets"])
 
 import httpx
 from openai import AsyncOpenAI
-from PIL import Image, ImageDraw
 
 from stack.cards.events import Correction
-from stack.filing.correction.conversation import build_conversation
 from stack.filing.correction.document import DocumentCorrection
-from stack.filing.correction.note import card_of, reading_after
 from stack.filing.people import People
 from stack.filing.refile import Rebuild
+from stack.people import Person
+from stacklets.docs.bot.capture_reading import CaptureReader
 from stacklets.docs.bot.pipeline import Classifier, ImageAttachment, LLM
 
-from correction_fold import SIMPSONS, Endpoint
 from correction_matrix_score import (
     DEFAULT_CASES_PATH,
     ActualCard,
@@ -76,7 +70,10 @@ from correction_matrix_score import (
     load_cases,
     score_case,
 )
-from correction_matrix_split import run_split_case
+
+# The fabricated family every case is about.
+SIMPSONS = [Person("homer", "Homer Simpson"), Person("marge", "Marge Simpson"),
+            Person("bart", "Bart Simpson"), Person("lisa", "Lisa Simpson")]
 
 # Known Simpson family members as `stack.filing.people.People` resolves them
 # inside `stack.filing.file._place_people`.
@@ -86,20 +83,28 @@ SIMPSON_PEOPLE = People({
     for name in (*person.all_names(), person.id)
 })
 
+# The topic room a case with a to-do list is filed in. The name only has
+# to hold a "/", because only a topic room has a list.
+_TOPIC_PLACE = "family/topic"
 
-# ── Shared LLM client (reuses Endpoint) ──────────────────────────────────
+
+# ── The model server ─────────────────────────────────────────────────────
 
 
-class MatrixEndpoint(Endpoint):
-    """`Endpoint` that shares one `LLM` instance so vision capability is
-    probed at most once per run and every HTTP request is counted accurately."""
+@dataclass
+class MatrixEndpoint:
+    """The model server, one shared `LLM` client, and how many requests
+    the run sent it."""
 
-    def __init__(self, url: str, key: str, model: str) -> None:
-        super().__init__(url=url, key=key, model=model)
-        self._llm: LLM | None = None
-        self._http: httpx.AsyncClient | None = None
+    url: str
+    key: str
+    model: str
+    requests: int = 0
+    _llm: LLM | None = None
+    _http: httpx.AsyncClient | None = None
 
     def llm(self) -> LLM:
+        """The shared client; every HTTP request it sends is counted."""
         if self._llm is None:
             async def count(_request) -> None:
                 self.requests += 1
@@ -125,6 +130,33 @@ class MatrixEndpoint(Endpoint):
             self._llm = None
 
 
+# ── Stand-ins for the vault and the mirror ───────────────────────────────
+
+
+class _Vault:
+    """The vault as `CaptureReader` asks it: the person files, and a
+    vocabulary that knows no topic, so each tag is shown by its id."""
+
+    language = "en"
+
+    def people(self) -> list[Person]:
+        return SIMPSONS
+
+    def vocabulary(self, _entity: str):
+        return SimpleNamespace(current=lambda tag: tag,
+                               ontology=SimpleNamespace(topic=lambda _tag: None))
+
+
+class _Mirror:
+    """The mirror as `CaptureReader` asks it: the topic's to-do list."""
+
+    def __init__(self, current_list: str | None) -> None:
+        self._list = current_list
+
+    async def read_capture(self, _path: str) -> str:
+        return self._list or ""
+
+
 # ── Helpers ──────────────────────────────────────────────────────────────
 
 
@@ -140,40 +172,15 @@ def _parse_corrections(raw: tuple[str, ...]) -> list[Correction]:
     return parsed
 
 
-def _render_photo_card(title: str, caption: str) -> ImageAttachment:
-    """Render a compact synthetic PNG with `title` and `caption` so vision-capable
-    models see the same text/image conflict as a real photo note."""
-    img = Image.new("RGB", (640, 360), color=(250, 248, 240))
-    draw = ImageDraw.Draw(img)
-    # Simple house sketch + border so drawing-like photo notes read as an image.
-    draw.rectangle([20, 20, 620, 340], outline=(180, 180, 170), width=2)
-    draw.polygon([(120, 170), (220, 100), (320, 170)], fill=(200, 65, 55))
-    draw.rectangle([140, 170, 300, 265], fill=(235, 225, 195), outline=(90, 80, 70), width=2)
-    if title:
-        draw.text((40, 40), title, fill=(30, 30, 30))
-    if caption:
-        draw.text((40, 295), caption, fill=(40, 40, 40))
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return ImageAttachment(data=buf.getvalue(), mime="image/png")
+class CorrectionNotApplied(Exception):
+    """The product wrote nothing: the reading is degraded."""
 
 
-def _place_capture_people(classification: dict, *, filed_persons: tuple[str, ...],
-                          is_note: bool, sender: str, said: str = "") -> tuple[str, ...]:
-    """Apply `stack.filing.file._place_people` (lines 300-319) verbatim."""
-    data = dict(classification)
-    if filed_persons and not data.get("persons"):
-        data["persons"] = list(filed_persons)
-    placed = SIMPSON_PEOPLE.place_answer(data, note=is_note, sender=sender, said=said)
-    return tuple(placed.names)
-
-
-# ── Current paths ────────────────────────────────────────────────────────
+# ── The paths ────────────────────────────────────────────────────────────
 
 
 async def _run_document(endpoint: MatrixEndpoint, case: MatrixCase) -> tuple[ActualCard, object]:
-    """Path 1: `DocumentCorrection` + `Classifier.correct_card(text=False)`."""
-    corrections = _parse_corrections(case.corrections)
+    """Path 1: `DocumentCorrection.correct` and `.after`."""
     filed_doc = {
         "title": case.filed.title,
         "topics": list(case.filed.tags),
@@ -181,162 +188,76 @@ async def _run_document(endpoint: MatrixEndpoint, case: MatrixCase) -> tuple[Act
         "date": case.filed.date,
         "summary": case.filed.summary,
     }
-    doc_corr = DocumentCorrection.of(filed_doc, title=case.filed.title)
-    messages = doc_corr.messages(case.original, corrections)
-    answer = await endpoint.classifier(case.language).correct_card(messages, text=False)
-    classification, _corrected = doc_corr.after(answer, corrections, people=SIMPSONS)
+    correction = DocumentCorrection.of(filed_doc, title=case.filed.title)
+    result = await correction.correct(endpoint.classifier(case.language),
+                                      _parse_corrections(case.corrections),
+                                      people=SIMPSONS, language=case.language)
+    if result is None:
+        raise CorrectionNotApplied("model_unreadable")
+    after = correction.after(result)
     got = ActualCard(
-        title=str(classification.get("title") or ""),
-        persons=tuple(classification.get("persons") or ()),
-        date=str(classification.get("date") or ""),
-        tags=tuple(classification.get("topics") or ()),
-        # DocumentCorrection keeps the filed summary untouched.
-        text=case.filed.summary,
+        title=str(after.get("title") or ""),
+        persons=tuple(after.get("persons") or ()),
+        date=str(after.get("date") or ""),
+        tags=tuple(after.get("topics") or ()),
+        text=str(after.get("summary") or ""),
     )
-    return got, answer
+    return got, {"changes": result.changes, "text": result.text}
 
 
-async def _run_note_conversation(endpoint: MatrixEndpoint, case: MatrixCase) -> tuple[ActualCard, object]:
-    """Path 2: `card_of` + `build_conversation(text=True)` + `reading_after` + `file` post-steps."""
-    corrections = _parse_corrections(case.corrections)
-    filed_fields = {
-        "title": case.filed.title,
-        "tags": list(case.filed.tags),
-        "persons": list(case.filed.persons),
-        "date": case.filed.date,
-    }
+async def _run_capture(endpoint: MatrixEndpoint, case: MatrixCase) -> tuple[ActualCard, object]:
+    """Paths 2 and 3: `CaptureReader.read` with a `Rebuild`, then the
+    corrected-reading rules of `stack.filing.file.file`."""
+    note = case.path == "note"
     rebuild = Rebuild(
         writer=case.writer,
         prior=case.filed.clean,
-        events=tuple(corrections),
-        fields=filed_fields,
+        events=tuple(_parse_corrections(case.corrections)),
+        fields={"title": case.filed.title, "tags": list(case.filed.tags),
+                "persons": list(case.filed.persons), "date": case.filed.date},
         current=case.filed.clean,
         summary=case.filed.summary,
     )
-    card = card_of(rebuild, prefer_tags=None)
-    messages = build_conversation(
-        writer=rebuild.writer,
-        kind="note",
-        original=case.original,
-        filed={**card, "clean": rebuild.prior},
-        events=[e.message() for e in rebuild.events],
-        current_list=case.current_list,
+    # A photo note is a note with an image; its correction sees no image,
+    # only the card's kind.
+    images = [ImageAttachment(data=b"", mime="image/png")] if case.card_kind == "photo_note" else None
+    reader = CaptureReader(
+        SimpleNamespace(text=case.original),
+        classifier=endpoint.classifier(case.language), vault=_Vault(), paperless=None,
+        mirror=_Mirror(case.current_list), bot_name="archivist", max_chars=12000,
+        kind="bookmark" if case.card_kind == "bookmark" else "note", images=images,
+        write_in=case.language, extract_action_items=case.current_list is not None,
+        clean_words=note, rebuild=rebuild,
+        place=_TOPIC_PLACE if case.current_list is not None else "",
+        words=case.own_words if note else None,
     )
-    answer = await endpoint.classifier(case.language).correct_card(
-        messages, text=True, todos=case.current_list is not None,
-    )
-    reading = reading_after(
-        answer, rebuild, card,
-        words=case.own_words or case.original,
-        prior=rebuild.prior,
-        people=SIMPSONS,
-        tag_names={},
-        todos=case.current_list is not None,
-        model=endpoint.model,
-    )
+    reading = await reader.read(entity=case.writer, topics=None)
+    if reading.degraded:
+        raise CorrectionNotApplied(reading.degraded)
     classification = reading.classification
-    persons = _place_capture_people(
-        classification,
-        filed_persons=case.filed.persons,
-        is_note=True,
-        sender=case.writer,
-        said=reading.said,
-    )
-    # `stack.filing.file.file` writes `capture.captured_at` (the filed date)
-    # rather than `classification["date"]`.
+    text = (reading.clean or case.filed.clean) if note else str(classification.get("summary") or "")
     got = ActualCard(
         title=str(classification.get("title") or case.filed.title),
-        persons=persons,
-        date=case.filed.date,
-        tags=tuple(classification.get("tags") or ()),
-        text=reading.clean if reading.clean else case.filed.clean,
-    )
-    trace = {
-        "model": answer,
-        "reading_date": classification.get("date"),
-        "clean_rejected": reading.clean_rejected,
-    }
-    return got, trace
-
-
-async def _run_summary_reclassify(endpoint: MatrixEndpoint, case: MatrixCase) -> tuple[ActualCard, object]:
-    """Path 3: `CaptureReader._classify` -> `Classifier.classify_capture(clean_words=False)`."""
-    initial = {
-        "title": case.filed.title,
-        "tags": list(case.filed.tags),
-        "persons": list(case.filed.persons),
-    }
-    if case.card_kind == "photo_note":
-        # `_reprocess_note` builds `user_hint` via `corrections_of` (includes writer name)
-        # and passes the original caption/words plus the archived photo.
-        text = case.original or case.filed.title
-        user_hint = "\n".join(case.corrections)
-        images = (
-            [_render_photo_card(case.image_title, case.image_caption)]
-            if (case.image_title or case.image_caption) else None
-        )
-        kind = "note"
-    else:
-        # `CapturePipeline.reprocess` non-note branch (bookmark): feeds the prior summary,
-        # optional caption, and existing tags line; `user_hint` comes from `_joined_hint`
-        # without the writer's name.
-        body_parts: list[str] = []
-        if case.filed.summary:
-            body_parts.append(case.filed.summary)
-        if case.caption:
-            body_parts.append("The sender's caption: " + case.caption)
-        if case.filed.tags:
-            body_parts.append("Existing tags on this entry: " + ", ".join(case.filed.tags))
-        text = "\n\n".join(body_parts) or case.filed.title
-        user_hint = case.said
-        images = None
-        kind = "bookmark"
-
-    answer = await endpoint.classifier(case.language).classify_capture(
+        persons=tuple(SIMPSON_PEOPLE.place(classification.get("persons")).names),
+        date=str(classification.get("date") or case.filed.date),
+        tags=tuple(str(t) for t in classification.get("tags") or ()),
         text=text,
-        person_names=[p.first_name for p in SIMPSONS],
-        existing_tags=list(case.filed.tags),
-        images=images,
-        user_hint=user_hint,
-        initial_classification=initial,
-        extract_action_items=False,
-        kind=kind,
-        clean_words=False,
     )
-    persons = _place_capture_people(
-        answer,
-        filed_persons=case.filed.persons,
-        is_note=(kind == "note"),
-        sender=case.writer,
-    )
-    got = ActualCard(
-        title=str(answer.get("title") or case.filed.title),
-        persons=persons,
-        # Neither `_build_capture_prompt` nor `file.py` updates a capture's date.
-        date=case.filed.date,
-        tags=tuple(str(t) for t in answer.get("tags") or ()),
-        text=str(answer.get("summary") or ""),
-    )
-    return got, answer
+    return got, {"classification": classification, "clean_rejected": reading.clean_rejected}
 
 
 # ── Execution loop ───────────────────────────────────────────────────────
 
 
-async def run_case(endpoint: MatrixEndpoint, case: MatrixCase, *, variant: str) -> CaseScore:
-    """Run one case through `variant` (`current` or `split`) and score it."""
+async def run_case(endpoint: MatrixEndpoint, case: MatrixCase) -> CaseScore:
+    """Run one case through the product path of its card kind and score it."""
     before_calls = endpoint.requests
     t0 = time.perf_counter()
     try:
-        if variant == "split":
-            res = await run_split_case(endpoint.llm(), case, people=SIMPSONS)
-            got, raw_answer = res.card, res.raw_answer
-        elif case.path == "document":
+        if case.path == "document":
             got, raw_answer = await _run_document(endpoint, case)
-        elif case.path == "note_conversation":
-            got, raw_answer = await _run_note_conversation(endpoint, case)
         else:
-            got, raw_answer = await _run_summary_reclassify(endpoint, case)
+            got, raw_answer = await _run_capture(endpoint, case)
     except Exception as exc:  # noqa: BLE001 -- record failed call as failed case, do not crash run
         elapsed = time.perf_counter() - t0
         calls = endpoint.requests - before_calls
@@ -350,7 +271,7 @@ async def run_case(endpoint: MatrixEndpoint, case: MatrixCase, *, variant: str) 
 
 
 async def run_matrix(endpoint: MatrixEndpoint, cases: list[MatrixCase], *,
-                     variant: str, runs: int = 1) -> list[CaseScore]:
+                     runs: int = 1) -> list[CaseScore]:
     """Run every selected case `runs` times against `endpoint`."""
     import stack.ai.models as models
 
@@ -359,7 +280,7 @@ async def run_matrix(endpoint: MatrixEndpoint, cases: list[MatrixCase], *,
     try:
         for case in cases:
             for _ in range(runs):
-                sc = await run_case(endpoint, case, variant=variant)
+                sc = await run_case(endpoint, case)
                 scores.append(sc)
     finally:
         await endpoint.aclose()
@@ -391,12 +312,10 @@ def select_cases(cases: list[MatrixCase], *, smoke: bool = False,
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--variant", choices=("current", "split"), default="current",
-                        help="correction implementation to measure (default: current)")
     parser.add_argument("--smoke", action="store_true",
                         help="run only the smoke subset (2 cases per path)")
     parser.add_argument("--path", default="",
-                        help="filter by code path (document, note_conversation, summary_reclassify)")
+                        help="filter by code path (document, note, summary)")
     parser.add_argument("--card-kind", default="",
                         help="filter by card kind (document, typed_note, photo_note, bookmark, voice_memo, grouped_topic)")
     parser.add_argument("--correction-kind", default="",
@@ -431,8 +350,8 @@ def main() -> int:
         os.environ.get("EVAL_AI_KEY", ""),
         model,
     )
-    scores = asyncio.run(run_matrix(endpoint, selected, variant=args.variant, runs=args.runs))
-    print(format_report(scores, variant=args.variant, model=model, show_all=args.show))
+    scores = asyncio.run(run_matrix(endpoint, selected, runs=args.runs))
+    print(format_report(scores, model=model, show_all=args.show))
     return 0
 
 

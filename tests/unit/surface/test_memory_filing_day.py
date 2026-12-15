@@ -80,7 +80,7 @@ NEWSLETTER = {"title": "Springfield Power Newsletter", "date": TODAY.isoformat()
 DENTAL_BILL = {"title": "Dental Bill", "date": TODAY.isoformat(),
                "correspondent": "Springfield Dental", "document_type": "Invoice",
                "persons": ["homer"], "summary": "A cleaning."}
-# What the model answers to Marge's correction, as the card conversation asks.
+# What the model answers to Marge's correction: what it changes.
 CORRECTED = {"title": "Dental Bill for Marge", "persons": {"add": ["Marge"], "remove": ["Homer"]}}
 MINE = 'this one is mine, call it "Dental Bill for Marge"'
 
@@ -147,7 +147,7 @@ class Model:
     async def classify(self, *, ocr_text, user_hint=None, **context):
         return dict(next(c for c, text in LETTERS.values() if text == ocr_text))
 
-    async def correct_card(self, messages, *, text, todos=False):
+    async def correction_changes(self, messages):
         return dict(CORRECTED)
 
 

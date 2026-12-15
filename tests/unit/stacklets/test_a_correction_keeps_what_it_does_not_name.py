@@ -106,7 +106,7 @@ class DocumentModel:
     async def classify(self, *, user_hint=None, **_):
         return dict(DRIFTED if user_hint else FILED)
 
-    async def correct_card(self, messages, *, text, todos=False):
+    async def correction_changes(self, messages):
         self.calls += 1
         return dict(self.correction)
 
@@ -279,13 +279,13 @@ async def test_a_receipts_card_changed_while_the_model_answers_keeps_that_change
     [card] = memory.vault.rglob("*-p47.md")
     path = str(card.relative_to(memory.vault))
     later = memory.text(path).replace("title: Texxon Tankquittung", "title: Tankbeleg Homer")
-    answer = model.correct_card
+    answer = model.correction_changes
 
-    async def a_change_lands_meanwhile(messages, **kwargs):
+    async def a_change_lands_meanwhile(messages):
         memory.edited_in_forgejo({path: later}, by="homer", subject="a later correction")
-        return await answer(messages, **kwargs)
+        return await answer(messages)
 
-    model.correct_card = a_change_lands_meanwhile
+    model.correction_changes = a_change_lands_meanwhile
     await chat.says(MARGE, CORRECTION, event_id="$fix", thread=chat.thread_of(notice))
 
     assert parse(memory.text(path))["title"] == "Tankbeleg Homer"

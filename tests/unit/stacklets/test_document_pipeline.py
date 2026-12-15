@@ -349,7 +349,7 @@ class _LanguageRecordingClassifier(FakeClassifier):
         self.write_in.append(kwargs.get("write_in"))
         return {}
 
-    async def correct_card(self, messages, *, text, todos=False):
+    async def correction_changes(self, messages):
         return {"title": "Urlaub Valencia"}
 
 

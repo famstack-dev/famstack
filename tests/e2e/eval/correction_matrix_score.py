@@ -27,16 +27,15 @@ for _path in (_ROOT / "lib", Path(__file__).resolve().parent):
         sys.path.insert(0, str(_path))
 
 from stack.filing.clean_words import same_words
-from correction_fold import mentions
 
-# Every card kind maps to one of the three real correction code paths.
+# Every card kind maps to one of the three correction paths.
 CARD_PATHS: dict[str, str] = {
     "document": "document",
-    "typed_note": "note_conversation",
-    "voice_memo": "note_conversation",
-    "grouped_topic": "note_conversation",
-    "photo_note": "summary_reclassify",
-    "bookmark": "summary_reclassify",
+    "typed_note": "note",
+    "voice_memo": "note",
+    "grouped_topic": "note",
+    "photo_note": "summary",
+    "bookmark": "summary",
 }
 
 FIELDS: tuple[str, ...] = ("title", "people", "date", "tags", "text")
@@ -56,6 +55,12 @@ VERDICTS: tuple[Verdict, ...] = (
 )
 
 DEFAULT_CASES_PATH = Path(__file__).resolve().parent / "cases" / "correction_matrix.toml"
+
+
+def mentions(text: str, token: str) -> bool:
+    """Whether `token` stands in `text` as a word or phrase of its own, in any case."""
+    edge, tail = (r"(?<!\d)", r"(?!\d)") if token.isdigit() else (r"(?<!\w)", r"(?!\w)")
+    return re.search(edge + re.escape(token) + tail, text, re.IGNORECASE) is not None
 
 
 # ── Data model ───────────────────────────────────────────────────────────
@@ -127,7 +132,7 @@ class MatrixCase:
 
 @dataclass(frozen=True)
 class ActualCard:
-    """The card state returned by a correction path or variant."""
+    """The card state returned by a correction path."""
 
     title: str
     persons: tuple[str, ...]
@@ -400,12 +405,12 @@ def _group_table(scores: list[CaseScore], key_name: str, key_fn) -> str:
     return "\n".join(lines)
 
 
-def format_report(scores: list[CaseScore], *, variant: str, model: str,
+def format_report(scores: list[CaseScore], *, model: str,
                   show_all: bool = False) -> str:
     """Full benchmark report: field breakdown, per-path, per-card-kind,
     per-correction-kind, timing estimate, and failing cases with model answers."""
     sections = [
-        f"=== Correction Matrix Report (variant={variant}, model={model}, cases={len(scores)}) ===",
+        f"=== Correction Matrix Report (model={model}, cases={len(scores)}) ===",
         "\nPer field (chg! = changed when should stay, unchg! = unchanged when should change):",
         format_field_table(scores),
         "\nPer path:",

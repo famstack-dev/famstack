@@ -1,0 +1,113 @@
+"""split: a correction in three steps, the one runner every card kind calls.
+
+    corrected = await correct(classifier, card, ["Marge: nicht Bart, Lisa"],
+                              said="nicht Bart, Lisa", people=people, kind="note")
+    corrected.fields     # the card's title, tags, persons and date after the correction
+    corrected.text       # the new text, or None when no fact in it was wrong
+
+```
+replies ──► 1 extract ──► FieldChanges ──► 2 apply ──► fields
+                (model)          │            (code)
+                                 └─ a fact wrong? ──► 3 rewrite ──► text
+                                                       (model)
+```
+
+1. `extract`: the model names what the replies change, nothing more.
+2. `apply`: plain code applies it. A field the replies do not name keeps
+   its value.
+3. `rewrite`: only when a fact in the card's text is wrong, the model
+   writes the text again with that fact fixed.
+
+A question or a reply that confirms the card names no change, so the
+fields and the text stay. A failed answer writes nothing: when step 1 is
+unreadable, or step 3 is needed and gives no text, `correct` gives None,
+and the caller reports that the correction was not applied. A failed
+transport raises to the caller, as for every other model call.
+
+The classifier makes the calls (`correction_changes`, `corrected_text`):
+each returns the model's JSON object, or `{}` when the model wrote none.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Protocol
+
+from stack.ai.transcripts import fingerprint
+from stack.filing.correction.apply import apply_changes
+from stack.filing.correction.changes import Corrected
+from stack.filing.correction.extract import FieldChanges, extract_messages, read_changes
+from stack.filing.correction.rewrite import read_text, rewrite_messages
+from stack.people import Person
+
+__all__ = ["CardCorrection", "Corrector", "correct"]
+
+
+class Corrector(Protocol):
+    """The two model calls of a correction; the archivist's classifier is one."""
+
+    async def correction_changes(self, messages: list[dict[str, str]]) -> dict: ...
+
+    async def corrected_text(self, messages: list[dict[str, str]]) -> dict: ...
+
+
+@dataclass(frozen=True)
+class CardCorrection:
+    """A card after its corrections.
+
+    ``fields``, ``changed`` and ``unknown`` are as in `Corrected`. ``text``
+    is the card's new text when a fact in it was wrong, else None: the
+    text stays. ``changes`` is what step 1 answered, for the to-dos and
+    the fact values. ``template`` names the prompts that made it, for the
+    card's sidecar.
+
+        CardCorrection({"title": "BBQ", "persons": ["Lisa"]}, ("persons",), (), None,
+                       FieldChanges(persons_add=("Lisa",)), "3f9a01c2")
+    """
+
+    fields: dict
+    changed: tuple[str, ...]
+    unknown: tuple[str, ...]
+    text: str | None
+    changes: FieldChanges
+    template: str
+
+
+async def correct(corrector: Corrector, card: Mapping, corrections: Sequence[str], *,
+                  said: str, people: Sequence[Person] = (),
+                  tag_names: Mapping[str, Sequence[str]] | None = None,
+                  kind: str = "note", language: str = "",
+                  current_list: str | None = None,
+                  shown: Mapping | None = None) -> CardCorrection | None:
+    """`card` after `corrections`; None when the model's answer is unreadable.
+
+    ``card`` holds ``title``, ``tags``, ``persons``, ``date`` and
+    ``text``, as the room of the correction may see them. ``corrections``
+    are the replies with their writer (`Correction.message`), and
+    ``said`` their words alone (`stack.cards.events.text_of`). ``people``
+    are the person files; the model may pick only their first names.
+    ``tag_names``, ``kind``, ``language`` and ``current_list`` are as in
+    `extract` and `rewrite`. ``shown`` is the card as the model sees it,
+    when its tags have names other than their ids; the changes apply to
+    ``card``.
+    """
+    asked = extract_messages(shown or card, corrections, household=[p.first_name for p in people],
+                             kind=kind, current_list=current_list)
+    changes = read_changes(await corrector.correction_changes(asked))
+    if changes is None:
+        return None
+    fields = {k: v for k, v in card.items() if k != "text"}
+    corrected: Corrected = apply_changes(fields, changes, said=said, people=people,
+                                         tag_names=tag_names)
+    text = None
+    prompts = [asked[0]["content"]]
+    shown = str(card.get("text") or "")
+    if changes.content_fact_wrong and shown.strip():
+        rewrite = rewrite_messages(shown, corrections, changes.fact_changes, language=language)
+        text = read_text(await corrector.corrected_text(rewrite))
+        if not text:
+            return None
+        prompts.append(rewrite[0]["content"])
+    return CardCorrection(corrected.fields, corrected.changed, corrected.unknown, text,
+                          changes, fingerprint(*prompts))

@@ -113,8 +113,8 @@ class Model:
     version is the words after "Noted: ", a tidying the card shows. `summary` is the summary it writes.
     `shown` holds, for each answer, whether the model was shown images. With
     `silent` on, a summing up gets no answer, as from a model that failed.
-    `conversations` holds each card conversation of a correction, which
-    answers the card's clean version with each event below it."""
+    `conversations` holds the first step's messages of each correction,
+    whose rewrite answers the card's text with each correction below it."""
 
     def __init__(self):
         self.asked_for_items: list[bool] = []
@@ -148,11 +148,17 @@ class Model:
             answer["action_items"] = ["Buy storm straps for the awning"]
         return answer
 
-    async def correct_card(self, messages, *, text, todos=False):
+    async def correction_changes(self, messages):
         self.conversations.append(messages)
-        card = json.loads(messages[2]["content"])
-        events = [m["content"] for m in messages[3:-1]]
-        return {"clean": "\n\n".join([card.get("clean") or "", *events]).strip()} if text else {}
+        return {"content_fact_wrong": True}
+
+    async def corrected_text(self, messages):
+        """The card's text with each correction below it."""
+        content = messages[1]["content"]
+        text = content.split("---\n", 1)[1].split("\n---", 1)[0]
+        replies = content.split("Reply:\n", 1)[1].split("\n\nFact changes", 1)[0]
+        said = [line.split(": ", 1)[-1] for line in replies.splitlines()]
+        return {"text": "\n\n".join([text, *said]).strip()}
 
 
 class Pages:
