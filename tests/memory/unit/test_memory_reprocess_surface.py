@@ -350,7 +350,8 @@ class TestARefileIsCommittedByWhoeverItsWordsAreFrom:
         _applied(stck, "--msg", "budget is 250 now", "--by", "marge")
 
         assert _last(memory, "%P") == memory.forgejo.start, "one commit on top"
-        assert _last(memory, "%an <%ae>|%s") == "marge <marge@simpson>|reprocess: Trip"
+        assert _last(memory, "%an <%ae>|%s") == \
+            "marge <marge@simpson>|reprocess: Trip to Itchy & Scratchy Land"
         body = _last(memory, "%b")
         assert "budget is 250 now" in body
         assert f"Replaces: {memory.forgejo.start}" in body
@@ -459,13 +460,17 @@ class TestACorrectedNoteIsAskedForWhatTheCorrectionNames:
         assert "For the trip: budget at most 200." in asked and "Marge: budget is 250 now" in asked
         assert all("Filed card:" in p or "Current card text:" in p for p in model.prompts)
 
-    def test_the_card_shows_the_corrected_text_and_the_models_title(self, stack, httpserver):
+    def test_the_card_shows_the_corrected_text_and_keeps_a_title_it_does_not_name(
+            self, stack, httpserver):
+        """Given Marge's correction about the budget, when the model also
+        answers another title, then the card shows the corrected text and
+        keeps its title: the correction does not name the title."""
         result, _ = self._refile(stack, httpserver, {"clean": self.CORRECTED, **self.CLASSIFIED})
 
         assert result["clean_rejected"] == ""
         card = result["proposed"]["file"]
         assert self.CORRECTED in _interpretation(card)
-        assert "title: Trip\n" in card
+        assert "title: Trip to Itchy & Scratchy Land\n" in card
 
     def test_the_sidecar_names_the_correction_prompts(self, stack, httpserver):
         """Why: a card says which prompt made it, so a card made by an old

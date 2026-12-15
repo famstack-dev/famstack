@@ -19,7 +19,9 @@ replies ──► 1 extract ──► FieldChanges ──► 2 apply ──► f
    writes the text again with that fact fixed.
 
 A question or a reply that confirms the card names no change, so the
-fields and the text stay. A failed answer writes nothing: when step 1 is
+fields and the text stay. The code holds that too, whatever the model
+answers: when every reply is a question, nothing changes, and step 2
+applies only what the replies name (`apply`). A failed answer writes nothing: when step 1 is
 unreadable, or step 3 is needed and gives no text, `correct` gives None,
 and the caller reports that the correction was not applied. A failed
 transport raises to the caller, as for every other model call.
@@ -31,11 +33,11 @@ each returns the model's JSON object, or `{}` when the model wrote none.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 from stack.ai.transcripts import fingerprint
-from stack.filing.correction.apply import apply_changes
+from stack.filing.correction.apply import apply_changes, named_facts
 from stack.filing.correction.changes import Corrected
 from stack.filing.correction.extract import FieldChanges, extract_messages, read_changes
 from stack.filing.correction.rewrite import read_text, rewrite_messages
@@ -97,9 +99,17 @@ async def correct(corrector: Corrector, card: Mapping, corrections: Sequence[str
     changes = read_changes(await corrector.correction_changes(asked))
     if changes is None:
         return None
+    replies = [c.split(": ", 1) for c in corrections]
+    if all(reply[-1].rstrip().endswith("?") for reply in replies):
+        changes = FieldChanges()
+    facts = named_facts(changes.fact_changes, said)
+    if changes.fact_changes and not facts:
+        changes = replace(changes, content_fact_wrong=False)  # Each wrong fact it gave is unnamed.
+    changes = replace(changes, fact_changes=facts)
     fields = {k: v for k, v in card.items() if k != "text"}
     corrected: Corrected = apply_changes(fields, changes, said=said, people=people,
-                                         tag_names=tag_names)
+                                         tag_names=tag_names,
+                                         writers=[r[0] for r in replies if len(r) == 2])
     text = None
     prompts = [asked[0]["content"]]
     shown = str(card.get("text") or "")
