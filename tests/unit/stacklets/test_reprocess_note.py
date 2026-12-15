@@ -198,6 +198,34 @@ class TestACorrectionIsReadAndKept:
         assert (last["role"], last["person"], last["channel"]) == ("note", "marge", "cli")
 
 
+class TestAPhotoNoteIsReadAgain:
+    """A refile under today's rules reads a photo note's photo again, with
+    `--msg` as the hint. It does not correct the summary in place, as a
+    reply in the chat does."""
+
+    @pytest.mark.asyncio
+    async def test_the_photo_is_read_with_the_message(self, monkeypatch, capsys, tmp_path):
+        (tmp_path / "2026" / "10").mkdir(parents=True)
+        (tmp_path / "2026" / "10" / "p1.jpg").write_bytes(b"\xff\xd8\xff photo")
+        monkeypatch.setenv("MEDIA_ARCHIVE_DIR", str(tmp_path))
+        photo = Source(ORIGINAL, "marge", "2026-10-20T08:00:00+00:00", "chat", "image", "$n:simpson",
+                       quote="![[/media/2026/10/p1.jpg]]")
+        card = ("---\ntype: note\ncard_id: note-9c0f7c0256\ntitle: Drawing\ntags:\n"
+                "  - itchy-scratchy-land\n---\n\n# Drawing\n\n"
+                "> [!summary]\n> Bart drew the lighthouse.\n\n"
+                f"{render_sources([photo])}\n")
+        sidecar = sidecar_text(card_id="note-9c0f7c0256", filed_by="marge", sources=[photo],
+                               made={"at": "2026-10-20T08:00:05+00:00", "model": "old"})
+        answer = {"title": "Lisa's drawing", "tags": [], "summary": "Lisa drew the lighthouse."}
+
+        _, proposal, model = await _propose(monkeypatch, capsys, (card, sidecar), answer,
+                                            msg="Lisa drew it, not Bart", by="marge")
+
+        assert [i.data for i in model.saw["images"]] == [b"\xff\xd8\xff photo"]
+        assert "Lisa drew it, not Bart" in model.saw["user_hint"]
+        assert "Lisa drew the lighthouse." in proposal["proposed"]
+
+
 class TestTheModelReadsTheNotesSources:
     """The answer lists what the model read, each source with its quote,
     so the card browser shows exactly that."""

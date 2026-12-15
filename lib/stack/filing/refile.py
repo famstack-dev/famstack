@@ -216,7 +216,7 @@ def originals(sources: Sequence[Source]) -> list[Source]:
     return [s for s in sources if s.role == ORIGINAL]
 
 
-def refiling_of(note: NoteRead, sources: Sequence[Source]) -> Refiling:
+def refiling_of(note: NoteRead, sources: Sequence[Source], *, reread: bool = False) -> Refiling:
     """What `note` is filed again from, with `sources` (`refile_sources`).
 
     Reads every original: its words (joined, in order) and its photos. The
@@ -227,6 +227,12 @@ def refiling_of(note: NoteRead, sources: Sequence[Source]) -> Refiling:
     follows the clean version. The filer is the sidecar's `filed_by`, else the
     first original's sender. A note without an original is refused
     (`no_original`): it has nothing to be rebuilt from.
+
+    A card that shows a summary is corrected in place: its summary is the
+    text the corrections change. Its photos are read again instead, with
+    the corrections as a hint, when the card has no summary (it was filed
+    while the model was down) or when ``reread`` asks for a refile under
+    today's rules (`stack memory reprocess`).
 
         refiling = refiling_of(note, sources)
         (refiling.clean, refiling.filer, refiling.capture_id)   # (True, 'marge', '$grill')
@@ -241,6 +247,7 @@ def refiling_of(note: NoteRead, sources: Sequence[Source]) -> Refiling:
     # A group with an upload and no words of the person's has nothing to tidy.
     tidied = words if own is None else own
     clean = bool(tidied.strip()) and (summed_up or not _shows_a_summary(note.text))
+    summary = "" if clean else interpretation_of(note.text)
     return Refiling(
         sources=tuple(sources), words=words, clean=clean, corrections=corrections_of(sources),
         rebuild=(_rebuild_of(first, sources, note.history, note.fields,
@@ -250,8 +257,8 @@ def refiling_of(note: NoteRead, sources: Sequence[Source]) -> Refiling:
                  if clean else
                  # A card that shows a summary is corrected in place: the
                  # summary is its text, and its photo is not read again.
-                 _rebuild_of(first, sources, None, note.fields,
-                             briefing=interpretation_of(note.text)))
+                 _rebuild_of(first, sources, None, note.fields, briefing=summary)
+                 if summary.strip() and not reread else None)
         if first else None,
         images=tuple(s.media_link for s in sent if s.kind == "image" and s.media_link),
         filer=_filer(sidecar, first),
