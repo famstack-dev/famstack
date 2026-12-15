@@ -230,25 +230,64 @@ Questions asked inside a topic room automatically search just that topic. Ask "A
 
 ### How do I file several messages as one note?
 
-A topic room files each message on its own. Send `!config entries grouped` there to keep several messages in a row as one note. A single message before the `--` is filed as in a room without grouping. Send `!config entries single` to go back. A room with `!config entries grouped` keeps it.
+A **grouped note** is one note made from several messages that one person sends in a row. For example, Marge sends two photos of fabric scraps. Then Marge sends "Lisa wants the blue squares in the middle" and "and a yellow border". The archivist files one note with the two photos and the two lines.
 
-Your own capture room works the same way. It starts with `!config entries single`. Send `!config entries grouped` there, then send `--` when you are done. A room with several people and no topic refuses the setting.
+A room starts in single mode: the archivist files each message as a note of its own. Grouped mode works in a topic room and in your own capture room.
 
-For example, Marge sends two photos of fabric scraps, then "Lisa wants the blue squares in the middle", then "and a yellow border". The archivist files one note with the two photos and the two lines.
+To make a grouped note:
 
-- Send a message `--` to file the note now.
-- Without `--`, the note is filed 30 minutes after your last message. The admin can change the 30 minutes (`topic_window_minutes`).
-- While the archivist collects, it puts 📥 on your first message and says nothing else.
-- When the group ends, 👀 appears on the message that closed it while the archivist files. When the note is filed, the 📥 goes away and a ✅ marks the message that closed the group: your `--`, or your last message when the wait closed it. The reply to that message is the same as for a single message: the card with its title, tags and a link. Reply in its thread to correct or add.
-- With `!config entries single`, the archivist files each message by itself. It puts 👀 on the message while it files it, then ✅.
-- The topic room's welcome message (and `help`) explains the mode the room has now.
-- Each person's messages are their own note, also when two people write at the same time.
-- The note holds a clean version of the words you wrote, also when the group has photos, links or a file. Words over 2000 characters keep the summary instead, as a single note does.
-- A link is part of the note. The archivist also keeps the link as a bookmark of the topic, with the words you sent with it. The note lists the link under "To read". The topic page shows the link inside the note and not as an entry of its own.
-- Links with only a few words ("and this one") are kept as bookmarks only, without a note.
-- A question that ends in "?", a message that names the archivist and a message in a thread are not part of a note. The archivist answers them at once, as before.
-- A few words alone ("ok", "thanks") are not filed. End them with `--` to keep them as a note.
-- To change a line before the note is filed, edit the message. The note gets the new words.
+1. Send `!config entries grouped` in the room. The room keeps this setting until you change it.
+2. Send your messages: text, photos, links and files.
+3. Send `--` as a message of its own. The archivist files the note now.
+
+If you do not send `--`, the archivist files the note 30 minutes after your last message. The admin can change the 30 minutes with `topic_window_minutes`.
+
+To go back to one note for each message, send `!config entries single`. The welcome message of the room and `help` say which mode the room has now.
+
+#### Which rooms can group messages?
+
+| Room | Grouped mode |
+|---|---|
+| A topic room | Yes. The messages of each person make their own note, also when two people write at the same time. |
+| Your own capture room (only you and the archivist) | Yes. |
+| A room with several people and no topic | No. The archivist refuses the setting. |
+
+#### What do the signs on my messages mean?
+
+| Sign | Where | Meaning |
+|---|---|---|
+| 📥 | your first message | The archivist collects your messages. It says nothing else yet. |
+| 👀 | the message that closed the group | The archivist files the note. |
+| ✅ | the message that closed the group | The note is filed. The 📥 goes away. |
+
+The message that closed the group is your `--`, or your last message when the 30 minutes closed it. The archivist replies to that message as it does to a single message: the card with its title, its tags and a link. To correct or add something, reply in the thread of that reply.
+
+In single mode, the archivist puts 👀 on each message while it files it, then ✅.
+
+#### What goes into the note?
+
+- A clean version of the words you wrote, also when the group has photos, links or a file. When your words are longer than 2000 characters, the note keeps a summary of them. A single note does the same.
+- Your photos and files.
+- Your links, listed under "To read". The archivist also keeps each link as a bookmark of the topic, with the words you sent with it. The topic page shows the link inside the note, not as an entry of its own.
+
+A group of one message becomes the same note as in single mode.
+
+#### What stays out of the note?
+
+The archivist answers these messages at once, as in single mode:
+
+- A question that ends with "?".
+- A message that names the archivist.
+- A message in a thread.
+
+The archivist also keeps these messages out of the note:
+
+- A few words alone, such as "ok" or "thanks". The archivist does not file them. To keep them as a note, send `--` after them.
+- A link with only a few words, such as "and this one". The archivist keeps it as a bookmark only, without a note.
+
+#### How do I change a message before the note is filed?
+
+Edit the message. The note gets the new words.
 
 ---
 
