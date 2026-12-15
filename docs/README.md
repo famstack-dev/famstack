@@ -5,6 +5,10 @@
 - **[Install famstack on your Mac](start/getting-started.md)**: the install, step by step, with screenshots. Start here.
 - **[User Guide](user-guide.md)**: using famstack from chat. Filing documents, saving links, voice memos, asking questions. The page you send your family.
 - [Documents](use/documents.md) ([Deutsch](de/use/documents.md)): photograph a document, send it to the chat, ask about it months later.
+- [Notes and topics](use/notes.md): keep links, notes and voice memos, and plan with others in a topic room.
+- [Lists](use/lists.md): the shopping list, to-dos and the family's dates, kept by Stacky.
+- [Reminders](use/reminders.md): Stacky rings at the time you name.
+- [Ask and find](use/ask.md): questions in the chat, your memory page and the family wiki.
 - **[Admin Guide](admin-guide.md)**: install, stacklets, day-to-day operations, troubleshooting. One page on purpose.
 - [Creating Stacklets](creating-stacklets.md): build your own stacklet.
 

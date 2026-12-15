@@ -72,7 +72,7 @@ The archivist does two more things with a letter like this one:
 
 - **To-dos go on a list.** The consent form lands on the list of the letter's
   topic, with its due date and a link back to the letter. Tick it off with
-  [Stacky](../user-guide.md#lists) like anything else.
+  [Stacky](lists.md) like anything else.
 - **Dates go on the calendar.** The parents' evening goes on the family's
   calendar list, with the child it names. Without a calendar list yet, the
   archivist starts one called Dates.
@@ -113,7 +113,7 @@ and the family memory, reads what it finds and answers with numbered sources you
 can check. `show 57` posts the document itself into the chat.
 
 In any other room, start with its name: "Archivist, when does the car insurance
-renew?" More in [Ask questions](../user-guide.md#ask-questions).
+renew?" More in [Ask and find](ask.md).
 
 ## 6. The more you file, the more valuable it gets
 
@@ -144,7 +144,7 @@ one to pick for German. The [admin guide](../admin-guide.md#install) has the set
 
 ## Related
 
-- [Save anything: capture rooms](../user-guide.md#save-anything-capture-rooms): links, notes and
+- [Notes and topics](notes.md): links, notes and
   photos that aren't documents
 - [Email](../user-guide.md#email): file what arrives by mail
-- [Lists](../user-guide.md#lists): what happens to the to-dos
+- [Lists](lists.md): what happens to the to-dos

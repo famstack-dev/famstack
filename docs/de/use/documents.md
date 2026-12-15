@@ -75,7 +75,7 @@ Mit so einem Brief macht der Archivist noch zwei Dinge:
 
 - **Aufgaben kommen auf eine Liste.** Die Einverständniserklärung landet auf der
   Liste zum Thema des Briefs, mit der Frist und einem Link zurück zum Brief.
-  Abhaken kannst du sie bei [Stacky](../../user-guide.md#lists) wie alles andere.
+  Abhaken kannst du sie bei [Stacky](../../use/lists.md) wie alles andere.
 - **Termine kommen in den Kalender.** Der Elternabend kommt auf die
   Kalenderliste der Familie, mit dem Kind, um das es geht. Gibt es noch keine,
   legt der Archivist eine an: Termine.
@@ -121,7 +121,7 @@ nummerierten Quellen zum Nachprüfen. `show 57` holt das Dokument selbst in den
 Chat.
 
 In jedem anderen Raum sprichst du ihn mit Namen an: „Archivist, wann verlängert
-sich die Autoversicherung?“ Mehr unter [Fragen stellen](../../user-guide.md#ask-questions).
+sich die Autoversicherung?“ Mehr unter [Fragen stellen](../../use/ask.md).
 
 ## 6. Je mehr du ablegst, desto wertvoller wird es
 
@@ -175,7 +175,7 @@ gute Ergebnisse auf Deutsch empfehlen wir 32 GB.
 
 ## Siehe auch
 
-- [Alles sichern: Capture Rooms](../../user-guide.md#save-anything-capture-rooms): Links, Notizen
+- [Notizen und Themen](../../use/notes.md): Links, Notizen
   und Fotos, die keine Dokumente sind
 - [E-Mail](../../user-guide.md#email): ablegen, was per Mail kommt
-- [Listen](../../user-guide.md#lists): was mit den Aufgaben passiert
+- [Listen](../../use/lists.md): was mit den Aufgaben passiert
