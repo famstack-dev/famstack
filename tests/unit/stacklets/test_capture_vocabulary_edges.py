@@ -335,6 +335,11 @@ def corrects(bot, room_id: str, outcome, words: str, by: str = "@lisa:simpson") 
         reply_id="$reply:simpson", reply_at=datetime.now(timezone.utc).isoformat(timespec="seconds")))
 
 
+def shown_card(prompt: str) -> dict:
+    """The card a correction's first step showed the model, from its prompt."""
+    return json.JSONDecoder().raw_decode(prompt.split("Filed card:\n", 1)[1])[0]
+
+
 def test_a_correction_in_marges_own_room_is_shown_her_topic(archivist, memory, household, tmp_path):
     """Given the same note, when Marge corrects it in her own room with the
     archivist, then the model is shown her topic among the card's tags,
@@ -346,7 +351,7 @@ def test_a_correction_in_marges_own_room_is_shown_her_topic(archivist, memory, h
 
     corrects(bot, MARGES_ROOM, outcome, "the cake is chocolate", by="@marge:simpson")
 
-    card = json.loads(household.prompts[-1].split("\n\n")[1])
+    card = shown_card(household.prompts[-1])
     assert "Homers 40th" in card["tags"]
 
 
@@ -391,8 +396,7 @@ def test_a_bookmarks_correction_from_a_room_of_several_people_is_shown_no_privat
 
     prompt = household.prompts[-1]
     assert "they also bake for vans" in prompt
-    [tags_line] = [line for line in prompt.splitlines() if line.startswith("Existing tags on this entry")]
-    assert "van" in tags_line
+    assert any("van" in tag.casefold() for tag in shown_card(prompt)["tags"])
     assert "surprise-party" not in prompt
     assert parse(memory.page(MARGES_BOOKMARK))["tags"] == ["surprise-party", "van"]
 

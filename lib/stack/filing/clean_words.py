@@ -23,9 +23,9 @@ card is written, because a tidy text without the "200" of "budget max
 A clean version that fails the check is not written. The card then
 shows the words alone, and the log names what was lost.
 
-A note with corrections or edits is rebuilt from its events, in the card
-conversation (`stack.filing.correction.conversation`). The rebuilt text
-gets a shorter form of the same rule (`kept_rebuilt`). Every number and
+A note with corrections is corrected in three steps
+(`stack.filing.correction.split`). A rewritten text gets a shorter form
+of the same rule (`kept_rebuilt`). Every number and
 name of the words is in it, unless a correction or an edit replaced it.
 A rebuild is not refused for its wording (ADR-018 §7).
 
@@ -49,7 +49,7 @@ from __future__ import annotations
 import re
 
 # How a note's words are tidied, as the prompts say it. The capture prompt
-# writes a note's first clean version, and the card conversation rebuilds it.
+# writes a note's first clean version, and a correction's rewrite keeps it.
 TIDY = (
     "Fix spelling, punctuation and capitalisation, write chat shorthand and "
     "abbreviations out, split run-on text into short paragraphs, and write a "
@@ -135,13 +135,14 @@ def starting_point(words: str, answered: str) -> str:
     return answered.strip() if answered.strip() and not why else words.strip()
 
 
-def kept_rebuilt(words: str, clean: str, *, events: str) -> tuple[str, str]:
+def kept_rebuilt(words: str, clean: str, *, events: str, shown: str = "") -> tuple[str, str]:
     """The rebuilt clean version to file for `words`, and why there is none.
 
     ``clean`` is the text that the rebuild answered. ``events`` is the
     text of the corrections and edits, one per line
-    (`stack.cards.events.text_of`). An empty text is refused, because the
-    conversation always asks for the whole text. A text that fails
+    (`stack.cards.events.text_of`). ``shown`` is the text that the
+    rewrite started from. An empty text is refused, because a rewrite
+    always answers the whole text. A text that fails
     `rebuild_problems` is refused too. Otherwise the result is as for
     `kept`.
 
@@ -157,13 +158,13 @@ def kept_rebuilt(words: str, clean: str, *, events: str) -> tuple[str, str]:
         return "", "is empty"
     if why := _structure_problem(words, clean, events):
         return "", why
-    found = rebuild_problems(words, clean, events=events)
+    found = rebuild_problems(words, clean, events=events, shown=shown)
     if found:
         return "", "; ".join(found)
     return ("", "") if same_words(words, clean) else (below_the_card(clean), "")
 
 
-def rebuild_problems(words: str, clean: str, *, events: str) -> list[str]:
+def rebuild_problems(words: str, clean: str, *, events: str, shown: str = "") -> list[str]:
     """What a rebuilt clean version lost of `words`, or added to them.
 
     The rule is the rule of the first filing (`problems`), without the
@@ -177,7 +178,10 @@ def rebuild_problems(words: str, clean: str, *, events: str) -> list[str]:
     Several events can change one value in turn. A value that an event
     gives is therefore not required, and one new value excuses every lost
     value of its kind. A number of the clean version that neither the
-    words nor the events hold is added.
+    words, the events nor the ``shown`` text hold is added. The shown
+    text is the text that a rewrite started from: it was filed or
+    accepted already, so its values ("9 to 1" for "nine to one") are no
+    additions. It excuses no lost value.
     """
     gives_number = any(_has(clean, n) and not _has(words, n) for n in _numbers(events))
     gives_name = bool(_given_names(words, clean, events))
@@ -186,7 +190,7 @@ def rebuild_problems(words: str, clean: str, *, events: str) -> list[str]:
             *(n for n in dict.fromkeys(_names(words))
               if not gives_name and not _has(clean, n) and not _has(events, n))]
     added = [n for n in dict.fromkeys(_numbers(clean))
-             if not _has(words, n) and not _has(events, n)]
+             if not _has(words, n) and not _has(events, n) and not _has(shown, n)]
     return [*(f"lost {t}" for t in lost), *(f"added {n}" for n in added)]
 
 

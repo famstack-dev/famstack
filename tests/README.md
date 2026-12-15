@@ -176,38 +176,34 @@ changing a file under `stacklets/core/tools-server/dashboard/components/`.
 `tests/e2e/eval/` is opt-in prompt and model evaluation. It is excluded
 from normal pytest collection and is run with `tests/e2e/stacktests eval`.
 
-### How a correction is worked into a note
+### How a correction changes a card
 
-`tests/e2e/eval/correction_fold.py` measures whether a refiled note's
-clean version works a correction in where it belongs, instead of
-appending it as a point of its own. Eight fabricated notes (one in German)
-with one or two corrections each, asked as the card conversation by the
-real `correct_card` call a refile makes, and checked in code: the
-corrected value stands where the old one was, the old one is gone,
-nothing restates the correction, and the filing check
-(`clean_words.rebuild_problems`) finds nothing lost. Four field cases
-check that a correction changes only the title, tags and people it names.
-`--list ''` asks each note as one in a topic with a list. It needs only a
-model server, without the rig or `./stack`. Pytest never collects it,
-because it is a script.
+`tests/e2e/eval/correction_matrix.py` measures whether a correction by
+reply changes only what it names, for every card kind. Each case is a
+fabricated card as filed and one or more replies. The cases cover typed
+notes, voice memos, topic groups, photos, bookmarks and documents, in
+English and German. The script runs each case through the product's
+correction (`stack.filing.correction.split`), the same entry point the
+archivist calls. It scores each field (title, people, date, tags and
+text) as right, wrong, changed when it should stay, or unchanged when
+it should change. A case is right only when all five fields are right.
+The cases are in `tests/e2e/eval/cases/correction_matrix.toml`. The
+scoring is in `correction_matrix_score.py`, which
+`tests/unit/framework/test_correction_matrix_scoring.py` tests offline.
+The script needs only a model server, without the rig or `./stack`.
+Pytest never collects it, because it is a script.
 
 ```bash
 AI_DEFAULT_MODEL=<model id> EVAL_AI_URL=<base url, /v1> EVAL_AI_KEY=<key> \
-  uv run --extra test python tests/e2e/eval/correction_fold.py
+  uv run --extra test python tests/e2e/eval/correction_matrix.py --runs 3
 ```
 
-It prints a pass count per case and the first reason a run failed;
-`--runs N` (default 3), `-k <words>` picks cases by name, `--show` prints
-every clean version. Cost: one model call per case and run, 24 by
-default (32 with `--conversation`); the requests it sent are printed at the end.
-
-`tests/e2e/eval/edit_replay.py` measures whether a person's edit of a
-note's clean version survives a rebuild. Eight notes, each with a history
-of corrections and edits played into a git repository, read back by the
-shipped code (`stack.cards.history`) and asked as the card conversation; checked
-like `correction_fold.py`, plus the person's own wording and the words
-nothing changed. Same environment variables and flags; one call per case
-and run, 24 by default.
+It prints tables per field, per path (document, note and summary), per
+card kind and per correction kind, then each failing case with its
+reason. `--smoke` runs 6 cases (2 per path), `--path`, `--card-kind`,
+`--correction-kind` and `-k <words>` pick cases, and `--show` prints
+the passing cases too. Cost: one or two model calls per case and run,
+about 210 calls for `--runs 3`.
 
 
 ### What the wiki pages lose

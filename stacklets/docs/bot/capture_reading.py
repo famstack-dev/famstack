@@ -28,9 +28,10 @@ summary and facts follow the clean version on the card, and the model
 chooses the title, tags and people from all of it. When the second call
 fails, the reading is that of the words alone.
 
-A corrected or edited note (``rebuild``) is asked as the card
-conversation instead (`_corrected`, ADR-018 §7). `stack.filing.correction`
-builds the conversation and reads the answer. The capture prompt is not
+A corrected or edited note (``rebuild``) is corrected in three steps
+instead (`_corrected`, `stack.filing.correction.split`): the model names
+what the replies change, plain code applies it, and the model writes the
+text again only when a fact in it is wrong. The capture prompt is not
 asked again.
 
 The model can be down or not set up. The reading then has a minimal
@@ -48,9 +49,12 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
-from stack.filing.correction.conversation import build_conversation
+from stack.cards.events import text_of
 from stack.filing.clean_words import kept, starting_point
-from stack.filing.correction.note import card_of, reading_after
+from stack.filing.correction import split
+from stack.filing.correction.extract import FieldChanges
+from stack.filing.correction.note import card_of, corrections_of, note_reading, summary_reading
+from stack.filing.correction.split import CardCorrection
 from .pipeline import ImageAttachment, LLMModelNotFoundError, LLMTimeoutError, LLMUnavailableError
 from stack import resolve_model
 from stack.filing.file import Reading
@@ -178,52 +182,66 @@ class CaptureReader:
     # ── A corrected note ─────────────────────────────────────────────
 
     async def _corrected(self, rebuild: "Rebuild", entity: str) -> Reading:
-        """The note after its corrections and edits, asked as the card
-        conversation (ADR-018 §7, `stack.filing.correction.conversation`).
+        """The note after its corrections and edits, corrected in three steps
+        (`stack.filing.correction.split`).
 
-        The model sees the note's words first. Then it sees the card's
-        fields and clean version as its own answer. Then it sees each
-        event in time order. It answers what the events change.
+        The model sees the card's fields and the text it shows: the hand
+        edits are in that text. Then it sees each reply in time order, and
+        names what they change. Plain code applies it. The model writes the
+        text again only when a reply says a fact in it is wrong.
 
-        `stack.filing.correction.note` makes the reading from the answer.
+        `stack.filing.correction.note` makes the reading from the result.
         The capture prompt is not asked after it, because it answers a
         whole new filing. A model that fails degrades the reading
         (`no_model`, `model_silent`, `model_unreadable`). The core then
-        writes nothing.
+        writes nothing. A rebuild with hand edits alone asks no model:
+        the text the card shows holds them, and no field changes.
 
         A note in a topic with a list sees the list. The same call asks
         for the new to-dos. The list's merge adds each item at most once
         and removes none.
 
-        The model sees all the note holds, the text of its files included.
         A clean version is made and checked against the writer's own words
         alone (``words`` of a group with a photo or a file).
         """
-        words = self._source.text
-        own = self._words if self._words is not None else words
+        own = self._words if self._words is not None else self._source.text
         if self._classifier is None:
             return Reading({}, degraded="no_model")
         card = card_of(rebuild, self._prefer_tags)
         names = self._tag_names(entity, card["tags"])
         shown = {**card, "tags": [(names.get(t) or [t])[0] for t in card["tags"]]}
+        replies = corrections_of(rebuild)
+        # A card that shows a summary (a photo, a link) is corrected in
+        # place: its summary is the text, and it is never read again.
+        summed = not self._clean_words
+        current_list, prior = None, ""
         try:
-            prior = rebuild.prior or await self._clean_pass(own)
+            if not summed:
+                prior = rebuild.prior or await self._clean_pass(own)
             # Only a topic room (`<bucket>/<topic>`) has a list. A note in
             # another place is not asked for to-dos.
             place = self._place or entity
             current_list = await self._current_list(place) if self._extract and "/" in place else None
-            answer = await self._classifier.correct_card(build_conversation(
-                writer=rebuild.writer, kind="note", original=words,
-                filed={**shown, "clean": prior}, events=[e.message() for e in rebuild.events],
-                current_list=current_list), text=True, todos=current_list is not None)
+            text = rebuild.summary if summed else (rebuild.current or prior)
+            if replies:
+                result = await split.correct(
+                    self._classifier, {**card, "text": text}, replies,
+                    said=text_of([e for e in rebuild.events if not e.edits_the_text]),
+                    people=self._people(), tag_names=names,
+                    kind=("photo" if self._images else self._kind) if summed else "note",
+                    language=self._write_in or "", current_list=current_list,
+                    shown={**shown, "text": text})
+            else:
+                result = CardCorrection(card, (), (), None, FieldChanges(), "")
         except (LLMUnavailableError, LLMModelNotFoundError, LLMTimeoutError) as e:
             logger.warning("[archivist] correcting a note failed: {}", e)
             return Reading({}, degraded="model_silent")
-        if not answer:
+        if result is None:
             return Reading({}, degraded="model_unreadable")
-        return reading_after(answer, rebuild, card, words=own, prior=prior,
-                             people=self._people(), tag_names=names,
-                             todos=current_list is not None, model=self._model())
+        if summed:
+            return summary_reading(result, rebuild, model=self._model())
+        return note_reading(result, rebuild, words=own, prior=prior,
+                            todos=current_list is not None, model=self._model())
 
     def _tag_names(self, entity: str, tags: list[str]) -> dict[str, list[str]]:
         """The names of each of the card's tags.

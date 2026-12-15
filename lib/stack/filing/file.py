@@ -85,7 +85,9 @@ class Reading:
     such as a clean note's summary. The core finds the people of the note in
     it. ``unknown`` names the people that a correction asked to add and that
     the person files do not hold. They are not on the card, and the reply
-    names them.
+    names them. ``corrected`` says the answer is a correction's: its
+    people and date are the card's after the correction, exactly as they
+    are, because a correction changes only the fields it names.
 
         Reading({"title": "Grill charcoal", "tags": ["grill"]}, model="qwen3")
     """
@@ -99,6 +101,7 @@ class Reading:
     degraded: str = ""
     said: str = ""
     unknown: tuple[str, ...] = ()
+    corrected: bool = False
 
 
 class Reader(Protocol):
@@ -228,7 +231,8 @@ async def file(capture: Capture, policy: Policy, *, reader: Reader, writer: Writ
         entity=entity,
         topics=topics_to_choose(shown, directory.language) if shown is not None and directory else None)
     classification = reading.classification
-    unplaced = _place_people(capture, classification, directory, refile, said=reading.said)
+    unplaced = _place_people(capture, classification, directory, refile, said=reading.said,
+                             corrected=reading.corrected)
     if reading.clean_rejected:
         logger.warning("[capture] clean version not filed, it {}: the card shows the words",
                        reading.clean_rejected)
@@ -244,7 +248,9 @@ async def file(capture: Capture, policy: Policy, *, reader: Reader, writer: Writ
     if refile and refile.own_tags is not None:
         classification["tags"] = refile.own_tags.restored(tag_list(classification))
     tags = tag_list(classification)
-    captured_at = capture.captured_at or clock.today().isoformat()
+    # A correction may name a new date; the card's date is its capture day.
+    corrected_on = str(classification.get("date") or "") if reading.corrected else ""
+    captured_at = corrected_on or capture.captured_at or clock.today().isoformat()
 
     async def write(entity: str, tags: list[str]) -> Filed | NotFiled:
         return await _write(capture, policy, writer, refile, reading, classification,
@@ -298,7 +304,8 @@ def _vocabularies(capture: Capture, policy: Policy, directory: Directory | None,
 
 
 def _place_people(capture: Capture, classification: dict, directory: Directory | None,
-                  refile: Refile | None = None, *, said: str = "") -> list[str]:
+                  refile: Refile | None = None, *, said: str = "",
+                  corrected: bool = False) -> list[str]:
     """Put who the card is about into ``classification["persons"]``, by
     the known people's ids; returns the names nobody goes by. A note's
     people include those its title, description and summary name, and
@@ -307,13 +314,22 @@ def _place_people(capture: Capture, classification: dict, directory: Directory |
     nobody is about its sender (`default_person`). A correction whose
     answer names nobody keeps the people the card is about
     (`Refile.people`): a reply that fixes a title does not drop them. An
-    email keeps its names as written, because its sender is the mail bot."""
+    email keeps its names as written, because its sender is the mail bot.
+
+    A `corrected` answer's people are only mapped to the known people's
+    names: the correction decided them, so no word of the card adds a
+    person, and no person comes back by default."""
     if capture.kind == "email":
         return []
+    known = directory.known_people() if directory else People()
+    if corrected:
+        placed = known.place(classification.get("persons"))
+        classification["persons"] = placed.names
+        return placed.unplaced
     if refile and refile.people and not classification.get("persons"):
         classification["persons"] = list(refile.people)
     sender = capture.origin.person.capitalize() if capture.default_person else ""
-    placed = (directory.known_people() if directory else People()).place_answer(
+    placed = known.place_answer(
         classification, note=capture.kind == "note", sender=sender, said=said)
     classification["persons"] = placed.names
     return placed.unplaced

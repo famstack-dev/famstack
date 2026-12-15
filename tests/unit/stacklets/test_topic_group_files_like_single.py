@@ -284,14 +284,13 @@ async def test_a_model_with_no_summary_leaves_no_empty_heading(archivist, memory
 
 async def test_a_correction_of_a_group_with_a_flyer_keeps_its_summary_and_facts(archivist, memory):
     """AC8: given the kite group's card, when Marge corrects it, then the
-    card keeps the summary and the facts of the flyer, and the model saw the
-    flyer in the card conversation."""
+    card keeps the summary and the facts of the flyer, and the model was
+    shown the card with her correction."""
     path, _text = await a_kite_group(archivist, memory, pdf_event("$f1", T0 + MINUTE))
     await archivist._services.capture.reprocess(
         vault_path=path, user_hint="", sender_mxid=MARGE, reply_text="we enter the box kite instead")
 
-    assert archivist.model.conversations, "the correction was asked as the card conversation"
-    assert "Registration closes 7 March" in archivist.model.conversations[0][1]["content"]
+    assert "Marge: we enter the box kite instead" in archivist.model.conversations[0][1]["content"]
     text = memory.text(path)
     _summary, facts = read_briefing(text)
     assert "we enter the box kite instead" in text
@@ -301,15 +300,15 @@ async def test_a_correction_of_a_group_with_a_flyer_keeps_its_summary_and_facts(
 async def test_a_correction_of_a_group_whose_words_needed_no_tidying_keeps_its_summary(archivist, memory):
     """Edge, no clean version: given the kite group's card whose words needed
     no tidying, so the summary is the first thing it shows, when Marge
-    corrects it, then the correction is asked as the card conversation,
-    the facts of the flyer stay, and the sidecar still marks the summary
+    corrects it, then the model is asked for the correction, the facts of
+    the flyer stay, and the sidecar still marks the summary
     as one that follows the clean version."""
     path, text = await a_kite_group(archivist, memory, pdf_event("$f1", T0 + MINUTE), cleans=False)
     assert "Noted:" not in text and "> [!summary]" in text
     await archivist._services.capture.reprocess(
         vault_path=path, user_hint="", sender_mxid=MARGE, reply_text="we enter the box kite instead")
 
-    assert archivist.model.conversations, "the correction was asked as the card conversation"
+    assert archivist.model.conversations, "the model was asked for the correction"
     text = memory.text(path)
     assert "we enter the box kite instead" in text
     assert any("7 March" in fact for fact in read_briefing(text)[1])
