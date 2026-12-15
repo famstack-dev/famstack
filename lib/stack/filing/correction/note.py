@@ -87,7 +87,7 @@ def note_reading(result: "CardCorrection", rebuild: "Rebuild", *, words: str, pr
     items = list(result.changes.action_items)
     classification = {**result.fields, "summary": rebuild.summary, "facts": list(rebuild.facts),
                       "action_items": _todos(items, said) if todos else []}
-    made_by = {"conversation_template": result.template}
+    made_by = _made_by(result)
     if rebuild.summary_template:
         made_by["summary_template"] = rebuild.summary_template
     return Reading(classification, clean or None, why, made_by, model, result.template,
@@ -111,8 +111,16 @@ def summary_reading(result: "CardCorrection", rebuild: "Rebuild", *, model: str 
     classification = {**result.fields, "summary": result.text or rebuild.summary,
                       "facts": [substituted(f, facts) for f in rebuild.facts], "action_items": []}
     why = f"{result.refused}; the card keeps the text it shows" if result.refused else ""
-    return Reading(classification, None, why, {"conversation_template": result.template}, model,
+    return Reading(classification, None, why, _made_by(result), model,
                    result.template, unknown=result.unknown, corrected=True)
+
+
+def _made_by(result: "CardCorrection") -> dict:
+    """The sidecar's `made` entry for the prompts of `result`.
+
+    A rebuild with hand edits alone asks no model, so its template is ""
+    and the sidecar names no correction prompt."""
+    return {"conversation_template": result.template} if result.template else {}
 
 
 # ── The text and the to-dos ───────────────────────────────────────────
