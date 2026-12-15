@@ -18,6 +18,7 @@ from stack.filing.correction.note import note_reading
 from stack.filing.correction.split import CardCorrection, correct
 from stack.filing.refile import Rebuild
 from stack.people import Person
+from tests.model import whole_changes
 
 SIMPSONS = [Person("homer", "Homer Simpson"), Person("marge", "Marge Simpson"),
             Person("bart", "Bart Simpson"), Person("lisa", "Lisa Simpson")]
@@ -55,15 +56,25 @@ def test_an_empty_or_non_object_answer_is_unreadable():
     assert read_changes(["Lisa"]) is None
 
 
+def test_a_part_of_an_answer_writes_nothing():
+    """Given a drawing filed for Bart, when Marge says "nicht Bart, Lisa"
+    and the model answers only a plain list of people, then nothing
+    changes: applied, the part would add Lisa and keep Bart."""
+    assert run(Corrector({"persons": ["Lisa"]}), DRAWING, "nicht Bart, Lisa") is None
+    whole = whole_changes({"persons": {"add": ["Lisa"], "remove": ["Bart"]}})
+    assert run(Corrector({k: v for k, v in whole.items() if k != "date"}),
+               DRAWING, "nicht Bart, Lisa") is None
+    assert run(Corrector({**whole, "persons": {"add": "Lisa", "remove": []}}),
+               DRAWING, "nicht Bart, Lisa") is None
+    assert run(Corrector({**whole, "content_fact_wrong": "yes"}),
+               DRAWING, "nicht Bart, Lisa") is None
+    assert run(Corrector(whole), DRAWING, "nicht Bart, Lisa").fields["persons"] == ["Lisa"]
+
+
 def test_a_date_counts_only_in_iso_form():
-    assert read_changes({"date": "Dienstag"}).date is None
-    assert read_changes({"date": "2026-03-03"}).date == "2026-03-03"
-
-
-def test_a_plain_list_of_people_only_adds():
-    changes = read_changes({"persons": ["Lisa"]})
-    assert changes.persons_add == ("Lisa",)
-    assert changes.persons_remove == ()
+    said = "das war am Dienstag, dem 3. März"
+    assert run(Corrector(whole_changes({"date": "Dienstag"})), DRAWING, said).changed == ()
+    assert run(Corrector(whole_changes({"date": "2026-03-03"})), DRAWING, said).changed == ("date",)
 
 
 # ── Step 2: applying the changes ──
@@ -109,9 +120,9 @@ def test_not_bart_lisa_changes_only_what_named_bart():
     """Given a drawing filed for Bart, when Marge says "nicht Bart, Lisa",
     then the card names Lisa, the title follows, the tags stay, and the
     text is rewritten once because it named Bart."""
-    corrector = Corrector(
+    corrector = Corrector(whole_changes(
         {"persons": {"add": ["Lisa"], "remove": ["Bart"]}, "content_fact_wrong": True,
-         "fact_changes": [{"old": "Bart", "new": "Lisa"}]},
+         "fact_changes": [{"old": "Bart", "new": "Lisa"}]}),
         {"text": "Eine Zeichnung der Familie, gemalt von Lisa."})
     corrected = run(corrector, DRAWING, "nicht Bart, Lisa")
     assert corrected.fields["persons"] == ["Lisa"]
@@ -123,7 +134,7 @@ def test_not_bart_lisa_changes_only_what_named_bart():
 
 
 def test_a_photo_date_correction_changes_only_the_date_with_one_call():
-    corrector = Corrector({"date": "2026-03-03", "content_fact_wrong": False})
+    corrector = Corrector(whole_changes({"date": "2026-03-03"}))
     corrected = run(corrector, DRAWING, "das war am Dienstag", kind="photo")
     assert corrected.changed == ("date",)
     assert {k: v for k, v in corrected.fields.items() if k != "date"} == \
@@ -147,8 +158,9 @@ def test_a_broken_first_answer_gives_none():
 
 
 def test_an_empty_rewrite_gives_none():
-    corrector = Corrector({"content_fact_wrong": True,
-                           "fact_changes": [{"old": "Bart", "new": "Lisa"}]}, {"text": " "})
+    corrector = Corrector(whole_changes({"content_fact_wrong": True,
+                                         "fact_changes": [{"old": "Bart", "new": "Lisa"}]}),
+                          {"text": " "})
     assert run(corrector, DRAWING, "gemalt hat Lisa") is None
 
 

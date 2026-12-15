@@ -119,7 +119,36 @@ def as_correction(messages: list[dict], answer: dict | str) -> dict | str:
     if system.startswith(_REWRITE):
         return {"text": answer.get("clean") or ""}
     changes = {k: v for k, v in answer.items() if k != "clean"}
-    return {**changes, "content_fact_wrong": True} if answer.get("clean") else changes or {"persons": {}}
+    return whole_changes({**changes, "content_fact_wrong": True} if answer.get("clean")
+                         else changes or {"persons": {}})
+
+
+def whole_changes(named: dict) -> dict:
+    """A step 1 answer that holds every key of the schema: `named`, and an
+    empty value for each key it leaves out.
+
+    A real model answers the whole schema, and the bot reads only a whole
+    answer. A stand-in names only what a test is about. A plain list of
+    people or tags adds them, and a list change without ``remove`` removes
+    nothing. An empty `named` stays empty, because a test gives `{}` for
+    an answer the model broke.
+
+        whole_changes({"title": "Trip", "persons": ["Lisa"]})
+        # {'persons': {'add': ['Lisa'], 'remove': []}, 'title': 'Trip', 'date': None, ...}
+    """
+    def change(value) -> dict:
+        if isinstance(value, list):
+            return {"add": value, "remove": []}
+        value = value or {}
+        return {"add": list(value.get("add") or []), "remove": list(value.get("remove") or [])}
+
+    if not named:
+        return {}
+    return {**named,
+            "persons": change(named.get("persons")), "tags": change(named.get("tags")),
+            "title": named.get("title"), "date": named.get("date"),
+            "content_fact_wrong": bool(named.get("content_fact_wrong")),
+            "fact_changes": list(named.get("fact_changes") or [])}
 
 
 def _events(content: str, usage: dict | None):

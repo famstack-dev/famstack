@@ -20,6 +20,7 @@ sys.path.insert(0, str(_REPO_ROOT / "lib"))
 
 from stacklets.docs.bot.capture_pipeline import CapturePipeline  # noqa: E402
 from tests.capture_mirror import FakeMirror  # noqa: E402
+from tests.model import whole_changes  # noqa: E402
 from stacklets.docs.bot.vault_entry import capture_frontmatter, identity_for, render_capture, render_note  # noqa: E402
 from stack.frontmatter import dump as frontmatter_dump  # noqa: E402
 from stack.card_render import render_file  # noqa: E402
@@ -99,7 +100,7 @@ class FakeClassifier:
 
     async def correction_changes(self, messages):
         self.saw_conversation = messages
-        return {"content_fact_wrong": bool(self._corrected)}
+        return whole_changes({"content_fact_wrong": bool(self._corrected)})
 
     async def corrected_text(self, messages):
         return {"text": self._corrected}
