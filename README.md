@@ -91,7 +91,7 @@ git clone https://github.com/famstack-dev/famstack.git && cd famstack
 ./stack         # Starts the Installer
 ```
 
-The installer checks the dependencies, sets up your data directory and starts core. Your browser then opens the dashboard. It asks who is at home and adds each stacklet with you: Matrix and Element X, Photos, Documents, AI and the memory. To use the terminal instead, see the [Admin Guide](docs/admin-guide.md#quick-start).
+The installer first offers the newest release. It then checks the dependencies, asks how the AI runs and starts core. Your browser then opens the dashboard. It asks who is at home and adds each stacklet with you: Matrix and Element X, Photos, Documents, AI, the memory and Stacky. To install from the terminal instead, see the [Admin Guide](docs/admin-guide.md#quick-start).
 
 Once you log in to your private Element X, you operate the stack from your Server Room. Or your Terminal.
 

@@ -18,7 +18,13 @@ Prefer to watch? [Full install walkthrough on YouTube](https://www.youtube.com/w
 
 ## Quick Start
 
-If you already have [Homebrew](https://brew.sh):
+You need [Homebrew](https://brew.sh) and Python 3.11 or newer. The `python3` of Apple's Command Line Tools is 3.9, which is too old. To install a newer Python, run:
+
+```bash
+brew install python
+```
+
+Then open a new terminal and run:
 
 ```bash
 git clone https://github.com/famstack-dev/famstack.git
@@ -26,9 +32,9 @@ cd famstack
 ./stack
 ```
 
-The installer checks the dependencies and starts core. Your browser then opens the dashboard. It asks who is at home and adds each stacklet with you.
+The installer first offers the newest release. It then checks the dependencies, asks how the AI runs and starts core. Your browser then opens the dashboard. It asks who is at home and adds each stacklet with you.
 
-To use the terminal instead, run one command at a time. Start with Messages, because the bots need it:
+To use the terminal instead, write the family from a file first (see [Install from a family file](#without-a-terminal-install-from-a-family-file)). Then add the stacklets one at a time. Start with Messages, because the bots need it:
 
 ```bash
 ./stack up messages   # Matrix and Element X (family chat)
@@ -36,7 +42,8 @@ To use the terminal instead, run one command at a time. Start with Messages, bec
 ./stack up docs        # Paperless-ngx (document archive with OCR)
 ./stack up ai          # Local AI (oMLX and Whisper)
 ./stack up code        # Forgejo (private git server)
-./stack up memory       # The memory of your family brain. The curated knowledge.
+./stack up memory      # The family memory. It needs code, and starts it.
+./stack up agent       # Stacky, the family agent (beta). It needs messages and the AI.
 ```
 
 Verify:
@@ -164,9 +171,9 @@ The screen may still turn off. `./stack doctor` warns while the Mac is set to sl
 
 ### 1. Install Homebrew
 
-One dependency: **[Homebrew](https://brew.sh)**.
+You install one tool by hand: **[Homebrew](https://brew.sh)**. You then install Python with it.
 
-Homebrew installs the Xcode Command Line Tools. These give you `git` and `python3`. The famstack installer uses `brew` to install OrbStack. If you enable the AI stacklet, it also installs oMLX and its build dependencies. With Homebrew, you have everything you need.
+Homebrew installs the Xcode Command Line Tools. These give you `git`. The famstack installer uses `brew` to install OrbStack. If you enable the AI stacklet, it also installs oMLX and its build dependencies.
 
 If it is not installed:
 
@@ -175,6 +182,14 @@ If it is not installed:
 ```
 
 Follow the post-install instructions to add `brew` to your shell `$PATH`. Open a fresh terminal afterwards.
+
+famstack needs Python 3.11 or newer. The `python3` of the Command Line Tools is 3.9, which is too old. To install a newer Python, run:
+
+```bash
+brew install python
+```
+
+Open a new terminal afterwards, because the new Python is then first on your PATH. If `./stack` finds no Python 3.11 or newer, it stops and shows this command.
 
 You do not need to install OrbStack, Docker, oMLX, cmake or anything else by hand. The installer handles them.
 
@@ -208,14 +223,7 @@ git clone https://github.com/famstack-dev/famstack.git
 cd famstack
 ```
 
-Optional: pin to the latest tag instead of `main`. `main` is the working branch and is usually fine, but tags are what we test.
-
-```bash
-git fetch --tags
-git checkout $(git describe --tags --abbrev=0)    # latest release tag
-```
-
-The current tags are listed on the [releases page](https://github.com/famstack-dev/famstack/releases).
+You do not need to check out a release yourself. On a fresh clone of `main`, the installer offers the newest release (see [Run the installer](#3-run-the-installer)). The releases are listed on the [releases page](https://github.com/famstack-dev/famstack/releases).
 
 Sanity check:
 
@@ -224,7 +232,7 @@ ls -l stack
 ./stack --help
 ```
 
-`./stack` is a 4-line bash wrapper that boots the Python CLI from `lib/`. It uses your system `python3`, no virtualenvs, no pip install. That is intentional.
+`./stack` is a short bash wrapper that starts the Python CLI from `lib/`. It uses the first Python 3.11 or newer on your PATH. It needs no virtualenv and no `pip install`, because the CLI uses only the Python standard library.
 
 ### 3. Run the installer
 
@@ -277,7 +285,7 @@ Everyone you add gets an account in each service you add. The username is the fi
 
 The browser writes the family the way `./stack family set` does: `users.toml` and `stack.toml`. Only the Mac's address takes changes: setting the family, starting a service, the setup questions and the AI's downloads. Other devices on the home network see the dashboard and each service's state. When they open the setup, a page tells them to use the Mac.
 
-Total time on a fresh Mac with a decent connection: 5 to 10 minutes.
+Total time on a fresh Mac with a decent connection: 5 to 10 minutes. With famstack's oMLX, the AI's install takes 20 to 30 minutes more in the background.
 
 If something fails partway through, fix the underlying issue (usually Docker not running) and run `./stack` again. The installer is idempotent, and opens the dashboard again.
 
@@ -302,7 +310,7 @@ words = "she"
 ./stack install --family simpsons.toml --yes
 ```
 
-It checks Homebrew and Docker. It stops with a plain message when one is missing. It writes `stack.toml` with the detected time zone and language, the admin password and the family. Then it starts core and prints where the dashboard is.
+It checks Homebrew and Docker. It stops with a plain message when one is missing. It writes `stack.toml` with the detected time zone and language, the admin password and the family. Then it starts core and prints where the dashboard is. At the end, it shows a QR code that pairs the first admin's phone. To leave the QR code out, add `--no-pair`.
 
 The installer refuses a family file with problems before it writes anything, and it names every problem. Without `--yes` it asks for one confirmation, and refuses to run without a terminal. Running it again changes nothing. Messages is not started: set it up from the dashboard, or with `./stack up messages`.
 
@@ -310,7 +318,7 @@ Writing `stack.toml` and `users.toml` yourself before the first `./stack up` kee
 
 ### 4. Sign in (browser)
 
-On the Mac that runs famstack, open the address the installer printed: `http://localhost:42030` in port mode. You should see Element.
+First, add Messages on the dashboard, or run `./stack up messages`. Then open Element on the Mac that runs famstack: `http://localhost:42030` in port mode.
 
 Element runs in a browser only over HTTPS or on `localhost`. In port mode the Mac's LAN address is plain HTTP. Because of this, the browser of any other computer shows "does not support this browser". Element never finishes loading. Use the Element apps on other computers and phones (see below). Or set up domain mode with HTTPS.
 
