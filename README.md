@@ -84,20 +84,22 @@ Everything runs on your Mac. Nothing leaves your network unless you tell it to.
 
 ## Quick Start
 
-You need a Mac with Apple Silicon (M1+), [Homebrew](https://brew.sh), and [OrbStack](https://orbstack.dev). 16 GB of memory runs it with a smaller model: fine in English, weaker in German, and tight with voice on. 32 GB gives the best answers. The installer guides you through anything that's missing. If your `python3` is Apple's Command Line Tools build (3.9), run `brew install python` first.
+You need a Mac with Apple Silicon (M1 or later) and [Homebrew](https://brew.sh). 16 GB of memory runs a smaller model: fine in English, weaker in German, and tight with voice on. 32 GB gives the best answers. Install Python 3.11 or newer with `brew install python`, because the Python of Apple's Command Line Tools is 3.9.
 
 ```bash
 git clone https://github.com/famstack-dev/famstack.git && cd famstack
-./stack         # Starts the Installer
+./stack         # Starts the installer
 ```
 
-The installer first offers the newest release. It then checks the dependencies, asks how the AI runs and starts core. Your browser then opens the dashboard. It asks who is at home and adds each stacklet with you: Matrix and Element X, Photos, Documents, AI, the memory and Stacky. To install from the terminal instead, see the [Admin Guide](docs/admin-guide.md#quick-start).
+The installer offers the newest release and checks the dependencies. It installs OrbStack if Docker is missing, asks how the AI runs and starts core. Then your browser opens the setup page. It asks who is at home. Then it starts each part with you: the family chat, Photos, Documents, the AI and the memory.
 
-Once you log in to your private Element X, you operate the stack from your Server Room. Or your Terminal.
+**[Install famstack on your Mac](docs/start/getting-started.md)** explains every step, with screenshots. To install from the terminal instead, see the [Admin Guide](docs/admin-guide.md#quick-start).
+
+Once you sign in to Element X, you operate the stack from your Server Room. Or from your terminal.
 
 Is your Mac too small for local models? Point the stack at an AI server on another machine or a hosted provider instead: `./stack ai switch <url>` (see the [Admin Guide](docs/admin-guide.md#ai-on-another-machine-or-a-hosted-provider)).
 
-Twenty minutes from clone to a working family server. The [Admin Guide](docs/admin-guide.md) covers install, stacklets, operations, and troubleshooting in detail. The [User Guide](docs/user-guide.md) is the page you send your family: what to type in chat and what comes back.
+The [Admin Guide](docs/admin-guide.md) covers install, stacklets, operations and troubleshooting in detail. The [User Guide](docs/user-guide.md) is the page you send your family: what to type in chat and what comes back.
 
 <p align="center"><em>Then explore your stack in your family messaging</em></p>
 

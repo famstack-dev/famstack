@@ -2,6 +2,7 @@
 
 ## For users
 
+- **[Install famstack on your Mac](start/getting-started.md)**: the install, step by step, with screenshots. Start here.
 - **[User Guide](user-guide.md)**: using famstack from chat. Filing documents, saving links, voice memos, asking questions. The page you send your family.
 - [Documents](use/documents.md) ([Deutsch](de/use/documents.md)): photograph a document, send it to the chat, ask about it months later.
 - **[Admin Guide](admin-guide.md)**: install, stacklets, day-to-day operations, troubleshooting. One page on purpose.

@@ -1,0 +1,369 @@
+---
+title: "Install famstack on your Mac"
+description: "Install famstack on a Mac with Apple Silicon, step by step: prepare the Mac, run the installer, set up the family in the browser and get the family chat on your phone."
+---
+
+# Install famstack on your Mac
+
+This page takes you from a Mac with Apple Silicon to a running family server.
+At the end, your family chat is on your phone.
+famstack also files your first letter.
+
+The install takes about an hour.
+The AI download takes 20 to 30 minutes of that time, and it runs in the background.
+
+The [Admin Guide](../admin-guide.md) has the details for each step.
+This page shows only the usual way.
+
+> ⚠️ **Install famstack only on a Mac in your home network.** famstack uses plain HTTP and trusts your home network.
+> Never install it on a server that the internet can reach.
+> For access from outside the house, use a VPN, for example Tailscale.
+
+## What do you need?
+
+| You need | Why |
+|---|---|
+| A Mac with Apple Silicon (M1 or later) | famstack runs only on Apple Silicon. |
+| 16 GB of memory, 32 GB for the best AI answers | The local AI uses most of the memory. See [Hardware](../admin-guide.md#hardware). |
+| Free disk for the AI and your photos | The Docker images need 5 to 8 GB and the AI models up to 25 GB. See [A note on disk](../admin-guide.md#a-note-on-disk). |
+| The Mac on power, in your home network | The family's phones connect to the Mac in the home network. |
+| A phone with Element X | Element X is the free chat app for iPhone and Android. |
+
+Keep the Mac awake, because a sleeping Mac runs nothing.
+See [Keep the Mac awake](../admin-guide.md#keep-the-mac-awake).
+
+Give the Mac a fixed address in your router, because the phones use this address.
+See [Before you start](../admin-guide.md#before-you-start-stable-iplan-address).
+
+## How do I prepare the Mac?
+
+famstack needs two tools before the installer can start: Homebrew and Python 3.11 or newer.
+**Homebrew** installs programs on a Mac.
+It also installs Apple's Command Line Tools, which contain `git`.
+
+1. Open the Terminal app.
+2. To install Homebrew, run:
+
+   ```bash
+   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+   ```
+
+3. Run the commands that Homebrew shows under **Next steps**.
+   They add `brew` to your terminal.
+4. To install Python, run:
+
+   ```bash
+   brew install python
+   ```
+
+5. Open a new terminal tab (⌘T), because the new tab finds the new Python.
+
+The Command Line Tools also contain a Python, version 3.9.
+famstack does not use it, because it is too old.
+
+You do not install Docker, OrbStack or oMLX yourself.
+The installer does that.
+
+## How do I get famstack?
+
+To copy famstack to your Mac, run:
+
+```bash
+git clone https://github.com/famstack-dev/famstack.git
+cd famstack
+```
+
+Do not put the folder in iCloud Drive or Dropbox, because their sync conflicts with Docker.
+
+## How do I start the installer?
+
+To start the installer, run:
+
+```bash
+./stack
+```
+
+The installer shows its name and a warning:
+
+```
+  famstack
+  Your family's private server
+
+  Everything stays on your network. Nothing leaves this machine.
+
+  ⚠  Local network only. famstack runs plain HTTP and trusts your LAN.
+     Never install it on a machine reachable from the public internet:
+     no VPS, no forwarded ports. For remote access, use a VPN (e.g. Tailscale).
+```
+
+## Which version do I pick?
+
+A fresh copy is on `main`, the work in progress.
+The installer offers the newest tested releases first:
+
+```
+  Which version do you want to install?
+    1) v0.5.0-rc.2, the newest pre-release (recommended) (default)
+    2) v0.4.4, the newest final release
+    3) main, the work in progress
+  › Number [1]
+```
+
+Press Enter to install the recommended release.
+The version numbers on your Mac can be different.
+
+Later, `./stack update` moves famstack from release to release.
+See [Updating](../admin-guide.md#updating).
+
+## What does the installer check?
+
+The installer says what it does next and asks before it changes anything:
+
+```
+  What happens now
+     1. Check the prerequisites: Homebrew and OrbStack.
+     2. Prepare famstack. This can take a few minutes.
+     3. Your browser opens. There you turn this Mac into your private family server.
+
+  ? Start the installation? [Y/n]
+```
+
+Press Enter to start.
+If you type `n`, the installer stops and changes nothing.
+
+The installer then checks Homebrew and Docker:
+
+```
+  ✓  Homebrew installed
+  ✓  Docker is running
+  ✓  Writing stack.toml and the admin password
+```
+
+famstack runs its services in Docker containers.
+**OrbStack** runs Docker on the Mac.
+
+- **OrbStack is not installed:** the installer asks "Install OrbStack via Homebrew?".
+  Answer `y`.
+  OrbStack opens.
+  Finish its setup and allow the Docker integration.
+  Then open a new terminal tab (⌘T) and run `./stack` again.
+- **OrbStack is not running:** start OrbStack from the Applications folder.
+  The installer waits and asks "Check again?".
+
+The installer writes `stack.toml`, the settings of this Mac.
+It also writes `.stack/secrets.toml` with the passwords.
+Keep a copy of this file like a password export.
+
+## How should the AI run?
+
+famstack uses a local AI to read letters, understand voice messages and answer questions.
+The installer asks where this AI runs:
+
+```
+  How should famstack's AI run?
+    1) famstack installs oMLX (recommended) (default)
+    2) Your own AI server (address and key)
+    3) No AI for now
+  › Number [1]
+```
+
+| Choice | What happens |
+|---|---|
+| **1) famstack installs oMLX** | famstack installs oMLX on this Mac and downloads its models in the background. This takes 20 to 30 minutes. |
+| **2) Your own AI server** | famstack uses a server that speaks the OpenAI API, on this Mac or on another computer. |
+| **3) No AI for now** | Documents and photos work. Tags, the wiki and the diary wait for the AI. |
+
+Press Enter for oMLX.
+You can change the choice later on the setup page.
+See [AI](../admin-guide.md#ai-ai).
+
+## What does the terminal show at the end?
+
+The installer starts **core**, famstack's base service.
+Then it opens your browser and shows this screen:
+
+```
+famstack
+Core is running. The rest happens in your browser.
+The AI is set up in the background (20 to 30 minutes). The browser shows how far it is.
+
+Your dashboard, on this Mac
+   http://127.0.0.1:42002/dashboard?key=…
+   From another computer: http://192.168.1.20:42000/dashboard
+
+   It asks your name, then who else is at home.
+
+  famstack status   See what's running
+  famstack family   See the family once it is set up
+```
+
+If the browser does not open, copy the first address into the browser on this Mac.
+The address contains the [admin key](../admin-guide.md#what-is-the-admin-key).
+Only a browser on this Mac with this key can set up famstack.
+
+The installer also adds the `famstack` command.
+It works in any folder, for example `famstack status`.
+
+## How do I set up the family?
+
+The browser asks for your name first.
+You look after the server for the family.
+
+![The first page: "hello." and a field for your first name](images/01-hello.png)
+
+Type your first name and click **Let's begin**.
+
+The next page asks who else is at home:
+
+![The page "Who else is at home?" with the family name, the people and the web address](images/02-who-else.png)
+
+1. Type your family's name, for example `Simpson`.
+2. Type each person's first name and press Enter.
+   The first two people are parents.
+   Tap a name to change this, or to choose words like sister or brother.
+3. Leave **Your family's own web address** empty, unless your family owns a web address.
+   You cannot change it later.
+4. Click **Continue**.
+
+Each person gets an account in the chat, in Photos and in the memory.
+The username is the first name in lowercase.
+
+The page **Welcome home** follows.
+Click **Start your journey** to go to the setup steps.
+
+## What are the setup steps?
+
+The setup page lists seven steps on the left.
+Each step starts one part of famstack:
+
+| Step | What it does |
+|---|---|
+| Your family | Shows the people. Done after the last page. |
+| Family chat | Starts the chat server on this Mac. |
+| Chat on your phone | Connects your phone to the family chat. |
+| Your AI | Shows the AI's install, or lets you choose its route. |
+| Photos and documents | Starts Photos, Documents and the memory. |
+| Try it | Files your first letter. |
+| Ready | Opens your dashboard. |
+
+### Start the family chat
+
+![The step "Start your family chat" with the button "Start the chat"](images/03-chat.png)
+
+Click **Start the chat**.
+famstack starts its chat server, Matrix, on this Mac.
+The step then says **Your family chat runs**.
+
+### Get the chat on your phone
+
+![The step "Get the family chat on your phone" with a QR code and the sign-in steps](images/04-phone.png)
+
+1. Scan the QR code with your phone's camera, not with the chat app.
+   The code works once, for 10 minutes.
+2. Open the link on the phone.
+   The phone shows the same sign-in steps as the page.
+3. Install **Element X** from the App Store or Google Play.
+4. In Element X, tap **Sign in manually**, not "Sign in with QR code".
+5. Change the server from `matrix.org` to the server address on the page.
+   Type it in full, with `http://` at the front.
+6. The app warns that the connection is not encrypted.
+   Continue, because the connection stays in your home network.
+7. Sign in with your username and your password.
+   The page shows both.
+   Write the password down, because it is also your password for Photos and Documents.
+8. Allow notifications.
+9. Turn on threads: **Settings › Labs › Threads**.
+   Then close the app and open it again, because famstack answers in threads.
+
+The page checks two things: **Your phone reaches famstack** and **Signed in to the chat**.
+
+If the phone does not reach famstack, the page names the usual causes:
+
+- The phone is in a guest Wi-Fi.
+- A VPN is on in the phone.
+- The iPhone blocks **Local Network** for Element X.
+- The firewall of this Mac blocks the phone.
+
+To use the chat on this Mac instead, open **Your phone can't reach famstack?** at the bottom.
+To go on without the phone, click **Skip for now**.
+
+### Choose how the AI runs
+
+![The step "How should your AI run?" with three choices](images/05-ai.png)
+
+If you chose oMLX in the terminal, this step shows the install and the download in percent.
+You can go on to the next step meanwhile.
+macOS asks for permissions during the install.
+
+If you chose **No AI for now**, the step shows **Set up the AI now**.
+It opens the three choices again.
+
+### Start photos and documents
+
+![The step "Start photos and documents" with three services](images/06-services.png)
+
+Click **Start all three**.
+
+| Service | What it does |
+|---|---|
+| Photos | Backs up every photo from every phone to this Mac. |
+| Documents | Reads and files the letters that you photograph. |
+| Memory | Writes the family wiki and the diary from what you send. |
+
+Each service takes a few minutes for its first start.
+
+### Try it: send your first letter
+
+1. Photograph a letter with your phone.
+2. Send the photo to the family chat.
+
+famstack reads the letter, files it and answers in the chat.
+The page shows **Filed:** and the title of the letter.
+Without an AI, famstack files the letter without tags.
+
+### Ready
+
+![The step "Ready" with the button "Go to your dashboard"](images/07-ready.png)
+
+Click **Go to your dashboard**.
+The dashboard shows what runs and what happened.
+
+## How do the others get on?
+
+Each person connects their own phone:
+
+1. On this Mac, open the setup page in the browser.
+   To get its address, run `famstack devices admin-link --page setup`.
+2. Open the step **Your family**.
+3. Click **Add a phone** next to the person.
+4. The person scans the QR code and follows the steps on their phone.
+
+To show the QR code in the terminal instead, run `famstack devices pair <username>`, for example `famstack devices pair marge`.
+
+The phone shows the person's own username and password.
+See [Connect your phones](../admin-guide.md#5-connect-your-phones) for Photos and for the chat on other computers.
+
+## What if something goes wrong?
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `./stack` says "stack requires Python 3.11 or newer". | The Mac has only the Python of the Command Line Tools. | Run `brew install python`, open a new terminal tab and run `./stack` again. |
+| The installer says "Homebrew is not installed". | Homebrew is missing. | Install Homebrew with the command that the installer shows. Open a new terminal tab and run `./stack` again. |
+| The installer says "Docker is not running". | OrbStack is not started. | Start OrbStack from the Applications folder. Answer `y` to "Check again?". |
+| A service does not start and the log says that a port is in use. | Another program uses a port of famstack. | Find it with `lsof -nP -iTCP:<port> -sTCP:LISTEN` and stop it. See [Free ports](../admin-guide.md#free-ports). |
+| The phone step stays at "Not reached yet". | A guest Wi-Fi, a VPN, the iPhone's Local Network permission or the Mac's firewall. | Run `famstack core firewall`. It names the fix for the firewall. |
+| Element X warns that the server is not encrypted. | famstack uses plain HTTP in the home network. | Continue. For HTTPS, see [How to turn on HTTPS](../core-reference.md#how-to-turn-on-https). |
+| The browser did not open. | The installer could not open it. | Copy the address of the final screen into a browser on this Mac. To get a new one, run `famstack devices admin-link`. |
+| The AI step shows the download for a long time. | The models are large. | Wait. The other steps work meanwhile. |
+
+If `./stack` stops in the middle, fix the cause and run `./stack` again.
+The installer continues where it stopped.
+
+For more cases, see [Troubleshooting](../admin-guide.md#troubleshooting).
+For help, ask in [Discord](https://discord.gg/hfutdmmfBe) or open an issue on [GitHub](https://github.com/famstack-dev/famstack/issues).
+
+## What next?
+
+- Send the [User Guide](../user-guide.md) to your family. It says what to type in the chat.
+- Read [Documents](../use/documents.md) to see how famstack files a letter.
+- Read the [Admin Guide](../admin-guide.md) for backups, updates and each service.
