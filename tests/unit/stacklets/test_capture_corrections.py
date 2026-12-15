@@ -293,6 +293,20 @@ class TestACorrectedNoteIsRefiledFromItsWords:
         assert replies == [self.REPLY]
 
     @pytest.mark.asyncio
+    async def test_a_hand_edit_alone_names_no_correction_prompt(self):
+        """A refile of a note that has a person's edit and no reply asks the
+        model no correction, so its sidecar names no correction prompt."""
+        edit = TextEdit("lisa", "2026-10-21T09:00:00+00:00", (("max 200", "max 220"),))
+        mirror = FakeMirror(history=CardHistory(edits=(edit,)))
+        classifier = FakeClassifier(payload=dict(self.ANSWER), corrected=self.CORRECTED)
+        mirror._stored = {self.PATH: _old_note(
+            "Trip", self.WORDS, capture_id="$n:s", path=self.PATH, persons=["homer"], tags=["hotel"])}
+        await _pipeline(mirror=mirror, classifier=classifier).reprocess(
+            vault_path=self.PATH, user_hint="", sender_mxid="@marge:s", reply_text="")
+        assert classifier.saw_conversation is None
+        assert "conversation_template" not in mirror.captures[-1]["made"]
+
+    @pytest.mark.asyncio
     async def test_a_reply_puts_a_hand_edited_quote_back_and_reads_the_edit_as_a_note(self):
         """A reply in the chat refiles a note by the rule `stack memory
         reprocess` follows (ADR-018 §4): the quote Lisa edited by hand, as
