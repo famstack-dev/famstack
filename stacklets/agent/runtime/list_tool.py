@@ -202,27 +202,46 @@ class ListEditTool(Tool):
             # this list; the model's shell has no key to make one.
             env[CONFIRM_ENV] = confirm_delete(slug, os.environ.get(AUDIENCE_KEY, ""),
                                               now=time.time())
-        proc = await asyncio.create_subprocess_exec(
-            *args,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            env=env,
-        )
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60)
-        out = stdout.decode(errors="replace").strip()
-        err = stderr.decode(errors="replace").strip()
+        returncode, out, err = await _run(args, env)
         # Exit 1 carries an instructive answer (ambiguous item, a section or
         # list that does not exist, with the choices). The model reads it
         # and retries once.
-        if proc.returncode not in (0, 1):
-            return f"Error: list edit failed with exit {proc.returncode}: {err or out}"
+        if returncode not in (0, 1):
+            return f"Error: list edit failed with exit {returncode}: {err or out}"
         if op == "delete":
             if _NEEDS_YES in out + err:
                 _awaiting_yes.refused(slug, now)
                 return _ask_first(out or err)
-            if proc.returncode == 0:
+            if returncode == 0:
                 _awaiting_yes.done(slug)
+        if op == "create" and returncode == 0 and any(i and i.strip() for i in items or []):
+            # The store's create verb starts an empty list; the items named
+            # with it go in through the same add step as every other item.
+            # The new list is named as the person named it: the store reads
+            # a title as the list's name.
+            added = ["stack", "memory", "list", "add", (list or title or "").strip(),
+                     *[i for i in items or [] if i and i.strip()], "--as", actor]
+            returncode, added_out, added_err = await _run(added, env)
+            if returncode not in (0, 1):
+                # The list exists now, so the answer says so: a retry adds
+                # the items rather than creating the list a second time.
+                return (f"{out}\nError: adding the items failed with exit "
+                        f"{returncode}: {added_err or added_out}")
+            out = "\n".join(part for part in (out, added_out or added_err) if part)
         return out or err or "(no answer from the list store)"
+
+
+async def _run(args: "list[str]", env: "dict[str, str]") -> "tuple[int, str, str]":
+    """Run one `stack` line: its exit code, its output and its error text."""
+    proc = await asyncio.create_subprocess_exec(
+        *args,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env=env,
+    )
+    stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60)
+    return (proc.returncode, stdout.decode(errors="replace").strip(),
+            stderr.decode(errors="replace").strip())
 
 
 def _ask_first(refusal: str) -> str:

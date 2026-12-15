@@ -260,6 +260,17 @@ def test_speaking_does_not_open_the_rest_of_the_ai_stacklet(api, command):
 
 # ── gate 2: the memory CLI's real parser ─────────────────────────────
 
+def first_command(argv: list[str]) -> list[str]:
+    """The first command line of what `argv_of` captured.
+
+    A create that names items runs a second command to add them, and
+    `argv_of` captures every line, so a check of one command's flags
+    reads up to the next `stack`.
+    """
+    rest = argv[1:]
+    return argv[:1] + (rest[:rest.index("stack")] if "stack" in rest else rest)
+
+
 @pytest.mark.parametrize("tool_name,command,kwargs", [
     ("memory_search", "search",
      {"query": "Homer", "limit": 10, "person": "homer", "tag": "Insurance",
@@ -304,7 +315,7 @@ def test_the_flags_a_tool_sends_are_flags_the_cli_accepts(
     which is how `--backend mem0` survived. Parsed by the CLI's own
     parser, so renaming a flag breaks this test rather than the agent.
     """
-    argv = argv_of(vault_tools[tool_name], **kwargs)
+    argv = first_command(argv_of(vault_tools[tool_name], **kwargs))
     assert argv[1:3] == ["memory", command]
 
     parser = memory_cli[command]._parser()
