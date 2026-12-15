@@ -71,7 +71,26 @@ _PLAIN_GREETING = (
 )
 
 
-def greeting_prompt(topic: str = "") -> str:
+# The household languages the stack names, as `[core] language` spells
+# them. Any other code is stated as the code itself.
+_LANGUAGE_NAMES = {"en": "English", "de": "German"}
+
+
+def _in_language(language: str) -> str:
+    """The sentence that names the family's language, or "" when none is set.
+
+    Every other turn answers a person's message and takes its language
+    from it (`brief.ANSWER_LANGUAGE`). The greeting answers nobody, so
+    without this sentence a model asked in English greets in English.
+    """
+    code = (language or "").strip().lower()[:2]
+    if not code:
+        return ""
+    name = _LANGUAGE_NAMES.get(code, f"the language with the code '{code}'")
+    return f"\n\nWrite the message in {name}, the family's language."
+
+
+def greeting_prompt(topic: str = "", language: str = "") -> str:
     """The turn the agent takes on joining a room.
 
     `topic` is the vault slug the room maps to, or "" for a DM or any
@@ -79,6 +98,9 @@ def greeting_prompt(topic: str = "") -> str:
     it looks: asked to describe a topic that does not exist, the model
     says "let me check what this room is about" and then stops, which is
     a worse first impression than no greeting at all.
+
+    `language` is the family's language code (`AGENT_LANGUAGE`), "" when
+    none is set.
     """
     body = _TOPIC_GREETING.format(topic=topic) if topic else _PLAIN_GREETING
-    return _PREAMBLE + body + _STYLE
+    return _PREAMBLE + body + _STYLE + _in_language(language)

@@ -308,6 +308,23 @@ def test_an_invite_produces_a_greeting_turn(nanobot):
     assert turn["metadata"]["room"] == "Topic: Camping"
 
 
+def test_an_invite_greets_in_the_familys_language(nanobot, monkeypatch):
+    """The greeting turn is driven with the household language of
+    `AGENT_LANGUAGE`, which the stack renders from `[core] language`."""
+    import asyncio
+    import types as _types
+
+    monkeypatch.setenv("AGENT_LANGUAGE", "de")
+    mods = nanobot()
+    channel = mods["nanobot.channels.matrix.runtime"].MatrixChannel()
+    room = _types.SimpleNamespace(room_id="!r:simpson", display_name="Küche")
+    channel.client.rooms = {"!r:simpson": room}
+
+    asyncio.run(channel._on_room_invite(room, _types.SimpleNamespace(sender="@homer:simpson")))
+
+    assert "German" in channel.handled[0]["content"]
+
+
 # ── a voice message is addressed by what was said ────────────────────────
 
 def _voice(event_id="$voice"):
