@@ -85,7 +85,7 @@ def test_not_me_keeps_only_the_named_person():
     bill = {"title": "Stromrechnung", "persons": ["Homer"], "tags": ["Strom"]}
     changes = FieldChanges(persons_add=("Marge",), persons_remove=("Homer",))
     fields = apply_changes(bill, changes, said="Das ist für Marge, nicht für mich",
-                           people=SIMPSONS).fields
+                           people=SIMPSONS, writers=["Homer"]).fields
     assert fields["persons"] == ["Marge"]
     assert fields["tags"] == ["Strom"]
 
@@ -144,11 +144,33 @@ def test_a_photo_date_correction_changes_only_the_date_with_one_call():
 
 
 def test_a_question_changes_nothing():
-    corrector = Corrector({"persons": {"add": [], "remove": []}, "title": None, "date": None,
-                           "tags": {"add": [], "remove": []}, "content_fact_wrong": False,
-                           "fact_changes": []})
-    corrected = run(corrector, DRAWING, "Hat Bart das in der Schule gemalt?")
+    """Given a drawing filed for Bart, when Marge asks a question and the
+    model answers it with changes to every field and the text, then the
+    card stays as it is."""
+    corrector = Corrector(whole_changes({
+        "title": "Lisas Zeichnung", "date": "2026-06-01",
+        "persons": {"add": ["Lisa"], "remove": ["Bart"]},
+        "tags": {"add": ["Lisa"], "remove": ["Kunst"]}, "content_fact_wrong": True,
+        "fact_changes": [{"old": "Bart", "new": "Lisa"}]}),
+        {"text": "Eine Zeichnung der Familie, gemalt von Lisa."})
+    corrected = run(corrector, DRAWING, "Hat Bart das am 1. Juni gemalt, nicht Lisa?")
     assert corrected.changed == ()
+    assert corrected.text is None
+    assert corrector.calls == ["extract"]
+
+
+def test_a_field_the_reply_does_not_name_keeps_its_value():
+    """Given a drawing filed for Bart, when Marge says only that the
+    drawing is for school and the model also answers another title, date,
+    person and fact, then nothing of those changes."""
+    corrector = Corrector(whole_changes({
+        "title": "Lisas Zeichnung", "date": "2026-06-01",
+        "persons": {"add": ["Lisa"], "remove": ["Bart"]}, "content_fact_wrong": True,
+        "fact_changes": [{"old": "Bart", "new": "Lisa"}]}),
+        {"text": "Eine Zeichnung der Familie, gemalt von Lisa."})
+    corrected = run(corrector, DRAWING, "das ist für die Schule")
+    assert corrected.changed == ()
+    assert corrected.changes.fact_changes == ()
     assert corrected.text is None
     assert corrector.calls == ["extract"]
 

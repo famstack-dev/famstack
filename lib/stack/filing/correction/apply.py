@@ -12,14 +12,15 @@ do not name keeps its value, because nothing else writes it.
 
 | Field | After the correction |
 |---|---|
-| title | The explicit new title. Otherwise the card's title, with each old fact value replaced by the new one ("Barts Zelt" becomes "Lisas Zelt"). |
-| date | The new date, else the card's date. |
+| title | The explicit new title, when the correction names it. Otherwise the card's title, with each named fact's old value replaced by the new one ("Barts Zelt" becomes "Lisas Zelt"). |
+| date | The new date, when the correction names a date, else the card's date. |
 | tags, persons | The card's list with the additions and removals, after the guard of `changes.named_changes`. |
 
-The guard of `changes` stays: a tag goes only when the correction names
-it, and the people change only when the correction is about people. A
-model can name a removal that nobody asked for, and a person-set tag
-would then be lost without notice. The module is pure.
+Every field keeps the guard of `changes`: it changes only when the
+correction names it. A fact change counts only when the correction holds
+a word of its old or new value (`named_facts`). A model can answer a
+change that nobody asked for, for example to a question, and a value
+that a person set would then be lost without notice. The module is pure.
 """
 
 from __future__ import annotations
@@ -31,30 +32,60 @@ from stack.filing.correction.changes import Corrected, named_changes
 from stack.filing.correction.extract import FactChange, FieldChanges
 from stack.people import Person
 
-__all__ = ["apply_changes", "substituted"]
+__all__ = ["apply_changes", "named_facts", "substituted"]
 
 
 def apply_changes(card: Mapping, changes: FieldChanges, *, said: str,
                   people: Sequence[Person] = (),
-                  tag_names: Mapping[str, Sequence[str]] | None = None) -> Corrected:
+                  tag_names: Mapping[str, Sequence[str]] | None = None,
+                  writers: Sequence[str] = ()) -> Corrected:
     """The fields of `card` after `changes`, and which of them changed.
 
     ``card`` holds the card's ``title``, ``tags``, ``persons`` and
     ``date``; other keys pass through. ``said`` is the text of the
-    corrections without their writers. ``people`` and ``tag_names`` are as
-    for `named_changes`.
+    corrections without their writers. ``people``, ``tag_names`` and
+    ``writers`` are as for `named_changes`. The fact changes must be named
+    ones already (`named_facts`).
 
         apply_changes({"title": "BBQ", "tags": ["grill"]}, FieldChanges(date="2026-05-02"),
                       said="it was on Saturday").changed     # ('date',)
     """
-    title = changes.title or substituted(str(card.get("title") or ""), changes.fact_changes)
     answer = {
-        "title": title,
+        "title": changes.title,
         "date": changes.date,
         "tags": {"add": list(changes.tags_add), "remove": list(changes.tags_remove)},
         "persons": {"add": list(changes.persons_add), "remove": list(changes.persons_remove)},
     }
-    return named_changes(card, answer, said=said, people=people, tag_names=tag_names)
+    corrected = named_changes(card, answer, said=said, people=people, tag_names=tag_names,
+                              writers=writers)
+    title = str(card.get("title") or "")
+    followed = substituted(title, changes.fact_changes)
+    if "title" in corrected.changed or followed == title:
+        return corrected
+    changed = tuple(k for k in ("title", "tags", "persons", "date")
+                    if k == "title" or k in corrected.changed)
+    return Corrected({**corrected.fields, "title": followed}, changed, corrected.unknown)
+
+
+def named_facts(facts: Sequence[FactChange], said: str) -> tuple[FactChange, ...]:
+    """The fact changes of `facts` that the correction `said` names.
+
+    A fact change counts when `said` holds a word of its old or its new
+    value: a number, or a word of three letters or more. The model may
+    answer a fact change to a question, or to a reply about another
+    fact, and its rewrite would then change the text.
+
+        named_facts([FactChange("5 dollars", "10 dollars")], "lamps are 10 now")
+        # (FactChange(old='5 dollars', new='10 dollars'),)
+        named_facts([FactChange("Bart", "Lisa")], "Did Marge paint it?")     # ()
+    """
+    words = {w.casefold() for w in re.findall(r"\w+", said)}
+
+    def named(value: str) -> bool:
+        return any(w.casefold() in words for w in re.findall(r"\w+", value)
+                   if w.isdigit() or len(w) >= 3)
+
+    return tuple(f for f in facts if named(f.old) or named(f.new))
 
 
 def substituted(text: str, facts: Sequence[FactChange]) -> str:
