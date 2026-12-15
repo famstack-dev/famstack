@@ -12,6 +12,7 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 
 - macOS on Apple Silicon (M1 or later), with 16 GB RAM minimum. 32 GB is recommended for AI quality, especially in languages other than English.
 - Homebrew. It is the only manual dependency, and it pulls everything else.
+- Python 3.11 or newer (`brew install python`). The `python3` of Apple's Command Line Tools is 3.9, and `./stack` refuses it.
 - OrbStack, running. Do not use Docker Desktop: it can cause high CPU usage and a slow system. The installer warns when it finds only Docker Desktop.
 - If a precondition is missing, `./stack` prints what to do. Do not improvise.
 
