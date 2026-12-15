@@ -31,7 +31,7 @@ import re
 from openai import AsyncOpenAI
 
 from stack.ai.client import LLM
-from tests.model import Model
+from tests.model import Model, whole_changes
 
 def _person(pid: str, name: str, aliases: tuple[str, ...] = ()) -> tuple[str, str]:
     said = "".join(f"\n  - {alias}" for alias in aliases)
@@ -147,8 +147,10 @@ class Household:
         if messages[0]["content"].startswith("You extract ONLY the explicit changes"):
             # A correction's first step: the people and tags it names now,
             # as plain lists, which only add. No fact of the text is wrong,
-            # so the text stays as the card holds it.
-            return json.dumps({"persons": self._persons, "tags": [*self._tags, *(self._topics or [])]})
+            # so the text stays as the card holds it. The bot reads only an
+            # answer with the whole schema, as a real model gives it.
+            return json.dumps(whole_changes(
+                {"persons": self._persons, "tags": [*self._tags, *(self._topics or [])]}))
         if prompt.startswith("Write the opening paragraph"):
             return "A month of camping and quilting."
         self.unknown.append(prompt[:80])
