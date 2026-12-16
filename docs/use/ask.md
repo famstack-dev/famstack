@@ -5,61 +5,46 @@ description: "Ask the archivist or Stacky in the family chat, and get an answer 
 
 # Ask and find: what the family filed, in one question
 
-Imagine Homer wants to know if the car insurance pays after a night at Moe's. He does not look for the policy. He asks in the chat, and the archivist answers with the policy that it read.
+Let's say you need the school's phone number on a sick morning, or want to check what your car insurance covers. Or you want to see what dates and tasks are coming up this month. You do not dig through folders or old chats. That is what **asking in the chat** and the **memory pages** are for. Ask a question and get an answer with numbered sources, or browse everything your family filed in the browser.
 
-famstack keeps what your family sends as cards: documents, notes, bookmarks, lists and the diary. You find them again in four ways:
+famstack gives you four ways to find what was filed:
 
 | Way | Where | Best for |
 |---|---|---|
-| [Ask in the chat](#how-do-i-ask-a-question) | Any room with the archivist or Stacky | A fact: a date, an amount, a phone number |
-| [Your memory page](#what-is-on-my-memory-page) | The browser | What is next, what changed, your lists and topics |
+| [Ask in the chat](#how-to-ask-a-question) | Any room with the archivist or Stacky | A specific fact: a date, an amount, a phone number |
+| [Your memory page](#what-is-on-my-memory-page) | The browser | What is next, what changed, your lists and your topics |
 | [The family's page](#what-is-on-the-familys-page) | The browser | What the whole family sees, and a search over all of it |
 | [The family wiki](#the-family-wiki) | The browser | The older view of what the family shares, as pages you can edit |
 
-> Needs the `ai` stacklet. Answers from the archive need `docs` and `code`. The pages and the wiki need the `memory` stacklet.
+> Needs the `ai` stacklet. Answers from the archive need `docs` and `code`. The memory pages and the wiki need the `memory` stacklet.
 
-## Memory pages or family wiki?
+## How to ask a question
 
-famstack has two views of the memory in the browser. The **memory pages** are the new view: your memory page, the family's page and the pages of each person, topic and sender. The **family wiki** is the older view. It is a separate site, and it will be replaced by the memory pages.
-
-| | Memory pages | Family wiki |
-|---|---|---|
-| Address | `/memory` on the dashboard's address, or `memory.<your-domain>` | `http://<mac-ip>:42070` or `wiki.<your-domain>` |
-| What you see | Your own cards and what the family shares | Only what the family shares |
-| A new card | Shows at once | Shows within seconds |
-| Change something | Reply in the card's thread in the chat | Edit the page in Forgejo |
-
-## How do I ask a question?
-
-There are two ways to ask:
-
-- In the **Documents Room**, type your question. Search is the default there.
-- In **another room**, start with the name: `Archivist, when does the car insurance renew?` You can also pick the archivist from the `@` list.
-
-Inside a thread, a message corrects the filing. To ask a question there, pick the archivist from the `@` list.
-
-Plain words are a search, for example "Duff Insurance" or "vaccination Bart". A question gets an answer. The archivist searches the document archive and the family's notes, and reads what it finds. It answers with numbered sources that you can check:
+1. Open the **Documents Room** (where search is the default), or any other room with the archivist or Stacky.
+2. Type your question. In the Documents Room, type it directly. In any other room, start with the bot's name: `Archivist, when does the car insurance renew?` or pick it from the `@` list.
+3. Read the answer and tap the numbered source links to check the original card or document.
 
 <img src="../assets/memory-wiki-answer.png" width="360" alt="Homer asks in the Documents Room if the car insurance covers driving after Duff beer. The archivist answers no and names the policy as source [1]">
 
-If the first search is not enough, the archivist says that it looks deeper. It then reads the full documents.
-
-In a [topic room](notes.md), the archivist searches only that topic. For a wider search, ask in another room.
+- **Search vs. question:** plain words such as `insurance` or `vaccination` list matching documents. A message with a question mark gets a written answer with numbered sources.
+- **Deeper search:** if the first search is not enough, the archivist says it is looking deeper and reads the full documents.
+- **Topic rooms:** in a [topic room](notes.md), the archivist searches only that topic. For a wider search, ask in another room.
+- **Inside a thread:** a plain reply corrects the card. To ask a question inside a thread instead, pick the archivist from the `@` list.
 
 ## What does Stacky read in a room?
 
-Stacky, the family agent, also answers from the family's memory. It answers only from what every person in the room may read. Your own notes, your page and your own lists are for you alone.
+Stacky, the family agent, also answers from the family's memory. It answers only from what every person in the room may read. Your own notes, your page and your own lists stay private.
 
-- In your own chat with Stacky, it reads your own notes and everything the family shares.
-- In a room with other people, it reads only what the family shares.
-- In a room where Stacky cannot tell who is in it, it answers without the family's memory.
-- A [reminder](reminders.md) from Stacky does not read the memory. It runs later, when nobody is in the room.
+| Room | What Stacky reads |
+|---|---|
+| Your own chat with Stacky | Your own notes and everything the family shares. |
+| A room with other people | Only what the family shares. |
+| A room where Stacky cannot tell who is in it | Nothing from the family's memory. |
+| A [reminder](reminders.md) | Nothing from the memory, because it runs later when nobody is in the room. |
 
 ## What is on my memory page?
 
-Your **memory page** shows the cards that name you, and the cards in your own folder. It is in the browser, on a paired phone or computer. Its heading says hello to you by name.
-
-The page has these parts:
+Your **memory page** shows the cards that name you and the cards in your own folder. Open it in the browser on any paired phone or computer. Its heading greets you by name.
 
 | Part | What it shows |
 |---|---|
@@ -71,15 +56,15 @@ The page has these parts:
 | **Documents** | Your documents. |
 | **Links** | The people, topics and senders that your cards name. |
 
-A new card shows on the page at once. Some texts on the page come from the AI. The AI writes them about three minutes after the last filing, and again each night.
+A new card shows on the page at once. Texts written by the AI update about three minutes after the last filing, and again each night.
 
-Under the heading is a chip for each type of card. The chip shows how many cards of that type the page has, for example "Notes 12". Tap a chip to open these cards. The link **the whole family's memory** opens the same page for the family.
+Under the heading is a chip for each type of card with its count, for example "Notes 12". Tap a chip to open those cards. Select **the whole family's memory** to open the family's page.
 
 ## What is on the family's page?
 
-The **family's page** shows the whole family's memory. To open it, select **the whole family's memory** on your memory page.
+The **family's page** shows the whole family's memory. Open it by selecting **the whole family's memory** on your memory page.
 
-At the top, the page names the family and its people. Each name opens the page of that person. Then the page shows these parts:
+At the top, the page names the family and its people. Each name opens that person's page. Then it shows:
 
 | Part | What it shows |
 |---|---|
@@ -89,47 +74,51 @@ At the top, the page names the family and its people. Each name opens the page o
 | **Documents** | The household's documents. |
 | **Links** | The people, topics and senders that the cards name. |
 
-On your own phone, the family's page also shows your own cards. A device that belongs to the household and to no person shows only what the family shares.
+On your own phone, the family's page also shows your own cards. A shared device that belongs to the household shows only what the family shares.
 
-### How do I find a card?
+Every memory page has a search bar and a menu:
 
-Every memory page has a search and a menu:
+- **Search the memory:** type a name, topic or sender. Results are grouped by type of card.
+- **The menu:** your topics and each type of card with its count. Tap a type to see all of its cards.
 
-- **Search the memory**: type a word, for example a name, a topic or a sender. The results are grouped by type of card.
-- **The menu**: your topics, and each type of card with the number of cards. Tap a type to see all of its cards.
+## Memory pages or family wiki?
+
+famstack has two views of the memory in the browser. The **memory pages** are the new view: your memory page, the family's page and the pages of each person, topic and sender. The **family wiki** is the older view. It is a separate site, and the memory pages will replace it.
+
+| | Memory pages | Family wiki |
+|---|---|---|
+| Address | `/memory` on the dashboard's address, or `memory.<your-domain>` | `http://<mac-ip>:42070` or `wiki.<your-domain>` |
+| What you see | Your own cards and what the family shares | Only what the family shares |
+| A new card | Shows at once | Shows within seconds |
+| Change something | Reply in the card's thread in the chat | Edit the page in Forgejo |
 
 ## The family wiki
 
-The **family wiki** is the older view of the memory. It shows what the archivist files as pages in the browser. It has a home page, a page for each topic and a page for each sender. A sender is, for example, the insurance company or the school. The memory pages will replace the family wiki. Until then, both show the family's cards.
+The **family wiki** shows what the family shares as pages in the browser. It has a home page, a page for each topic and a page for each sender, such as the school or the insurer. Until the memory pages replace it, both show the family's cards.
 
 <img src="../assets/memory-wiki-family.webp" width="480" alt="The family wiki in the browser">
 
-Open it at `http://<mac-ip>:42070`, or at `wiki.<your-domain>` if the admin set up a domain. It opens on a paired phone or computer, the same as the dashboard. A new filing shows on its pages within seconds. Each night, famstack updates the summaries on the home page and on the pages of the family members.
+Open it at `http://<mac-ip>:42070` on any paired phone or computer. If the admin set up a domain, open `wiki.<your-domain>` instead. A new filing shows within seconds, and each night famstack updates the summaries on the home page and on the people pages.
 
-The wiki shows only what the family shares. Every paired device sees the same wiki, because the wiki cannot tell who reads it. Your own notes and your private topics are not in the wiki. They are on your [memory page](#what-is-on-my-memory-page). A link in the chat to a person or to a private topic opens the memory pages.
+Because the wiki cannot tell who reads it, every paired device sees only what the family shares. Your own notes and private topics stay on your [memory page](#what-is-on-my-memory-page). A chat link to a person or a private topic opens the memory pages.
 
-### How do I find a page in the wiki?
+The left menu sorts by what you look for (in your famstack's language):
 
-The menu on the left sorts by what you look for:
+- **Recent:** topics with a filing in the last four weeks.
+- **Diary:** the family diary, month by month.
+- **Topics:** everything filed about a subject, grouped by area of life (money and work, health, home, the car).
+- **Documents:** every document by type, year and sender.
+- **Notes & links:** every note and saved link, newest first.
 
-- **Recent**: the topics with a filing in the last four weeks.
-- **Diary**: the family diary, month by month.
-- **Topics**: everything filed about a subject, grouped by area of life (money and work, health, home, the car). A topic appears after the first filing, with the number of entries.
-- **Documents**: every document by type, by year and by sender.
-- **Notes & links**: every note and saved link, newest first.
-
-The menu uses the language of your famstack.
-
-### Can I edit a wiki page?
-
-Yes. Every page has an edit link. You edit in Forgejo, the family's own git server. Forgejo keeps every version. The wiki is plain Markdown. If you use Obsidian, you can clone the wiki and read it there.
+Every wiki page has an edit link that opens Forgejo, the family's own git server. Forgejo keeps every version. Because the wiki is plain Markdown, you can also clone it and read or edit it in Obsidian.
 
 ## What you need
 
-A Mac with famstack and the `ai`, `docs`, `code` and `memory` stacklets. The admin turns them on, see the [Admin Guide](../admin-guide.md). Stacky needs the `agent` stacklet.
+A Mac with famstack and the `ai`, `docs`, `code` and `memory` stacklets. Stacky needs the `agent` stacklet. The admin turns them on, see the [Admin Guide](../admin-guide.md).
 
 ## Related
 
-- [How famstack remembers](../user-guide.md#how-famstack-remembers): what a card is, and who sees it
+- [How famstack works](how-it-works.md): what a card is, the rooms and who sees what
 - [Documents](documents.md): file a letter, ask for it later
 - [Notes and topics](notes.md): keep links and notes, plan with others
+- [Memories](memories.md): the family diary
