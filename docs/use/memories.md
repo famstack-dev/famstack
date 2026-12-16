@@ -7,6 +7,8 @@ description: "Record voice messages and share photos in the Memories room. Overn
 
 Let's say a child says something funny at the dinner table. Or you want to keep a holiday story, a birthday message or the first day at school. Photos hold what the day looked like, not the voices or the words. That is what the **Memories room** is for. Send voice messages, photos and short lines there. Overnight, famstack turns them into a **family diary**, without typing, tagging or filing.
 
+The Memories room is the main reason that famstack exists. It becomes more valuable every year. Keep your most important memories forever. Keep the voices of your kids, the funny and the sad moments, and everything that time takes from us.
+
 > Needs the `memory` stacklet. Voice messages and summaries need the `ai` stacklet. The diary cards in the room need the archivist (`docs`).
 
 ## How to use it
@@ -44,6 +46,8 @@ The AI can hear a name wrong or get a fact wrong. To correct a memory:
 The archivist puts 👀 on your reply and posts the corrected card in the thread. Then 👀 changes to ✅. You can correct these fields: the title, the date, the people it is about, the person it was for, the summary and the facts. The recorded words stay as they were.
 
 famstack saves your correction in the family's archive under your name. From then on, the card is yours. The nightly run does not change it back. To correct it again, reply in the same thread.
+
+> A future version of famstack lets you correct a card directly on its page, without the chat.
 
 ## The family diary
 

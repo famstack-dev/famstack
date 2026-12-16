@@ -9,7 +9,7 @@ Let's say you stand at the fridge and see that the milk is low. Or you are packi
 
 That is what **lists** are for. A **list** is a checklist that **Stacky** keeps for you: the shopping list, a packing list or the to-dos for a school trip. Stacky is the family agent. Talk to Stacky in any room that it is in, and start with its name. German works as well as English.
 
-> Needs the `memory` stacklet. Lists by chat need the `agent` stacklet (Stacky).
+> Needs Stacky (the `agent` stacklet) and the `memory` stacklet. Without Stacky, only [letters and pinned notes](#do-letters-put-to-dos-on-lists) put to-dos on lists.
 
 ## How to use it
 

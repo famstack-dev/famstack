@@ -39,7 +39,14 @@ Your chat has a space called **Family** with these rooms:
 
 The admins and the parents are in the Documents Room. Other people join only when an admin invites them, because each person in the room sees every family document. To invite a person, open the room in Element as an admin. Select **Invite** and type the name of the person. The person stays in the room after a restart of the server.
 
-You can make more rooms. A room that you invite the archivist into becomes a [capture room](notes.md#your-own-notes-a-capture-room). A room named `Topic: ...` becomes a [topic room](notes.md). The bot posts a short welcome when it joins. The welcome says what to send in that room. To read it again, type `help` or `?`.
+You can make more rooms and invite the archivist into them. Use such a room for these things:
+
+- collect links and notes;
+- keep everything about a hobby in one place;
+- drop your thoughts and ideas when you are on the go;
+- plan a trip with others.
+
+A room that you invite the archivist into becomes a [capture room](notes.md#your-own-notes-a-capture-room). A room named `Topic: ...` becomes a [topic room](notes.md). The bot posts a short welcome when it joins. The welcome says what to send in that room. To read it again, type `help` or `?`.
 
 ## Meet the archivist
 
@@ -71,7 +78,6 @@ The archivist reads each kind of room in its own way. Its welcome in the room sa
 | You send | The archivist |
 |---|---|
 | A photo, a PDF or a file | Files it in the document archive. It reads the text and adds a title, the sender and tags. |
-| `(`, then the pages as photos, then `)` | Makes one PDF of the pages and files it. |
 | A link to a PDF or a Google Docs file | Downloads the file and files it. |
 | Any text | Searches the documents and answers. |
 | `show 42` | Shows the text of document 42. |

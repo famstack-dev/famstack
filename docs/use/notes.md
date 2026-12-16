@@ -7,7 +7,14 @@ description: "Send links, notes, photos and voice memos to the family chat. fams
 
 Let's say you have a hobby, or you are planning a trip or a summer picnic with others. You want to keep ideas, record your progress and collect links in one place. Or you just want a place to drop a quick link or voice memo for yourself. That is what **capture rooms** and **topic rooms** are for. Send everything about a subject to its room, and famstack keeps each item as a card and makes an overview page for the whole topic.
 
-A **note** is a card that keeps your words, your photos and your files. A **bookmark** is a card that keeps a link with a summary of the page. A **topic room** is a chat room that files everything under one subject, such as "Summer picnic". To learn how cards work, see [How famstack works](how-it-works.md).
+## What are rooms and topics?
+
+A **room** is a chat room in your family's chat app. Give each room one subject, because then the things you send stay together. The archivist files what you send in a room only after you invite it into that room.
+
+- A **capture room** keeps your notes, links and voice memos as cards. Use it as your own notebook, or share it with others.
+- A **topic room** is a room named `Topic: ...`, such as `Topic: Summer picnic`. It files everything under that one subject. famstack also makes an overview page for the topic, with every note, link and photo in it.
+
+A **note** is a card that keeps your words, your photos and your files. A **bookmark** is a card that keeps a link with a summary of the page. To learn how cards work, see [How famstack works](how-it-works.md).
 
 > Needs the `docs` and `code` stacklets. Titles, summaries, tags and voice memos need `ai`.
 

@@ -13,18 +13,23 @@ famstack is your family's private server on a Mac at home. You use it through th
 
 This guide is for every person in the family. To set up the server or keep it running, see the [Admin Guide](admin-guide.md).
 
+famstack is a small project. Stop by and say hi:
+
+- **[Discord](https://discord.gg/hfutdmmfBe):** help with the install, questions and ideas from other families.
+- **[GitHub](https://github.com/famstack-dev/famstack):** bug reports and feature requests.
+
 ## What can famstack do for me?
 
-| Situation | Use case |
-|---|---|
-| A letter, invoice or contract arrives and you want to find it months later | [Documents](use/documents.md) |
-| You want to collect ideas, links and progress for a hobby, trip or project | [Notes and topics](use/notes.md) |
-| You want to keep the kids' voices, bedtime stories and family milestones | [Memories](use/memories.md) |
-| You need to keep the shopping list, a packing list or upcoming dates | [Lists](use/lists.md) |
-| You want your phone to ring and the Mac to speak at a set time | [Reminders](use/reminders.md) |
-| You need a fact from something you filed, or want to browse what is coming up | [Ask and find](use/ask.md) |
-| You want photos and videos from every phone backed up automatically at home | [Photos](use/photos.md) |
-| Bills or school notices land in one mailbox and the whole family needs them | [Email](use/email.md) |
+| Use case | What it does for you | When you need it |
+|---|---|---|
+| [Documents](use/documents.md) | Organize all your paperwork with famstack. | A letter, an invoice, a contract or grandma's recipe arrives, and you want to find it months later. |
+| [Notes and topics](use/notes.md) | Organize your thoughts, ideas and notes for a topic. | You collect ideas, links and progress for a hobby, a trip or a project. |
+| [Memories](use/memories.md) | Keep your most important memories forever. | You want to keep the kids' voices, bedtime stories and family milestones. |
+| [Lists](use/lists.md) | Keep the family's lists in one place. | You need the shopping list, a packing list or the upcoming dates. |
+| [Reminders](use/reminders.md) | Get reminded at the right time. | You want your phone to ring and the Mac to speak at a set time. |
+| [Ask and find](use/ask.md) | Find anything that the family filed. | You need a fact from something you filed, or you want to see what is coming up. |
+| [Photos](use/photos.md) | Back up the photos of every phone at home. | You want the photos and videos of every phone backed up on your Mac. |
+| [Email](use/email.md) | Get the family's mail in the chat. | Bills or school notices land in one mailbox, and the whole family needs them. |
 
 ## How does famstack work?
 
@@ -32,11 +37,13 @@ This guide is for every person in the family. To set up the server or keep it ru
 
 **The archivist.** The archivist is famstack's filing bot. It starts in Documents and Memories and reads other rooms only when you invite it. It files what you send as cards and answers questions about them.
 
-**Cards.** A card is like an index card in a family drawer. It has a title, a date, the people, a summary, tags and your original words or files underneath. You write in the chat as always, and the archivist replies with the card in a thread.
+**Cards.** Cards are how famstack organizes and connects information. A card is like an index card in a family drawer. It has a title, a date, the people, a summary, tags and your original words or files underneath. You write in the chat as always, and the archivist replies with the card in a thread.
 
 **Stacky, the family agent.** Talk to Stacky in any room it is in by starting with `Stacky,`. Stacky keeps your lists and dates, sets reminders and answers questions from what everyone in that room may see.
 
-**The memory pages and the family wiki.** Open your **memory page** in the browser on any paired device. It shows your upcoming dates, open lists, topics and recent changes. The **family wiki** is the older browser view of shared cards, and the memory pages will replace it.
+> **Stacky is in beta.** In this version, Stacky can still make mistakes and answer slowly. Stacky gets a major update in the 0.6.0 releases and leaves beta then.
+
+**The memory pages and the family wiki.** Open your **memory page** in the browser on any paired device. It shows everything that matters to your family: upcoming dates, open lists, topics and recent changes. The **family wiki** is the older browser view of shared cards, and the memory pages will replace it.
 
 Read the full walkthrough of rooms, visibility rules and bots in [How famstack works](use/how-it-works.md).
 
@@ -49,6 +56,7 @@ Read the full walkthrough of rooms, visibility rules and bots in [How famstack w
 - **Correct or add to a card:** reply in the thread under the archivist's answer to fix a name, date or tag ([Correct a card](use/how-it-works.md#how-do-i-correct-or-add-to-a-card)).
 - **Automatic phone photo backup:** connect the Immich app once so every phone backs up new photos to your Mac ([Photos](use/photos.md)).
 - **To-dos and dates from letters:** deadlines and appointments in letters land on your lists and calendar automatically ([Lists from letters](use/lists.md#do-letters-put-to-dos-on-lists)).
+- **Nightly backups:** with the backup stacklet, famstack copies the photos, the documents, the chat and the family memory to an external drive every night. Ask the admin to turn it on ([Backups](admin-guide.md#backups)).
 
 ## How do I start?
 
@@ -71,8 +79,3 @@ The bots run on the family's Mac. A Mac can restart, or its disk can be full.
 | No answer at all | The bot or the Mac is not running. | Send `help` in the room. If nothing comes back, tell the admin ([Troubleshooting](admin-guide.md#troubleshooting)). |
 | The chat app cannot connect | The server address lacks `http://`, or the phone is not on home Wi-Fi. | Enter the server with `http://` at the front ([Get the chat](use/devices.md#how-do-i-get-the-chat-on-my-phone)). |
 | "This code has expired" | A pairing code works for 10 minutes. | Ask for a new code. |
-
-famstack is a small project. Stop by and say hi:
-
-- **[Discord](https://discord.gg/hfutdmmfBe):** help with the install, questions and ideas from other families.
-- **[GitHub](https://github.com/famstack-dev/famstack):** bug reports and feature requests.
