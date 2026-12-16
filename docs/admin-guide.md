@@ -18,13 +18,9 @@ Prefer to watch? [Full install walkthrough on YouTube](https://www.youtube.com/w
 
 ## Quick Start
 
-You need [Homebrew](https://brew.sh) and Python 3.11 or newer. The `python3` of Apple's Command Line Tools is 3.9, which is too old. To install a newer Python, run:
+To install famstack step by step, with screenshots, follow [Install famstack on your Mac](start/getting-started.md).
 
-```bash
-brew install python
-```
-
-Then open a new terminal and run:
+In short: install [Homebrew](https://brew.sh) and Python 3.11 or newer (`brew install python`). Then run:
 
 ```bash
 git clone https://github.com/famstack-dev/famstack.git
@@ -32,28 +28,25 @@ cd famstack
 ./stack
 ```
 
-The installer first offers the newest release. It then checks the dependencies, asks how the AI runs and starts core. Your browser then opens the dashboard. It asks who is at home and adds each stacklet with you.
+The installer offers the newest release and checks the dependencies. It asks how the AI runs and starts core. Then your browser opens the setup page. It asks who is at home and starts each stacklet with you.
 
-To use the terminal instead, write the family from a file first (see [Install from a family file](#without-a-terminal-install-from-a-family-file)). Then add the stacklets one at a time. Start with Messages, because the bots need it:
+To use the terminal instead, write the family from a file first (see [Install from a family file](#without-a-terminal-install-from-a-family-file)). Then start the stacklets one at a time. Start with Messages, because the bots need it:
 
 ```bash
 ./stack up messages   # Matrix and Element X (family chat)
-./stack up photos      # Immich (photo library, mobile backup)
-./stack up docs        # Paperless-ngx (document archive with OCR)
-./stack up ai          # Local AI (oMLX and Whisper)
-./stack up code        # Forgejo (private git server)
-./stack up memory      # The family memory. It needs code, and starts it.
-./stack up agent       # Stacky, the family agent (beta). It needs messages and the AI.
+./stack up photos     # Immich (photo library, mobile backup)
+./stack up docs       # Paperless-ngx (document archive with OCR)
+./stack up ai         # Local AI (oMLX and Whisper)
+./stack up code       # Forgejo (private git server)
+./stack up memory     # The family memory. It needs code, and starts it.
+./stack up agent      # Stacky, the family agent (beta). It needs messages and the AI.
 ```
 
-Verify:
+To check the install, run:
 
 ```bash
 ./stack status
-./stack list
 ```
-
-If you do not have Homebrew yet, see [Install](#install) below.
 
 ---
 
@@ -169,19 +162,19 @@ The screen may still turn off. `./stack doctor` warns while the Mac is set to sl
 
 ## Install
 
+This section is the reference for the install. To install famstack step by step, follow [Install famstack on your Mac](start/getting-started.md).
+
 ### 1. Install Homebrew
 
-You install one tool by hand: **[Homebrew](https://brew.sh)**. You then install Python with it.
+You install one tool by hand: **[Homebrew](https://brew.sh)**. Homebrew also installs the Xcode Command Line Tools, which contain `git`. The installer uses `brew` to install OrbStack, and oMLX when famstack runs the AI.
 
-Homebrew installs the Xcode Command Line Tools. These give you `git`. The famstack installer uses `brew` to install OrbStack. If you enable the AI stacklet, it also installs oMLX and its build dependencies.
-
-If it is not installed:
+To install Homebrew, run:
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
-Follow the post-install instructions to add `brew` to your shell `$PATH`. Open a fresh terminal afterwards.
+Run the commands that Homebrew shows under **Next steps**. They add `brew` to your shell's `$PATH`.
 
 famstack needs Python 3.11 or newer. The `python3` of the Command Line Tools is 3.9, which is too old. To install a newer Python, run:
 
@@ -191,7 +184,7 @@ brew install python
 
 Open a new terminal afterwards, because the new Python is then first on your PATH. If `./stack` finds no Python 3.11 or newer, it stops and shows this command.
 
-You do not need to install OrbStack, Docker, oMLX, cmake or anything else by hand. The installer handles them.
+You do not install OrbStack, Docker, oMLX or cmake by hand. The installer does that.
 
 ### Free ports
 
@@ -215,7 +208,7 @@ If a port is taken, stop the offender or switch to `domain` mode (see [stack-ref
 
 ### 2. Clone the repo
 
-Pick a directory, e.g. `~/server/famstack`. Do not put it inside iCloud Drive or Dropbox. The file watchers will fight Docker.
+Pick a directory, for example `~/server/famstack`. Do not put it in iCloud Drive or Dropbox, because their file watchers conflict with Docker.
 
 ```bash
 mkdir -p ~/server && cd ~/server
@@ -223,16 +216,9 @@ git clone https://github.com/famstack-dev/famstack.git
 cd famstack
 ```
 
-You do not need to check out a release yourself. On a fresh clone of `main`, the installer offers the newest release (see [Run the installer](#3-run-the-installer)). The releases are listed on the [releases page](https://github.com/famstack-dev/famstack/releases).
+You do not check out a release yourself. On a fresh clone of `main`, the installer offers the newest release. The [releases page](https://github.com/famstack-dev/famstack/releases) lists all releases.
 
-Sanity check:
-
-```bash
-ls -l stack
-./stack --help
-```
-
-`./stack` is a short bash wrapper that starts the Python CLI from `lib/`. It uses the first Python 3.11 or newer on your PATH. It needs no virtualenv and no `pip install`, because the CLI uses only the Python standard library.
+`./stack` is a short bash wrapper that starts the Python CLI in `lib/`. It uses the first Python 3.11 or newer on your PATH. It needs no virtualenv and no `pip install`, because the CLI uses only the Python standard library.
 
 ### 3. Run the installer
 
@@ -240,9 +226,9 @@ ls -l stack
 ./stack
 ```
 
-**On a fresh clone of `main`, the installer first offers a release.** `main` is the work in progress. A release is a tested git tag. The installer offers the newest pre-release and the newest final release. Enter picks the first one. When a final release is newer than every pre-release, the installer offers only that final release.
+**On a fresh clone of `main`, the installer first offers a release.** `main` is the work in progress. A release is a tested git tag. The installer offers the newest pre-release and the newest final release, and Enter picks the first one. When a final release is newer than every pre-release, the installer offers only that final release. To install the work in progress, pick **main**.
 
-The installer then checks out the picked tag and runs the installer of that release. After that, `./stack update` moves the install from release to release. To install the work in progress, pick **main**.
+The installer then checks out the tag you picked and runs the installer of that release. After that, `./stack update` moves the install from release to release.
 
 The installer does not offer a release in these cases:
 
@@ -254,10 +240,10 @@ The installer does not offer a release in these cases:
 What it does, in order:
 
 1. **Asks to start.** It says what it will do and waits for Enter. If you answer `n`, it stops before it writes or starts anything.
-2. **Checks Homebrew.** If missing, prints the install one-liner and waits.
-3. **Checks Docker.** If missing, offers to install OrbStack via Homebrew. If installed but not running, asks you to start it and waits.
-4. **Writes config.** It writes `stack.toml`, the central config. Git ignores it and you can edit it. It holds the time zone of this Mac and a language, `en` or `de`, proposed from that time zone. It also writes `.stack/secrets.toml` with the generated admin password. Treat that file like a password manager export.
-5. **Asks how the AI runs.** It asks this once, in the language it proposed. Enter picks the first route. The answer goes into `[ai]` in `stack.toml`, as the setup page writes it:
+2. **Checks Homebrew.** If Homebrew is missing, it prints the install command and stops.
+3. **Checks Docker.** If Docker is missing, it offers to install OrbStack with Homebrew. If OrbStack is installed but not running, it asks you to start it and waits.
+4. **Writes the config.** It writes `stack.toml`, the central config. Git ignores it, and you can edit it. It holds the time zone of this Mac and a language, `en` or `de`, from that time zone. It also writes `.stack/secrets.toml` with the generated admin password. Treat that file like a password manager export.
+5. **Asks how the AI runs.** Enter picks the first route. The answer goes into `[ai]` in `stack.toml`, as the setup page writes it:
 
    | Route | What `[ai]` gets |
    |---|---|
@@ -266,28 +252,24 @@ What it does, in order:
    | **No AI for now** | `provider = "none"`. The question says what waits for the AI. |
 
    The installer does not ask when `[ai]` already names a route. When it goes on without a route, the setup page asks for one.
-6. **Brings up `core`.** The tools server with the dashboard, the bot runner and the auto-updates. With famstack's oMLX, the installer then starts the AI's install in the background. It is the same job that the AI's tile on the dashboard starts. The installer does not wait for it. The dashboard shows each step and the download in percent.
-7. **Installs the `famstack` command.** It is a small script in Homebrew's `bin` directory that runs this checkout's `./stack`. With it, `famstack status` works from any directory. If another command called `famstack` is already on your PATH, the installer leaves it alone. The final screen then says `./stack` instead.
-8. **Opens the dashboard** on this Mac at `http://127.0.0.1:42002/dashboard`. The link carries the [admin key](#what-is-the-admin-key). The installer prints the link.
-   Port 42002 is the Mac's address, and core publishes it on this Mac only. Other devices use the home address, port 42000. Only the Mac's address shows the family's passwords, and only to a browser that holds the admin key.
+6. **Starts `core`.** Core is the tools server with the dashboard, the bot runner and the auto-updates. With famstack's oMLX, the installer then starts the AI's install in the background. The setup page shows its progress in percent. The installer does not wait for it.
+7. **Installs the `famstack` command.** It is a small script in Homebrew's `bin` directory that runs this checkout's `./stack`. With it, `famstack status` works in any directory. If another command called `famstack` is already on your PATH, the installer leaves it alone. The final screen then says `./stack` instead.
+8. **Opens the dashboard** on this Mac at `http://127.0.0.1:42002/dashboard`. The link carries the [admin key](#what-is-the-admin-key), and the installer prints it. Port 42002 is the Mac's address, and core publishes it on this Mac only. Other devices use the home address, port 42000.
 
-The rest happens in the browser. The dashboard asks your name and greets you. It then asks who else is at home:
+The rest happens in the browser: your name, the family, and one step for each stacklet. [Install famstack on your Mac](start/getting-started.md#how-do-i-set-up-the-family) shows each page.
 
-- your family's name
-- everyone in the family
-- your family's own web address, if you have one
+The family's facts that last:
 
-The first two people are marked as parents. To change that, tap a name. You can also choose words like sister or brother for a person, or say who looks after the server.
+- **The chat server's name never changes.** With a web address it is `@homer:simpsons.com`. Without one it is `@homer:simpson`.
+- **The username is the first name in lowercase.** The first password is four random words (see [Security](#how-are-first-passwords-made-and-changed)).
+- **The first two people are parents.** Tap a name on the page to change that.
+- **The browser's language becomes the family's language,** if famstack speaks it.
 
-The dashboard names your chat server. This name can never change. With a web address it is `@homer:simpsons.com`. Without one it is `@homer:simpson`. If famstack speaks your browser's language, that language becomes the family's language.
+The browser writes the family the way `./stack family set` does: `users.toml` and `stack.toml`. Only the Mac's address takes changes: the family, starting a service, the setup questions and the AI's downloads. Other devices see the dashboard and each service's state. Their setup page tells them to use the Mac.
 
-Everyone you add gets an account in each service you add. The username is the first name in lowercase. The first password is four random words (see [Security](#how-are-first-passwords-made-and-changed)). Then the dashboard opens with your family at the top. Add the chat and the other stacklets from there.
+On a fresh Mac with a fast connection, the install takes 5 to 10 minutes. With famstack's oMLX, the AI's install takes 20 to 30 minutes more in the background.
 
-The browser writes the family the way `./stack family set` does: `users.toml` and `stack.toml`. Only the Mac's address takes changes: setting the family, starting a service, the setup questions and the AI's downloads. Other devices on the home network see the dashboard and each service's state. When they open the setup, a page tells them to use the Mac.
-
-Total time on a fresh Mac with a decent connection: 5 to 10 minutes. With famstack's oMLX, the AI's install takes 20 to 30 minutes more in the background.
-
-If something fails partway through, fix the underlying issue (usually Docker not running) and run `./stack` again. The installer is idempotent, and opens the dashboard again.
+If something fails partway through, fix the cause (usually Docker not running) and run `./stack` again. The installer is idempotent and opens the dashboard again.
 
 #### Without a terminal: install from a family file
 
@@ -318,55 +300,47 @@ Writing `stack.toml` and `users.toml` yourself before the first `./stack up` kee
 
 ### 4. Sign in (browser)
 
-First, add Messages on the dashboard, or run `./stack up messages`. Then open Element on the Mac that runs famstack: `http://localhost:42030` in port mode.
-
-Element runs in a browser only over HTTPS or on `localhost`. In port mode the Mac's LAN address is plain HTTP. Because of this, the browser of any other computer shows "does not support this browser". Element never finishes loading. Use the Element apps on other computers and phones (see below). Or set up domain mode with HTTPS.
+Element web runs in a browser only over HTTPS or on `localhost`. In port mode, use it only on the Mac that runs famstack: `http://localhost:42030`. The browser of another computer shows "does not support this browser", and Element never finishes loading. Use the Element apps on other computers and phones (see below), or set up domain mode with HTTPS.
 
 - **Username**: your first name, lowercase.
-- **Password**: your first password, on the setup page on the Mac (see [Security](#how-are-first-passwords-made-and-changed)).
+- **Password**: your first password. The setup page on the Mac shows it, in the step **Your family**.
 
-To choose a password of your own, change it in Element > Settings > Account.
-
-You will see the Family space with three rooms:
+You see the Family space with three rooms:
 
 - **Family Room**: where the family talks. Photos, voice memos, life.
-- **Memories**: a place to store your memories, voice diaries, stories, funny moments. With the `memory` stacklet it becomes the family diary (see [Memory](#memory-memory-optional)).
-- **Server Room**: where the server talks back. Status, alerts, install confirmations. Only admins are in it.
+- **Memories**: memories, voice diaries, stories. With the `memory` stacklet it becomes the family diary (see [Memory](#memory-memory-optional)).
+- **Server Room**: where the server talks back: status, alerts, install confirmations. Only admins are in it.
 
 `./stack up docs` adds a fourth, **Documents Room** (see [Documents](#documents-docs)).
 
 ### 5. Connect your phones
 
-The browser login is enough to verify the install. The point of famstack is that your family uses it from their pockets. Five minutes per device.
+Each person connects their own phone. On the Mac, the setup step **Your family** has **Add a phone** next to each person. It shows a QR code that works once, for 10 minutes. `./stack devices pair <username>` shows the same code in the terminal. The phone then shows that person's sign-in steps with their username and password.
 
 #### Element X (chat)
 
-Element X is the modern Matrix client for a Whats-App like chat. Built by the same team that builds Synapse. Install it from the App Store or Play Store. Do not install plain "Element" (older client, still works but no longer recommended).
+Element X is the Matrix chat app for iPhone and Android. Install it from the App Store or Google Play. Do not install the older app "Element".
 
-Sign-in flow:
-
-1. Open Element X. Tap **Sign in**.
-2. When asked for the homeserver, tap **Edit** or **Other** and enter:
+1. Open Element X. Tap **Sign in manually**, not "Sign in with QR code". You do not need a new account.
+2. Change the server from `matrix.org` to the family's own:
 
    ```
    http://<mac-lan-ip>:42031
    ```
 
-   Type it in full, with `http://` at the front: without it the app tries HTTPS and cannot connect. That is the chat port (`42031`), not the Element web port (`42030`). The apps reach Synapse on this port.
+   Type it in full, with `http://` at the front. Without it, the app tries HTTPS. Port 42031 is the chat server, not Element web on port 42030.
 
-3. Element X warns the connection is not HTTPS. Correct. famstack runs unencrypted on your LAN by default, because trusting your own router is fine and Let's Encrypt does not issue certs for `192.168.x.x`. Confirm and continue. (For HTTPS, set up `domain` mode and Caddy will issue certs. See [core-reference.md](core-reference.md#how-to-turn-on-https).)
-4. Username: first name, lowercase. Password: the person's first password, from the sign-in guide on their paired phone (see [Security](#how-are-first-passwords-made-and-changed)).
-5. Set up encryption. First device on the account: **Reset identity**. Subsequent devices: **Verify** with the QR-code flow from an already-signed-in session.
-6. Allow notifications when prompted. Without this, you do not get pings for new messages.
-7. Turn on threads: **Settings > Labs > Threads**, then restart the app. The archivist answers in threads and takes corrections there, and the diary cards sit in the thread under each memory. Without it, Element X shows those replies as a flat list. It is a beta in Element X, and works.
+3. The app warns that the connection is not encrypted. Continue. famstack uses plain HTTP in the home network, because Let's Encrypt gives no certificate for `192.168.x.x`. For HTTPS, see [How to turn on HTTPS](core-reference.md#how-to-turn-on-https).
+4. Sign in with the username (the first name, lowercase) and the password.
+5. Keep the app open until the first sign-in is done. It can take a few minutes.
+6. Allow notifications, because without them no new message reaches you.
+7. Turn on threads: **Settings › Labs › Threads**. Then close the app and open it again. The archivist answers in threads and takes corrections there. Without threads, Element X shows those answers as a flat list.
 
-Verify: send a message from the phone. It should appear in the browser session within a second. Reverse it. If both directions work, you are done. If only one direction works, check the notification permission first. It is almost always the cause, not Matrix.
-
-Repeat for every family member. Each one logs in with their own first-name account.
+To check the phone, send a message from it. It appears on the other devices within a second.
 
 #### Element (other computers)
 
-The browser on another computer cannot run Element in port mode (see [Sign in](#4-sign-in-browser)). Download the Element desktop app from [element.io/download](https://element.io/download) instead. Use the "Desktop" section. There is no Element X for computers.
+The browser on another computer cannot run Element in port mode (see [Sign in](#4-sign-in-browser)). Download the Element desktop app from [element.io/download](https://element.io/download) instead, in the "Desktop" section. There is no Element X for computers.
 
 1. Open Element and click **Sign in**.
 2. Next to the homeserver, click **Edit**. Enter the full server address, with `http://` at the start:
@@ -379,21 +353,19 @@ The browser on another computer cannot run Element in port mode (see [Sign in](#
 
 #### Immich (photos)
 
-Once you bring up the photos stacklet (next section), install **Immich** on every phone:
+After you start the photos stacklet, install **Immich** on every phone:
 
-1. Open the Immich mobile app.
+1. Open the Immich app.
 2. Server URL: `http://<mac-lan-ip>:42010`.
-3. Sign in with the family member's first name and password.
-4. Enable **Background backup**. Photos sync automatically from then on.
-
-This is the part that replaces iCloud Photos for the family.
+3. Sign in with the person's first name and password.
+4. Turn on **Background backup**. The phone then backs up new photos by itself.
 
 #### Phone troubleshooting
 
-- **"Cannot reach server"**: phone is on a different Wi-Fi network than the Mac. Guest Wi-Fi often isolates clients. Switch to the same network.
-- **"Server not Matrix"**: `messages` stacklet not healthy. Check `./stack status`, restart with `./stack restart messages`.
-- **Notifications stop after a day**: phone killed Element X in the background. iOS: Background App Refresh on for Element X. Android: exempt it from battery optimization.
-- **Mac changed IP**: revisit [Before you start](#before-you-start-stable-iplan-address). DHCP reservation on the router fixes this for good.
+- **The phone does not reach the server**: the phone is in another Wi-Fi than the Mac, or a guest Wi-Fi isolates it. A VPN on the phone, the iPhone's **Local Network** permission and the Mac's firewall can block it too. `./stack core firewall` checks the firewall and names the fix.
+- **"Server not Matrix"**: the `messages` stacklet is not healthy. Check `./stack status`, then run `./stack restart messages`.
+- **Notifications stop after a day**: the phone stopped Element X in the background. On iOS, turn on Background App Refresh for Element X. On Android, exempt it from battery optimization.
+- **The Mac's address changed**: see [Before you start](#before-you-start-stable-iplan-address). A DHCP reservation on the router fixes it.
 
 ---
 

@@ -26,7 +26,9 @@ person in a browser or by an agent through screenshots.
     uv run --extra test --extra browser python tools/dashboard_preview.py all --shots /tmp/shots
 
 The states are the stand-in's, in the order a family goes through them:
-fresh, chat, signed, services, done. In a browser, Start on a tile plays a
+first-run, fresh, chat, signed, services, done. first-run is the dashboard
+before anybody is in the family: the first run's hello, and no setup page,
+because the setup sends the admin back to the first run. In a browser, Start on a tile plays a
 short run with steps, and the stacklet runs after it. Screenshots take both
 pages: the dashboard as `<state>-...png`, the setup page as
 `setup-<state>-...png`, plus the steps a state hides behind the current
@@ -82,7 +84,7 @@ WIDTHS = {"390": {"width": 390, "height": 844}, "1280": {"width": 1280, "height"
 RENDER_SECS = 0.6
 # The setup page's addresses a state is shot at, by a name for the file:
 # its current step, and a step that only shows when asked for.
-SETUP_SHOTS = {"chat": {"": "/setup", "family": "/setup?step=family", "chat": "/setup?step=chat"},
+SETUP_SHOTS = {"first-run": {}, "chat": {"": "/setup", "family": "/setup?step=family", "chat": "/setup?step=chat"},
                "signed": {"": "/setup", "services": "/setup?step=services",
                           "phone": "/setup?step=phone", "phone-reached": "/setup?step=phone",
                           "phone-firewall": "/setup?step=phone",
@@ -320,7 +322,8 @@ def _shots(host, states: list[str], out: Path, *, language: str, view: str) -> l
             browser = p.chromium.launch(channel="chrome", headless=True)
             for state in states:
                 host.enter(state)
-                shots = {state: ("/dashboard", "fs-status")}
+                # Before the family is set up, the dashboard is the first run's hello.
+                shots = {state: ("/dashboard", ".fs-moment-ask" if state == "first-run" else "fs-status")}
                 agents = {}
                 for step, path in SETUP_SHOTS.get(state, {"": "/setup"}).items():
                     name = f"setup-{state}" + (f"-{step}" if step else "")
@@ -347,7 +350,8 @@ def _shots(host, states: list[str], out: Path, *, language: str, view: str) -> l
                     for width, size in WIDTHS.items():
                         written.append(_shot(browser, f"http://127.0.0.1:{port}{path}", ready, size,
                                              out / f"{name}-{language}-{view}-{width}.png",
-                                             user_agent=agents.get(name, "")))
+                                             user_agent=agents.get(name, ""),
+                                             still=state == "first-run"))
                     release()
             browser.close()
     finally:
@@ -390,11 +394,15 @@ def _ai_job(run: tuple | None):
     return go_on.set
 
 
-def _shot(browser, url: str, ready: str, size: dict, path: Path, *, user_agent: str = "") -> Path:
+def _shot(browser, url: str, ready: str, size: dict, path: Path, *, user_agent: str = "",
+          still: bool = False) -> Path:
     """One full-page screenshot of `url` once `ready` is on the page, in a
     page of its own, so no cookie carries over from one shot to the next.
-    `user_agent` names the device the browser claims to be ("" for Chrome's own)."""
-    context = browser.new_context(viewport=size, **({"user_agent": user_agent} if user_agent else {}))
+    `user_agent` names the device the browser claims to be ("" for Chrome's own).
+    `still` asks for reduced motion: the first run's hello fades in for longer
+    than `RENDER_SECS`, and with reduced motion it stands still at once."""
+    context = browser.new_context(viewport=size, reduced_motion="reduce" if still else "no-preference",
+                                  **({"user_agent": user_agent} if user_agent else {}))
     page = context.new_page()
     page.goto(url, wait_until="domcontentloaded")
     page.wait_for_selector(ready)

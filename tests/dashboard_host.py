@@ -26,6 +26,7 @@ few steps, then the stacklet runs. Nothing here runs Docker, writes outside
 
 The states, in the order a family goes through them:
 
+    first-run  core runs and nobody is in the family yet: the first run's start
     fresh      core runs, nothing else: the first run's end
     chat       the chat runs, nobody has signed in yet
     signed     the admin has signed in to the chat, in the browser on the Mac
@@ -60,6 +61,9 @@ FAMILY = {"name": "Simpson", "domain": "", "language": "en", "chat_server": "sim
     {"id": "lisa", "name": "Lisa", "relation": "child", "words": "she", "role": "member",
      "email": "lisa@home.local"},
 ]}
+
+# What `stack family` answers before the first run set the family up.
+NO_FAMILY = {"name": "", "domain": "", "language": "en", "chat_server": "", "people": []}
 
 # The Simpsons' first passwords, as `stack family set` stores them in
 # `.stack/secrets.toml`: four words each, never the username. Homer's is
@@ -97,13 +101,16 @@ SERVICES = (*CORE_AND_CHAT, "photos", "docs", "code", "memory")
 
 @dataclass(frozen=True)
 class State:
-    """What runs, who has signed in to the chat, and what the memory filed."""
+    """What runs, who has signed in to the chat, what the memory filed, and
+    the family `stack family` answers."""
     running: tuple[str, ...]
     signed_in: tuple[str, ...] = ()
     history: dict = field(default_factory=lambda: NO_HISTORY)
+    family: dict = field(default_factory=lambda: FAMILY)
 
 
 STATES = {
+    "first-run": State(("core",), family=NO_FAMILY),
     "fresh": State(("core",)),
     "chat": State(CORE_AND_CHAT),
     "signed": State(CORE_AND_CHAT, signed_in=("homer",)),
@@ -147,8 +154,10 @@ class DashboardHost:
     ("192.168.1.20") for the chat's address a phone gets."""
 
     def __init__(self, root: Path, running=("core",), signed_in=(), history=NO_HISTORY,
-                 *, configure=None, steps: dict | None = None, mac: str = "localhost"):
+                 *, configure=None, steps: dict | None = None, mac: str = "localhost",
+                 family: dict = FAMILY):
         self.root = root
+        self.family = family
         self.running = set(running)
         self.signed_in = set(signed_in)
         self.sign_ins: dict[str, list[dict] | None] = {}
@@ -178,14 +187,15 @@ class DashboardHost:
     def in_state(cls, name: str, root: Path, **kwargs) -> "DashboardHost":
         """The host API for one of `STATES`."""
         state = STATES[name]
-        return cls(root, state.running, state.signed_in, state.history, **kwargs)
+        return cls(root, state.running, state.signed_in, state.history,
+                   family=state.family, **kwargs)
 
     def enter(self, name: str) -> None:
         """Move to one of `STATES`. A stacklet once set up stays set up in
         the instance, as on a Mac, so go through them in their order."""
         state = STATES[name]
         self.running, self.signed_in = set(state.running), set(state.signed_in)
-        self.history = state.history
+        self.history, self.family = state.history, state.family
 
     def jump(self, name: str) -> None:
         """Move to one of `STATES` from any other, also back: a stacklet
@@ -231,7 +241,7 @@ class DashboardHost:
         if cmd == "list":
             return [self.listing()]
         if cmd == "family":
-            return [FAMILY]
+            return [self.family]
         # A person's password is read for real on the instance, as the host
         # API reads it (`stack.passwords.of_people`).
         if cmd == "passwords":
