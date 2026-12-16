@@ -54,7 +54,7 @@ The archivist wrote the title and found the people and the tags. The topic is th
 
 ## 4. Add a link
 
-Lisa sends her recipe with a link to a page about fruit salad, then `--`. The archivist keeps the link as a bookmark of the topic. The note lists the link under **To read**. The topic page shows the link inside the note of Lisa. The link is not an entry of its own.
+Lisa sends her recipe with a link to a page about fruit salad, then `--`. The archivist keeps the link as a bookmark of the topic. The note lists the link under **To read**. The topic page shows the link inside Lisa's note. The link is not an entry of its own.
 
 A link with only a few words around it becomes a bookmark without a note.
 
@@ -113,7 +113,7 @@ What you send there becomes a card under your own name. Homer's notes go to Home
 | A `.md` or `.txt` file | A note with the same text. |
 | A voice memo | A note with the words. See [Voice memos](#voice-memos). |
 
-Short messages never become a note on their own. You can still talk in the room. In a room with other people, react 📌 to a message to keep it. A message that is kept already is not kept twice. 📌 then shows its note as it is now.
+Short messages never become a note on their own. You can still talk in the room. In a room with other people, react with 📌 to a message to keep it. A message that is kept already is not kept twice. 📌 then shows its note as it is now.
 
 The archivist reads pages on the internet only. A link to a device at home becomes a bookmark without the page, for example a link to the router.
 

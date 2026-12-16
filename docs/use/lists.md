@@ -61,7 +61,7 @@ A **calendar list** keeps dates. Say "Stacky, Bart has the dentist on 5 November
 - The list's page in the wiki also shows the last seven days, in grey.
 - An entry needs its date. If you leave it out, Stacky asks for it.
 
-To keep a date for yourself only, say "just for me", "only mine" or "private". For example: "Stacky, put my dentist on 2 December at 9, just for me." Only you see that date. It shows on your page, in Up next and in your own chat with Stacky. Stacky does not show it in a room that you share with other people. A date that is on the family's calendar already stays there.
+To keep a date for yourself only, say "just for me", "only mine" or "private". For example: "Stacky, put my dentist on 2 December at 9, just for me." Only you see that date. It shows on your memory page, in **Up next** and in your own chat with Stacky. Stacky does not show it in a room that you share with other people. A date that is on the family's calendar already stays there.
 
 ## Do letters put to-dos on lists?
 

@@ -5,34 +5,34 @@ description: "Photograph a document and send it to the family chat. famstack fil
 
 # Documents: file it from the chat, ask for it later
 
-Imagine you take a photo of a document and send it to your private messenger,
-like WhatsApp, but local. Your Mac does the rest: it reads the text, works out
-what the document is about and who it is for, and files it. When you need it
-again half a year later, you just ask.
+Imagine you take a photo of a letter and send it to a private messenger at home,
+like WhatsApp on your own Mac. Your Mac does the rest: it reads the text, works
+out what the document is about and who it is for, and files it. When you need it
+again half a year later, you ask in the chat.
 
 famstack files your household's paperwork from the family chat. You photograph
-a document and send it to the Documents Room. The archivist, famstack's filing
-bot, reads it, files it in a Paperless-ngx archive on your Mac and replies with
-what it found: a title, who it concerns, who sent it, the amounts and dates, and
-anything it asks you to do. Months later you ask in the chat and get the
-answer, with the document it came from. It runs on the Mac at home by default,
-no cloud account needed.
+a document and send it to the Documents Room. The **archivist** (famstack's
+filing bot) reads it and files it in a Paperless-ngx archive on your Mac. It
+replies with what it found: a title, who it concerns, who sent it, the amounts,
+the dates and the to-dos. Months later you ask in the chat and get the answer,
+with the document it came from. Everything runs on the Mac at home by default,
+with no cloud account.
 
 > Needs the `docs` stacklet. Reading and filing with AI needs `ai`. Lists and
-> dates need `memory`, and answers with sources need `code` too, because it
-> holds the family memory.
+> dates need `memory`. Answers with sources need `code` too, because it holds
+> the family memory.
 
 ## 1. A letter arrives
 
-The school's letter for the new year, the car insurance renewal, the tax
-office, the doctor's invoice. Most of it you read once and need again months
-later, often in a hurry: the school's phone number on a sick day, the policy
-number after a cracked windscreen.
+Every week brings paper: the school's letter for the new year, the car insurance
+renewal, a letter from the tax office, a doctor's invoice. You read most of it
+once and need it again months later, often in a hurry. You need the school's
+phone number on a sick day, or the policy number after a cracked windscreen.
 
 ## 2. Take a photo and send it to the chat
 
-Photograph it with your phone, or forward the PDF, and send it to the
-**Documents Room**. That's it.
+Take a photo with your phone, or forward the PDF. Send it to the **Documents
+Room**. That's it.
 
 - **A caption helps.** "This is for the tax file" and the archivist takes it
   into account when filing.
@@ -45,8 +45,8 @@ Photograph it with your phone, or forward the PDF, and send it to the
 
 ## 3. The archivist files it
 
-The archivist puts 👀 on your upload while it reads, ✅ when it's done, and
-answers in the thread under your upload:
+The archivist puts 👀 on your upload while it reads. When it is done, 👀 changes
+to ✅. It answers in the thread under your upload:
 
 > 📄 [Welcome to the 2026/27 School Year](http://192.168.188.50:42000/go/card/document-1a2b3c4d5e)
 >
@@ -64,10 +64,6 @@ From the top: the title, which is a link to the document's card. Then the sender
 the family member and the date. Below that are a short summary, the amounts, the
 to-dos and the tags.
 
-You can correct the filing in the thread. The archivist answers with one line that
-says what changed, for example "Updated Welcome to the 2026/27 School Year: Marge
-added". Under it is the card as it is now.
-
 The archivist does two more things with a letter like this one:
 
 - **To-dos go on a list.** The consent form lands on the list of the letter's
@@ -83,7 +79,8 @@ a German summary in a German family. Names, amounts and technical terms stay as
 they are, and the original stays untouched.
 
 **Something wrong?** Reply in the thread: "this is Lisa's, not Bart's". The
-archivist reads the letter again with your correction and files it again. See
+archivist files the letter again with your correction. It answers with one line
+that says what changed, followed by the updated card. See
 [File documents](../user-guide.md#file-documents).
 
 ## 4. Forget about it
@@ -102,13 +99,13 @@ In the Documents Room, type a word to search, or ask a question:
 > the policy explicitly excludes loss or damage arising from "Driving under the
 > influence of alcohol or drugs, including after visiting Moe's Tavern". [1]
 
-The policy was filed months earlier. The archivist found it, read it in full and
-quoted the clause, with the document as the source.
+The policy was filed months earlier. The archivist found it and read it in full.
+It quoted the clause and linked the document as the source.
 
 ![Homer's question in the Documents Room and the archivist's answer, quoting the exclusion from the Auto Insurance Policy 2026 as its source.](../assets/documents-answer.png)
 
 A word or two (`insurance`, `vaccination Bart`) lists the matching documents.
-Anything with a question mark gets an answer: the archivist searches the archive
+Anything with a question mark gets an answer. The archivist searches the archive
 and the family memory, reads what it finds and answers with numbered sources you
 can check. `show 57` posts the document itself into the chat.
 
@@ -133,7 +130,7 @@ Everything lands under the right name, and every answer has more to draw on.
 | The AI that reads them | a local model on the Mac's GPU (oMLX), by default |
 
 You can point the AI at another machine in your home or at an external
-provider. Then the document text goes there to be read; the archive stays on
+provider. Then the document text goes there to be read. The archive stays on
 the Mac.
 
 ## What you need
@@ -141,7 +138,7 @@ the Mac.
 A Mac with Apple Silicon. 16 GB runs it with Qwen3.5-9B: English is fine,
 German is noticeably weaker on long, formal letters. With 32 GB or more it runs
 the larger Qwen3.6-35B-A3B, which files better in every language and is the
-one to pick for German. The [admin guide](../admin-guide.md#install) has the setup.
+one to pick for German. The [Admin Guide](../admin-guide.md#install) has the setup.
 
 ## Related
 
