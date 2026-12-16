@@ -5,10 +5,10 @@ description: "Photograph a document and send it to the family chat. famstack fil
 
 # Documents: file it from the chat, ask for it later
 
-Imagine you take a photo of a letter and send it to a private messenger at home,
-like WhatsApp on your own Mac. Your Mac does the rest: it reads the text, works
-out what the document is about and who it is for, and files it. When you need it
-again half a year later, you ask in the chat.
+Imagine you take a photo of a document and send it to your private messenger,
+like WhatsApp, but local. Your Mac does the rest: it reads the text, works out
+what the document is about and who it is for, and files it. When you need it
+again half a year later, you just ask.
 
 famstack files your household's paperwork from the family chat. You photograph
 a document and send it to the Documents Room. The **archivist** (famstack's
