@@ -117,10 +117,11 @@ renew?" More in [Ask and find](ask.md).
 
 ## 6. The more you file, the more valuable it gets
 
-A filed document keeps helping you. Its facts go into the family memory,
-famstack turns them into a page for each person and each topic in the family
-wiki, and the next time the school, the insurer or the doctor writes, the
-archivist recognizes the sender, even when the name is spelled differently.
+A filed document keeps helping you. Its facts go into the family memory.
+The memory pages and the family wiki show it on the page of each person and
+topic that it names.
+The archivist recognizes a sender that writes again, such as the school or
+the insurer. It does so even when the name is spelled differently.
 Everything lands under the right name, and every answer has more to draw on.
 
 ## Where your documents are

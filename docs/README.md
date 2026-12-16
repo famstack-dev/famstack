@@ -8,7 +8,7 @@
 - [Notes and topics](use/notes.md): keep links, notes and voice memos, and plan with others in a topic room.
 - [Lists](use/lists.md): the shopping list, to-dos and the family's dates, kept by Stacky.
 - [Reminders](use/reminders.md): Stacky rings at the time you name.
-- [Ask and find](use/ask.md): questions in the chat, your memory page and the family wiki.
+- [Ask and find](use/ask.md): questions in the chat, the memory pages and the family wiki.
 - **[Admin Guide](admin-guide.md)**: install, stacklets, day-to-day operations, troubleshooting. One page on purpose.
 - [Creating Stacklets](creating-stacklets.md): build your own stacklet.
 

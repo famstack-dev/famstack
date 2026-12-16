@@ -94,7 +94,8 @@ In the Memories room, a reply to the card corrects it. A reply to your memory me
 - **On your memory page**: the dates ahead, your lists, your topics and what changed. See [What is on my memory page?](use/ask.md#what-is-on-my-memory-page).
 - **On a topic page**: everything about one topic. See [Read the topic page](use/notes.md#6-read-the-topic-page).
 - **In the family diary**: the memories, month by month. See [The family diary](#the-family-diary).
-- **In the family wiki**: what the family shares, as pages. See [The family wiki](use/ask.md#the-family-wiki).
+- **On the family's page**: what the whole family sees. See [What is on the family's page?](use/ask.md#what-is-on-the-familys-page).
+- **In the family wiki**: the older view of what the family shares, as pages. The memory pages will replace it. See [Memory pages or family wiki?](use/ask.md#memory-pages-or-family-wiki).
 - **In an answer**: the archivist and Stacky read the cards when you ask a question. See [Ask and find](use/ask.md).
 
 Every card names a person the way your family names them, and a topic the way your topic room names it. A search for "Lisa" or for "Camper Van" finds every card with that name: notes, bookmarks, letters and diary cards.
@@ -207,7 +208,7 @@ The mail bot posts each new email in the room. The archivist files each email as
 | Get email into the family chat | [Email](#email) |
 | Fix a wrong title, name or tag | [How do I correct or add to a card?](#how-do-i-correct-or-add-to-a-card) |
 | See your lists, your topics and what changed | [Your memory page](use/ask.md#what-is-on-my-memory-page) |
-| Browse what the family knows | [The family wiki](use/ask.md#the-family-wiki) |
+| Browse what the family knows | [The family's page](use/ask.md#what-is-on-the-familys-page) |
 | Get the chat on your phone | [How do I get the chat on my phone?](#how-do-i-get-the-chat-on-my-phone) |
 | Use famstack on a laptop | [How do I add a laptop or a tablet?](#how-do-i-add-a-laptop-or-a-tablet) |
 
@@ -358,7 +359,7 @@ Type your question in the Documents Room, or start with the archivist's name in 
 
 ### The family wiki
 
-The **family wiki** shows what the family shares, as pages in the browser. See [The family wiki](use/ask.md#the-family-wiki).
+The **family wiki** shows what the family shares, as pages in the browser. It is the older view of the memory, and the memory pages will replace it. See [Memory pages or family wiki?](use/ask.md#memory-pages-or-family-wiki).
 
 ## Your phone and famstack
 
@@ -366,7 +367,7 @@ The **family wiki** shows what the family shares, as pages in the browser. See [
 
 A **paired device** is a phone, a laptop or a tablet that famstack knows. Pairing gives you these:
 
-- The dashboard, the family wiki and the links in the chat open as you. famstack asks for no password there.
+- These open as you: the dashboard, the memory pages, the family wiki and the links in the chat. famstack asks for no password there.
 - Your phone shows your username and your password for the chat app and the other apps.
 - You can remove a lost phone from your other devices.
 

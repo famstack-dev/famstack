@@ -126,8 +126,8 @@ sich die Autoversicherung?“ Mehr unter [Fragen stellen](../../use/ask.md).
 ## 6. Je mehr du ablegst, desto wertvoller wird es
 
 Ein abgelegtes Dokument hilft dir weiter. Seine Fakten kommen ins
-Familiengedächtnis, famstack macht daraus im Familien-Wiki eine Seite für jede
-Person und jedes Thema, und beim nächsten Schreiben von der Schule, der
+Familiengedächtnis. Die Gedächtnis-Seiten und das Familien-Wiki zeigen es bei jeder
+Person und jedem Thema, die es nennt. Beim nächsten Schreiben von der Schule, der
 Versicherung oder der Hausarztpraxis erkennt der Archivist den Absender wieder,
 auch wenn der Name anders geschrieben ist. So landet alles unter dem richtigen
 Namen, und jede Antwort kann auf mehr zurückgreifen.
