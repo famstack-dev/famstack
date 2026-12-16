@@ -105,7 +105,7 @@ The installer offers the newest tested releases first:
 
 ```
   Which version do you want to install?
-    1) v0.5.0-rc.2, the newest pre-release (recommended) (default)
+    1) v0.5.0-rc.3, the newest pre-release (recommended) (default)
     2) v0.4.4, the newest final release
     3) main, the work in progress
   › Number [1]
