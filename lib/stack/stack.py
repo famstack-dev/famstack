@@ -398,6 +398,8 @@ class Stack:
             "description": raw.get("description", ""),
             "version":     raw.get("version", ""),
             "port":        raw.get("port"),
+            # Its name under the domain in domain mode (`_public_url`).
+            "subdomain":   raw.get("subdomain", sid),
             "category":    raw.get("category", ""),
             "always_on":   raw.get("always_on", False),
             "stage":       raw.get("stage", STABLE),
@@ -525,9 +527,10 @@ class Stack:
         for s in self.discover():
             port = s.get("port")
             if port:
-                template_vars[f"{s['id']}_url"] = self._public_url(s["id"], port)
+                template_vars[f"{s['id']}_url"] = self._public_url(s["id"], port, s["subdomain"])
             for port_name, port_num in s.get("manifest", {}).get("ports", {}).items():
-                template_vars[f"{s['id']}_{port_name}_url"] = self._public_url(s["id"], port_num)
+                template_vars[f"{s['id']}_{port_name}_url"] = self._public_url(
+                    s["id"], port_num, s["subdomain"])
 
         # Tech admin — internal service account for all stacklets
         from .users import (
@@ -625,21 +628,30 @@ class Stack:
         except OSError:
             return "localhost"
 
-    def _public_url(self, stacklet_id: str, port: int) -> str:
+    def _public_url(self, stacklet_id: str, port: int, subdomain: str | None = None) -> str:
         """Build the URL a user would click to reach a service.
 
-        In domain mode: http(s)://{stacklet}.{domain}, see `_domain_scheme`
+        In domain mode: http(s)://{subdomain}.{domain}, see `_domain_scheme`
         In port mode: http://{ip}:{port} (LAN-reachable)
+
+        `subdomain` is the manifest's `subdomain`, the stacklet's id unless it names
+        another: the memory stacklet serves the family wiki at `wiki`,
+        because `memory.<domain>` opens the memory pages on core's home.
+        A caller that has the stacklet's entry passes it; without it, the
+        manifest is looked up.
         """
         domain = self._cfg("core", "domain")
         if domain:
-            return f"{self._domain_scheme()}://{stacklet_id}.{domain}"
+            if subdomain is None:
+                found = self._find_stacklet(stacklet_id)
+                subdomain = found["subdomain"] if found else stacklet_id
+            return f"{self._domain_scheme()}://{subdomain}.{domain}"
         return f"http://{self._lan_ip()}:{port}"
 
     def _own_template_vars(self, stacklet_id: str, port: int) -> dict:
         """The template variables whose value depends on the stacklet.
 
-        `{url_host}` is the host of `{url}`: `<id>.<domain>` in domain
+        `{url_host}` is the host of `{url}`: `<subdomain>.<domain>` in domain
         mode, the address `{ip}` names in port mode. It is for a stacklet
         that serves another protocol under the same name, such as SSH.
 
@@ -671,10 +683,10 @@ class Stack:
         port = f":{parts.port}" if parts.port else ""
         return here, f"{parts.scheme}://{self._lan_ip()}{port}{page}"
 
-    def _browser_url(self, stacklet_id: str, port: int) -> str:
+    def _browser_url(self, stacklet_id: str, port: int, subdomain: str | None = None) -> str:
         """`{browser_url}`: the public URL in domain mode, localhost in port mode."""
         if self._cfg("core", "domain"):
-            return self._public_url(stacklet_id, port)
+            return self._public_url(stacklet_id, port, subdomain)
         return f"http://localhost:{port}"
 
     def _domain_scheme(self) -> str:
@@ -926,8 +938,8 @@ class Stack:
             # service with nothing at its root (oMLX's admin page).
             if s.get("port"):
                 page = s.get("manifest", {}).get("open_path", "")
-                s["url"] = self._public_url(sid, s["port"]) + page
-                s["browser_url"] = self._browser_url(sid, s["port"]) + page
+                s["url"] = self._public_url(sid, s["port"], s["subdomain"]) + page
+                s["browser_url"] = self._browser_url(sid, s["port"], s["subdomain"]) + page
             s["secure_context"] = bool(s.get("manifest", {}).get("secure_context"))
             # Its setup needs a person at this Mac (macOS asks for permission
             # along the way): screens offer its terminal command, never Add.
@@ -947,7 +959,7 @@ class Stack:
             # And one for each named port: the chat's server, which a
             # phone's app connects to, is not the chat's web page.
             if ports := s.get("manifest", {}).get("ports"):
-                s["urls"] = {name: self._public_url(sid, num) for name, num in ports.items()}
+                s["urls"] = {name: self._public_url(sid, num, s["subdomain"]) for name, num in ports.items()}
 
             # A stacklet whose manifest renders a `remote` address is
             # served by another machine. Its row reports that server,

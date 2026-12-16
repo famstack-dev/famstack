@@ -1328,7 +1328,7 @@ The archivist names a topic after its room. For example, the room "Thema: Nähpr
 
 | | |
 |---|---|
-| Wiki port | `42070` (domain mode: `memory.<your-domain>`, and `wiki.<your-domain>` redirects there) |
+| Wiki port | `42070` (domain mode: `wiki.<your-domain>`) |
 | Data | `~/famstack-data/memory/vault/` (a checkout of Forgejo `family/memory`) |
 
 #### Which commands does memory have?

@@ -71,18 +71,14 @@ from stack.stack import AI_MANAGED
 # ── Link resolver — public bases for the /<prefix>/ persistent links ──────
 # These are the URLs a *browser* uses, not the container-internal ones above.
 # `_public_url` already makes them mode-correct (domain → host.domain, port →
-# ip:port). The wiki is the one exception: it serves at the vanity `wiki.`
-# subdomain in domain mode while its stacklet id is `memory`, so we swap the
-# host. In port mode the URL is ip:port with no subdomain and the swap is a
-# no-op. (The mismatch between the memory stacklet id and its `wiki.` route is
-# pre-existing — noted, not fixed here.)
+# ip:port), and names the wiki by the memory manifest's `subdomain`, `wiki`.
 DOCS_PUBLIC_URL = os.environ.get("PAPERLESS_PUBLIC_URL", "")
 
 
 def _wiki_public_url() -> str:
     """The wiki's address for a browser, read from the environment at each
     request, so a test sets it the way an instance does."""
-    return os.environ.get("MEMORY_PUBLIC_URL", "").replace("://memory.", "://wiki.", 1)
+    return os.environ.get("MEMORY_PUBLIC_URL", "")
 
 
 LINK_SHARED_BUCKET = os.environ.get("SHARED_BUCKET", "family")

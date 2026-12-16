@@ -39,8 +39,8 @@ The names of each listener:
                                `[core] host` or the domain), `localhost`, any
                                IP address, and any `.local` name
     the wiki's door (42070)    the names of the home address, and in domain
-                               mode the wiki's names, `memory.<domain>` and
-                               `wiki.<domain>` (`wiki_door.py`)
+                               mode the wiki's name, `wiki.<domain>`
+                               (`wiki_door.py`)
     the Mac's address (42002)  localhost, 127.0.0.1, [::1]
     the internal listener      stack-core-tools, the container's name on the
                                stack's network
@@ -163,8 +163,7 @@ def allowlist(listener: int | None, home_url: str) -> Allowlist:
         allowlist(CARDS_PORT, "")                                  # localhost, 127.0.0.1, ::1
         allowlist(PUBLIC_PORT, "https://simpson.family/go").names  # simpson.family, localhost
         allowlist(INTERNAL_PORT, "").names                         # stack-core-tools
-        allowlist(WIKI_PORT, "https://simpson.family/go").names    # also memory.simpson.family,
-                                                                   # wiki.simpson.family
+        allowlist(WIKI_PORT, "https://simpson.family/go").names    # also wiki.simpson.family
 
     Any listener but the Mac's address and the internal one counts as the
     home address, as `access.serves` counts it as the network.
@@ -192,7 +191,7 @@ def cookie_flags(request, home_url: str = "") -> dict:
 
     In domain mode (the link base is a name without a port, and the
     browser came by that name) the cookie names the family's domain, so
-    the wiki's names, `memory.<domain>` and `wiki.<domain>`, get it too:
+    the wiki's name, `wiki.<domain>`, gets it too:
 
         cookie_flags(request at simpson.family, "https://simpson.family/go")
         # {..., "domain": "simpson.family"}
@@ -236,7 +235,8 @@ INTERNAL_NAMES = frozenset({"stack-core-tools"})
 # The home address: the health check and the Mac's browser use localhost.
 HOME_NAMES = frozenset({"localhost"})
 # The wiki's names under the family's domain (memory's `caddy.snippet`).
-WIKI_NAMES = ("memory", "wiki")
+# `memory.<domain>` is a redirect in the proxy and never reaches core.
+WIKI_NAMES = ("wiki",)
 
 
 def _hostname(host: str) -> str:

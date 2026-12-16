@@ -476,7 +476,7 @@ The **family wiki** shows everything that the archivist files, as pages in the b
 
 <img src="assets/memory-wiki-family.webp" width="480" alt="The family wiki in the browser">
 
-Open it at `http://<mac-ip>:42070`, or at `memory.<your-domain>` if the admin set up a domain. It opens on a paired phone or computer, the same as the dashboard. A new filing shows on its pages within seconds. Each night, famstack updates the summaries on the home page and on the pages of the family members.
+Open it at `http://<mac-ip>:42070`, or at `wiki.<your-domain>` if the admin set up a domain. It opens on a paired phone or computer, the same as the dashboard. A new filing shows on its pages within seconds. Each night, famstack updates the summaries on the home page and on the pages of the family members.
 
 The wiki shows what the family shares. Every paired device sees the same wiki, because the wiki cannot tell who reads it. Your own notes and your private topics are not in the wiki. They are on the memory pages. A memory page shows each person only what is theirs and what the family shares. A link in the chat to a person or to a private topic opens the memory pages too.
 

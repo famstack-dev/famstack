@@ -151,31 +151,57 @@ def test_without_tls_every_site_is_plain_http_on_port_80(plain_caddyfile):
     assert "tls" not in config.get("apps", {})
 
 
-def test_wiki_sends_the_browser_to_the_same_page_on_the_memory_host(plain_caddyfile):
-    """The family wiki is served at memory.<domain>, and wiki.<domain> is
-    what people type. The redirect is temporary: browsers keep a permanent
-    one for good, which would get in the way if the names change again."""
-    name = "stack-test-caddy-wiki"
+def _first_response_headers(caddyfile: Path, host: str, path: str) -> str:
+    """The headers of the first response of the proxy to `host` and
+    `path`, from a stock Caddy that reads `caddyfile`. The container is
+    named after the Caddyfile's folder, which is each test's own, because
+    the parallel lane runs these tests at the same time."""
+    name = f"stack-test-caddy-{caddyfile.parent.name.lower()}"[:63]
     subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=30)
     subprocess.run(
         ["docker", "run", "-d", "--name", name, "-e", f"STACK_DOMAIN={DOMAIN}",
-         "-v", f"{plain_caddyfile}:/etc/caddy/Caddyfile:ro", STOCK_CADDY],
+         "-v", f"{caddyfile}:/etc/caddy/Caddyfile:ro", STOCK_CADDY],
         check=True, capture_output=True, timeout=60,
     )
     try:
         time.sleep(1)
-        # busybox wget follows the redirect and fails to resolve the target;
+        # busybox wget follows a redirect and fails to resolve the target.
         # -S has printed the first response's headers by then.
-        headers = subprocess.run(
+        return subprocess.run(
             ["docker", "exec", name, "wget", "-S", "-O", "/dev/null",
-             "--header", f"Host: wiki.{DOMAIN}", "http://127.0.0.1/family/camping?view=todo"],
+             "--header", f"Host: {host}", f"http://127.0.0.1{path}"],
             capture_output=True, text=True, timeout=30,
         ).stderr
     finally:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=30)
 
+
+def test_the_memory_name_opens_the_memory_pages(plain_caddyfile):
+    """`memory.<domain>` is the name people type for the family memory, and
+    its pages are on core's home. The redirect is temporary: browsers keep
+    a permanent one for good, which would get in the way if the names
+    change again."""
+    headers = _first_response_headers(plain_caddyfile, f"memory.{DOMAIN}", "/")
     assert "HTTP/1.1 302" in headers
-    assert f"Location: http://memory.{DOMAIN}/family/camping?view=todo" in headers
+    assert f"Location: http://{DOMAIN}/memory" in headers
+
+
+def test_a_wiki_page_saved_under_the_memory_name_opens_in_the_wiki(plain_caddyfile):
+    """A saved link to a wiki page at `memory.<domain>` goes on to the
+    same page at `wiki.<domain>`, because the wiki was served at
+    `memory.<domain>` before."""
+    headers = _first_response_headers(
+        plain_caddyfile, f"memory.{DOMAIN}", "/family/camping?view=todo")
+    assert "HTTP/1.1 302" in headers
+    assert f"Location: http://wiki.{DOMAIN}/family/camping?view=todo" in headers
+
+
+def test_the_wiki_name_goes_to_cores_door_for_the_wiki(plain_caddyfile):
+    """`wiki.<domain>` is forwarded to core's wiki door, which opens the
+    wiki for paired devices only. The forwarded request answers 502,
+    because no tools server runs here."""
+    headers = _first_response_headers(plain_caddyfile, f"wiki.{DOMAIN}", "/family/camping")
+    assert "HTTP/1.1 502" in headers
 
 
 def test_the_bare_domain_forwards_only_the_pages_for_paired_devices(plain_caddyfile):

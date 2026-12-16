@@ -170,10 +170,13 @@ def test_the_macs_browser_opens_the_wiki_once_it_is_paired(instance):
     assert wiki_browser(cookies_of=browser).opens("/").body == WIKI_HOME
 
 
-def test_in_domain_mode_a_device_paired_on_the_domain_opens_the_wikis_names(instance, monkeypatch):
-    """Given domain mode, when a phone paired on the family's domain opens
-    `memory.<domain>` or `wiki.<domain>`, then the wiki opens: the device
-    key names the family's domain, so the wiki's names get it too."""
+def test_in_domain_mode_a_device_paired_on_the_domain_opens_the_wikis_name(instance, monkeypatch):
+    """Given domain mode and a phone paired on the family's domain, when
+    it opens `wiki.<domain>`, then the wiki opens. The device key names
+    the family's domain, and the wiki's name is under it.
+
+    The door refuses `memory.<domain>` like any other name, because the
+    proxy redirects that name and never sends it to core."""
     instance()
     monkeypatch.setenv("LINK_BASE_URL", f"https://{DOMAIN}/go")
     page = on_this_mac().opens("/setup/add-a-phone?person=homer")
@@ -181,9 +184,9 @@ def test_in_domain_mode_a_device_paired_on_the_domain_opens_the_wikis_names(inst
     assert found, page
     phone = home_browser(host=DOMAIN)
     assert phone.opens(found[1].replace("&amp;", "&")).status == 200
-    for name in (f"memory.{DOMAIN}", f"wiki.{DOMAIN}"):
-        assert wiki_browser(host=name, cookies_of=phone).opens("/").body == WIKI_HOME, name
-    assert wiki_browser(host=f"memory.{DOMAIN}").opens("/").status == 401
+    assert wiki_browser(host=f"wiki.{DOMAIN}", cookies_of=phone).opens("/").body == WIKI_HOME
+    assert wiki_browser(host=f"wiki.{DOMAIN}").opens("/").status == 401
+    assert wiki_browser(host=f"memory.{DOMAIN}", cookies_of=phone).opens("/").status == 400
 
 
 # ── Who publishes the wiki's address ─────────────────────────────────────
