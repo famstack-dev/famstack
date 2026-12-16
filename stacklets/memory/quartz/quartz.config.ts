@@ -25,10 +25,10 @@ import { CardSummary } from "./quartz/plugins/transformers/cardSummary"
 import { SourceSenders } from "./quartz/plugins/transformers/sourceSenders"
 import { CalendarLookBack } from "./quartz/plugins/transformers/calendarLookBack"
 
-// Runtime env. `WIKI_HOST` is "memory.<domain>" in domain mode and
-// the empty-domain rendering "memory." in port mode — we treat the
-// trailing-dot form as missing and fall back to the LAN IP so
-// absolute URLs in the sitemap stay reachable in either mode.
+// Runtime env. `WIKI_HOST` is "wiki.<domain>" in domain mode. In port
+// mode the domain is empty and it is "wiki.", which counts as missing.
+// The LAN IP replaces it, because the absolute URLs in the sitemap must
+// stay reachable in either mode.
 const wikiHost = process.env.WIKI_HOST?.replace(/^https?:\/\//, "") || ""
 const wikiIp = process.env.WIKI_IP || ""
 const wikiPort = process.env.WIKI_PORT || "42070"

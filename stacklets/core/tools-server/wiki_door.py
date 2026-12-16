@@ -7,9 +7,9 @@ paired devices.
 
 The wiki (Quartz, the container `stack-memory-wiki`) shows the text of
 every document and diary entry, and had no login. It keeps its address:
-port 42070 in port mode, `memory.<domain>` and `wiki.<domain>` in domain
-mode. Core answers there with a listener of its own (`access.WIKI_PORT`),
-and the wiki container publishes no port any more.
+port 42070 in port mode, `wiki.<domain>` in domain mode. Core answers
+there with a listener of its own (`access.WIKI_PORT`), and the wiki
+container publishes no port any more.
 
     browser ──▶ :42070 ──▶ devices.gate ──▶ forward ──▶ stack-memory-wiki:8080
                            no key: the       a paired     the same path and

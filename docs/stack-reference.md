@@ -159,6 +159,7 @@ stage       = "incubating"
 |---|---|---|---|
 | `port` | int | none | LAN port for port mode. All ports live in the `42xxx` range. |
 | `ports` | table | none | Additional named ports: `[ports]` → `element = 42030`, `synapse = 42031`. |
+| `subdomain` | string | the `id` | The stacklet's name under the domain in domain mode: `{url}` is `<subdomain>.<domain>`. The memory stacklet sets `"wiki"`, because it serves the family wiki and `memory.<domain>` opens the memory pages. The stacklet's `caddy.snippet` must serve the same name. |
 | `always_on` | bool | false | If true, `stack destroy` refuses to remove it (only `core` uses this). `stack down` still works. |
 | `type` | string | `"docker"` | `"docker"` (default) or `"host"`. Host stacklets install native macOS software (brew, compiled binaries) alongside optional Docker containers. |
 | `requires` | list | `[]` | Stacklet IDs that must be set up before this one. `stack up` starts a requirement that is not set up first, in the same run, when its first start asks no questions and has no `attended_setup`; it refuses for any other. `stack destroy` refuses to remove a requirement. |
@@ -254,9 +255,9 @@ Available template variables:
 | `{ai_whisper_model}` | `stack.toml` → `[ai].whisper_model`, default `whisper-1` |
 | `{ai_default_model}` | `stack.toml` → `[ai].default` |
 | `{messages_server_name}` | `stack.toml` → `[messages].server_name` |
-| `{url}`, `{<id>_url}`, `{home_url}` | Public URLs: `http://<ip>:<port>` in port mode; `https://<id>.<domain>` in domain mode once `[core].dns_provider` is set, `http://` before that |
+| `{url}`, `{<id>_url}`, `{home_url}` | Public URLs: `http://<ip>:<port>` in port mode; `https://<subdomain>.<domain>` in domain mode (the manifest's `subdomain`, else its `id`) once `[core].dns_provider` is set, `http://` before that |
 | `{browser_url}` | The address to open in a browser on this Mac: `{url}` in domain mode, `http://localhost:<port>` in port mode, because a web app that needs WebCrypto (Element) only runs over HTTPS or on localhost |
-| `{url_host}` | The host of `{url}`: `<id>.<domain>` in domain mode, `{ip}` in port mode. For a protocol the stacklet serves under the same name besides HTTP, such as Forgejo's SSH |
+| `{url_host}` | The host of `{url}`: `<subdomain>.<domain>` in domain mode, `{ip}` in port mode. For a protocol the stacklet serves under the same name besides HTTP, such as Forgejo's SSH |
 | `{<id>__<NAME>}` | A secret from `secrets.toml`, e.g. `{docs__API_TOKEN}`, `{infra__DNS_API_TOKEN}` |
 | `{oidc_issuer}`, `{oidc_client_id}`, `{oidc_client_secret}` | Single sign-on for a stacklet with an `[oidc]` table, see [Single Sign-On](#single-sign-on-oidc). All three empty until the provider has registered the stacklet |
 
