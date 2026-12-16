@@ -27,7 +27,8 @@ between a capability the model chooses and one it has to remember: told in
 prose to run `stack memory history`, it called `memory_search` four times
 instead and never ran it once.
 
-3. memory_tool (memory_tool.py) — a `memory_search` tool over `stack memory search`.
+3. memory_tool (memory_tool.py) — a `memory_search` tool over `stack memory search`,
+   and the card command in read_file's and list_dir's answer to a memory path.
 4. person_tool (person_tool.py) — a `memory_person` tool for exact profile reads.
 5. history_tool (history_tool.py) — a `memory_history` tool for questions with
    time in them. Search ranks pages by what they say now, so "lately", "since
@@ -91,6 +92,11 @@ PIN / RECHECK ON UPGRADE (re-verify after any `nanobot-ai` version bump)
                  `nanobot.agent.tools.base.Tool`, `nanobot.agent.tools.base.tool_parameters`
                  `nanobot.agent.tools.schema.{StringSchema, IntegerSchema, tool_parameters_schema}`
                  (IntegerSchema takes keyword arguments only)
+                 `nanobot.agent.tools.filesystem.ReadFileTool.execute(self, path=None, ...)`
+                 and `ListDirTool.execute(self, path=None, ...)`, both `async def`, answering
+                 a missing path with `ToolResult.error("Error: File not found: <path>")` and
+                 `"Error: Directory not found: <path>"`. With another wording, the card hint
+                 stays off and the model gets the stock error
     person_tool: same symbols as memory_tool
     history_tool: same symbols as memory_tool
     own_chat:    `nanobot.agent.memory.MemoryStore.append_history(self, entry, *, max_chars,

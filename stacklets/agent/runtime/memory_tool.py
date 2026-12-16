@@ -1,4 +1,14 @@
-"""Agent runtime tool for read-only family memory search."""
+"""Agent runtime tool for read-only family memory search.
+
+`memory_search` prints vault paths such as `family/documents/2026/03/x.md`.
+They name cards in the family memory, and no part of the memory is on the
+agent's disk. A model that reads such a path with `read_file` gets "not
+found". It then tries `list_dir`, and it can use every round of a turn
+before it says that the letter does not exist. The search result and the
+"not found" errors of those two tools therefore name the command that
+opens a card. The model reads the way to the card in the answer itself,
+because it does not always remember its skill.
+"""
 
 from __future__ import annotations
 
@@ -21,6 +31,14 @@ from turn import current as current_turn
 
 # Hits past the first handful rarely hold the answer and cost prefill.
 MAX_HITS = 8
+
+# Said once under the hits, next to the paths it is about.
+HOW_TO_OPEN = ("Open a result in full with `stack memory card <path>`. "
+               "read_file and list_dir cannot reach these paths.")
+
+# nanobot 0.3.5's answers for a path that is not on the agent's disk.
+_FILE_NOT_FOUND = "Error: File not found:"
+_DIR_NOT_FOUND = "Error: Directory not found:"
 
 
 @tool_parameters(
@@ -112,14 +130,19 @@ class MemorySearchTool(Tool):
         # Every hit is prompt the model reads before its next step: about
         # 150 tokens each, and 5-7 s of local prefill per 1k tokens.
         limit = min(limit or 5, MAX_HITS)
-        results = await asyncio.gather(
+        searched = await asyncio.gather(
             *(self._search_one(q, limit, scope, person, tag) for q in batch)
         )
+        results = [text for text, _ in searched]
         if len(batch) == 1:
-            return results[0]
-        return "\n\n".join(
-            f"## {q}\n{r}" for q, r in zip(batch, results)
-        )
+            answer = results[0]
+        else:
+            answer = "\n\n".join(
+                f"## {q}\n{r}" for q, r in zip(batch, results)
+            )
+        if any(found for _, found in searched):
+            answer = f"{answer}\n\n{HOW_TO_OPEN}"
+        return answer
 
     async def _search_one(
         self,
@@ -128,7 +151,8 @@ class MemorySearchTool(Tool):
         scope: str | None,
         person: str | None,
         tag: str | None,
-    ) -> str:
+    ) -> tuple[str, bool]:
+        """One search's text for the model, and whether it found anything."""
         # The CLI's query language is a regex, and adjacent words match
         # nothing. Join the model's keywords with `|` so each keyword
         # matches on its own. This replaces the CLI's `--nl` rewrite,
@@ -173,14 +197,14 @@ class MemorySearchTool(Tool):
         # to try again when the honest reply is that there is nothing there.
         _log_search(query, pattern, proc.returncode, out)
         if proc.returncode not in (0, 1):
-            return f"Error: memory search failed with exit {proc.returncode}: {err or out}"
+            return f"Error: memory search failed with exit {proc.returncode}: {err or out}", False
         # The status decides, not the text. A search that matched nothing
         # reaches here as the API's generic "(no output)" placeholder, which
         # reads like something went wrong; the model's next move after an
         # ambiguous non-answer is to ask again.
-        if proc.returncode == 1:
-            return "(no memory results)"
-        return out or "(no memory results)"
+        if proc.returncode == 1 or not out:
+            return "(no memory results)", False
+        return out, True
 
 
 def _log_search(query: str, pattern: str, returncode: int, out: str) -> None:
@@ -208,9 +232,51 @@ def _log_search(query: str, pattern: str, returncode: int, out: str) -> None:
     print("\n".join(lines), file=sys.stderr, flush=True)
 
 
+def _file_hint(path: str | None, answer):
+    """read_file's answer, with the card command added to a missing page.
+
+    Only a markdown path gets it, because every card is markdown. The
+    answer stays nanobot's error, so the loop still treats it as one.
+    """
+    if not (str(answer).startswith(_FILE_NOT_FOUND) and (path or "").endswith(".md")):
+        return answer
+    from nanobot.agent.tools.base import ToolResult
+    return ToolResult.error(
+        f"{answer}\nThe family memory is not on this disk. If memory_search "
+        f"printed this path, open it with `stack memory card {path}`.")
+
+
+def _dir_hint(answer):
+    """list_dir's answer, with the way into the memory added to a miss."""
+    if not str(answer).startswith(_DIR_NOT_FOUND):
+        return answer
+    from nanobot.agent.tools.base import ToolResult
+    return ToolResult.error(
+        f"{answer}\nThe family memory is not on this disk. Find its cards "
+        f"with memory_search, and open one with `stack memory card <path>`.")
+
+
 def install() -> None:
-    """Append MemorySearchTool to nanobot discovery without forking nanobot."""
+    """Append MemorySearchTool to nanobot discovery without forking nanobot,
+    and make read_file and list_dir name the way to a card they cannot find.
+
+    The wrappers are `async def` because nanobot awaits every tool's
+    `execute`.
+    """
+    from nanobot.agent.tools.filesystem import ListDirTool, ReadFileTool
     from nanobot.agent.tools.loader import ToolLoader
+
+    original_read = ReadFileTool.execute
+    original_list = ListDirTool.execute
+
+    async def read_with_hint(self, path=None, **kwargs):
+        return _file_hint(path, await original_read(self, path=path, **kwargs))
+
+    async def list_with_hint(self, path=None, **kwargs):
+        return _dir_hint(await original_list(self, path=path, **kwargs))
+
+    ReadFileTool.execute = read_with_hint
+    ListDirTool.execute = list_with_hint
 
     original = ToolLoader.discover
 
