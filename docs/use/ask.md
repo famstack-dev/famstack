@@ -24,7 +24,7 @@ famstack has two views of the memory in the browser. The **memory pages** are th
 
 | | Memory pages | Family wiki |
 |---|---|---|
-| Address | `/memory` on the dashboard's address | `http://<mac-ip>:42070` or `wiki.<your-domain>` |
+| Address | `/memory` on the dashboard's address, or `memory.<your-domain>` | `http://<mac-ip>:42070` or `wiki.<your-domain>` |
 | What you see | Your own cards and what the family shares | Only what the family shares |
 | A new card | Shows at once | Shows within seconds |
 | Change something | Reply in the card's thread in the chat | Edit the page in Forgejo |
