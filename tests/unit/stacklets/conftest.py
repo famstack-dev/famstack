@@ -149,6 +149,20 @@ def nanobot_stub():
             async def execute(self, path=None, **kwargs):
                 return f"stock edit {path}"
 
+        class ReadFileTool:
+            # nanobot 0.3.5 agent/tools/filesystem.py: a path that is not on
+            # the agent's disk is answered with this error, word for word.
+            async def execute(self, path=None, **kwargs):
+                if path and path.startswith("workspace/"):
+                    return f"stock read {path}"
+                return ToolResult.error(f"Error: File not found: {path}")
+
+        class ListDirTool:
+            async def execute(self, path=None, **kwargs):
+                if path and path.startswith("workspace"):
+                    return f"stock list {path}"
+                return ToolResult.error(f"Error: Directory not found: {path}")
+
         class ApplyPatchTool:
             async def execute(self, edits=None, **kwargs):
                 return f"stock patch {edits}"
@@ -357,6 +371,7 @@ def nanobot_stub():
         mod("nanobot.agent.tools.registry", ToolRegistry=ToolRegistry)
         mod("nanobot.agent.tools.filesystem",
             WriteFileTool=WriteFileTool, EditFileTool=EditFileTool,
+            ReadFileTool=ReadFileTool, ListDirTool=ListDirTool,
             resolve_workspace_path=resolve_workspace_path)
         mod("nanobot.agent.tools.apply_patch", ApplyPatchTool=ApplyPatchTool)
         mod("nanobot.agent.tools.shell", ExecTool=ExecTool)

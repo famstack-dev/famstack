@@ -615,7 +615,26 @@ class TestNothingFoundIsAnAnswer:
         answer = result_of(vault_tools["memory_search"],
                            returncode=0, stdout=block, query="camping")
 
-        assert answer == block.decode().strip()
+        assert answer.startswith(block.decode().strip() + "\n\n")
+
+    def test_results_end_with_how_to_open_one(self, vault_tools):
+        """The paths are cards in the memory, not files on the agent's
+        disk. Said next to the paths, the model reads it at the moment it
+        picks its next tool, not only in a skill it read long before."""
+        block = b"2026-08-03 [Marge] family/camping/notes/packliste.md\n  Packliste\n"
+        answer = result_of(vault_tools["memory_search"],
+                           returncode=0, stdout=block, query="camping")
+
+        last = answer.splitlines()[-1]
+        assert "stack memory card <path>" in last
+        assert "read_file" in last
+
+    def test_several_searches_say_it_once(self, vault_tools):
+        block = b"2026-08-03 [Marge] family/camping/notes/packliste.md\n  Packliste\n"
+        answer = result_of(vault_tools["memory_search"], returncode=0, stdout=block,
+                           queries=["camping", "packliste"])
+
+        assert answer.count("stack memory card <path>") == 1
 
 
 class TestEverySearchIsLogged:

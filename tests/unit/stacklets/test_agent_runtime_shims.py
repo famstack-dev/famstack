@@ -798,6 +798,64 @@ def test_a_vault_page_goes_to_the_memory_store_not_the_mount(nanobot, monkeypatc
     assert answer == "ticked off 1: Kühlbox"
 
 
+class TestAMemoryPathOnDiskSaysHowToOpenIt:
+    """`memory_search` prints vault paths, and no part of the memory is on
+    the agent's disk. A model that calls read_file or list_dir on such a
+    path gets "not found", and with nothing else to go on it can spend
+    every round of the turn on the disk and then tell the family that the
+    letter does not exist. The error itself names the command that opens
+    the card, so the next step does not depend on the model remembering
+    its skill.
+    """
+
+    PAGE = "family/documents/2026/03/2026-03-31-power-bill.md"
+
+    def test_read_file_on_a_card_path_names_the_card_command(self, nanobot):
+        import asyncio
+
+        mods = nanobot()
+        read_file = mods["nanobot.agent.tools.filesystem"].ReadFileTool()
+
+        answer = asyncio.run(read_file.execute(path=self.PAGE))
+
+        assert answer.startswith(f"Error: File not found: {self.PAGE}")
+        assert f"stack memory card {self.PAGE}" in answer
+
+    def test_list_dir_on_a_memory_folder_names_the_search(self, nanobot):
+        import asyncio
+
+        mods = nanobot()
+        list_dir = mods["nanobot.agent.tools.filesystem"].ListDirTool()
+
+        answer = asyncio.run(list_dir.execute(path="family/documents"))
+
+        assert answer.startswith("Error: Directory not found: family/documents")
+        assert "memory_search" in answer
+        assert "stack memory card <path>" in answer
+
+    def test_a_file_on_disk_reads_as_before(self, nanobot):
+        import asyncio
+
+        mods = nanobot()
+        fs = mods["nanobot.agent.tools.filesystem"]
+
+        assert asyncio.run(fs.ReadFileTool().execute(path="workspace/notes.md")) \
+            == "stock read workspace/notes.md"
+        assert asyncio.run(fs.ListDirTool().execute(path="workspace")) \
+            == "stock list workspace"
+
+    def test_a_missing_file_that_is_no_page_gets_no_card_hint(self, nanobot):
+        """Cards are markdown. A missing image or script is a plain miss."""
+        import asyncio
+
+        mods = nanobot()
+        read_file = mods["nanobot.agent.tools.filesystem"].ReadFileTool()
+
+        answer = asyncio.run(read_file.execute(path="photo.jpg"))
+
+        assert answer == "Error: File not found: photo.jpg"
+
+
 def test_a_patch_reaches_the_store_with_its_edits_intact(nanobot, monkeypatch):
     """The edits go to the store, not to the read-only mount.
 
