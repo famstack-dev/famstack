@@ -3,8 +3,17 @@
 ## For users
 
 - **[Install famstack on your Mac](start/getting-started.md)**: the install, step by step, with screenshots. Start here.
-- **[User Guide](user-guide.md)**: using famstack from chat. Filing documents, saving links, voice memos, asking questions. The page you send your family.
+- **[User Guide](user-guide.md)**: the overview you send your family. What famstack does, the core concepts and how to start.
 - [Documents](use/documents.md) ([Deutsch](de/use/documents.md)): photograph a document, send it to the chat, ask about it months later.
+- [Notes and topics](use/notes.md): keep links, notes and voice memos, and plan with others in a topic room.
+- [Memories](use/memories.md): record voices and stories in the Memories room and read the family diary.
+- [Lists](use/lists.md): the shopping list, to-dos and the family's dates, kept by Stacky.
+- [Reminders](use/reminders.md): Stacky rings at the time you name.
+- [Ask and find](use/ask.md): questions in the chat, the memory pages and the family wiki.
+- [Photos](use/photos.md): automatic photo backup from every phone to your Mac with Immich.
+- [Email](use/email.md): bring a mailbox into the family chat and file emails as cards.
+- [How famstack works](use/how-it-works.md): rooms, the archivist, cards, visibility, Stacky and encrypted rooms.
+- [Your phone and devices](use/devices.md): pair a phone, set up Element X, add a laptop, find your password and remove a lost phone.
 - **[Admin Guide](admin-guide.md)**: install, stacklets, day-to-day operations, troubleshooting. One page on purpose.
 - [Creating Stacklets](creating-stacklets.md): build your own stacklet.
 

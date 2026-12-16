@@ -1288,7 +1288,7 @@ The first time, one notice in the room says how to correct a card. After two wee
 
 A family member corrects a card by replying in its thread, typed or spoken. The curator commits the correction to the vault under their name. A later run never overwrites a card that a person corrected or edited by hand.
 
-The archivist says nothing else in the Memories room. The user guide describes what the family sees: [The Memories room](user-guide.md#the-memories-room).
+The archivist says nothing else in the Memories room. The user guide describes what the family sees: [Memories](use/memories.md).
 
 #### Where are the texts of the AI on the memory pages kept?
 

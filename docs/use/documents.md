@@ -10,43 +10,22 @@ like WhatsApp, but local. Your Mac does the rest: it reads the text, works out
 what the document is about and who it is for, and files it. When you need it
 again half a year later, you just ask.
 
-famstack files your household's paperwork from the family chat. You photograph
-a document and send it to the Documents Room. The archivist, famstack's filing
-bot, reads it, files it in a Paperless-ngx archive on your Mac and replies with
-what it found: a title, who it concerns, who sent it, the amounts and dates, and
-anything it asks you to do. Months later you ask in the chat and get the
-answer, with the document it came from. It runs on the Mac at home by default,
-no cloud account needed.
+Every week brings paper: a letter from the school, the car insurance renewal, a letter from the tax office, a doctor's invoice. You read it once and need it again months later, often in a hurry. That is what the **Documents Room** is for. Send a photo or a PDF there, and the **archivist** (famstack's filing bot) reads it and files it in Paperless-ngx on your Mac. It pulls out the key facts, amounts, dates and to-dos. Everything runs on your Mac at home by default, with no cloud account.
 
-> Needs the `docs` stacklet. Reading and filing with AI needs `ai`. Lists and
-> dates need `memory`, and answers with sources need `code` too, because it
-> holds the family memory.
+> Needs the `docs` stacklet. Reading and filing with AI needs `ai`. Lists and dates need `memory`. Answers with sources need `code` too, because it holds the family memory.
 
-## 1. A letter arrives
+## How to use it
 
-The school's letter for the new year, the car insurance renewal, the tax
-office, the doctor's invoice. Most of it you read once and need again months
-later, often in a hurry: the school's phone number on a sick day, the policy
-number after a cracked windscreen.
-
-## 2. Take a photo and send it to the chat
-
-Photograph it with your phone, or forward the PDF, and send it to the
-**Documents Room**. That's it.
-
-- **A caption helps.** "This is for the tax file" and the archivist takes it
-  into account when filing.
-- **Several pages:** type `(`, send the pages one by one, then type `)`. They
-  become one document.
-- **Photos and scans are read on the Mac** (OCR). PDFs that already contain
-  text are used directly.
+1. Take a photo of the letter with your phone, or pick a PDF.
+2. Send it to the **Documents Room** in the family chat. To give the archivist a hint, add a short caption such as "this is for the tax file".
+3. Wait while the archivist reads it. Your upload shows 👀 while it works and ✅ when it is filed.
+4. Read the archivist's reply in the thread under your upload. It shows the title (linked to the card), the sender, the person it concerns and the date. Below that are a short summary, the amounts, the to-dos and the tags.
+5. Reply in the thread if anything is wrong, for example "this is Lisa's, not Bart's". The archivist files it again and answers with one line that says what changed, followed by the updated card.
+6. Forget about sorting folders. Months later, type a search word or ask a question in the Documents Room.
 
 ![Homer's photo of the school letter in the Documents Room. The archivist marks it with 👀 while it reads and ✅ when it is filed, and answers in a thread.](../assets/documents-sent.png)
 
-## 3. The archivist files it
-
-The archivist puts 👀 on your upload while it reads, ✅ when it's done, and
-answers in the thread under your upload:
+Here is what the archivist's reply looks like in the thread:
 
 > 📄 [Welcome to the 2026/27 School Year](http://192.168.188.50:42000/go/card/document-1a2b3c4d5e)
 >
@@ -60,39 +39,9 @@ answers in the thread under your upload:
 >
 > 🏷️ education · child · letter
 
-From the top: the title, which is a link to the document's card. Then the sender,
-the family member and the date. Below that are a short summary, the amounts, the
-to-dos and the tags.
+Without an AI, the answer has only the title and a note that the document has no tags.
 
-You can correct the filing in the thread. The archivist answers with one line that
-says what changed, for example "Updated Welcome to the 2026/27 School Year: Marge
-added". Under it is the card as it is now.
-
-The archivist does two more things with a letter like this one:
-
-- **To-dos go on a list.** The consent form lands on the list of the letter's
-  topic, with its due date and a link back to the letter. Tick it off with
-  [Stacky](../user-guide.md#lists) like anything else.
-- **Dates go on the calendar.** The parents' evening goes on the family's
-  calendar list, with the child it names. Without a calendar list yet, the
-  archivist starts one called Dates.
-
-**In your family's language.** The title, summary and facts are written in the
-family's language, whatever language the letter is in. A Spanish hotel bill gets
-a German summary in a German family. Names, amounts and technical terms stay as
-they are, and the original stays untouched.
-
-**Something wrong?** Reply in the thread: "this is Lisa's, not Bart's". The
-archivist reads the letter again with your correction and files it again. See
-[File documents](../user-guide.md#file-documents).
-
-## 4. Forget about it
-
-There are no folders to sort. The original and the text the OCR found stay in
-the archive on the Mac. Paperless-ngx has its own web interface if you want to
-browse, but you don't have to open it.
-
-## 5. Ask months later
+## Ask months later
 
 In the Documents Room, type a word to search, or ask a question:
 
@@ -102,49 +51,49 @@ In the Documents Room, type a word to search, or ask a question:
 > the policy explicitly excludes loss or damage arising from "Driving under the
 > influence of alcohol or drugs, including after visiting Moe's Tavern". [1]
 
-The policy was filed months earlier. The archivist found it, read it in full and
-quoted the clause, with the document as the source.
+The policy was filed months earlier. The archivist found it and read it in full. It quoted the clause and linked the document as the source.
 
 ![Homer's question in the Documents Room and the archivist's answer, quoting the exclusion from the Auto Insurance Policy 2026 as its source.](../assets/documents-answer.png)
 
-A word or two (`insurance`, `vaccination Bart`) lists the matching documents.
-Anything with a question mark gets an answer: the archivist searches the archive
-and the family memory, reads what it finds and answers with numbered sources you
-can check. `show 57` posts the document itself into the chat.
+In any other room, start with the archivist's name: "Archivist, when does the car insurance renew?" More in [Ask and find](ask.md).
 
-In any other room, start with its name: "Archivist, when does the car insurance
-renew?" More in [Ask questions](../user-guide.md#ask-questions).
+## What else the archivist does with a letter
 
-## 6. The more you file, the more valuable it gets
+- **To-dos go on a list.** A task such as returning a signed form lands on the topic's list with its due date and a link to the letter. Tick it off with [Stacky](lists.md) like anything else.
+- **Dates go on the calendar.** Events such as a parents' evening go on the family's calendar list, with the person named. Without a calendar list yet, the archivist starts one called Dates.
+- **In your family's language.** The title, summary and facts are written in your family's language, whatever language the letter is in. A Spanish hotel bill gets a German summary in a German family. Names, amounts and technical terms stay as they are, and the original stays untouched.
+- **The more you file, the more valuable it gets.** Its facts go into the family memory. The memory pages and the family wiki show each document on the page of every person and topic it names. The archivist recognizes returning senders such as the school or the insurer. It does so even when the name is spelled differently.
 
-A filed document keeps helping you. Its facts go into the family memory,
-famstack turns them into a page for each person and each topic in the family
-wiki, and the next time the school, the insurer or the doctor writes, the
-archivist recognizes the sender, even when the name is spelled differently.
-Everything lands under the right name, and every answer has more to draw on.
+## Options and commands in the Documents Room
+
+| You send | What happens |
+|---|---|
+| A photo, a PDF or a file | Files it in Paperless-ngx. Photos and scans are read with OCR on your Mac. Text PDFs are used directly. |
+| `(`, then pages as photos, then `)` | Combines the pages into one PDF and files it. A line of text during a scan stays a search. |
+| A link to a PDF or a Google Docs file | Downloads the file and files it. |
+| A word or two (`insurance`, `vaccination`) | Lists the matching documents. |
+| A message with a question mark | Searches the archive and family memory and answers with numbered sources. |
+| `show 57` | Posts document 57 itself into the chat. |
+| A password-protected PDF | Cannot be filed. The archivist says so. Remove the password and send it again. |
 
 ## Where your documents are
 
 | What | Where |
 |---|---|
-| The originals and their text | Paperless-ngx, in the stack on your Mac |
-| What the archivist learned: facts, to-dos, dates | the family memory, plain Markdown files on the Mac |
-| The AI that reads them | a local model on the Mac's GPU (oMLX), by default |
+| The originals and their text | Paperless-ngx, in the stack on your Mac (it also has its own web interface, though you do not have to open it) |
+| What the archivist learned: facts, to-dos, dates | The family memory, plain Markdown files on the Mac |
+| The AI that reads them | A local model on the Mac's GPU (oMLX), by default |
 
-You can point the AI at another machine in your home or at an external
-provider. Then the document text goes there to be read; the archive stays on
-the Mac.
+You can point the AI at another machine in your home or at an external provider. Then the document text goes there to be read. The archive stays on the Mac.
 
 ## What you need
 
-A Mac with Apple Silicon. 16 GB runs it with Qwen3.5-9B: English is fine,
-German is noticeably weaker on long, formal letters. With 32 GB or more it runs
-the larger Qwen3.6-35B-A3B, which files better in every language and is the
-one to pick for German. The [admin guide](../admin-guide.md#install) has the setup.
+A Mac with Apple Silicon. 16 GB runs it with Qwen3.5-9B: English is fine, German is noticeably weaker on long, formal letters. With 32 GB or more it runs the larger Qwen3.6-35B-A3B, which files better in every language and is the one to pick for German. The [Admin Guide](../admin-guide.md#install) has the setup.
 
 ## Related
 
-- [Save anything: capture rooms](../user-guide.md#save-anything-capture-rooms): links, notes and
-  photos that aren't documents
-- [Email](../user-guide.md#email): file what arrives by mail
-- [Lists](../user-guide.md#lists): what happens to the to-dos
+- [How famstack works](how-it-works.md#how-do-i-correct-or-add-to-a-card): how cards and corrections work
+- [Notes and topics](notes.md): links, notes and photos that are not documents
+- [Email](email.md): file what arrives by mail
+- [Lists](lists.md): what happens to the to-dos and dates from letters
+- [Ask and find](ask.md): search and browse everything you filed

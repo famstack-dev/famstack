@@ -4,7 +4,7 @@
 
 The admin guide's part "Security" says which devices famstack trusts, how
 a device is paired and removed, what happens only on the Mac, how first
-passwords are made and changed, and the known limits. The user guide's
+passwords are made and changed, and the known limits. The devices guide's
 part "Your devices" says the same for a family member without a terminal.
 The guides are the surface here: a person reads them, so the tests read
 them as text, the way that person does.
@@ -32,7 +32,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 DOCS = REPO / "docs"
 ADMIN_GUIDE = DOCS / "admin-guide.md"
-USER_GUIDE = DOCS / "user-guide.md"
+DEVICES_GUIDE = DOCS / "use" / "devices.md"
 
 # Where the screens' labels live: the tools server's pages and the
 # Server room's notice, which the CLI writes.
@@ -134,8 +134,8 @@ def test_security_names_the_tunnel_and_the_terminal_pairing():
 
 
 def test_the_user_guide_has_your_devices():
-    devices = section(USER_GUIDE, "Your devices")
-    assert devices, "the user guide has no part '## Your devices'"
+    devices = section(DEVICES_GUIDE, "Your devices")
+    assert devices, "the devices guide has no part '## Your devices'"
     for words in ("phone", "laptop", "Remove"):
         assert words in devices, words
 
@@ -146,7 +146,7 @@ def test_the_user_guide_has_your_devices():
 def test_every_bold_label_is_on_a_screen():
     screens = label_sources_text()
     missing = []
-    for path, heading in ((ADMIN_GUIDE, "Security"), (USER_GUIDE, "Your devices")):
+    for path, heading in ((ADMIN_GUIDE, "Security"), (DEVICES_GUIDE, "Your devices")):
         for label in bold(section(path, heading)):
             # A label quoted with its trailing "›" or "…" is the same label.
             if label.rstrip("›… ") not in screens:
@@ -167,7 +167,7 @@ def devices_verbs() -> set[str]:
 
 def test_every_devices_verb_named_is_a_verb_of_the_command():
     named = set()
-    for path, heading in ((ADMIN_GUIDE, "Security"), (USER_GUIDE, "Your devices")):
+    for path, heading in ((ADMIN_GUIDE, "Security"), (DEVICES_GUIDE, "Your devices")):
         named |= set(re.findall(r"stack devices (\w+)", section(path, heading)))
     assert named, "the parts name no `stack devices` command"
     known = devices_verbs()
