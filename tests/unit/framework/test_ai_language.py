@@ -62,6 +62,17 @@ def test_a_message_too_short_to_tell_is_no_language():
     assert written_in("ok") == ""
 
 
+def test_a_short_message_with_one_common_word_has_its_language():
+    """A short chat message carries one common word at most, and "" would
+    let the room's history choose the answer language."""
+    assert written_in("Stacky, Joghurt haben wir gekauft.") == "de"
+    assert written_in("Stacky, I bought the yoghurt.") == "en"
+
+
+def test_one_word_that_two_languages_share_is_no_language():
+    assert written_in("Milch is ok") == ""
+
+
 def test_names_and_list_words_do_not_decide_it():
     """German list names in an English question stay an English question."""
     assert written_in("Stacky, what is on the Einkaufsliste and the Wochenmarkt list?") == "en"
