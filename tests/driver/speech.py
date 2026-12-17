@@ -3,6 +3,10 @@
 Test material, not product: an OpenAI-compatible TTS server (DRIVER_TTS_URL)
 speaks the text, and ffmpeg, when present, turns it into ogg/opus like a
 phone's recording. Without ffmpeg the mp3 is sent as it is.
+
+DRIVER_TTS_KEY is sent as a Bearer key, because an oMLX server refuses a
+request without one. DRIVER_TTS_LANGUAGE ("German") goes into the request
+for a model that speaks several languages and needs to be told which.
 """
 
 from __future__ import annotations
@@ -33,11 +37,16 @@ def _synthesize(text: str) -> bytes:
     url = os.environ.get("DRIVER_TTS_URL", "").rstrip("/")
     if not url:
         sys.exit("driver: set DRIVER_TTS_URL to an OpenAI-compatible TTS server, or pass --file")
-    body = json.dumps({"model": os.environ.get("DRIVER_TTS_MODEL", "tts-1"),
-                       "voice": os.environ.get("DRIVER_TTS_VOICE", "nova"),
-                       "input": text, "response_format": "mp3"}).encode()
-    request = urllib.request.Request(f"{url}/v1/audio/speech", data=body,
-                                     headers={"Content-Type": "application/json"})
+    fields = {"model": os.environ.get("DRIVER_TTS_MODEL", "tts-1"),
+              "voice": os.environ.get("DRIVER_TTS_VOICE", "nova"),
+              "input": text, "response_format": "mp3"}
+    if language := os.environ.get("DRIVER_TTS_LANGUAGE", ""):
+        fields["language"] = language
+    headers = {"Content-Type": "application/json"}
+    if key := os.environ.get("DRIVER_TTS_KEY", ""):
+        headers["Authorization"] = f"Bearer {key}"
+    request = urllib.request.Request(f"{url}/v1/audio/speech", data=json.dumps(fields).encode(),
+                                     headers=headers)
     for attempt in range(1, ATTEMPTS + 1):
         try:
             with urllib.request.urlopen(request, timeout=120) as response:
