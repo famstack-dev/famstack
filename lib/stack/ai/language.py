@@ -61,8 +61,9 @@ _COMMON_WORDS = {
 }
 _WORDS = {code: frozenset(words.split()) for code, words in _COMMON_WORDS.items()}
 
-# Fewer common words than this, and a message ("ok", "Stacky?") says nothing.
-_ENOUGH = 2
+# No common word, and a message ("ok", "Stacky?") says nothing. One is enough,
+# because a short chat message ("Joghurt haben wir gekauft") carries only one.
+_ENOUGH = 1
 
 
 def written_in(text: str) -> str:
