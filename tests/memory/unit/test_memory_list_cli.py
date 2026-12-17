@@ -24,7 +24,7 @@ import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
-from tests.memory.unit.instance import running_memory  # noqa: E402
+from tests.memory.unit.instance import clone_of, commit_as, running_memory  # noqa: E402
 
 
 
@@ -431,6 +431,19 @@ class TestTickingOff:
         result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
         assert result["error"] == ("'Milch' matches several items: Milch fettarm; Milch laktosefrei. "
                                    "Name the item more exactly.")
+
+    def test_a_refused_tick_names_an_item_that_is_open_twice_once(self, run, store, groceries, tmp_path):
+        """`add` keeps an open item once, but a person who edits the list in
+        Forgejo can write it twice."""
+        run("add", "einkaufsliste", "Joghurt natur", "Joghurt Erdbeer", "--as", "marge")
+        twice = store.text(groceries) + "- [ ] Joghurt natur\n- [ ] Joghurt Erdbeer\n"
+        commit_as(clone_of(store.forgejo, tmp_path / "marge"), "marge", "lists: yoghurt again",
+                  {groceries: twice})
+        before = store.text(groceries)
+        result = run("tick", "einkaufsliste", "Joghurt", "--as", "homer")
+        assert result["error"] == ("'Joghurt' matches several items: Joghurt natur; Joghurt Erdbeer. "
+                                   "Name the item more exactly.")
+        assert store.text(groceries) == before
 
     def test_an_untick_ignores_items_that_are_still_open(self, run, store, groceries):
         run("add", "einkaufsliste", "Milch 1,5%", "Milch fettarm", "--as", "marge")

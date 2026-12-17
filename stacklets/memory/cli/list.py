@@ -1037,8 +1037,11 @@ def _one(lst: FamilyList, name: str, *, verb: str = "") -> Item:
         open_items = "; ".join(i.text for i in lst.open_items) or "(none)"
         raise Refusal(f"no item matching {name!r} on {lst.title}. Open items: {open_items}")
     if len(matches) > 1:
+        # The same item open twice is one choice, so the refusal names each text once.
+        choices = {i.text.casefold(): i.text for i in reversed(matches)}
+        names = [choices[key] for key in dict.fromkeys(i.text.casefold() for i in matches)]
         raise Refusal(f"{name!r} matches several items: "
-                         f"{'; '.join(i.text for i in matches)}. Name the item more exactly.")
+                         f"{'; '.join(names)}. Name the item more exactly.")
     return matches[0]
 
 
