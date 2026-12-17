@@ -31,6 +31,10 @@ What the driver adds is only what the CLI rightly does not do:
 export DRIVER_HOST=famstack-e2e              # omit to drive this checkout
 export DRIVER_ROOT=~/famstack                # the checkout on that Mac (default)
 export DRIVER_TTS_URL=https://tts.example    # for `voice` without --file
+export DRIVER_TTS_KEY=...                    # the server's API key, if it needs one
+export DRIVER_TTS_MODEL=tts-1                # the model and voice the server knows
+export DRIVER_TTS_VOICE=nova
+export DRIVER_TTS_LANGUAGE=German            # for a model that speaks several languages
 ```
 
 Runs with `uv` (it declares `pexpect` and `playwright` itself) and Chrome for
