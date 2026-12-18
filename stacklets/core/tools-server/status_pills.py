@@ -1,7 +1,7 @@
 """The dashboard's status pills: what runs, one pill per set-up service.
 
 The family's dashboard shows the stack as a row of status pills under
-"Your stack", and one link to what is left. The setup itself (its steps,
+"Your stack", and a cog at the top right for the setup. The setup itself (its steps,
 tiles, forms and terminal commands) is on `/setup` (`setup_page.py`); the
 dashboard only says how the stack is and where to go on:
 
@@ -24,14 +24,16 @@ the Server room, `/setup`): every start is a job the tools server
 follows. The services come in the order of `service_card.SERVICES`, the
 rest after them in the listing's order.
 
-**What is left** is one link to `/setup`, on the Mac's address only:
-the home address takes no change (`access.mac_only`), so there the pills
-show the state, a stopped service reads "Stopped · start it on the Mac",
-and nothing links into the setup.
+**What is left** leads to `/setup`, on the Mac's address only. The
+home address takes no change (`access.mac_only`). There the pills show
+the state only. A stopped service reads "Stopped · start it on the Mac". On the Mac a cog at the top right opens
+the setup (`settings_html`). A dot on the cog says that something is
+left, and its title says what. An open step also gets a link below the
+pills, because the first run's intro points there.
 
-    the setup's current step is open    "Continue setup: Your AI ›"
-    every step is done, n can be added  "Set up 2 more ›"
-    every step done, nothing to add     no link
+    the setup's current step is open    "Continue setup: Your AI ›", cog with a dot
+    every step is done, n can be added  cog with a dot, titled "Set up 2 more"
+    every step done, nothing to add     the cog alone
 
 The current step is `setup_page.current_step`; what can be added is what
 the setup offered as tiles (`stack_widget.offered`).
@@ -80,12 +82,13 @@ WORDS = {
     "en": {"title": "Your stack", "empty": "Nothing is set up yet.",
            "error": "The stack does not answer right now.", "retry": "Try again",
            "close": "Close", "continue": "Continue setup: {step} ›",
-           "more": ("Set up 1 more ›", "Set up {n} more ›"), "set_up_ai": "Set up the AI ›"},
+           "more": ("Set up 1 more ›", "Set up {n} more ›"), "set_up_ai": "Set up the AI ›",
+           "setup": "Setup"},
     "de": {"title": "Euer Stack", "empty": "Noch ist nichts eingerichtet.",
            "error": "famstack antwortet gerade nicht.", "retry": "Erneut versuchen",
            "close": "Schließen", "continue": "Weiter einrichten: {step} ›",
            "more": ("Noch 1 Dienst einrichten ›", "Noch {n} Dienste einrichten ›"),
-           "set_up_ai": "KI einrichten ›"},
+           "set_up_ai": "KI einrichten ›", "setup": "Einrichtung"},
 }
 
 
@@ -160,6 +163,7 @@ def view(listing: dict | None, *, jobs: Sequence[dict], now: datetime, language:
         # Where each running service opens, for the welcome's doors.
         "doors": {c["id"]: c["open"] for c in cards if c["open"]},
         "nav_html": _nav_html(pills, left, w, here=here),
+        "settings_html": _settings_html(left, w) if here else "",
         "cards_html": "".join(service_card.html(c) for c in cards if c["status"]),
         "starting": service_card.words(language)["status"]["starting"],
         "adding": stack_widget.words(language)["adding"], "close": w["close"],
@@ -213,20 +217,52 @@ def _left(current: str, more: int, w: dict, language: str, *, ai_off: bool = Fal
 
 def _nav_html(pills: list[dict], left: dict | None, w: dict, *, here: bool) -> str:
     """The pills, each a link the script turns into the opener of its
-    service card, then the link to what is left. Without the script a pill
-    opens "Your stack" on /setup on the Mac's address, and nothing on the
-    home address, where /setup is refused."""
+    service card, then the link to the open setup step, if one is open.
+    Without the script a pill opens "Your stack" on /setup on the Mac's
+    address, and nothing on the home address, where /setup is refused.
+
+    Only an open step gets a link here: the first run's intro points at it
+    ("Start the chat below"). What can be added later is the cog's
+    (`_settings_html`)."""
     stack = setup_page.href(setup_page.STACK)
     items = "".join(
         f'<a class="fs-status" href="{_e(stack if here else "#" + p["id"])}" '
         f'data-service="{_e(p["id"])}" '
         f'aria-haspopup="dialog"><span class="fs-status-name">{_e(p["name"])}</span>'
         f'{service_card.status_html(p["status"], p["status_word"])}</a>' for p in pills)
-    if left:
-        said = left.get("step") or ("ai" if left.get("ai") else f'more:{left["more"]}')
+    if left and left.get("step"):
         items += (f'<a class="fs-link status-left" href="{_e(left["href"])}" '
-                  f'data-left="{_e(said)}">{_e(left["text"])}</a>')
+                  f'data-left="{_e(left["step"])}">{_e(left["text"])}</a>')
     return f'<nav class="statuses" aria-label="{_e(w["title"])}">{items}</nav>'
+
+
+# A cog, drawn like the welcome's door icons: 24 units, a stroke, no fill.
+_COG = ('<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+        '<circle cx="12" cy="12" r="3"/>'
+        '<path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 '
+        '1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1'
+        'a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1'
+        'a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 '
+        '1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3'
+        'l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4'
+        'h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>')
+
+
+def _settings_html(left: dict | None, w: dict) -> str:
+    """The cog at the top right of the Mac's dashboard: one link to /setup.
+    While something is left it leads there (`left["href"]`), names it in
+    its title and carries `data-left`, which draws a dot on it. The page
+    puts it in the top bar; `fs-status.js` puts a refreshed one in place.
+
+        _settings_html(None, w)    # '<a class="settings" href="/setup" title="Setup" ...'
+    """
+    if not left:
+        return (f'<a class="settings" href="{_e(setup_page.PATH)}" title="{_e(w["setup"])}" '
+                f'aria-label="{_e(w["setup"])}">{_COG}</a>')
+    said = left.get("step") or ("ai" if left.get("ai") else f'more:{left["more"]}')
+    text = left["text"].rstrip(" ›")
+    return (f'<a class="settings" href="{_e(left["href"])}" data-left="{_e(said)}" '
+            f'title="{_e(text)}" aria-label="{_e(text)}">{_COG}</a>')
 
 
 def _e(text: str) -> str:

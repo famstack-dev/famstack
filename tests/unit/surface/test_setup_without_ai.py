@@ -155,14 +155,15 @@ def test_the_step_list_says_the_ai_is_off(mac):
 
 def test_one_verb_sets_up_the_ai_everywhere(mac):
     """Given `provider = "none"`, then the step, the AI's tile and the
-    dashboard all say "KI einrichten", never "einschalten"."""
+    dashboard's cog (its title) all say "KI einrichten", never
+    "einschalten"."""
     mac(history=FIRST_DOCUMENT)
 
     pages = [on_this_mac("de").opens(path) for path in
              ("/setup?step=ai", "/setup?step=stack", "/dashboard")]
 
     for page in pages:
-        assert "einrichten" in page.text and "einschalten" not in page.text, page.text
+        assert "einrichten" in page.body and "einschalten" not in page.body, page.text
 
 
 def test_the_current_step_moves_past_the_ai(mac):
@@ -263,6 +264,5 @@ def test_the_dashboard_offers_to_set_up_the_ai(mac):
 
     page = on_this_mac().opens("/dashboard")
 
-    assert re.search(r'class="fs-link status-left" href="/setup\?step=ai&amp;ai=choose"',
-                     page.body), page.body
-    assert "Set up the AI" in page.text
+    assert re.search(r'class="settings" href="/setup\?step=ai&amp;ai=choose" data-left="ai" '
+                     r'title="Set up the AI"', page.body), page.body

@@ -48,6 +48,23 @@ body::before {
 /* A person's own name links their profile; family-bar.js opens its panel. */
 .topbar .who-link { margin-left: auto; text-decoration: none; }
 .topbar .who-menu { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-sm); }
+/* The cog on the Mac's address opens the setup. A dot on it says that
+   something is left; its title says what. */
+.topbar .settings {
+  position: relative; align-self: center; margin: -12px -10px -12px auto;
+  display: inline-grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 50%; color: var(--text-muted); text-decoration: none;
+}
+.topbar :is(.who, .who-link, .who-menu) ~ .settings { margin-left: 0; }
+.topbar .settings svg {
+  width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.topbar .settings:hover, .topbar .settings:focus-visible { color: var(--text); background: var(--fill-strong); }
+.topbar .settings[data-left]::after {
+  content: ""; position: absolute; top: 9px; right: 9px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--canvas);
+}
 .mark i { font-style: normal; color: var(--accent); }
 .label {
   font: 500 var(--text-xs)/1 var(--grotesk); letter-spacing: 0.08em; text-transform: uppercase;

@@ -44,11 +44,16 @@ def pills(page: Page) -> list[tuple[str, str]]:
 
 
 def left(page: Page) -> tuple[str, str] | None:
-    """The link that says what is left: (what it names, where it leads).
+    """What the top bar's cog says is left: (what it names, where it leads).
     What it names is the next step's id, or `more:<n>`."""
-    found = re.search(r'<a class="fs-link status-left" href="([^"]*)" data-left="([^"]*)"',
-                      page.body)
+    found = re.search(r'<a class="settings" href="([^"]*)" data-left="([^"]*)"', page.body)
     return (found[2], found[1]) if found else None
+
+
+def step_link(page: Page) -> str | None:
+    """The step the link below the pills continues, None for no link."""
+    found = re.search(r'<a class="fs-link status-left" href="[^"]*" data-left="([^"]*)"', page.body)
+    return found[1] if found else None
 
 
 def service_card_of(page: Page, sid: str) -> Page | None:
@@ -172,11 +177,15 @@ def test_a_person_without_an_account_gets_no_open(instance, monkeypatch):
 
 def test_while_steps_are_open_one_link_continues_the_setup(instance):
     """Given the chat runs and nobody signed in yet, then on the Mac's
-    address one link names the next step, the chat on this Mac, and leads
-    to /setup. The home address has none (`test_changes_on_the_mac.py`)."""
+    address the cog and one link below the pills name the next step, the
+    chat on this Mac, and lead to /setup. The home address has neither
+    (`test_changes_on_the_mac.py`)."""
     instance("chat")
 
-    assert left(on_this_mac().opens("/dashboard")) == ("phone", "/setup")
+    page = on_this_mac().opens("/dashboard")
+
+    assert left(page) == ("phone", "/setup")
+    assert step_link(page) == "phone"
 
 
 def test_once_the_setup_is_done_the_link_counts_what_can_be_added(instance):
@@ -187,10 +196,12 @@ def test_once_the_setup_is_done_the_link_counts_what_can_be_added(instance):
     browser = on_this_mac()
     browser.opens("/setup?phone=signed")
 
-    what, where = left(browser.opens("/dashboard"))
+    page = browser.opens("/dashboard")
+    what, where = left(page)
 
     assert what.startswith("more:") and int(what.split(":")[1]) > 0
     assert where == "/setup?step=stack"
+    assert step_link(page) is None
 
 
 def test_when_everything_offered_runs_there_is_no_link(instance, monkeypatch):

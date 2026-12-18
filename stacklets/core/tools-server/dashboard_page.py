@@ -104,9 +104,12 @@ _DOOR_ORDER = ("memory", "photos", "docs")
 
 def page(widgets: list[str], *, base: str, language: str, who: Who, looking: Looking,
          family: dict | None = None, chat_runs: bool = True,
-         doors: dict[str, str] | None = None) -> bytes:
+         doors: dict[str, str] | None = None, settings: str = "") -> bytes:
     """The dashboard for `who` (`devices.Who`): the family as pills, its
     welcome, and `widgets` (each a shell's HTML) in its slots.
+
+    `settings` is the cog at the top right that opens the setup
+    (`status_pills` writes it), "" off the Mac's address.
 
     `doors` maps a service id to its link, for running services only.
     `family` is what `stack family` shows, None when the host API did not
@@ -132,7 +135,7 @@ def page(widgets: list[str], *, base: str, language: str, who: Who, looking: Loo
     return template.substitute(
         lang=language, base=base, title=escape(words["title"]),
         looking=_who(looking.name, own=who.kind == "person")
-                + _menu(looking.menu),
+                + _menu(looking.menu) + (settings if who.here else ""),
         first_run=" data-first-run" if first_run else "",
         first_run_head=_first_run_head(base) if first_run else "",
         pills=family_view.pills(family, language, picker=device is None),

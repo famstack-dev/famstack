@@ -880,7 +880,7 @@ async def dashboard(request: Request):
                                who=looking,
                                looking=devices.looking(looking, family, activity["language"]),
                                family=family, chat_runs=listing is None or _runs(listing, "messages"),
-                               doors=status["doors"])
+                               doors=status["doors"], settings=status["settings_html"])
     # The Mac's dashboard carries the admin's password in its service cards.
     return Response(body, media_type="text/html; charset=utf-8", headers=devices.NO_STORE)
 
