@@ -870,10 +870,11 @@ async def dashboard(request: Request):
     size = request.query_params.get("size", "")
     # The pills re-read when a job starts or ends and on a resync, never on a
     # timer: reading the state runs every health check.
-    widgets = [dashboard_page.shell(status, status_pills.html(status), name="status", size=size,
-                                    refresh=0),
-               dashboard_page.shell(activity, activity_widget.html(activity), name="activity",
-                                    size=size)]
+    # The activity takes the wide column, "Your stack" the narrow one beside it.
+    widgets = [dashboard_page.shell(activity, activity_widget.html(activity), name="activity",
+                                    size=size),
+               dashboard_page.shell(status, status_pills.html(status), name="status", size=size,
+                                    refresh=0)]
     looking = devices.who(request)
     body = dashboard_page.page(widgets, base=DASHBOARD_PREFIX, language=activity["language"],
                                who=looking,

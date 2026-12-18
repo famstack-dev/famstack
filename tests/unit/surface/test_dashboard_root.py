@@ -63,10 +63,11 @@ def test_a_caller_without_html_gets_the_api_discovery(phone):
 
 
 def test_the_memory_is_the_first_door(phone):
-    page = phone([stacklet("memory", "http://x:42070"), stacklet("messages", "http://x:42030")]).opens("/dashboard")
+    page = phone([stacklet("docs", "http://x:42020"), stacklet("photos", "http://x:42010"),
+                  stacklet("memory", "http://x:42070"), stacklet("messages", "http://x:42030")]).opens("/dashboard")
 
     assert [href for _, href in page.links("door")][:1] == ["/memory"]
-    assert page.texts("door-title") == ["Family memory", "Chat"]
+    assert page.texts("door-title") == ["Family memory", "Photos", "Documents"]
     assert "How it works" not in page.text
 
 

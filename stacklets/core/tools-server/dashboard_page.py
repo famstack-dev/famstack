@@ -74,8 +74,7 @@ _PAGE_WORDS = {
                                "it and what you add next (photos, letters, memories) stay in this "
                                "house.",
            "doors_label": "Open",
-           "doors": {"memory": "Family memory", "messages": "Chat", "photos": "Photos",
-                     "docs": "Documents"}},
+           "doors": {"memory": "Family memory", "photos": "Photos", "docs": "Documents"}},
     "de": {"title": "Übersicht", "welcome": "Willkommen zu Hause.",
            "welcome_named": "Willkommen zu Hause, {name}",
            "lede": "Dieser Mac ist jetzt euer Familienserver. Der Chat läuft hier, und alles, was ihr als Nächstes "
@@ -85,13 +84,11 @@ _PAGE_WORDS = {
            "lede_before_chat": "Dieser Mac ist jetzt euer Familienserver. Starte unten den Chat. Der Chat und alles, "
                                "was ihr danach hinzufügt (Fotos, Briefe, Erinnerungen), bleiben bei euch zu Hause.",
            "doors_label": "Öffnen",
-           "doors": {"memory": "Familiengedächtnis", "messages": "Chat", "photos": "Fotos",
-                     "docs": "Dokumente"}},
+           "doors": {"memory": "Familiengedächtnis", "photos": "Fotos", "docs": "Dokumente"}},
 }
 
 # The doors' icons, drawn like the prototype's (stroke, 24 px grid).
 _ICONS = {
-    "messages": '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
     "docs": '<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/>',
     "memory": '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" '
               'height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/>'
@@ -99,8 +96,8 @@ _ICONS = {
     "photos": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/>'
               '<path d="M3 17l5-4 4 3 3-2 6 4"/>',
 }
-# The order of the doors: the memory first.
-_DOOR_ORDER = ("memory", "messages", "photos", "docs")
+# The doors, the memory first. The chat has none: it is the Element app.
+_DOOR_ORDER = ("memory", "photos", "docs")
 
 
 # ── The page ──────────────────────────────────────────────────────────────
