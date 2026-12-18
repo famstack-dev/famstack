@@ -260,12 +260,12 @@ def test_documents_signs_in_the_admin_and_offers_no_app(instance):
     assert not card.links("service-card-apps")
 
 
-def test_the_family_memory_opens_the_wiki_with_no_sign_in_and_no_app(instance):
+def test_the_family_memory_opens_the_memory_pages_with_no_sign_in_and_no_app(instance):
     instance("services")
     card = service_cards(on_this_mac().opens("/setup?step=services"))["memory"]
 
     assert status(card) == "running"
-    assert card.links("service-card-open")[0][1].startswith("http://localhost:42070")
+    assert card.links("service-card-open")[0][1] == "/memory"
     assert sign_in(card) == {}
     assert not card.links("service-card-apps")
 
