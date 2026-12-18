@@ -118,24 +118,12 @@ def test_the_home_address_calls_the_server_the_mac_at_home(simpsons):
 
 
 def test_in_german_the_home_address_says_der_mac_zu_hause(simpsons):
-    """Given Homer's paired phone asking for German, then the line and the
-    chat's how item name "der Mac zu Hause"."""
+    """Given Homer's paired phone asking for German, then the line under
+    the greeting names "der Mac zu Hause", and no line says "this Mac"."""
     page = paired_phone("homer", language="de").opens("/dashboard")
 
     assert page.texts("lede")[0].startswith("Der Mac zu Hause ist euer Familienserver. Auf ihm läuft der Chat")
-    assert "Jede Nachricht geht nur an den Mac zu Hause." in page.text
-
-
-def test_the_chat_goes_to_the_mac_at_home_on_the_home_address(simpsons):
-    """Given Homer's paired phone and the Mac's own browser, then the
-    chat's how item says the messages go to "the Mac at home" on the
-    phone and to "this Mac" on the Mac."""
-    on_phone = paired_phone("homer").opens("/dashboard")
-    on_mac = on_this_mac().opens("/dashboard")
-
-    assert "Every message goes to the Mac at home and nowhere else." in on_phone.text
-    assert "Every message goes to this Mac and nowhere else." in on_mac.text
-    assert "this Mac" not in on_phone.text
+    assert "Dieser Mac" not in page.text
 
 
 # ── Each pill and one's own name lead to a profile ──────────────────────

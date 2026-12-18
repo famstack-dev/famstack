@@ -367,6 +367,20 @@ After you start the photos stacklet, install **Immich** on every phone:
 - **Notifications stop after a day**: the phone stopped Element X in the background. On iOS, turn on Background App Refresh for Element X. On Android, exempt it from battery optimization.
 - **The Mac's address changed**: see [Before you start](#before-you-start-stable-iplan-address). A DHCP reservation on the router fixes it.
 
+### 6. Open famstack
+
+To open famstack, type its address into a browser. The address opens the dashboard. To see the address for the other devices, run `./stack status`. It shows the address as **Home address**.
+
+| Where | Address |
+|---|---|
+| On the Mac that runs famstack | `localhost:42000` |
+| On a phone or another computer at home (port mode) | The Mac's address with port 42000, for example `192.168.1.20:42000` |
+| In domain mode | The family's own web address (`[core] domain`), for example `family.home.example.com` |
+
+On the Mac, `localhost:42000` goes on to the [Mac's address](#what-happens-only-on-the-mac), `127.0.0.1:42002/dashboard`. It asks for the [admin key](#what-is-the-admin-key) once in each browser. Other devices must be [paired](#how-does-a-device-get-paired) first. An unknown browser shows "This browser does not know you yet".
+
+On the Mac's address, the gear at the top right of the dashboard opens the setup page. A dot on the gear shows that something is left to set up. Its tooltip says what, for example "Continue setup: Your AI" or "Set up 2 more".
+
 ---
 
 ## Security

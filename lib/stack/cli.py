@@ -1359,7 +1359,6 @@ def print_status(result: dict) -> None:
     runtime = result.get("runtime", "?")
     docker_v = result.get("docker_version", "?")
     host = result.get("host", {})
-    config = result.get("config", {})
     data_dir = result.get("data_dir", "")
 
     # Shorten data_dir for display
@@ -1375,6 +1374,11 @@ def print_status(result: dict) -> None:
     print()
 
     print(f"  {BOLD}System{RESET}")
+    # First, because it is what the admin comes for most: the address the
+    # other devices of the house open.
+    home_url = result.get("home_url", "")
+    if home_url:
+        print(f"    {DIM}{'Home address':<{col}}{RESET}{home_url}")
     print(f"    {DIM}{'Runtime':<{col}}{RESET}{runtime} (Docker {docker_v})")
     mem_total = host.get("memory_total_gb")
     mem_used = host.get("memory_used_gb")
@@ -1386,9 +1390,6 @@ def print_status(result: dict) -> None:
         color = RED if disk_pct > 90 else ORANGE if disk_pct > 80 else ""
         reset = RESET if color else ""
         print(f"    {DIM}{'Disk':<{col}}{RESET}{color}{disk_pct}% used{reset}, {disk_free} GB free")
-    domain = config.get("domain", "")
-    if domain:
-        print(f"    {DIM}{'Domain':<{col}}{RESET}{domain}")
     print(f"    {DIM}{'Data':<{col}}{RESET}{display_data}")
     print()
 

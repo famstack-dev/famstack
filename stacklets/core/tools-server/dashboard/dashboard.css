@@ -48,6 +48,23 @@ body::before {
 /* A person's own name links their profile; family-bar.js opens its panel. */
 .topbar .who-link { margin-left: auto; text-decoration: none; }
 .topbar .who-menu { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-sm); }
+/* The cog on the Mac's address opens the setup. A dot on it says that
+   something is left; its title says what. */
+.topbar .settings {
+  position: relative; align-self: center; margin: -12px -10px -12px auto;
+  display: inline-grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 50%; color: var(--text-muted); text-decoration: none;
+}
+.topbar :is(.who, .who-link, .who-menu) ~ .settings { margin-left: 0; }
+.topbar .settings svg {
+  width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.topbar .settings:hover, .topbar .settings:focus-visible { color: var(--text); background: var(--fill-strong); }
+.topbar .settings[data-left]::after {
+  content: ""; position: absolute; top: 9px; right: 9px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--canvas);
+}
 .mark i { font-style: normal; color: var(--accent); }
 .label {
   font: 500 var(--text-xs)/1 var(--grotesk); letter-spacing: 0.08em; text-transform: uppercase;
@@ -61,7 +78,8 @@ body::before {
 /* The family at the top of the page (family-bar.js labels the pills). */
 .family-bar { margin-bottom: var(--space-5); }
 
-/* The welcome: the greeting, what the Mac now is, how the stack works. */
+/* The welcome: the greeting, what the Mac now is, the doors. */
+
 .greeting {
   font: 500 clamp(2.4rem, 6vw, 3.7rem)/1.04 var(--serif); letter-spacing: -0.025em;
   margin: 0 0 var(--space-4);
@@ -72,25 +90,33 @@ body::before {
   padding: 0 .05em;
 }
 /* The name starts its own line, after "Welcome home," or "Good morning,". */
+
 .greeting em { display: block; width: fit-content; }
+
 .lede {
   margin: 0; max-width: 38em;
   font: 400 1.22rem/1.5 var(--serif); color: var(--text-secondary);
 }
-.how {
+
+.doors {
   list-style: none; margin: var(--space-6) 0 var(--space-6); padding: 0;
-  display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 }
-.how li {
-  display: flex; gap: var(--space-3); padding: var(--space-4);
+
+.door {
+  display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4);
   border-radius: var(--radius); background: var(--fill); border: 1px solid var(--line);
+  color: inherit; text-decoration: none;
 }
-.how-icon {
+
+.door:hover, .door:focus-visible { border-color: var(--accent); }
+
+.door-icon {
   flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
   background: var(--glass-solid); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line);
 }
-.how b { display: block; font: 600 var(--text-md)/1.3 var(--sans); margin-bottom: 2px; }
-.how span { font-size: var(--text-sm); color: var(--text-secondary); }
+
+.door-title { font: 600 var(--text-md)/1.3 var(--sans); }
 
 /* Each widget keeps its own height: a short one beside the long setup
    steps would otherwise stretch into a mostly empty card. */

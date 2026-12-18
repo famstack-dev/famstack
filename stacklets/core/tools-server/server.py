@@ -35,6 +35,7 @@ import person_tone
 import browser_checks
 import cards_page as cards_page_module
 import dashboard_page
+import discovery
 import devices
 import family_view
 import first_words_step
@@ -206,25 +207,14 @@ STACK_API_TIMEOUT_SECS = 30
 
 # ── Discovery ──────────────────────────────────────────────────────────────
 
-DISCOVERY = {
-    "version": "0.2.1",
-    "commands": {
-        "status":   {"needs_stacklet": False, "description": "Server status overview"},
-        "list":     {"needs_stacklet": False, "description": "List all stacklets and their state"},
-        "config":   {"needs_stacklet": False, "description": "Show stack.toml configuration"},
-        "up":       {"needs_stacklet": True,  "description": "Start a stacklet", "params": ["stacklet"]},
-        "down":     {"needs_stacklet": True,  "description": "Stop a stacklet", "params": ["stacklet"]},
-        "restart":  {"needs_stacklet": True,  "description": "Restart a stacklet", "params": ["stacklet"]},
-        "env":      {"needs_stacklet": True,  "description": "Render environment variables", "params": ["stacklet"]},
-        "logs":     {"needs_stacklet": True,  "description": "Get container logs", "params": ["stacklet", "tail", "grep"]},
-    },
-}
-
-
 @app.get("/", summary="API discovery")
-async def discover():
-    """Return the API surface — commands, their signatures, and requirements."""
-    return DISCOVERY
+async def discover(request: Request):
+    """A browser (its `Accept` holds `text/html`) goes on to the dashboard,
+    whose own access rules then apply. Any other caller gets the API
+    surface: commands, their signatures, and requirements."""
+    if discovery.is_browser(request.headers.get("accept", "")):
+        return RedirectResponse(DASHBOARD_PREFIX, status_code=302)
+    return discovery.DISCOVERY
 
 
 # ── Persistent links ─────────────────────────────────────────────────────────
@@ -880,15 +870,17 @@ async def dashboard(request: Request):
     size = request.query_params.get("size", "")
     # The pills re-read when a job starts or ends and on a resync, never on a
     # timer: reading the state runs every health check.
-    widgets = [dashboard_page.shell(status, status_pills.html(status), name="status", size=size,
-                                    refresh=0),
-               dashboard_page.shell(activity, activity_widget.html(activity), name="activity",
-                                    size=size)]
+    # The activity takes the wide column, "Your stack" the narrow one beside it.
+    widgets = [dashboard_page.shell(activity, activity_widget.html(activity), name="activity",
+                                    size=size),
+               dashboard_page.shell(status, status_pills.html(status), name="status", size=size,
+                                    refresh=0)]
     looking = devices.who(request)
     body = dashboard_page.page(widgets, base=DASHBOARD_PREFIX, language=activity["language"],
                                who=looking,
                                looking=devices.looking(looking, family, activity["language"]),
-                               family=family, chat_runs=listing is None or _runs(listing, "messages"))
+                               family=family, chat_runs=listing is None or _runs(listing, "messages"),
+                               doors=status["doors"], settings=status["settings_html"])
     # The Mac's dashboard carries the admin's password in its service cards.
     return Response(body, media_type="text/html; charset=utf-8", headers=devices.NO_STORE)
 

@@ -101,6 +101,9 @@ class Service:
     apps: tuple[tuple[str, str], ...] = ()
 
 
+# Memory opens on its own pages, which core serves, not on the wiki.
+MEMORY_PAGE = "/memory"
+
 # The services a person uses, in the order "Your stack" lists them. Code is
 # not one: the memory keeps its pages there, and nobody signs in to it.
 SERVICES = {
@@ -110,7 +113,7 @@ SERVICES = {
         ("iphone", "https://apps.apple.com/app/immich/id1613945652"),
         ("android", "https://play.google.com/store/apps/details?id=app.alextran.immich"))),
     "docs": Service("Paperless-ngx", username="id", admins_only=True, open="open_paperless"),
-    "memory": Service("", open="open_wiki"),
+    "memory": Service("", open="open_memory"),
 }
 
 # A tile's state as the service card's status: the four status words the
@@ -128,7 +131,7 @@ WORDS = {
         "stopped_elsewhere": "Stopped · start it on the Mac",
         "names": {"memory": "Family memory", "ai": "Your AI"},
         "show_details": "Show details",
-        "open": "Open", "open_paperless": "Open Paperless", "open_wiki": "Open the wiki",
+        "open": "Open", "open_paperless": "Open Paperless", "open_memory": "Open the memory",
         "sign_in_with": "Sign in with", "server": "Server", "address": "Address",
         "username": "Username", "email": "Email", "password": "Password",
         "elsewhere": "your famstack password; your own phone shows it under “Your sign-in”",
@@ -152,7 +155,7 @@ WORDS = {
         "stopped_elsewhere": "Gestoppt · starte den Dienst auf dem Mac",
         "names": {"memory": "Familiengedächtnis", "ai": "Eure KI"},
         "show_details": "Details anzeigen",
-        "open": "Öffnen", "open_paperless": "Paperless öffnen", "open_wiki": "Wiki öffnen",
+        "open": "Öffnen", "open_paperless": "Paperless öffnen", "open_memory": "Gedächtnis öffnen",
         "sign_in_with": "Anmelden mit", "server": "Server", "address": "Adresse",
         "username": "Benutzername", "email": "E-Mail", "password": "Passwort",
         "elsewhere": "dein famstack-Passwort; dein eigenes Handy zeigt es unter „Deine Anmeldung“",
@@ -246,7 +249,8 @@ def view(tile: dict, stacklet: dict, person: dict | None, *, language: str, who:
     return {"id": tile["id"], "name": name, "app": service.app, "describe": describe,
             "status": status, "status_word": status_word, "tile": tile,
             "now": _current_step(tile), "steps": tile["steps"],
-            "open": tile["href"] if status == "running" and (person is None or has_account) else "",
+            "open": (MEMORY_PAGE if tile["id"] == "memory" else tile["href"])
+            if status == "running" and (person is None or has_account) else "",
             "open_label": w[service.open],
             "sign_in": (_sign_in(service, stacklet, person or {}, here=here,
                                  password=password if here else None,

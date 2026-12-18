@@ -200,8 +200,10 @@ class Browser:
         other.client.cookies = self.client.cookies
         return other
 
-    def opens(self, path: str) -> Page:
+    def opens(self, path: str, *, accept: str = "") -> Page:
+        """The page at `path`, with the browser's `accept` header when given."""
         device = {"user-agent": self.user_agent} if self.user_agent else {}
+        device |= {"accept": accept} if accept else {}
         r = self.client.get(path, headers={"host": self.host, "accept-language": self.language,
                                            **device},
                             follow_redirects=False)

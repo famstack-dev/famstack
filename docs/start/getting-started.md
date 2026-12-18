@@ -331,6 +331,29 @@ Without an AI, famstack files the letter without tags.
 Click **Go to your dashboard**.
 The dashboard shows what runs and what happened.
 
+## How do I open famstack later?
+
+To open famstack, type its address into a browser:
+
+| Where | Address |
+|---|---|
+| On the Mac that runs famstack | `localhost:42000` |
+| On a phone or another computer at home | The Mac's address with port 42000, for example `192.168.1.20:42000` |
+| In domain mode | Your family's own web address, for example `family.home.example.com` |
+
+The address opens the dashboard.
+To see the address for the other devices, run `famstack status`.
+It shows the address as **Home address**.
+On the Mac, `localhost:42000` goes on to the Mac's own page, `127.0.0.1:42002/dashboard`.
+That page asks for the [admin key](../admin-guide.md#what-is-the-admin-key) once in each browser.
+To get a link with the key, run `famstack devices admin-link`.
+
+A phone or another computer must be paired first, because the dashboard shows the family's things.
+See [How do the others get on?](#how-do-the-others-get-on).
+
+The gear at the top right of the dashboard on the Mac opens the setup page.
+A dot on the gear shows that a step is open or that more services can be added.
+
 ## How do the others get on?
 
 Each person connects their own phone:

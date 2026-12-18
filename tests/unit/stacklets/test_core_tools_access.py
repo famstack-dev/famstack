@@ -29,7 +29,7 @@ sys.path.insert(0, str(_REPO_ROOT / "stacklets" / "core" / "tools-server"))
 from access import CARDS_PORT, INTERNAL_PORT, PUBLIC_PORT, here, serves  # noqa: E402
 
 PRIVATE = ("/tools/documents/search", "/tools/photos/search", "/tools/stack/status",
-           "/logs", "/openapi.json", "/docs", "/")
+           "/logs", "/openapi.json", "/docs")
 
 
 def test_the_stacks_own_containers_get_everything():
@@ -40,6 +40,10 @@ def test_the_stacks_own_containers_get_everything():
 def test_the_network_gets_the_family_links():
     for path in ("/go/docs/42", "/go/topic/family/camping/todo", "/go/person/lisa"):
         assert serves(PUBLIC_PORT, path)
+
+
+def test_the_network_gets_the_root_which_sends_a_browser_to_the_dashboard():
+    assert serves(PUBLIC_PORT, "/")
 
 
 def test_the_network_gets_nothing_else():

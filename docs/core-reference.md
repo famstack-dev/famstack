@@ -14,6 +14,7 @@ pages:
 
 | Path | Page | Who can open it |
 |---|---|---|
+| `/` | A redirect to `/dashboard` for a browser. Other callers get the API discovery. A browser on the Mac that the home address does not know (`localhost:42000`) goes to `http://127.0.0.1:42002/dashboard` instead. | The home network and the Mac |
 | `/card/<card_id>` | One card, read only | Every paired device |
 | `/memory` and `/memory/*` | The memory's pages, read only | Every paired device |
 | `/dashboard` | The dashboard | The home network, for reading. The first run is on the Mac's address only. |
@@ -21,8 +22,9 @@ pages:
 | `/dashboard/me` | A redirect to one's own profile | A paired person's device. The Mac opens the person picked in that browser. |
 | `/setup` | The setup page | The Mac's address only |
 
-In domain mode, Caddy forwards `<domain>/card`, `<domain>/card/*`, `<domain>/memory` and `<domain>/memory/*` to the
-same listener. Everything else on that port stays internal.
+In domain mode, Caddy forwards `<domain>/go/*`, `<domain>/card`, `<domain>/card/*`, `<domain>/memory`,
+`<domain>/memory/*`, `<domain>/dashboard` and `<domain>/dashboard/*` to the same listener. Any other path on the bare
+domain, the root included, redirects to `/dashboard`. Everything else on that port stays internal.
 
 ### What does a card page show?
 
@@ -137,6 +139,10 @@ cards API's `/history`.
 household. Its script labels each pill as the person that the device remembers would say it, and greets that person by
 time of day.
 
+Below the welcome, one tile opens each running service: the family memory (`/memory`) first, then Photos and
+Documents. The chat has no tile, because it is the Element app. "Your stack" is in the right column, beside the
+activity.
+
 Each pill is a link to the person's profile, `/dashboard/person/<id>`. A click opens a short panel of the profile
 under the pills instead. The panel is read-only: the name, the relation and the memory link; the person's devices;
 how many devices wait to join (an admin's device and the Mac); and a link **Settings and devices** to the profile when
@@ -155,13 +161,17 @@ A start shows as Starting on its pill while it goes on, wherever it was started.
 the status, Open, how to sign in, and the app for the device. On the Mac that runs famstack, the service card names the
 admin's accounts and shows the admin's stored password. On another device it shows no sign-in.
 
-**What is left.** One link says what is left and leads to `/setup`:
+**What is left.** On the Mac's address, a gear at the top right of the dashboard opens `/setup`. A dot on the gear
+shows that something is left, and its tooltip says what. The home address has no gear, because it takes no change.
 
-| State | Link |
-|---|---|
-| A step is open | "Continue setup: <step>" |
-| All steps are done and a stacklet can still be added | "Set up <n> more" |
-| Nothing is left | No link |
+| State | Gear | Below the pills |
+|---|---|---|
+| A step is open | A dot, "Continue setup: <step>" | The link "Continue setup: <step>" |
+| All steps are done and the AI is off | A dot, "Set up the AI" | No link |
+| All steps are done and a stacklet can still be added | A dot, "Set up <n> more" | No link |
+| Nothing is left | No dot | No link |
+
+The link below the pills stays while a step is open, because the first run's intro points to it.
 
 **The first run.** While the family is empty, `/dashboard` is the first run. Three moments and "Who else is at home?"
 set up the family in the browser. The page posts the family to `POST /dashboard/api/family`. That route writes it

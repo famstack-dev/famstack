@@ -117,7 +117,7 @@ Refuse these without explicit, scoped human approval.
 
 | Port | Stacklet | Service |
 |---|---|---|
-| 42000 | core | The home address, for paired devices only (`stack devices`). |
+| 42000 | core | The home address, for paired devices only (`stack devices`). `stack status` shows it as **Home address**. |
 | 42002 | core | The Mac's address, on this Mac only (bound to 127.0.0.1). A browser with the admin key opens it (`stack devices admin-link`). It shows every page. It also shows the family's passwords, the card browser's old address and the host's path for changes to the memory. |
 | 42010, 42020 | photos, docs | Immich web and API, Paperless-ngx |
 | 42030, 42031 | messages | Element web, and Synapse (Matrix homeserver). Phones connect to Synapse. |

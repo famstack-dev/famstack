@@ -1,9 +1,10 @@
 // <fs-status>: the dashboard's status pills, and the service card each opens
 // (README.md, `status_pills.py`).
 //
-// The page arrives with the pills rendered by the server: one per set-up
-// service, its name and its status word, then one link to what is left on
-// /setup. Without a script a pill is a link to "Your stack" on /setup. This
+// The server renders the pills: one per set-up service, with its name and its
+// status word. A link to the open setup step on /setup follows them. The top
+// bar's cog (`.settings`) opens the setup. A dot on it shows that something is
+// left. Without a script a pill is a link to "Your stack" on /setup. This
 // element turns each pill into the opener of its service card, in a pane at
 // the side (a modal `<dialog>`), and keeps the pills current:
 //
@@ -12,7 +13,8 @@
 //                 view read again shows it
 //   step.*        the open service card's current step and its details
 //   job.ended     the view is read again (`/dashboard/api/stack`), so a
-//                 pill says how the start went and the link what is left;
+//                 pill says how the start went, and the link and the cog
+//                 what is left;
 //                 once the chat runs, the page's intro says it does
 //
 // The service cards follow a run as on /setup, through the shared base
@@ -78,14 +80,18 @@ class FsStatus extends FsServiceCards {
     pill?.querySelector(".service-card-status")?.replaceWith(status(this.dataset.starting));
   }
 
-  /** Render an answer of `/api/stack`: the pills, the link and the service
-   *  cards, as `status_pills.html()` writes them; the pane stays as it was. */
+  /** Render an answer of `/api/stack` as `status_pills.html()` writes it:
+   *  the pills, the link, the top bar's cog and the service cards. The pane
+   *  stays as it was. */
   render(view) {
     this.dataset.starting = view.starting;
     this.dataset.adding = view.adding;
     const nav = document.createElement("template");
     nav.innerHTML = view.nav_html;
     this.querySelector(".statuses").replaceWith(nav.content);
+    const cog = document.createElement("template");
+    cog.innerHTML = view.settings_html || "";
+    if (cog.content.firstChild) document.querySelector(".topbar .settings")?.replaceWith(cog.content);
     this.pane.querySelector(".service-card-pane-body").innerHTML = view.cards_html;
     this.enhance();
     if (view.pills.some((p) => p.id === "messages" && p.status === "running")) chatRuns();

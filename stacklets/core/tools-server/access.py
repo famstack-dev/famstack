@@ -122,10 +122,11 @@ def serves(listener_port: int | None, path: str, link_prefix: str = "go") -> boo
     if listener_port == WIKI_PORT:
         return True
     # The dashboard's reads, the card pages and the memory's pages are
-    # answered here, to a paired device only (the gate in `devices`). The
-    # dashboard's changes are not: each one declares `mac_only`, so the
-    # home address only shows. The card and memory pages take no write.
-    return (path.startswith(f"/{link_prefix}/") or _under(path, DASHBOARD_PREFIX)
+    # answered here for a paired device (the gate in `devices`).
+    # The dashboard's changes are not. Each declares `mac_only`. The home
+    # address only shows. The card and memory pages take no write.
+    # The root sends a browser on to the dashboard (`server.discover`).
+    return (path == "/" or path.startswith(f"/{link_prefix}/") or _under(path, DASHBOARD_PREFIX)
             or path == SETUP_PATH or _under(path, CARD_PREFIX) or _under(path, MEMORY_PREFIX))
 
 

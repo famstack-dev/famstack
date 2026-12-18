@@ -16,24 +16,29 @@ COPY wiki_door.py .
 COPY browser_checks.py .
 COPY resolver.py .
 COPY cards_page.py .
+
 COPY cards/ cards/
 COPY memory_ui/ memory_ui/
 COPY memory_home/ memory_home/
 COPY dashboard_page.py .
+COPY discovery/ discovery/
 COPY family_view.py .
 COPY activity_widget.py .
 COPY person_tone.py .
+
 COPY stack_widget.py .
 COPY run_words.py .
 COPY setup_page.py .
 COPY ai_step.py .
 COPY first_words_step.py .
+
 COPY service_card.py .
 COPY status_pills.py .
 COPY live_routes.py .
 COPY phone_page.py .
 COPY sign_in_guide.py .
 COPY phone_reach.py .
+
 COPY qr_code.py .
 COPY devices/ devices/
 COPY person_profile/ person_profile/

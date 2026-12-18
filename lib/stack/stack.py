@@ -1119,6 +1119,9 @@ class Stack:
             "docker_version": self._docker_version(),
             "host": self._host_stats(),
             "data_dir": str(self.data),
+            # Where the other devices of the house open the stack: the
+            # domain, or this Mac's LAN address with the home port.
+            "home_url": self._home_url(),
             "config": {
                 "domain": self._cfg("core", "domain", ""),
                 "timezone": self._cfg("core", "timezone", ""),
