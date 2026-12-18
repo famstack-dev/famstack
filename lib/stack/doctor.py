@@ -118,6 +118,17 @@ def check_exited(stacklet: str, container: str, exit_code: int, since: str) -> F
     )
 
 
+def check_stopped(stacklets: list[str]) -> Finding:
+    """Stacklets the admin stopped with `stack down`. Not an error: the
+    containers are exited on purpose, and `stack up` starts them again."""
+    return Finding(
+        level=WARN,
+        title=f"Stopped by stack down: {', '.join(stacklets)}",
+        detail="These stacklets stay stopped until the admin starts them.",
+        fix="stack up",
+    )
+
+
 def check_missing_secrets(stacklet: str, missing: list[str]) -> Finding | None:
     """A stacklet whose declared credentials were never provisioned.
 
@@ -497,24 +508,32 @@ def check_oidc(providers: list[str], clients: dict[str, bool],
 
 def diagnose(stacklets, expected_env, containers_for, container_env,
              *, missing_secrets=None, stale=(), stale_host_api=False,
-             migrations=None) -> list[Finding]:
+             migrations=None, stopped=frozenset()) -> list[Finding]:
     """Run every check across the given stacklets.
 
-    The collaborators are injected rather than imported so the whole walk
-    is testable with plain dicts - no Docker, no instance. Each is a
-    callable taking a stacklet id (or container name) and returning facts.
-    `expected_env` takes a *container* name and returns what compose would
-    give that service now; an empty answer means the question could not be
-    asked, and no drift is reported rather than a guess.
-    `missing_secrets` is optional so a caller that has no secret store to
-    consult still gets the container checks. `stale` names the running
-    stacklets started from code older than the code on disk, with
-    containers or without, which only a caller with a git checkout can
-    work out. `stale_host_api` says core is stale because of its host
-    API, which is then the one named. `migrations`, when given, takes a stacklet
-    id and returns the `check_migrations` arguments after the id.
+    The collaborators are injected, not imported. The whole walk is then
+    testable with plain dicts: no Docker, no instance. Each collaborator
+    is a callable that takes a stacklet id or a container name and
+    returns facts.
 
-"""
+    `expected_env` takes a *container* name and returns what compose
+    would give that service now. An empty answer means the question could
+    not be asked. Doctor then reports no drift, not a guess.
+
+    `missing_secrets` is optional. A caller with no secret store still
+    gets the container checks.
+
+    `stale` names the running stacklets started from code older than the
+    code on disk. Only a caller with a git checkout can work that out.
+    `stale_host_api` says core is stale because of its host API, which is
+    then the one named.
+
+    `stopped` names the stacklets `stack down` stopped. Their exited
+    containers are no finding.
+
+    `migrations`, when given, takes a stacklet id. It returns the
+    `check_migrations` arguments after the id.
+    """
     findings: list[Finding] = []
     for stacklet in stacklets:
         # Before the containers: a stacklet without any is stale too.
@@ -541,7 +560,8 @@ def diagnose(stacklets, expected_env, containers_for, container_env,
         for container in containers:
             name = container["name"]
             if container["state"] != "running":
-                found = check_exited(stacklet, name, container["exit_code"], container["since"])
+                found = (None if stacklet in stopped else
+                         check_exited(stacklet, name, container["exit_code"], container["since"]))
                 if found:
                     findings.append(found)
                 # A stopped container's environment says nothing useful.

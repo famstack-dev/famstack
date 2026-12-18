@@ -1621,7 +1621,8 @@ Key things to know:
 
 ```bash
 ./stack up <stacklet>         # start (idempotent, regenerates .env)
-./stack down <stacklet>       # stop (data stays)
+./stack down <stacklet>       # stop (data stays); no name stops everything
+./stack up                    # start again what stack down stopped
 ./stack restart <stacklet>    # down + up
 ./stack destroy <stacklet>    # stop + delete data (asks for confirmation)
 ./stack uninstall             # destroy everything (use with care)
@@ -2098,7 +2099,7 @@ git diff --name-only v0.3.0-beta.3 v0.4.0-rc.1 -- stacklets/ | cut -d/ -f2 | sor
 Restart any of those you run. If the same command against `lib/` prints anything, the framework itself changed and everything wants a restart:
 
 ```bash
-./stack down all --yes && ./stack up all
+./stack down all --yes && ./stack up
 ```
 
 Nothing in the update touches your instance. `stack.toml`, `users.toml`, `.stack/`, `~/famstack-data/` and `~/famstack-extensions/` are all outside git's reach. Your config, secrets, data and your own stacklets come through a tag switch untouched.

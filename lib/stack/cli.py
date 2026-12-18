@@ -51,6 +51,8 @@ from .migrations import MigrationError
 from .secrets import SecretsUnreadable
 from . import runs
 from . import run_log
+from . import stopped
+from .stopped.down import handle_down
 from .removal import handle_destroy, handle_uninstall
 from .prompt import ORANGE, TEAL, GREEN, RED, DIM, BOLD, RESET
 from .devices import cli as devices_cli
@@ -590,6 +592,7 @@ class CLI:
         result = self._start(stacklet_id, answers)
         if "error" in result or "cancelled" in result:
             return result
+        stopped.remove(self.stack.instance_dir, [stacklet_id])
         result = self._migrate(stacklet_id, result)
         if "migrations" in result:
             self._say_bots_wait(still=True)
@@ -921,6 +924,7 @@ class CLI:
             else:
                 started.append(sid)
                 results[sid] = result
+                stopped.remove(self.stack.instance_dir, [sid])
 
         migrated = False
         for sid in started:
@@ -1453,6 +1457,16 @@ def _up_reporting_events(stck, args) -> tuple[dict, int]:
     return result, code
 
 
+def _listed_to_start(stck, cli) -> list[str]:
+    """The ids `stack down` stopped that still name a stacklet: what a
+    bare `stack up` starts (`stack.stopped`)."""
+    listed = stopped.read(stck.instance_dir)
+    known = cli._known(listed)
+    # An id that names no stacklet any more would stay on the list forever.
+    stopped.remove(stck.instance_dir, [sid for sid in listed if sid not in known])
+    return known
+
+
 def _up(stck, args) -> tuple[dict, int]:
     """Bring up what `args` names and tell the terminal: (result, exit code)."""
     cli = CLI(stck)
@@ -1469,6 +1483,12 @@ def _up(stck, args) -> tuple[dict, int]:
         print_error({"error": problem})
         return {"error": problem}, 1
 
+    if not args.stacklet:
+        listed = _listed_to_start(stck, cli)
+        if not listed:
+            print(f"  {DIM}Nothing to start. Name stacklets or run stack up all.{RESET}")
+            return {"ok": True, "started": [], "errors": []}, 0
+        args.stacklet = listed
     ids = _many_ids(args)
     everything = not ids and args.stacklet == "all"
     targets = (cli.installed() if everything
@@ -1756,65 +1776,6 @@ def _many_ids(args):
     return ids
 
 
-def handle_down(stck, args):
-    cli = CLI(stck)
-    ids = _many_ids(args)
-    # One run at a time, the core refresh at the end included (`stack.runs`).
-    # `all` also holds the stacklets it does not stop, without a run of
-    # them (`runs.reserve`), so it is refused while a run outside the queue
-    # (a preparation) goes on and leaves their last runs as they were.
-    if ids or args.stacklet != "all":
-        with cli.holding(ids or [args.stacklet]):
-            _down_in_its_run(stck, cli, args, ids)
-        return
-    running = restart_cli.confirm_down_all(stck, args.yes)
-    resting = [st["id"] for st in stck.discover() if st["id"] not in running]
-    with runs.reserve(stck.instance_dir, resting), cli.holding([]):
-        _down_in_its_run(stck, cli, args, ids)
-
-
-def _down_in_its_run(stck, cli, args, ids) -> None:
-    """`handle_down` once its run holds its locks."""
-    if ids:
-        result = cli.down_many(ids)
-        if not result.get("ok"):
-            print_error({"error": result.get("error") or "Some stacklets failed to stop",
-                         "problems": [e["stacklet"] for e in result.get("errors", [])]})
-            sys.exit(1)
-        for sid in result["stopped"]:
-            print(f"  {GREEN}✓{RESET} {sid}: stopped")
-        if "core" not in ids:
-            _refresh_core(stck, ids[0])
-        return
-
-    if args.stacklet == "all":
-        result = cli.down("all")
-        stopped = result.get("stopped", [])
-        if not result.get("ok"):
-            print_error({"error": "Some stacklets failed to stop",
-                         "problems": [f"{e['stacklet']}" for e in result.get("errors", [])]})
-            sys.exit(1)
-        if not stopped:
-            print(f"  {DIM}Nothing was running.{RESET}")
-            return
-        for sid in stopped:
-            print(f"  {GREEN}✓{RESET} {sid}: stopped")
-        return
-
-    stacklet = stck._find_stacklet(args.stacklet)
-    name = stacklet.get("name", args.stacklet) if stacklet else args.stacklet
-
-    result = cli.down(args.stacklet)
-    if result.get("ok"):
-        print(f"  {GREEN}✓{RESET} {args.stacklet}: stopped")
-        if args.stacklet != "messages":
-            _notify(stck, _server_room_lines(stck)["stopped"].format(name=name))
-        _refresh_core(stck, args.stacklet)
-    else:
-        print_error(result)
-        sys.exit(1)
-
-
 def handle_status(stck, args):
     preferred = stck._cfg("core", "runtime", "orbstack")
     docker.init_runtime(preferred)
@@ -1899,6 +1860,7 @@ def handle_doctor(stck, args):
         return ([(m.key, m.summary) for m in status.pending], status.failed, status.newer)
 
     listing = stck.list()
+    taken_down = [sid for sid in stopped.read(stck.instance_dir) if sid in stacklets]
     findings = doctor.diagnose(
         stacklets,
         lambda container: expected.get(container, {}),
@@ -1908,7 +1870,10 @@ def handle_doctor(stck, args):
         stale=listing.get("stale", []),
         stale_host_api=listing.get("host_api_stale", False),
         migrations=migrations,
+        stopped=frozenset(taken_down),
     )
+    if taken_down:
+        findings.append(doctor.check_stopped(taken_down))
 
     findings += doctor.check_oidc(
         [s["id"] for s in discovered if "oidc_provider" in s["manifest"]],
@@ -3411,15 +3376,17 @@ def _main():
     sub.add_parser("version")
 
     p = sub.add_parser("up")
-    p.add_argument("stacklet", nargs="+",
-                   help="Stacklets to start, space or comma separated, or 'all'")
+    p.add_argument("stacklet", nargs="*",
+                   help="Stacklets to start, space or comma separated, or 'all'; "
+                        "none starts what `stack down` stopped")
     p.add_argument("--no-voice", action="store_true",
                    help="(ai) start without the voice container (TTS + Whisper); sets STACK_AI_NO_VOICE=1")
     _answer_flags(p)
     p.add_argument("--events", action="store_true",
                    help="Report each step as a line of JSON on stdout, then the result")
     p = sub.add_parser("down")
-    p.add_argument("stacklet", nargs="+", help="Stacklets to stop, space or comma separated, or 'all'")
+    p.add_argument("stacklet", nargs="*",
+                   help="Stacklets to stop, space or comma separated, or 'all' (the default)")
     p.add_argument("--yes", action="store_true")
     p = sub.add_parser("destroy")
     p.add_argument("stacklet", nargs="+", help="Stacklets to destroy, space or comma separated")

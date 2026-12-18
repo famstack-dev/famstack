@@ -742,6 +742,7 @@ the rendered `.env`.
 |---|---|
 | `secrets.toml` | Auto-generated credentials (passwords, API tokens). |
 | `*.setup-done` | Marker files. They gate the once-only hooks (`on_install`, `on_install_success`). |
+| `stopped.json` | The ids `stack down` stopped. A bare `stack up` starts them and deletes the list. `up <id>`, `up all`, `restart` and `destroy` take their ids off it. `stack doctor` reads an exited container of a listed stacklet as stopped on purpose, not as a crash. |
 | `*.up` | A stacklet without containers that is up, and the commit it started from. See [States](stack-reference.md#states). |
 | `snapshot-pending/<id>/MANIFEST.json` | The record of a restart whose snapshot failed. It says what the stacklet ran before the stop. While it is there, `stack up <id>` refuses the stacklet. A whole snapshot, `stack restart <id>` without `--with-snapshot`, `stack destroy <id>` or `stack rollback` deletes it. See [What is in `.snapshots/`?](#what-is-in-snapshots) |
 

@@ -43,10 +43,10 @@ class Ran:
 class Checkout:
     """A checkout and an instance whose three stacklets all run."""
 
-    def __init__(self, root: Path, docker):
+    def __init__(self, root: Path, docker, stacklets=STACKLETS):
         self.root, self.docker = root / "checkout", docker
         self.instance, self.data = root / "instance", root / "data"
-        for sid in STACKLETS:
+        for sid in stacklets:
             folder = self.root / "stacklets" / sid
             folder.mkdir(parents=True)
             (folder / "stacklet.toml").write_text(f'id = "{sid}"\nname = "{sid}"\n')
@@ -55,7 +55,7 @@ class Checkout:
                 f"    container_name: stack-{sid}\n")
             (self.data / sid).mkdir(parents=True)
         (self.instance / ".stack").mkdir(parents=True)
-        for sid in STACKLETS:
+        for sid in stacklets:
             (self.instance / ".stack" / f"{sid}.setup-done").touch()
         (self.instance / "stack.toml").write_text(
             f'[core]\nname = "stack"\ndomain = ""\nhost = "127.0.0.1"\n'
