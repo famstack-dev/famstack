@@ -103,24 +103,31 @@ def view(listing: dict | None, *, jobs: Sequence[dict], now: datetime, language:
          who: Who, family: dict | None, current: str, device: str = "",
          placeholder_key: bool = False, passwords: dict[str, str] | None = None,
          guide: str = "") -> dict:
-    """What the pills show to `who` (`devices.Who`) for `stack list
-    --json`'s answer (`listing`, None when the host API did not answer)
-    and the jobs' snapshots (`jobs`), at `now` (aware). `family` is what
-    `stack family` shows, for the sign-in of `who.person_of(family)`;
-    `current` the setup's current step (`setup_page.current_step`: a
-    step, "ready", or "" when unknown); `device` the device that looks,
-    for the apps; `placeholder_key` says the AI's key is still `local`,
-    which its service card names on the Mac. `passwords` holds the
-    admin's stored password by id, given on the Mac only; the service
-    cards show it there. `guide` is the sign-in guide's address: the
-    service cards on a device paired as a person show that person's
-    username and "Your sign-in" to it, never a password.
+    """What the pills show to `who` (`devices.Who`), at `now` (aware).
 
-    Returns the shell's fields (`state`, `title`, `src`, ...), `pills`
-    (each `id`, `name`, `status`, `status_word`), `left` (`text`, `href`,
-    and `step`, `ai` or `more`; None when nothing is left), and the markup:
-    `nav_html` (the pills and the link) and `cards_html` (a service card
-    per pill).
+    `listing` is the answer of `stack list --json`, None when the host API
+    did not answer. `jobs` are the snapshots of the running jobs.
+
+    `family` is what `stack family` shows, for the sign-in of
+    `who.person_of(family)`.
+
+    `current` is the setup's current step (`setup_page.current_step`).
+    It is a step, "ready", or "" when unknown. `device` is the device that looks,
+    for the apps.
+
+    `placeholder_key` says the AI's key is still `local`,
+    which its service card names on the Mac. `passwords` holds the admin's
+    stored password by id, given on the Mac only. The service cards show it
+    there. `guide` is the sign-in guide's address. A device paired as a
+    person gets that person's username and a "Your sign-in" link to the
+    guide in its service cards, never a password.
+
+    Returns the shell's fields (`state`, `title`, `src`, ...) and `pills`
+    (each `id`, `name`, `status`, `status_word`). `doors` maps a service id
+    to the link its Open button follows, for running services only. `left`
+    holds `text`, `href` and a `step` of `ai` or `more`. It is None when
+    nothing is left. The markup is `nav_html` (the pills and the link) and
+    `cards_html` (a service card per pill).
 
         view(None, jobs=[], now=now, language="en", base="/dashboard",
              who=MAC, family=None, current="")["state"]    # "error"
@@ -150,6 +157,8 @@ def view(listing: dict | None, *, jobs: Sequence[dict], now: datetime, language:
         "state": state, "language": language, "title": w["title"], "empty": w["empty"],
         "error": w["error"], "retry": w["retry"], "src": f"{base}/api/stack", "retry_href": base,
         "pills": pills, "left": left,
+        # Where each running service opens, for the welcome's doors.
+        "doors": {c["id"]: c["open"] for c in cards if c["open"]},
         "nav_html": _nav_html(pills, left, w, here=here),
         "cards_html": "".join(service_card.html(c) for c in cards if c["status"]),
         "starting": service_card.words(language)["status"]["starting"],

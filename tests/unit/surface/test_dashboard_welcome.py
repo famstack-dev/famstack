@@ -2,17 +2,17 @@
 
 Whoever set the stack up opens the dashboard and is greeted as a
 household: "Welcome home, Simpsons." The name is the family's
-(`[core] stack_owner`), which the tools server reads through the host
-API's `family` on every page, so a name set a moment ago is on the next
-page without a restart. English addresses a family by its plural, German
-as "Familie Simpson". Below the greeting, one sentence on what the Mac
-now is, and three lines on how the stack works.
+(`[core] stack_owner`). The tools server reads it through the host API's
+`family` on every page. A name set a moment ago is on the next page
+without a restart. English addresses a family by its plural, German as
+"Familie Simpson". Below the greeting are one sentence on what the Mac
+now is and a door to each running service.
 
 Driven through the tools server's FastAPI app and its access rule, as a
 phone on the home network opens the page (the Browser DSL). The host API
 is the stand-in, at its edge: `stack.live.client.call` answers `family`
 as `stack family --json` would. The page reads complete without
-JavaScript, so its text is read as served.
+JavaScript. Its text is read as served.
 """
 
 from __future__ import annotations
@@ -74,18 +74,13 @@ def test_without_a_name_the_welcome_has_no_hole_in_it(opens, language, greeting)
     assert opens("", language).texts("greeting") == [greeting]
 
 
-def test_the_welcome_says_what_the_mac_is_and_how_the_stack_works(opens):
+def test_the_welcome_says_what_the_mac_is(opens):
     page = opens("Simpson")
 
     assert page.texts("lede") == [
         "The Mac at home is your family's own server: the chat runs on it, and what you "
         "add next (photos, letters, memories) stays in this house too."]
-    assert page.texts("how-title") == ["Talk in the chat", "Hand things over", "Find it here"]
-
-
-def test_in_german_the_how_lines_are_german_too(opens):
-    assert opens("Simpson", "de").texts("how-title") == ["Im Chat schreiben", "An famstack schicken",
-                                                         "Hier wiederfinden"]
+    assert page.texts("how-title") == []
 
 
 def test_a_name_set_a_moment_ago_is_on_the_next_page(opens):

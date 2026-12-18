@@ -73,16 +73,9 @@ _PAGE_WORDS = {
            "lede_before_chat": "This Mac is now your family's own server. Start the chat below; "
                                "it and what you add next (photos, letters, memories) stay in this "
                                "house.",
-           "how_label": "How it works",
-           # The chat item's text off the Mac's address, by the same rule as `lede_home`.
-           "how_home": {"chat": "Everyone gets the Element app. Every message goes to the Mac at home "
-                                "and nowhere else."},
-           "how": (("chat", "Talk in the chat",
-                    "Everyone gets the Element app. Every message goes to this Mac and nowhere else."),
-                   ("inbox", "Hand things over",
-                    "A letter to the Documents room, a voice note to Memories. It is filed for you."),
-                   ("home", "Find it here",
-                    "This page shows what came in, what is due and what the family wants to keep."))},
+           "doors_label": "Open",
+           "doors": {"memory": "Family memory", "messages": "Chat", "photos": "Photos",
+                     "docs": "Documents"}},
     "de": {"title": "Übersicht", "welcome": "Willkommen zu Hause.",
            "welcome_named": "Willkommen zu Hause, {name}",
            "lede": "Dieser Mac ist jetzt euer Familienserver. Der Chat läuft hier, und alles, was ihr als Nächstes "
@@ -91,41 +84,43 @@ _PAGE_WORDS = {
                         "Nächstes hinzufügt (Fotos, Briefe, Erinnerungen), bleibt bei euch zu Hause.",
            "lede_before_chat": "Dieser Mac ist jetzt euer Familienserver. Starte unten den Chat. Der Chat und alles, "
                                "was ihr danach hinzufügt (Fotos, Briefe, Erinnerungen), bleiben bei euch zu Hause.",
-           "how_label": "So funktioniert es",
-           "how_home": {"chat": "Alle bekommen die Element-App. Jede Nachricht geht nur an den Mac zu Hause."},
-           "how": (("chat", "Im Chat schreiben",
-                    "Alle bekommen die Element-App. Jede Nachricht geht nur an diesen Mac."),
-                   ("inbox", "An famstack schicken",
-                    "Ein Brief in den Raum für Dokumente, eine Sprachnachricht in den Raum für Erinnerungen: "
-                    "famstack legt alles für euch ab."),
-                   ("home", "Hier wiederfinden",
-                    "Diese Seite zeigt, was neu ist, was ansteht und was eure Familie behalten will."))},
+           "doors_label": "Öffnen",
+           "doors": {"memory": "Familiengedächtnis", "messages": "Chat", "photos": "Fotos",
+                     "docs": "Dokumente"}},
 }
 
-# The three "how it works" icons, drawn like the prototype's (stroke, 24 px grid).
+# The doors' icons, drawn like the prototype's (stroke, 24 px grid).
 _ICONS = {
-    "chat": '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
-    "inbox": '<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/>',
-    "home": '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" '
-            'height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/>'
-            '<rect x="3" y="15" width="7.5" height="6" rx="2"/>',
+    "messages": '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+    "docs": '<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/>',
+    "memory": '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" '
+              'height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/>'
+              '<rect x="3" y="15" width="7.5" height="6" rx="2"/>',
+    "photos": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/>'
+              '<path d="M3 17l5-4 4 3 3-2 6 4"/>',
 }
+# The order of the doors: the memory first.
+_DOOR_ORDER = ("memory", "messages", "photos", "docs")
 
 
 # ── The page ──────────────────────────────────────────────────────────────
 
 def page(widgets: list[str], *, base: str, language: str, who: Who, looking: Looking,
-         family: dict | None = None, chat_runs: bool = True) -> bytes:
-    """The dashboard: the family as pills, its welcome, and `widgets` (each a
-    shell's HTML) in its slots, for `who` (`devices.Who`). `family` is what
-    `stack family` shows, None when the host API did not answer. Only the
-    Mac's address (`who.here`) gets the first run and the hint to pick
-    one's name (`family_view.device_data`). `looking` is what
-    `devices.looking` makes of `who`: the top bar's name on the right (the
-    paired device's person, "Homer Simpson", or a shared device's name,
-    "Living room"), the links beside it ("Your devices" and "Add a
-    device" on a person's paired device), and the name the welcome greets
-    ("Welcome home, Homer.").
+         family: dict | None = None, chat_runs: bool = True,
+         doors: dict[str, str] | None = None) -> bytes:
+    """The dashboard for `who` (`devices.Who`): the family as pills, its
+    welcome, and `widgets` (each a shell's HTML) in its slots.
+
+    `doors` maps a service id to its link, for running services only.
+    `family` is what `stack family` shows, None when the host API did not
+    answer. Only the Mac's address (`who.here`) gets the first run and the
+    hint to pick one's name (`family_view.device_data`).
+
+    `looking` is what `devices.looking` makes of `who`. It holds the top
+    bar's name on the right: the paired device's person ("Homer Simpson") or a shared
+    device's name ("Living room"). It holds the links beside it ("Your
+    devices" and "Add a device" on a person's paired device). It holds the
+    name the welcome greets ("Welcome home, Homer.").
 
     While the family is known to be empty the same page on the Mac's
     address is the first run: `first-run.js` sets the family up over it,
@@ -145,7 +140,7 @@ def page(widgets: list[str], *, base: str, language: str, who: Who, looking: Loo
         first_run_head=_first_run_head(base) if first_run else "",
         pills=family_view.pills(family, language, picker=device is None),
         welcome=welcome((family or {}).get("name", ""), language, chat_runs=chat_runs,
-                        person=looking.greeting, here=who.here)
+                        person=looking.greeting, here=who.here, doors=doors or {})
                 + (_noscript(language) if first_run else ""),
         page_data=family_view.page_data(language, base, device),
         widgets="\n".join(widgets)).encode()
@@ -189,27 +184,30 @@ def _noscript(language: str) -> str:
 
 
 def welcome(owner: str, language: str, *, chat_runs: bool = True, person: str = "",
-            here: bool = True) -> str:
-    """The greeting (`greeting`: `person` when the device is theirs, else
-    the household `owner`), what the Mac now is, and how the stack works.
-    Off the Mac's address (`here` False) the Mac is "the Mac at home", in
-    the lede and the chat's how item, because the reader holds another
-    device. Before the
-    chat runs, the sentence on what the Mac is does not say it does; it
-    carries the one for after, which the setup widget puts in when the chat
-    comes up, so the page needs no reload."""
+            here: bool = True, doors: dict[str, str] | None = None) -> str:
+    """The welcome: the greeting, the lede and the doors.
+
+    `doors` maps a service id to its link, one door for each.
+
+    The greeting names `person` when the device is theirs, else the
+    household `owner`. Off the Mac's address (`here` False) the lede calls
+    the Mac "the Mac at home", because the reader holds another device.
+    Before the chat runs, the sentence on what the Mac is does not say it
+    does. It carries the one for after. The setup widget puts that one in
+    when the chat comes up. The page needs no reload."""
     words = _PAGE_WORDS["de" if language == "de" else "en"]
-    how = "".join(
-        f'<li><span class="how-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" '
-        f'height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
-        f'stroke-linejoin="round">{_ICONS[icon]}</svg></span><div><b class="how-title">{_e(title)}</b>'
-        f'<span>{_e(text if here else words["how_home"].get(icon, text))}</span></div></li>'
-        for icon, title, text in words["how"])
+    shown = [d for d in _DOOR_ORDER if (doors or {}).get(d)]
+    open_doors = "".join(
+        f'<li><a class="door" href="{_e(doors[d])}"><span class="door-icon" aria-hidden="true">'
+        f'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" '
+        f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{_ICONS[d]}</svg></span>'
+        f'<b class="door-title">{_e(words["doors"][d])}</b></a></li>' for d in shown)
     lede = words["lede" if here else "lede_home"]
     later = "" if chat_runs else f' data-once-chat-runs="{_e(lede)}"'
     return (f'<h1 class="greeting">{greeting(owner, language, person=person)}</h1>'
             f'<p class="lede"{later}>{_e(lede if chat_runs else words["lede_before_chat"])}</p>'
-            f'<ol class="how" aria-label="{_e(words["how_label"])}">{how}</ol>')
+            + (f'<ul class="doors" aria-label="{_e(words["doors_label"])}">{open_doors}</ul>'
+               if shown else ""))
 
 
 def greeting(owner: str, language: str, *, person: str = "") -> str:

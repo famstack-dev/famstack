@@ -14,6 +14,7 @@ pages:
 
 | Path | Page | Who can open it |
 |---|---|---|
+| `/` | A redirect to `/dashboard` for a browser. Other callers get the API discovery. | The home network and the Mac |
 | `/card/<card_id>` | One card, read only | Every paired device |
 | `/memory` and `/memory/*` | The memory's pages, read only | Every paired device |
 | `/dashboard` | The dashboard | The home network, for reading. The first run is on the Mac's address only. |
@@ -136,6 +137,9 @@ cards API's `/history`.
 `family` on every request. Thus a change shows on the next page, without a restart of core. The page greets the
 household. Its script labels each pill as the person that the device remembers would say it, and greets that person by
 time of day.
+
+Below the welcome, one door opens each running service: the family memory (`/memory`) first, then Chat, Photos and
+Documents.
 
 Each pill is a link to the person's profile, `/dashboard/person/<id>`. A click opens a short panel of the profile
 under the pills instead. The panel is read-only: the name, the relation and the memory link; the person's devices;
