@@ -75,7 +75,7 @@ from . import host, pages
 from .store import DEVICES_FILE_IN_CONTAINER
 from .who import MAC, NOBODY
 
-__all__ = ["COOKIE", "FORM_PATH", "TRIES", "Tries", "door"]
+__all__ = ["COOKIE", "FORM_PATH", "TRIES", "Tries", "door", "names_this_mac"]
 
 # Where the key's page posts a pasted key. Outside `/dashboard`, whose
 # writes take JSON only: an HTML form sends its fields urlencoded.
@@ -261,6 +261,21 @@ def _to_the_macs_host(request: Request) -> Response:
     if request.url.query:
         target += f"?{request.url.query}"
     return RedirectResponse(target, status_code=307)
+
+
+# The names a browser on the Mac reaches the stack by.
+_THIS_MAC = (MAC_HOST, "localhost", "::1")
+
+
+def names_this_mac(request: Request) -> bool:
+    """Whether the Host header names the Mac itself (`localhost`,
+    `127.0.0.1`, `[::1]`), at any port. The caller sets the header. It
+    says where to send a browser, and it grants no right.
+
+        names_this_mac(<Host: localhost:42000>)        # True
+        names_this_mac(<Host: simpson.local:42000>)    # False
+    """
+    return _hostname(request) in _THIS_MAC
 
 
 def _port(request: Request) -> str:

@@ -56,6 +56,24 @@ def test_a_browser_at_the_root_goes_on_to_the_dashboard(phone):
     assert (page.status, page.location) == (302, "/dashboard")
 
 
+def test_an_unknown_browser_on_the_mac_goes_on_to_the_macs_dashboard(monkeypatch):
+    """Given a browser on the Mac that the home address does not know, when
+    it opens `localhost:42000`, then it goes on to the Mac's address, which
+    asks for the admin key. A phone that names the Mac's LAN address still
+    gets "This browser does not know you yet"."""
+    import server
+
+    monkeypatch.setattr(client, "call", lambda request, timeout: FAMILY
+                        if request == {"cmd": "family"} else {"error": "not stood in"})
+    html = "text/html,application/xhtml+xml"
+    on_the_mac = Browser(server.app, listener=PUBLIC_PORT, host="localhost:42000", paired=False)
+    elsewhere = Browser(server.app, listener=PUBLIC_PORT, host="192.168.1.20:42000", paired=False)
+
+    page = on_the_mac.opens("/", accept=html)
+    assert (page.status, page.location) == (302, "http://127.0.0.1:42002/dashboard")
+    assert elsewhere.opens("/", accept=html).status == 401
+
+
 def test_a_caller_without_html_gets_the_api_discovery(phone):
     page = phone([]).opens("/", accept="application/json")
 

@@ -82,6 +82,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 import browser_checks
+import discovery
 import family_view
 from access import CARDS_PORT, DASHBOARD_PREFIX, PUBLIC_PORT, WIKI_PORT, mac_only
 from stack import clock
@@ -397,7 +398,20 @@ async def _add_device(person: str, name: str) -> tuple[Device, str] | None:
 async def _refusal(request: Request) -> Response:
     """What a browser without a device gets: "famstack is being set up"
     while the family is empty, else "This browser does not know you
-    yet"; as JSON with the same words for a page's script."""
+    yet"; as JSON with the same words for a page's script.
+
+    A browser on the Mac that opens the root by the Mac's own name
+    (`localhost:42000`) goes on to the Mac's dashboard instead, which asks
+    for the admin key as always.
+
+        GET localhost:42000/        # 302 to http://127.0.0.1:42002/dashboard
+        GET simpson.local:42000/    # 401, "This browser does not know you yet"
+    """
+    # The Host header is the caller's to set. A false one only sends its
+    # sender to the Mac's address, which grants nothing without the key.
+    if (request.url.path == "/" and admin_key.names_this_mac(request)
+            and discovery.is_browser(request.headers.get("accept", ""))):
+        return RedirectResponse(f"http://{pages.MAC_ADDRESS}{DASHBOARD_PREFIX}", status_code=302)
     family = await host.family()
     language = host.language_of(request)
     w = pages.words(language)

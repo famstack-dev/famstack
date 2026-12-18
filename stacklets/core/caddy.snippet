@@ -1,8 +1,8 @@
 # stacklets/core/caddy.snippet
 #
-# core owns its home — the bare {$STACK_DOMAIN} — and serves the
-# persistent-link resolver under /go/. A dashboard / welcome page can take
-# over `/` later; for now home just answers a friendly placeholder.
+# core owns its home, the bare {$STACK_DOMAIN}, and serves the
+# persistent-link resolver under /go/. The root and every other path go on
+# to the dashboard, so the family's address opens famstack's start page.
 #
 # Only /go/*, the card pages (/card, /card/*), the memory's pages
 # (/memory, /memory/*) and the dashboard
@@ -37,6 +37,6 @@
         reverse_proxy stack-core-tools:8001
     }
     handle {
-        respond "famstack — home server" 200
+        redir /dashboard 302
     }
 }
