@@ -16,6 +16,7 @@ from stack.doctor import (
     check_missing_secrets,
     check_release,
     check_stale_code,
+    check_stopped,
     diagnose,
     env_drift,
     summarise,
@@ -537,3 +538,31 @@ class TestTheMacStaysAwake:
 
     def test_without_pmset_there_is_nothing_to_say(self):
         assert check_sleep("") is None
+
+
+# ── stacklets stopped by `stack down` ────────────────────────────────────
+
+class TestStoppedByDown:
+    """`stack down` leaves exited containers (143 or 137). Those are the
+    admin's doing, not crashes."""
+
+    @staticmethod
+    def _exited(_stacklet):
+        return [{"name": "stack-photos-server", "state": "exited",
+                 "exit_code": 143, "since": "2 minutes ago"}]
+
+    def test_a_stacklet_on_the_list_reports_no_error(self):
+        found = diagnose(["photos"], lambda c: {}, self._exited, lambda n: {},
+                         stopped=frozenset({"photos"}))
+        assert not any(f.is_error for f in found)
+
+    def test_a_stacklet_not_on_the_list_keeps_its_error(self):
+        found = diagnose(["photos"], lambda c: {}, self._exited, lambda n: {},
+                         stopped=frozenset({"docs"}))
+        assert [f.title for f in found] == ["stack-photos-server exited (143)"]
+
+    def test_the_summary_line_names_the_stacklets_and_stack_up(self):
+        finding = check_stopped(["photos", "docs"])
+        assert finding.is_error is False
+        assert "photos, docs" in finding.title
+        assert finding.fix == "stack up"

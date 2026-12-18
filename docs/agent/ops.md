@@ -7,6 +7,7 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 1. `stack.toml` (per-host config) and each stacklet's `stacklet.toml` render `.env` on every `stack up`. `.env` is derived.
 2. A stacklet lives in `stacklets/<id>/`, or in `~/famstack-extensions/<id>/` when it does not ship with famstack. Its persistent data lives in `~/famstack-data/<id>/`. The one exception is `~/famstack-data/.snapshots/`, which holds the snapshots and the state a rollback replaced.
 3. State is derived, not stored. There is no list of enabled stacklets. A stacklet with containers is running when its containers exist. It is available when neither containers nor a data directory exist. A stacklet without containers is running while `.stack/<id>.up` exists (`stack up` writes it, `stack down` deletes it).
+4. One stored fact is an admin's action: `.stack/stopped.json` lists the ids `stack down` stopped. A bare `stack up` starts them again. It does not say what is set up or running.
 
 ## Hardware preconditions
 
@@ -21,9 +22,9 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 | Command | Idempotent | Destructive | What it does |
 |---|---|---|---|
 | `./stack` / `install --family <file> --yes` | yes | no | The installer, and the installer without questions. |
-| `./stack up <id>...` | yes | no | Starts containers, renders `.env`, runs hooks. |
+| `./stack up <id>...` / `up` | yes | no | Starts containers, renders `.env`, runs hooks. A bare `up` starts the stacklets `stack down` stopped, and nothing else. With none stopped it says `Nothing to start` and exits 0. |
 | `./stack configure <id>` | yes | no | Asks or answers a stacklet's setup questions. Installs nothing. `--json` prints the next form or `{"ready": true}`. |
-| `./stack down <id>...` / `down all` | yes | no | Stops containers. Data stays. Give several ids with spaces or commas. `down all` stops every running stacklet in reverse dependency order. |
+| `./stack down <id>...` / `down all` / `down` | yes | no | Stops containers. Data stays. Give several ids with spaces or commas. `down all` stops every running stacklet in reverse dependency order. A bare `down` is `down all`. It adds each stacklet it stops to `.stack/stopped.json`. |
 | `./stack restart [<id>...]` | yes | no | `down` and `up`. Takes several ids as `down` does. |
 | `./stack destroy <id>...` | yes | **YES** | Removes containers, `~/famstack-data/<id>/` and secrets. |
 | `./stack uninstall` | yes | **YES, EVERYTHING** | Tears down every stacklet and removes the config. |

@@ -69,6 +69,7 @@ units = [
     "snapshot",
     "stack",
     "stacklet_code",
+    "stopped",
     "update_restart",
     "updater",
     "users",

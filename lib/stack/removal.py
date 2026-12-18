@@ -48,7 +48,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from . import docker, global_command, run_log, runs
+from . import docker, global_command, run_log, runs, stopped
 from .secrets import SecretsUnreadable
 from .prompt import DIM, GREEN, ORANGE, RED, RESET, TEAL
 from .snapshot import pending
@@ -121,6 +121,7 @@ def _destroy_one(stck, args):
         # A destroyed stacklet starts again as a new install, so it waits
         # for no snapshot of what it ran before.
         pending.clear(stck.instance_dir, [args.stacklet])
+        stopped.remove(stck.instance_dir, [args.stacklet])
         print(f"  {GREEN}✓{RESET} {name} destroyed")
         if args.stacklet != "messages":
             _notify(stck, _server_room_lines(stck)["uninstalled"].format(name=name))
