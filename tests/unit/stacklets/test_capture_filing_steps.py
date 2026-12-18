@@ -222,7 +222,9 @@ THE_FAMILY = ["Homer", "Marge", "Bart", "Lisa"]
 @pytest.mark.parametrize(("filed_with", "words", "answered", "persons"), [
     (["Homer"], "Marge was there too", ["Marge"], ["homer", "marge"]),
     (THE_FAMILY, "only me", {"remove": ["Marge", "Bart", "Lisa"]}, ["homer"]),
-    (THE_FAMILY, "Marge and Bart were there", {"remove": ["Homer", "Lisa"]}, ["marge", "bart"]),
+    (THE_FAMILY, "only Marge and Bart were there", {"remove": ["Homer", "Lisa"]}, ["marge", "bart"]),
+    (THE_FAMILY, "Marge and Bart were there", {"remove": ["Homer", "Lisa"]},
+     ["homer", "marge", "bart", "lisa"]),
     (THE_FAMILY, "it was 13 euros, not 30", {"remove": ["Marge"]}, ["homer", "marge", "bart", "lisa"]),
 ])
 async def test_a_correction_says_who_was_there_and_only_then_the_people_change(
@@ -232,8 +234,9 @@ async def test_a_correction_says_who_was_there_and_only_then_the_people_change(
     whole list answered ("Marge" for "Marge was there too") only adds, so
     nobody is lost by the model leaving them out. When he corrects a fact
     and names nobody, the people stay as they were, whatever the model
-    answers. The model often puts the whole family on a card, and a
-    correction is how it is set right."""
+    answers. A person goes only when the correction names them, or says
+    "only" for the people it names. The model often puts the whole family
+    on a card, and a correction is how it is set right."""
     first = {"title": "Texxon", "summary": "", "facts": [], "action_items": [],
              "persons": filed_with, "clean": "Fuel at Texxon, 30 euros."}
     model = ModelAnswers(first)

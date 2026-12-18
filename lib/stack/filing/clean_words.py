@@ -23,10 +23,15 @@ card is written, because a tidy text without the "200" of "budget max
 A clean version that fails the check is not written. The card then
 shows the words alone, and the log names what was lost.
 
-A note with corrections or edits is rebuilt from its events, in the card
-conversation (`stack.filing.correction.conversation`). The rebuilt text
-gets a shorter form of the same rule (`kept_rebuilt`). Every number and
+A note with corrections is corrected in three steps
+(`stack.filing.correction.split`). A rewritten text gets a shorter form
+of the same rule (`kept_rebuilt`). Every number and
 name of the words is in it, unless a correction or an edit replaced it.
+
+Every rewrite of a card's text is checked against the text it started
+from (`rewrite_problems`). A summary is a text too. The new values must
+be in the rewrite. It must lose and add no value that the corrections do
+not name.
 A rebuild is not refused for its wording (ADR-018 §7).
 
     >>> kept("ok budget max 200, ask Homer", "Budget: at most 200. Ask Homer.")
@@ -37,8 +42,8 @@ A rebuild is not refused for its wording (ADR-018 §7).
     ...      corrections="Marge: budget is 250 now")
     ('Budget: at most 250. Ask Homer.', '')
 
-A pasted text keeps the headings it had (`below_the_card` moves them to
-level 3 and lower, where no reader of the card takes them for its own). A
+A pasted text keeps the headings it had. `below_the_card` moves them to
+level 3 and lower, where no reader takes them for the card's own. A
 heading the text did not have is refused.
 
 The module holds pure functions and has no I/O.
@@ -49,7 +54,7 @@ from __future__ import annotations
 import re
 
 # How a note's words are tidied, as the prompts say it. The capture prompt
-# writes a note's first clean version, and the card conversation rebuilds it.
+# writes a note's first clean version, and a correction's rewrite keeps it.
 TIDY = (
     "Fix spelling, punctuation and capitalisation, write chat shorthand and "
     "abbreviations out, split run-on text into short paragraphs, and write a "
@@ -135,13 +140,14 @@ def starting_point(words: str, answered: str) -> str:
     return answered.strip() if answered.strip() and not why else words.strip()
 
 
-def kept_rebuilt(words: str, clean: str, *, events: str) -> tuple[str, str]:
+def kept_rebuilt(words: str, clean: str, *, events: str, shown: str = "") -> tuple[str, str]:
     """The rebuilt clean version to file for `words`, and why there is none.
 
     ``clean`` is the text that the rebuild answered. ``events`` is the
     text of the corrections and edits, one per line
-    (`stack.cards.events.text_of`). An empty text is refused, because the
-    conversation always asks for the whole text. A text that fails
+    (`stack.cards.events.text_of`). ``shown`` is the text that the
+    rewrite started from. An empty text is refused, because a rewrite
+    always answers the whole text. A text that fails
     `rebuild_problems` is refused too. Otherwise the result is as for
     `kept`.
 
@@ -157,13 +163,13 @@ def kept_rebuilt(words: str, clean: str, *, events: str) -> tuple[str, str]:
         return "", "is empty"
     if why := _structure_problem(words, clean, events):
         return "", why
-    found = rebuild_problems(words, clean, events=events)
+    found = rebuild_problems(words, clean, events=events, shown=shown)
     if found:
         return "", "; ".join(found)
     return ("", "") if same_words(words, clean) else (below_the_card(clean), "")
 
 
-def rebuild_problems(words: str, clean: str, *, events: str) -> list[str]:
+def rebuild_problems(words: str, clean: str, *, events: str, shown: str = "") -> list[str]:
     """What a rebuilt clean version lost of `words`, or added to them.
 
     The rule is the rule of the first filing (`problems`), without the
@@ -177,7 +183,10 @@ def rebuild_problems(words: str, clean: str, *, events: str) -> list[str]:
     Several events can change one value in turn. A value that an event
     gives is therefore not required, and one new value excuses every lost
     value of its kind. A number of the clean version that neither the
-    words nor the events hold is added.
+    words, the events nor the ``shown`` text hold is added. The shown
+    text is the text that a rewrite started from. Its values ("9 to 1"
+    for "nine to one") are no additions, because the card was filed or
+    accepted with them. It excuses no lost value.
     """
     gives_number = any(_has(clean, n) and not _has(words, n) for n in _numbers(events))
     gives_name = bool(_given_names(words, clean, events))
@@ -186,8 +195,60 @@ def rebuild_problems(words: str, clean: str, *, events: str) -> list[str]:
             *(n for n in dict.fromkeys(_names(words))
               if not gives_name and not _has(clean, n) and not _has(events, n))]
     added = [n for n in dict.fromkeys(_numbers(clean))
-             if not _has(words, n) and not _has(events, n)]
+             if not _has(words, n) and not _has(events, n) and not _has(shown, n)]
     return [*(f"lost {t}" for t in lost), *(f"added {n}" for n in added)]
+
+
+def rewrite_problems(before: str, after: str, *, facts, said: str) -> list[str]:
+    """What a correction's rewrite of the text `before` did wrong, as `after`.
+
+    ``facts`` are the fact changes the rewrite was asked for (old and new
+    value, `stack.filing.correction.extract.FactChange`). ``said`` is the
+    text of the corrections. Three things are wrong:
+
+    - **missed**: a number or name of a fact's new value is not in
+      `after`, or no number that the corrections give and `before` lacks
+      is. "lamps are 10 dollars, not 5" must give the 10, not the 9 of
+      "9 to 1" elsewhere in the text. One of the corrections' numbers is
+      enough, because several corrections can change one value in turn
+      ("250", then "300").
+    - **lost**: a number or name of `before` is not in `after`, and no
+      fact's old value and no correction holds it. A summary rewritten
+      to "48 euros." for "48, not 84" loses its date and account. A new
+      value that the corrections give and `after` holds excuses every
+      lost value of its kind, as in `rebuild_problems`. The reason is
+      that the model does not always name the facts it changes ("it was
+      actually on sunday" replaces the "Saturday").
+    - **added**: a number of `after` is in neither `before`, a
+      correction nor a fact's new value.
+
+    `before` is the text the rewrite started from. It holds the edits
+    that people made, because a value added by hand is the card's own.
+
+        >>> from types import SimpleNamespace as Fact
+        >>> rewrite_problems("Lamps are 5 dollars, 9 to 1.", "Lamps are 9 dollars, 9 to 1.",
+        ...                  facts=[Fact(old="5", new="10")], said="10 not 5")
+        ['missed 10']
+        >>> rewrite_problems("Swim on Monday at 4, lane 12.", "Swim on Tuesday.",
+        ...                  facts=[Fact(old="Monday", new="Tuesday")], said="it is tuesday")
+        ['lost 4', 'lost 12']
+    """
+    olds = " ".join(f.old or "" for f in facts)
+    news = " ".join(f.new or "" for f in facts)
+    given = [n for n in dict.fromkeys(_numbers(said)) if not _has(before, n)]
+    gives_number = any(_has(after, n) for n in given)
+    missed = [t for t in dict.fromkeys([*_numbers(news), *_capitalised(news),
+                                        *([] if gives_number else given)])
+              if not _has(after, t)]
+    gives_name = bool(_given_names(before, after, said))
+    lost = [*(n for n in dict.fromkeys(_numbers(before)) if not gives_number
+              and not _has(after, n) and not _has(olds, n) and not _has(said, n)),
+            *(n for n in dict.fromkeys(_names(before)) if not gives_name
+              and not _has(after, n) and not _has(olds, n) and not _has(said, n))]
+    added = [n for n in dict.fromkeys(_numbers(after))
+             if not _has(before, n) and not _has(said, n) and not _has(news, n)]
+    return [*(f"missed {t}" for t in missed), *(f"lost {t}" for t in lost),
+            *(f"added {n}" for n in added)]
 
 
 def below_the_card(clean: str) -> str:
@@ -302,6 +363,11 @@ def _names(text: str) -> list[str]:
         if len(word) > 1 and word[0].isupper() and not _opens_sentence(text, m.start()):
             names.append(word)
     return names
+
+
+def _capitalised(text: str) -> list[str]:
+    """Every capitalised word of `text`, also one that opens it ("Lisa")."""
+    return [m.group() for m in _WORD.finditer(text) if len(m.group()) > 1 and m.group()[0].isupper()]
 
 
 def _given_names(words: str, clean: str, corrections: str) -> list[str]:

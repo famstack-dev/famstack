@@ -66,7 +66,9 @@ from stack.filing.capture import Capture, Origin, Refile
 from stack.filing.file import Filing, file
 from stack.filing.group_note import Part, note_of
 from stack.filing.policy import Policy
-from stack.filing.refile import NoteRead, refile, refile_sources, refiling_of
+from stack.briefing import read_briefing
+from stack.cards.events import Correction
+from stack.filing.refile import NoteRead, Rebuild, refile, refile_sources, refiling_of
 from stack.memory import CuratorDown, File, Refused
 from stack.message_groups.links import first_url
 from stack.cards.sources import (
@@ -713,6 +715,7 @@ class CapturePipeline:
         added: "Sequence[Source]" = (),
         requested_by: str = "",
         todos: bool = True,
+        reread: bool = False,
     ) -> CaptureOutcome:
         """Classify a filed capture again, with a person's correction.
 
@@ -736,7 +739,9 @@ class CapturePipeline:
         ``capture_text``. None shows the card's topics, which the command line
         uses. ``todos`` asks the model for the new to-dos of a corrected note's
         list. The preview of the command line passes False, because nothing
-        merges them there.
+        merges them there. ``reread`` reads a note's photos again instead of
+        correcting its summary in place (`stack.filing.refile.refiling_of`).
+        The command line passes True, because it refiles under today's rules.
 
         A bookmark works as ``DocumentPipeline.reprocess`` does. The model reads
         the earlier summary again, with the replies as ``user_hint``. The page is
@@ -785,7 +790,8 @@ class CapturePipeline:
             return await self._reprocess_note(
                 note, meta=meta, sender_mxid=sender_mxid, chat=chat, added=[*added, reply],
                 initial_classification=initial_classification, write_in=write_in, read_in=read_in,
-                own_tags=own_tags, requested_by=requested_by or _localpart(sender_mxid), todos=todos)
+                own_tags=own_tags, requested_by=requested_by or _localpart(sender_mxid), todos=todos,
+                reread=reread)
         caption = caption or _caption_from(raw)
         replies = _with_reply(_replies_from(raw), sender_mxid, reply_text)
         # The summary callout doesn't carry the frontmatter tag list,
@@ -809,6 +815,7 @@ class CapturePipeline:
         captured_at = meta.get("date") or clock.today().isoformat()
         capture_id = meta.get("capture_id")
         kind = str(meta.get("type") or "bookmark")
+        rebuild = _summary_rebuild(meta, raw, replies) if kind == "bookmark" else None
         return await self._publish(
             # Filed under its first sender, as a note is: the one correcting
             # is not who a bookmark naming nobody is about.
@@ -824,7 +831,7 @@ class CapturePipeline:
             kept_media=_kept_media_from(raw),
             caption=caption, replies=replies,
             write_in=write_in, read_in=read_in, own_tags=own_tags,
-            correction_words=reply_text or user_hint,
+            correction_words=reply_text or user_hint, rebuild=rebuild,
         )
 
     async def _note_read(self, card: File, meta: dict) -> NoteRead:
@@ -846,6 +853,7 @@ class CapturePipeline:
         self, note: NoteRead, *, meta: dict, sender_mxid: str, chat: "Sequence[Source]",
         added: "Sequence[Source]", initial_classification: dict | None, write_in: str | None,
         read_in: str | None, own_tags: OwnTags, requested_by: str, todos: bool = True,
+        reread: bool = False,
     ) -> CaptureOutcome:
         """Refile a note from all of its sources, as a filing today does (`stack.filing.refile`).
 
@@ -871,7 +879,8 @@ class CapturePipeline:
         except SourcesMismatch as e:
             logger.warning("[capture] {}: {}, reprocess skipped", note.path, e)
             return CaptureOutcome(status="capture_missing", failure_reason="sources_mismatch")
-        refiling = refiling_of(note, refile_sources(held, history=note.history, chat=chat, added=added))
+        refiling = refiling_of(note, refile_sources(held, history=note.history, chat=chat, added=added),
+                               reread=reread)
         if refiling.refused:
             return CaptureOutcome(status="capture_missing", failure_reason=refiling.refused)
         title = meta.get("title") or None
@@ -945,6 +954,7 @@ class CapturePipeline:
         media_hash: str = "",
         correction_words: str = "",
         channel: str = "",
+        rebuild: "Rebuild | None" = None,
     ) -> CaptureOutcome:
         """Shared tail: build the capture, file it through the filing core
         (`stack.filing.file`), return the outcome.
@@ -994,7 +1004,9 @@ class CapturePipeline:
         strip the card's people and tags.
         ``correction_words`` are what the person wrote; an email's
         correction removes only the tags and people they name
-        (`email_correction`).
+        (`email_correction`). ``rebuild`` is a bookmark's card and its
+        replies: the reader then corrects the card in place
+        (`stack.filing.correction.split`) and does not read it again.
         """
         if self._mirror is None:
             return CaptureOutcome(status="no_mirror")
@@ -1002,7 +1014,8 @@ class CapturePipeline:
             source, classifier=self._classifier, vault=self._vault, paperless=self._paperless,
             mirror=self._mirror, bot_name=self._name, max_chars=self.classify_max_chars, kind=kind,
             images=images, user_hint=user_hint, initial_classification=initial_classification,
-            write_in=write_in, extract_action_items=extract_action_items, clean_words=clean_words, words=words)
+            write_in=write_in, extract_action_items=extract_action_items, clean_words=clean_words, words=words,
+            rebuild=rebuild, prefer_tags=list(own_tags.shown) if rebuild and own_tags else None)
         origin = Origin(channel=channel or _channel_of(capture_id), person=_localpart(sender_mxid),
                         account=sender_mxid, capture_id=capture_id, sent_at=sent_at)
         capture = Capture(kind=kind, content=source, origin=origin, source_kind=source_kind,
@@ -1165,6 +1178,20 @@ def _replies_from(raw: str) -> list[tuple[str, str]]:
         elif line.startswith(">") and replies:
             replies[-1][1].append(line[2:] if line.startswith("> ") else line[1:])
     return [(who, "\n".join(words).strip()) for who, words in replies]
+
+
+def _summary_rebuild(meta: dict, raw: str, replies: "Sequence[tuple[str, str]]") -> "Rebuild | None":
+    """What a bookmark's replies correct: its fields and its summary; None
+    without a reply.
+
+    A bookmark shows a summary of a page. A correction changes that
+    summary and the fields it names, and the page is not read again."""
+    said = tuple(Correction(who, "", words) for who, words in replies if words)
+    if not said:
+        return None
+    summary, facts = read_briefing(raw)
+    fields = {key: meta[key] for key in ("title", "tags", "persons", "date") if key in meta}
+    return Rebuild(_filer(meta) or "Someone", "", said, fields, "", summary, tuple(facts))
 
 
 def _channel_of(capture_id: str | None) -> str:

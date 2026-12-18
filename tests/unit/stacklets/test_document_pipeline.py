@@ -21,6 +21,7 @@ from stacklets.docs.bot.document_pipeline import DocumentPipeline  # noqa: E402
 from stacklets.docs.bot.git_mirror import Filed  # noqa: E402
 from stacklets.docs.bot.pipeline import PaperlessDuplicateError  # noqa: E402
 from stacklets.docs.bot.vault_context import VaultContext  # noqa: E402
+from tests.model import whole_changes  # noqa: E402
 
 
 class FakePaperless:
@@ -349,8 +350,8 @@ class _LanguageRecordingClassifier(FakeClassifier):
         self.write_in.append(kwargs.get("write_in"))
         return {}
 
-    async def correct_card(self, messages, *, text, todos=False):
-        return {"title": "Urlaub Valencia"}
+    async def correction_changes(self, messages):
+        return whole_changes({"title": "Urlaub Valencia"})
 
 
 SPANISH_INVOICE = {

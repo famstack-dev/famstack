@@ -28,10 +28,17 @@ def test_only_the_tag_the_correction_names_is_removed_and_homer_stays():
     assert corrected.fields["persons"] == ["Homer"]
 
 
-def test_the_title_follows_the_models_answer():
+def test_the_title_follows_the_models_answer_when_the_correction_names_it():
+    for said in ("call it Camper fuel", "Der Titel ist falsch", "it is Camper fuel"):
+        corrected = named_changes(RECEIPT, {"title": "Camper fuel"}, said=said)
+        assert corrected.fields["title"] == "Camper fuel", said
+        assert corrected.changed == ("title",)
+
+
+def test_a_title_the_correction_does_not_name_keeps_the_cards():
     corrected = named_changes(RECEIPT, {"title": "Camper fuel"}, said="this was for the camper")
-    assert corrected.fields["title"] == "Camper fuel"
-    assert corrected.changed == ("title",)
+    assert corrected.fields["title"] == "Texxon Tankquittung"
+    assert corrected.changed == ()
 
 
 def test_no_title_answered_keeps_the_cards():
@@ -42,6 +49,8 @@ def test_the_date_follows_the_models_answer_when_it_is_a_date():
     filed = {**RECEIPT, "date": "2026-11-12"}
     assert named_changes(filed, {"date": "2026-11-14"}, said="Friday").fields["date"] == "2026-11-14"
     assert named_changes(filed, {"date": "Friday"}, said="Friday").fields["date"] == "2026-11-12"
+    assert named_changes(filed, {"date": "2026-11-14"}, said="Homer paid it").fields["date"] == \
+        "2026-11-12"
 
 
 def test_only_me_removes_the_others_the_model_answers_removed():
@@ -49,8 +58,25 @@ def test_only_me_removes_the_others_the_model_answers_removed():
     and the model removes the others, then the writer stays alone."""
     four = {**RECEIPT, "persons": ["Homer", "Marge", "Bart", "Lisa"]}
     corrected = named_changes(four, {"persons": {"remove": ["Marge", "Bart", "Lisa"]}},
-                              said="only me", people=SIMPSONS)
+                              said="only me", people=SIMPSONS, writers=["Homer"])
     assert corrected.fields["persons"] == ["Homer"]
+
+
+def test_each_person_changes_only_when_the_correction_names_them():
+    """Given a card with Bart, when the correction names Lisa only, then
+    Lisa comes and Bart stays: the correction does not name him. A writer
+    word alone names only the writer."""
+    bart = {**RECEIPT, "persons": ["Bart"]}
+    swap = {"persons": {"add": ["Lisa"], "remove": ["Bart"]}}
+    assert named_changes(bart, swap, said="Lisa was there", people=SIMPSONS,
+                         writers=["Marge"]).fields["persons"] == ["Bart", "Lisa"]
+    assert named_changes(bart, swap, said="ich glaube, das war am Montag", people=SIMPSONS,
+                         writers=["Marge"]).fields["persons"] == ["Bart"]
+    assert named_changes(bart, {"persons": {"add": ["Marge"]}}, said="ich war auch dabei",
+                         people=SIMPSONS, writers=["Marge"]).fields["persons"] == ["Bart", "Marge"]
+    assert named_changes(RECEIPT, {"persons": {"add": ["Marge"], "remove": ["Homer"]}},
+                         said="this one is mine", people=SIMPSONS,
+                         writers=["marge"]).fields["persons"] == ["Marge"]
 
 
 def test_a_whole_list_of_people_answered_only_adds():

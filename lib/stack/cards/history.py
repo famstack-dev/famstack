@@ -6,9 +6,9 @@ one `git log` of the card, and derives from it what the model and the
 code apply again (`history_of`):
 
 - the clean version the note had before its first correction or edit,
-  which the card conversation starts from (`prior`);
-- each edit a person made to the clean version, as a message of that
-  conversation (`stack.cards.events.TextEdit`);
+  which a correction starts from (`prior`);
+- each edit a person made to the clean version, which the text that the
+  card shows holds (`stack.cards.events.TextEdit`);
 - each edit a person made to the fields, as an operation applied after
   the model (`stack.cards.fields.FieldOp`);
 - each edit a person made to a quote under `## Sources`, which is their
