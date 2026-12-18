@@ -138,8 +138,9 @@ cards API's `/history`.
 household. Its script labels each pill as the person that the device remembers would say it, and greets that person by
 time of day.
 
-Below the welcome, one door opens each running service: the family memory (`/memory`) first, then Chat, Photos and
-Documents.
+Below the welcome, one tile opens each running service: the family memory (`/memory`) first, then Photos and
+Documents. The chat has no tile, because it is the Element app. "Your stack" is in the right column, beside the
+activity.
 
 Each pill is a link to the person's profile, `/dashboard/person/<id>`. A click opens a short panel of the profile
 under the pills instead. The panel is read-only: the name, the relation and the memory link; the person's devices;
