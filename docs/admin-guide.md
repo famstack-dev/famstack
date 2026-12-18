@@ -369,7 +369,7 @@ After you start the photos stacklet, install **Immich** on every phone:
 
 ### 6. Open famstack
 
-To open famstack, type its address into a browser. The address opens the dashboard.
+To open famstack, type its address into a browser. The address opens the dashboard. To see the address for the other devices, run `./stack status`. It shows the address as **Home address**.
 
 | Where | Address |
 |---|---|

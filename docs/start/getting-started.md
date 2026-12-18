@@ -342,6 +342,8 @@ To open famstack, type its address into a browser:
 | In domain mode | Your family's own web address, for example `family.home.example.com` |
 
 The address opens the dashboard.
+To see the address for the other devices, run `famstack status`.
+It shows the address as **Home address**.
 On the Mac, `localhost:42000` goes on to the Mac's own page, `127.0.0.1:42002/dashboard`.
 That page asks for the [admin key](../admin-guide.md#what-is-the-admin-key) once in each browser.
 To get a link with the key, run `famstack devices admin-link`.
