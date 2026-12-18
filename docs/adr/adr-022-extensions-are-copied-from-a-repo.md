@@ -78,14 +78,54 @@ path   = "hue"        # "." for a repository that is one extension
 branch = "main"
 commit = "3f2a9c1e..."
 tree   = "9b41d07a..."
+
+[files]
+"stacklet.toml" = "file 5e0c7a..."
+"cli/status.py" = "file 81d2f4..."
 ```
 
 `tree` is the git tree of `path` at `commit`. It changes only when a file under
 `path` changes. Because of this, a commit to a different extension in the same
 repository is not an update to this extension.
 
+`[files]` lists each file and symlink that `add` wrote, by canonical relative
+POSIX path. The value is the kind (`file`, `exec` or `link`) and the sha256 of
+the content. For a link, it is the sha256 of the target. The record comes from
+the files on disk, not from the repository. Because of this, `export-ignore`,
+line endings and git filters do not change it.
+
+`branch` is only a record. `update` reads the default branch.
+
 A folder without `.source.toml` was put there by hand. `stack extensions` lists
-it, but never changes it.
+such a folder, but never changes it.
+
+A `.source.toml` without `[files]` (written by an older version of `add`) still
+says where the extension came from. `list` and `stack up` read it as before.
+When `update` runs on such a record, it fetches the recorded `commit` once. It
+rebuilds `[files]` from `path` at that commit with the same archive checks and
+leave-outs as `add`. Then `update` proceeds like any other update.
+
+If the extension is already up to date, `update` still writes the rebuilt
+`[files]` table into `.source.toml`. It changes nothing else. Later runs then
+need no fetch of the old commit. If the recorded commit can no longer be
+fetched, `update` refuses that extension. The refusal names the commit and says
+how to add the extension again.
+
+An empty or invalid `[files]` table is refused directly. Every key in `[files]`
+must stay inside the extension folder without `.` or `..` segments.
+
+The strings in `.source.toml` are TOML basic strings. A file name outside ASCII
+is written as it is, and control characters are escaped. When the source is a
+local directory, `add` records its absolute path. Because of this, `update`
+finds it from each working directory. `add` does not resolve symlinks in the
+path, because a catalog configured through a symlink must still match.
+
+Archive extraction validates every tar member before writing to disk. It skips
+a root `.env` and a root `.source.toml`, even when they are symlinks. `stack
+up` writes `.env`, and `stack extensions` writes `.source.toml`. Extraction
+rejects escaping symlinks, hardlinks and device nodes. It also rejects
+case-insensitive path collisions. Inspection of `stacklet.toml`,
+`docker-compose.yml` and `bot/bot.toml` never follows symlinks.
 
 ### 4. The catalog is a configuration key
 
@@ -127,7 +167,77 @@ Before `add` writes files, it refuses:
 - a manifest that cannot be read, or that has no `id`, `name` or `description`;
 - an `id` that is not a plain lowercase name.
 
-When the fetch fails, `add` shows the reason from git.
+When the fetch fails, `add` shows the reason from git. When a repository has no
+default branch (empty repository or missing `HEAD`), `add` and `update` say so
+plainly.
+
+### 7. `update` deletes only the files that it wrote
+
+`stack extensions update [<id>...] [--yes]` installs the newest version of
+installed extensions. Without an id, it checks each extension that has a
+`.source.toml`. It names a folder without one as "installed by hand" and
+does not change it. The invariant: `update` deletes only files that `add` or
+`update` wrote, and only while they are unchanged.
+
+- `update` fetches the default branch of the repository, as `add` and `list`
+  do. Because of this, `update` installs what `list` calls an update.
+  Extensions from the same repository share one fetch.
+- When the tree of the path in the repository matches `tree`, the extension is
+  up to date and the exit code is 0. If `.source.toml` has no `[files]` table
+  yet, `update` writes the rebuilt `[files]` into `.source.toml` and changes
+  nothing else.
+- When an update is available, `update` holds the run lock of the extension
+  from the running check through the swap. It refuses when another command
+  holds that lock, or when the extension has running containers or
+  `.stack/<id>.up`. After any confirmation question, it checks running state
+  again. It tells the admin to stop the extension with `stack down <id>` first.
+- An edit is a file in `[files]` that is changed, missing or placed behind a
+  symlinked directory. A file that is not in `[files]` is never an edit. When
+  `update` finds an edit, it refuses and changes nothing. The refusal names up
+  to five files. No flag overrides this.
+- `update` keeps each other file of the folder. It moves the file into the
+  new version at the same path. A directory without a recorded file in it
+  moves as a whole. Examples are the `.env` that `stack up` writes, a local
+  configuration file, and a `.venv`.
+- A directory that contains no files is not kept, because it holds nothing
+  to lose. `git archive` writes a submodule as such a directory.
+- When both versions have a directory at the same path, `update` keeps the
+  files of the admin one by one inside it. When a kept file meets a file of
+  the new version, `update` refuses and changes nothing. The refusal names
+  the file.
+- `update` re-reads `.source.toml` and checks for edits again after any
+  question, before it moves a file.
+- When `update` cannot read a file or a directory of the folder, it refuses
+  this extension and continues with the next one.
+- `update` refuses an unusable new version and leaves the folder as it is.
+  This covers an unreadable manifest, a changed `id` or a missing path. It
+  also covers an escaping symlink in the archive.
+- An extension from a repository other than the catalog shows the warning
+  of section 5 for the new version. Then `update` asks `Update <id>? [y/N]`.
+  `--yes` skips the question, but not the warning.
+- `update` writes the new version and a new `.source.toml` into `.incoming/`
+  of the extension directory that holds the folder. It moves the kept files
+  into it. Then it swaps the two directories atomically with `renameatx_np`
+  on macOS or `renameat2` on Linux. When the platform or filesystem does not
+  support exchange, it falls back to two renames.
+- `update` deletes the old folder only after the new folder is in place.
+  When a step fails, it puts the old folder and the kept files back. When
+  that fails too, the message names the stranded files and their folder in
+  `.incoming/`. `update` never deletes a staging folder that holds a kept
+  file. When a leftover `.incoming/<id>-*` folder holds files, `update`
+  refuses that extension and names the folder. `list` shows the same hint.
+- `add` and `update` hold back `SIGINT`, `SIGHUP` and `SIGTERM` while files
+  move and folders swap. They deliver the signal after the swap is complete.
+  A hard stop, such as `SIGKILL` or a power cut, is not covered.
+- `update` starts nothing and stops nothing. For an extension that is set
+  up, it shows `stack up <id>`. When the extension ships `bot/bot.toml`, it
+  also shows `stack restart core`. A later `stack up <id>` does not recreate
+  the bot runner when core's `.env` did not change.
+- The line for an updated extension names the newest commit of the
+  repository only, because the clone is shallow. It does not know the last
+  commit that changed the extension.
+- A refusal of one extension does not stop the others. The exit code is 1
+  when `update` refused one.
 
 ## Consequences
 
@@ -142,8 +252,9 @@ When the fetch fails, `add` shows the reason from git.
   install, the code of the extension runs with all the access of the stack.
 - `list` fetches the catalog each time it runs. This takes 1 to 2 seconds over
   the network. `list` does not compare extensions from other repositories with
-  their repositories. The `update` command will do that.
-- Next steps: `stack extensions update` and `stack extensions remove`. `update`
-  compares the tree and replaces the folder in one step. It keeps the files that
-  the stack wrote into the folder. After that, `stack update` will show updates
-  of catalog extensions.
+  their repositories. `update` does that.
+- An admin who changes an installed file cannot update the extension. Files
+  that the admin adds stay through each update. To change the code of an
+  extension, clone it by hand and develop it there.
+- Next steps: `stack extensions remove`. After that, `stack update` will show
+  updates of catalog extensions.
