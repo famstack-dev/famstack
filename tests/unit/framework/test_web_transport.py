@@ -96,7 +96,7 @@ class TestABlockIsAPageNotAnError:
         assert outcome.verdict.name == "challenge"
         assert outcome.content is None
 
-    async def test_a_404_is_reported_as_empty_not_unreachable(self, httpserver):
+    async def test_a_404_is_reported_as_an_http_error_not_unreachable(self, httpserver):
         httpserver.expect_request("/missing").respond_with_data(
             "<html><body>Not found</body></html>", status=404,
             content_type="text/html",
@@ -107,7 +107,38 @@ class TestABlockIsAPageNotAnError:
         )
 
         assert not outcome.ok
-        assert outcome.verdict.name == "empty"
+        assert outcome.verdict.name == "http_error"
+        assert outcome.verdict.status == 404
+
+    async def test_a_404_with_a_recipe_is_not_the_recipe(self, httpserver):
+        """Structured data on an error page must not short-circuit the gate."""
+        recipe = (
+            '<html><script type="application/ld+json">'
+            '{"@type":"Recipe","name":"Suppe","recipeIngredient":["1 l Brühe"],'
+            '"recipeInstructions":[{"@type":"HowToStep","text":"Erhitzen."}]}'
+            "</script></html>"
+        )
+        httpserver.expect_request("/gone").respond_with_data(
+            recipe, status=404, content_type="text/html",
+        )
+
+        outcome = await fetch_url(
+            httpserver.url_for("/gone"), transport=urllib_transport(reachable=the_test_site),
+        )
+
+        assert outcome.content is None
+        assert (outcome.verdict.name, outcome.verdict.status) == ("http_error", 404)
+
+    async def test_a_404_served_as_json_is_an_http_error(self, httpserver):
+        httpserver.expect_request("/api").respond_with_data(
+            '{"error":"not found"}', status=404, content_type="application/json",
+        )
+
+        outcome = await fetch_url(
+            httpserver.url_for("/api"), transport=urllib_transport(reachable=the_test_site),
+        )
+
+        assert (outcome.verdict.name, outcome.verdict.status) == ("http_error", 404)
 
     async def test_a_dead_host_is_still_a_verdict(self):
         """A genuine transport failure — nothing listening — must also
