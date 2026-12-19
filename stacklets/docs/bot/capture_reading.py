@@ -123,6 +123,8 @@ class CaptureReader:
         made_by: dict = {}
         if words is not None:
             classification, made_by = await self._summed_up(classification, topics)
+        if (fixed := getattr(self._source, "summary", None)) is not None:
+            classification["summary"], classification["facts"] = fixed, []
         degraded = str(classification.pop(DEGRADED, "") or "")
         # Which prompt template made this; it goes into the note's sidecar.
         template = str(classification.pop("prompt_template", "") or "")
