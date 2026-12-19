@@ -289,6 +289,19 @@ def _judge(response: Response, profile: Profile, *, tier: str = "2") -> FetchOut
     rendered page, and no reason to ask the gate whether the guess was
     any good.
     """
+    # An error status is the site's answer, whatever the body holds.
+    # A 404 page can carry structured data or a JSON body, and neither
+    # is the page asked for. The gate runs first, on the raw document.
+    if response.status >= 400:
+        verdict = assess(Page(
+            url=response.url, status=response.status, html=response.html,
+            content_type=response.content_type,
+        ))
+        return FetchOutcome(
+            verdict=_with_note(verdict, profile),
+            url=response.url, tier=tier, profile=profile.name,
+        )
+
     if not _is_html(response.content_type):
         return FetchOutcome(
             verdict=Verdict("empty", f"the URL served {response.content_type}, not a web page"),
@@ -316,11 +329,8 @@ def _judge(response: Response, profile: Profile, *, tier: str = "2") -> FetchOut
     )
     verdict = assess(page, min_chars=profile.min_chars)
     if not verdict.ok:
-        detail = verdict.detail
-        if profile.blocked_note:
-            detail = f"{detail} — {profile.blocked_note}"
         return FetchOutcome(
-            verdict=Verdict(verdict.name, detail, verdict.status),
+            verdict=_with_note(verdict, profile),
             url=response.url, tier=tier, profile=profile.name,
         )
 
@@ -334,6 +344,13 @@ def _judge(response: Response, profile: Profile, *, tier: str = "2") -> FetchOut
         ),
         url=response.url, tier=tier, profile=profile.name,
     )
+
+
+def _with_note(verdict: Verdict, profile: Profile) -> Verdict:
+    """The verdict with the profile's note about this site after its detail."""
+    if not profile.blocked_note:
+        return verdict
+    return Verdict(verdict.name, f"{verdict.detail} — {profile.blocked_note}", verdict.status)
 
 
 def _structured(response: Response) -> SourceContent | None:
