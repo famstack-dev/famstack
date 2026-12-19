@@ -1106,7 +1106,7 @@ A second Mac that runs the AI stacklet that famstack ships in port mode serves b
 The command does these steps:
 
 1. It checks that the server answers.
-2. It picks a model that the server has. Use `--model <id>` when the server lists several.
+2. It picks a model that the server has. Use `--model <id>` when the server lists several. When the server has the model of `[ai] default`, the command keeps it. `--ask-model` lists the models all the same. The setup does this, because before the setup `[ai] default` is the installer's model for this Mac's memory.
 3. It writes `[ai]` in `stack.toml`.
 4. It names the running stacklets to restart.
 

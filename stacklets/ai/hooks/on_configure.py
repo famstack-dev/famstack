@@ -7,25 +7,31 @@ The route form has three answers, and every surface asks this form:
       2) Your own AI server                     the address and key, checked
       3) No AI for now                          [ai] provider = "none"
 
-The installer asks it in the terminal before core starts, a first `stack
-up ai` asks it, and the setup page answers it through the configure API
-(`POST /dashboard/api/configure/ai`). Each answer writes `[ai]` in one
-way: famstack's oMLX and your own AI server through `stack ai switch`
-(`managed --no-start`, or the address), which the terminal and the page
-run for a later change as well; no AI for now as `provider = "none"`.
+The installer asks it in the terminal before core starts. A first
+`stack up ai` asks it too. The setup page answers it through the
+configure API (`POST /dashboard/api/configure/ai`).
+
+Each answer writes `[ai]` in one way. famstack's oMLX and your own AI
+server go through `stack ai switch` (`managed --no-start`, or the
+address). The terminal and the page run that command for a later change
+as well. No AI for now writes `provider = "none"`.
 
 All questions are setup forms (ADR-021). Without a terminal they are
 answered with `--answer route=external --answer address=<url> --answer
-api_key=<key>`. A server that lists several models sends back a form to
-pick one (`NeedsAnswers` from `apply`), which the terminal asks and a
-screen shows. A server that refuses the key or does not answer stores
-nothing, and its error is raised as `stack ai switch` says it.
+api_key=<key>`.
+
+A server that lists several models sends back a form to pick one
+(`NeedsAnswers` from `apply`). The terminal asks it, and a screen shows
+it. This is also true when the server lists the model that
+the installer wrote into `[ai] default`. A server that refuses the key
+or does not answer stores nothing. Its error is raised as `stack ai
+switch` says it.
 
 Once `[ai]` names a route it asks nothing: `stack ai switch` changes the
 route, and `stack up ai` only installs and starts what the route runs.
 No server on this Mac is probed, and nothing on a server famstack does
-not run is changed. The words are German for a German stack, else English;
-the installer asks in its own English (`ctx.language`).
+not run is changed. The words are German for a German stack, else
+English. The installer asks in its own English (`ctx.language`).
 """
 
 import shutil
@@ -111,14 +117,19 @@ def _use_your_server(ctx, answers: dict) -> None:
     """Route 2: `stack ai switch <address> --key=<key> [--model=<id>]`, in
     this process, so the key never shows on a command line. The key is one
     argument, `--key=<key>`: argparse then takes a key that starts with "-"
-    as the value, never as an option."""
+    as the value, never as an option.
+
+    Without a picked model it adds `--ask-model`: before a route,
+    `[ai] default` is the model the installer chose for this Mac's memory,
+    not the admin's choice, so a server with several models is asked
+    about. The form offers that model first when the server lists it."""
     args = [answers["address"], f"--key={answers.get('api_key', '')}"]
-    if answers.get("model"):
-        args.append(f"--model={answers['model']}")
+    args.append(f"--model={answers['model']}" if answers.get("model") else "--ask-model")
     switched = _switched(ctx, args)
-    if switched.get("reason") == "model" and switched.get("models"):
+    if switched.get("reason") == "model" and (models := switched.get("models")):
         question = WORDS[_language(ctx)]["model"]
-        raise NeedsAnswers(_model_form(switched["models"], question), answers)
+        form = _model_form(models, question, switched.get("default") or models[0])
+        raise NeedsAnswers(form, answers)
     _refuse(switched)
 
 
@@ -177,11 +188,11 @@ def _forms(language: str) -> dict[str, Form]:
     return {"route": route, "server": server}
 
 
-def _model_form(models: list[str], question: str) -> Form:
-    """The models a server lists, to pick one; Enter takes the first."""
+def _model_form(models: list[str], question: str, default: str) -> Form:
+    """The models a server lists, to pick one; Enter takes `default`."""
     return Form(id="ai.model", title=question, schema={
         "type": "object", "required": ["model"], "properties": {"model": {
-            "type": "string", "title": question, "default": models[0],
+            "type": "string", "title": question, "default": default,
             "oneOf": [{"const": m, "title": m} for m in models]}}})
 
 
