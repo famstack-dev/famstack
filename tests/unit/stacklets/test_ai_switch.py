@@ -90,6 +90,10 @@ def ai_server(httpserver):
     return _serve(httpserver, ["llama3.1:8b", "whisper-large-v3-turbo"])
 
 
+# The model the installer writes into `[ai] default` (GENERATED).
+NINE_B = "mlx-community/Qwen3.5-9B-MLX-8bit"
+
+
 def _switch(instance, *args):
     return instance.run_cli_command("ai", "switch", list(args))
 
@@ -193,6 +197,34 @@ class TestChoosingAModel:
 
         assert "gpt-4.1" in result["error"]
         assert _ai(instance)["openai_url"] == ""
+
+    def test_the_current_model_stays_when_the_server_lists_it(self, instance, httpserver):
+        """Run by hand, the switch keeps `[ai] default` when the new server
+        lists it among others. It asks nothing."""
+        server = _serve(httpserver, ["mlx-community/Qwen3.5-35B-A3B-4bit", NINE_B])
+
+        result = _switch(instance, server.url_for("/v1"))
+
+        assert result["model"] == NINE_B, result
+        assert _ai(instance)["default"] == NINE_B
+
+    def test_ask_model_asks_even_when_the_server_lists_the_current_one(
+            self, instance, httpserver):
+        """`--ask-model` is how the setup runs the switch. Several models
+        are a choice even when one of them is `[ai] default`. The answer
+        names that model as the default to offer, and nothing is written."""
+        listed = ["mlx-community/Qwen3.5-35B-A3B-4bit", NINE_B]
+        server = _serve(httpserver, listed)
+
+        result = _switch(instance, server.url_for("/v1"), "--ask-model")
+
+        assert (result["reason"], result["models"], result["default"]) == ("model", listed, NINE_B)
+        assert _ai(instance)["openai_url"] == ""
+
+    def test_ask_model_takes_the_only_model_a_server_lists(self, instance, ai_server):
+        result = _switch(instance, ai_server.url_for("/v1"), "--ask-model")
+
+        assert result["model"] == "llama3.1:8b", result
 
 
 class TestServersThatDoNotAnswer:

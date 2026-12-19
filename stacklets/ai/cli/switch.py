@@ -1,27 +1,28 @@
-"""stack ai switch <target> — choose the AI server the stack uses.
+"""stack ai switch <target>: choose the AI server the stack uses.
 
-The stack talks to one OpenAI-compatible address, `[ai] openai_url`,
-whoever serves it: the engine the stack manages on this Mac, an AI app
-on this Mac, another machine on the network, or a hosted provider.
+The stack talks to one OpenAI-compatible address, `[ai] openai_url`.
+Whoever serves it does not matter. It can be the engine the stack
+manages here or an AI app on this Mac. It can also be another machine
+on the network, or a hosted provider.
 
-`managed` is the engine the stack runs: it installs oMLX when it is
-missing and starts it, through `stack up ai`, and gives up with `[ai]`
-as it was when that fails. Any other target is an address the stack
-does not manage: nothing is installed. Either way the command checks the
-server answers, picks a model it actually has, and writes `[ai]` in
-stack.toml.
+`managed` is the engine the stack runs. Through `stack up ai`, it
+installs oMLX when it is missing and starts it. When that fails, it
+gives up and keeps `[ai]` as it was. Any other target is an address the
+stack does not manage, and nothing is installed. Either way the command
+checks that the server answers. It picks a model the server has and
+writes `[ai]` in stack.toml.
 
 Voice messages go to `[ai] whisper_url` when a speech server is set,
-whatever the AI server offers. Without one they go to the AI server,
-which can transcribe only if it lists a speech-to-text model: the
-command looks for one and records it as `[ai] whisper_model`, and says
+whatever the AI server offers. Without one they go to the AI server.
+That server can transcribe only if it lists a speech-to-text model. The
+command looks for one and records it as `[ai] whisper_model`. It says
 when there is none. `--whisper <url>` sets a speech server, `--whisper
 ai` removes it.
 
-Once `[ai]` is written for a server the stack does not manage, the
-command asks it one tiny question and keeps the answer (`answer.py`), as
-the AI's run does: a server that lists its models and fails every
-completion is a warning with its error, and the setup page says the AI
+Once `[ai]` names a server the stack does not manage, the command asks
+it one tiny question. It keeps the answer (`answer.py`), as the AI's
+run does. A server that lists its models and fails every completion
+gives a warning with its error. The setup page then says that the AI
 does not answer. `managed` asks once, through the run it starts.
 
 Nothing restarts. The command names the running stacklets that read the
@@ -29,24 +30,34 @@ address, and `stack restart` with those ids applies it. In domain mode
 the proxy's routes for `openai.<domain>` and `stt.<domain>` are written
 and reloaded at once, without a restart.
 
-The switch is refused, naming the run, while a run of the ai stacklet
-goes on (`stack ai prepare`, `stack up ai`): those read `[ai]` as they
-began, and would otherwise install or download for a route the admin
-left. `[ai]` then stays as it was.
+The switch is refused while a run of the ai stacklet goes on (`stack ai
+prepare`, `stack up ai`), and the refusal names the run. Those runs read
+`[ai]` as they began. Without the refusal they would install or
+download for a route the admin left. `[ai]` then stays as it was.
 
 `managed --no-start` writes `[ai]` for the engine the stack manages and
-starts nothing. The setup page uses it, then starts the AI's run as any
-stacklet's tile does: that run prepares oMLX and the models holding only
-the AI's own lock, so the rest of the stack starts meanwhile. Run
-`stack up ai` afterwards in the terminal for the same.
+starts nothing. The setup page uses it. Then the page starts the AI's
+run as any stacklet's tile does. That run prepares oMLX and the models
+and holds only the AI's own lock. The rest of the stack starts
+meanwhile, because nothing else waits for that lock. Run `stack up ai`
+afterwards in the terminal for the same.
 
-`--key -` reads the key from stdin, as `--answers -` does: a command line
-is visible to every process on the Mac. The setup page's "Use another AI
-server" runs the command that way, through the host API. An error that
-the page explains in its own words carries a `reason`: `key` (the server
-wants a key, or refused the one given), `unreachable` (nothing answers)
-or `model` (several models, or not the one asked for; `models` lists
-them).
+`--key -` reads the key from stdin, as `--answers -` does. The reason
+is that a command line is visible to every process on the Mac. The
+setup page's "Use another AI server" runs the command that way, through
+the host API.
+
+An error that the page explains in its own words carries a `reason`.
+The reasons are `key`, `unreachable` and `model`. `key` means the
+server wants a key, or refused the one given. `unreachable` means
+nothing answers. `model` means several models, or not the one asked
+for, and `models` lists them.
+
+A model `[ai] default` names stays when the new server lists it, and
+the command asks nothing. `--ask-model` asks all the same when the
+server lists several, and the answer's `default` names the listed one.
+The setup's route form runs it that way, because before a route
+`[ai] default` is the installer's pick for this Mac's memory.
 
     stack ai switch managed
     stack ai switch managed --no-start
@@ -96,6 +107,9 @@ def _parse(args: list[str]) -> argparse.Namespace:
     p.add_argument("--key", default="", help="API key, if the server needs one; "
                                               "'-' reads it from stdin")
     p.add_argument("--model", default="", help="model id the stack uses by default")
+    p.add_argument("--ask-model", action="store_true",
+                   help="ask for the model when the server lists several, even when "
+                        "it lists [ai] default")
     p.add_argument("--whisper", default="",
                    help="a dedicated speech-to-text server for voice messages, "
                         "or 'ai' to send them to the AI server")
@@ -114,7 +128,21 @@ def _matches(model: str, available: list[str]) -> str | None:
     return next((m for m in available if short in m or m in short), None)
 
 
-def _choose_model(asked: str, current: str, available: list[str]) -> dict:
+def _choose_model(asked: str, current: str, available: list[str], *,
+                  keep_current: bool = True) -> dict:
+    """The model to write, or an error with the `models` to choose from.
+
+    An asked model must be listed. Otherwise `current`, `[ai] default`,
+    stays when listed, unless `keep_current` is False (`--ask-model`): the
+    setup runs it that way, because the installer wrote `current` for this
+    Mac's memory and the admin never chose it. Then several models are a
+    choice, and the answer's `default` names the listed `current`.
+
+        _choose_model("", "qwen3:8b", ["qwen3:8b", "qwen3:32b"])
+        # {"model": "qwen3:8b"}
+        _choose_model("", "qwen3:8b", ["qwen3:8b", "qwen3:32b"], keep_current=False)
+        # {"error": ..., "reason": "model", "models": [...], "default": "qwen3:8b"}
+    """
     if not available:
         # Some providers do not list models. Nothing to check against.
         return {"model": asked or current}
@@ -123,13 +151,14 @@ def _choose_model(asked: str, current: str, available: list[str]) -> dict:
             return {"model": found}
         return {"error": f"The server does not list {asked}.",
                 "reason": "model", "models": available}
-    if current and (found := _matches(current, available)):
+    found = _matches(current, available) if current else None
+    if found and keep_current:
         return {"model": found}
     if len(available) == 1:
         return {"model": available[0]}
     return {"error": "The server lists several models. Choose one with "
                      "--model <id>:\n" + "\n".join(f"    {m}" for m in available),
-            "reason": "model", "models": available}
+            "reason": "model", "models": available, **({"default": found} if found else {})}
 
 
 def _speech_models(models: list[str]) -> list[str]:
@@ -399,7 +428,8 @@ def _switch(opts, config) -> dict:
     speech_models = _speech_models(probe.models)
     chat = [m for m in probe.models if m not in speech_models]
     chosen = ({"model": ai.get("default", "")} if managed
-              else _choose_model(opts.model, ai.get("default", ""), chat))
+              else _choose_model(opts.model, ai.get("default", ""), chat,
+                                 keep_current=not opts.ask_model))
     if "error" in chosen:
         return chosen
 

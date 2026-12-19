@@ -609,18 +609,20 @@ def test_a_model_picked_by_its_number_is_written(checkout, mac, key_typed, https
     assert ai(checkout)["default"] == "mistral-7b"
 
 
-def test_a_server_that_lists_the_recommended_model_asks_no_model(checkout, mac, key_typed, httpserver,
-                                                               capfd, monkeypatch):
-    """The install wrote the profile's model as `[ai] default`; the switch
-    takes it when the server lists it, so there is nothing to choose."""
+def test_a_server_that_lists_the_recommended_model_asks_and_enter_keeps_it(
+        checkout, mac, key_typed, httpserver, capfd, monkeypatch):
+    """The install wrote the profile's model as `[ai] default`. That model
+    is no choice of the admin's. A server that lists it among others is
+    asked about all the same, and Enter takes the recommended model."""
     recommended = recommended_model(checkout)
     address = _serve_models(httpserver, ["llama-3-8b", recommended])
     key_typed.append("")
-    answers(monkeypatch, "2", address)
+    answers(monkeypatch, "2", address, "")
 
     code, printed = typed(capfd, monkeypatch)
 
     assert code == 0, printed
+    assert "1) llama-3-8b" in printed and f"2) {recommended}" in printed
     assert ai(checkout)["default"] == recommended
 
 
