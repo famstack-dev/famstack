@@ -41,6 +41,12 @@ Only known names match, and only when they are written as names.
 `place` reads that text only when the caller passes it.
 The capture passes it for a note, never for a bookmark or an email.
 
+A model can also misread a word as a name: "Tom" in "Tomaten", "Bart" in "bartender".
+`place` drops a person whose names occur in the capture's own words only inside a longer word,
+and never as a word of their own.
+A person that the words do not mention at all stays,
+because the model can work out who "my daughter" is.
+
 When no name is left, the card is about the sender.
 A note from alex that names only Mr. Gray is alex's note ("Mr. Gray called about the plant").
 The sender always counts as known, also when no person file and no `FAMILY_NAMES` exist.
@@ -53,6 +59,7 @@ Documents and email keep their own rule (`stack.cards.links.About`, names kept a
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -113,7 +120,7 @@ class People:
         return cls(card_people(declared_as_persons(declared, seen), _names_of(declared)))
 
     def place(self, given: Iterable[str] | str | None, *, said: str = "",
-              sender: str = "") -> Placed:
+              sender: str = "", read: str = "") -> Placed:
         """The names a card is about, each once, in this order.
 
         1. Each name of `given` that a known person goes by.
@@ -121,6 +128,7 @@ class People:
         3. The `sender`, when no name is left.
 
         Every name of `given` that nobody goes by is in `unplaced`.
+        A person of `given` whose names `read` holds only inside longer words is left out.
 
         `given` is the list of the model.
         A string or None from a careless answer counts as one name or none.
@@ -128,16 +136,19 @@ class People:
         Leave it empty for a bookmark or an email.
         `sender` is the name of the person who sent the capture ("Sam").
         Leave it empty when the sender is not a person, for example a bot that posted an attachment.
+        `read` is the text that the model read: the capture's words, and the page of a link.
 
             people = People({"alex": "Alex", "jo": "Jo"})
             people.place(["alex"], said="Jo came along.").names       # ['Alex', 'Jo']
             people.place(["Mr. Gray"], sender="Alex").names           # ['Alex']
             people.place([], said="Will it rain in May?", sender="Jo").names  # ['Jo']
+            people.place(["Jo"], read="Jogging at six", sender="Alex").names  # ['Alex']
         """
         names, unplaced = [], []
         for name in _names(given):
             if (known := self.names.get(name.lower())) is not None:
-                names.append(known)
+                if not _only_inside_words(self._names_of(known), read):
+                    names.append(known)
             elif name not in unplaced:
                 unplaced.append(name)
         names.extend(named_in(said, dict(self.names)) if said else [])
@@ -145,12 +156,14 @@ class People:
             names.append(self.names.get(sender.lower(), sender))
         return Placed(list(dict.fromkeys(names)), unplaced)
 
-    def place_answer(self, answer: dict, *, note: bool, sender: str = "", said: str = "") -> Placed:
+    def place_answer(self, answer: dict, *, note: bool, sender: str = "", said: str = "",
+                     read: str = "") -> Placed:
         """`place` for the answer of a model about a capture.
 
         The answer's `persons` are placed.
         For a `note`, the people that its title, description and summary name are placed too,
         and the people that `said` names: words of the answer the card does not keep.
+        `read` is passed on to `place`.
 
             people.place_answer({"title": "Jo came along", "persons": ["Alex"]},
                                 note=True, sender="Sam").names           # ['Alex', 'Jo']
@@ -158,7 +171,11 @@ class People:
                                 note=False, sender="Sam").names          # ['Sam']
         """
         words = " ".join([*(str(answer.get(key) or "") for key in _SAID), said]) if note else ""
-        return self.place(answer.get("persons"), said=words.strip(), sender=sender)
+        return self.place(answer.get("persons"), said=words.strip(), sender=sender, read=read)
+
+    def _names_of(self, canonical: str) -> list[str]:
+        """Every name that the person written `canonical` goes by, lowercased."""
+        return [name for name, known in self.names.items() if known == canonical] or [canonical.lower()]
 
 
 # ── Reading the answer ───────────────────────────────────────────────────
@@ -171,6 +188,19 @@ def _names(given: Iterable[str] | str | None) -> list[str]:
     """`given` as names, each with its spaces folded, empty ones left out."""
     values = [given] if isinstance(given, str) else list(given or [])
     return [n for n in (" ".join(str(v).split()) for v in values if isinstance(v, str)) if n]
+
+
+def _only_inside_words(names: list[str], read: str) -> bool:
+    """Whether `read` holds one of `names` only inside longer words, and none as a word of its own.
+
+        _only_inside_words(["tom"], "Tomaten-Anleitung")      # True
+        _only_inside_words(["tom"], "Tom mag Tomaten")        # False
+        _only_inside_words(["tom"], "für meinen Sohn")        # False: not mentioned at all
+    """
+    text = read.lower()
+    if any(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) for name in names):
+        return False
+    return any(name in text for name in names)
 
 
 def _names_of(declared: list[Person]) -> list[str]:
