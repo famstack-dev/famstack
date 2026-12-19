@@ -16,6 +16,14 @@ class TestTopicSeedMerge:
     second, duplicates collapsed. The room-based routing in the archivist
     leans on this contract."""
 
+    def test_model_tag_naming_the_room_topic_is_left_out(self):
+        """"Max's birthday" is seeded as max-s-birthday. The model's
+        max-birthday is the same topic and must not show beside it."""
+        merged = with_room_topic(
+            {"tags": ["max-birthday", "dinosaur-theme"]}, ["max-s-birthday"],
+        )
+        assert merged["tags"] == ["max-s-birthday", "dinosaur-theme"]
+
     def test_seed_survives_empty_classifier_tags(self):
         """The strongest property: a capture filed in a topic room
         retains the seed even when the classifier returns no tags
