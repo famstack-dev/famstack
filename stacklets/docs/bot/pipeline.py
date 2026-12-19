@@ -35,7 +35,7 @@ import aiohttp
 from loguru import logger
 
 from .note_topics import TOPICS_FIELD, TOPICS_RULE, tags_hint
-from stack import clock
+from stack import briefing, clock
 from stack.filing.clean_words import TIDY
 from .matching import (
     MAX_TITLE_LENGTH,
@@ -737,7 +737,7 @@ class Classifier:
         if not response:
             return {}
         try:
-            return json.loads(response)
+            return briefing.without_past_todos(json.loads(response), date_filed or clock.today().isoformat())
         except json.JSONDecodeError:
             logger.warning("[pipeline] LLM returned invalid JSON: {}", response[:200])
             return {}
@@ -825,7 +825,7 @@ class Classifier:
         if not response:
             return {}
         try:
-            answer = json.loads(response)
+            answer = briefing.without_past_todos(json.loads(response), prompt_args["today"])
         except json.JSONDecodeError:
             logger.warning(
                 "[pipeline] capture: LLM returned invalid JSON: {}",

@@ -11,6 +11,8 @@ Stdlib only: the host CLI and every container import it.
 
 from __future__ import annotations
 
+import re
+
 from .lists import DUE, action_item
 
 # A diary entry under this many characters gets no summary. Its card shows
@@ -159,3 +161,34 @@ def read_briefing(text: str) -> tuple[str, list[str]]:
         elif not (section.startswith("[") and section.endswith(")")):
             summary_parts.append(section)
     return "\n\n".join(summary_parts), facts
+
+
+def open_action_items(items: list | None, today: str) -> list:
+    """The action items that are still open on `today`, a `YYYY-MM-DD` day.
+
+    An item whose due day is before the day its record is filed is not a
+    to-do: nobody can still do it. The record's facts keep the deadline.
+    An item stays when it has no due day or a due day that is not a day.
+    It also stays when it is due `today` or later. ISO days compare as text.
+
+        >>> open_action_items([{"action": "Cancel", "due": "2026-11-30"},
+        ...                    {"action": "Book", "due": "2027-02-20"},
+        ...                    "Call", {"action": "Pay", "due": "2026-12-19"}], "2026-12-19")
+        [{'action': 'Book', 'due': '2027-02-20'}, 'Call', {'action': 'Pay', 'due': '2026-12-19'}]
+    """
+    def is_past(item) -> bool:
+        due = str(item.get("due") or "").strip() if isinstance(item, dict) else ""
+        return bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", due)) and due < today
+    return [item for item in items or [] if not is_past(item)]
+
+
+def without_past_todos(answer, today: str):
+    """A classifier's `answer` with the action items past their deadline dropped.
+
+    Filtering the answer once keeps a lapsed deadline off every card, list
+    and chat reply, because they all read `action_items` from it. Any
+    answer that is not a dict, or has no items, passes through.
+    """
+    if isinstance(answer, dict) and answer.get("action_items"):
+        answer["action_items"] = open_action_items(answer["action_items"], today)
+    return answer
