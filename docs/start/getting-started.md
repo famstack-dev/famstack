@@ -206,6 +206,8 @@ Only a browser on this Mac with this key can set up famstack.
 
 The installer also adds the `famstack` command.
 It works in any folder, for example `famstack status`.
+If an older `famstack` command is already on your Mac, the installer leaves it alone.
+The final screen then shows `./stack status`, and you run `./stack` in the famstack folder.
 
 ## How do I set up the family?
 
@@ -388,11 +390,46 @@ The installer continues where it stopped.
 For more cases, see [Troubleshooting](../admin-guide.md#troubleshooting).
 For help, ask in [Discord](https://discord.gg/hfutdmmfBe) or open an issue on [GitHub](https://github.com/famstack-dev/famstack/issues).
 
+## What can I try first?
+
+Get a cup of coffee and try these things, in this order.
+Each one takes about 10 minutes.
+
+1. **Ask about your first letter.**
+   In the Documents Room, type a question about the letter.
+   For example, type "When is the bill due?".
+   The archivist answers and links the letter as its source.
+   See [Ask months later](../use/documents.md#ask-months-later).
+2. **Open your memory page.**
+   On your paired phone, open the dashboard and tap **Family memory**.
+   Your memory page shows what comes up, your lists, your topics and your documents.
+   See [What is on my memory page?](../use/ask.md#what-is-on-my-memory-page).
+3. **Back up the photos of your phone.**
+   Install the Immich app and sign in with your famstack password.
+   Then turn on **Background backup**.
+   See [Photos](../use/photos.md#how-to-use-it).
+4. **Plan something together in a topic room.**
+   In Element X, create a room called `Topic: Christmas dinner` and invite **Archivist**.
+   Send the menu, a recipe link and who brings what.
+   The archivist files each message and shows them on the topic's page.
+   See [How to use a topic room](../use/notes.md#how-to-use-a-topic-room).
+5. **Bring in the family.**
+   Add a phone for each person.
+   See [How do the others get on?](#how-do-the-others-get-on).
+
+**Stacky**, the family agent, keeps [lists](../use/lists.md) and sets [reminders](../use/reminders.md).
+Stacky is a beta.
+To start Stacky, run `famstack up agent`.
+Then write "Stacky, we need milk and eggs" in the **Stacky Room**.
+Stacky needs much memory.
+On a Mac with 16 GB, it asks before its first start.
+
 ## What next?
 
 - Send the [User Guide](../user-guide.md) to your family. It says what to type in the chat.
 - Read [Documents](../use/documents.md) to see how famstack files a letter.
 - Read the [Admin Guide](../admin-guide.md) for backups, updates and each service.
+- Before you turn off the Mac, stop famstack. [Lifecycle](../admin-guide.md#lifecycle) tells how to stop and start it.
 - Plan your backups with the [backup strategy for a Mac home server](https://famstack.dev/guides/backup-strategy-mac-home-server/).
 - Move your old photos into Photos with [How to migrate your photo library to Immich](https://famstack.dev/guides/migrate-photo-library-to-immich/).
 - Share photos in the family with [Immich for families](https://famstack.dev/guides/immich-family-sharing-setup/).
