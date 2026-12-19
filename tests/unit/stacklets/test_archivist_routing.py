@@ -623,6 +623,23 @@ class TestOutcomeGlyph:
         await bot._captures.reply("!r:server", o, "$tgt")
         assert reacts == [self.CHECK]
 
+    @pytest.mark.parametrize("status,words", [
+        (404, "not found (404"),
+        (410, "not found (410"),
+        (429, "too many requests"),
+        (500, "error (500)"),
+    ])
+    async def test_an_http_error_link_names_the_status(self, tmp_path, status, words):
+        bot, _ = self._bot(tmp_path)
+        o = SimpleNamespace(
+            display_link="https://example.com/x",
+            blocked_reason=f"http_error:{status}")
+
+        reply, _html = bot._captures._with_blocked_note(o, "body", None)
+
+        assert words in reply
+        assert "Saved the link." in reply
+
     async def test_capture_extract_failed_crosses(self, tmp_path):
         bot, reacts = self._bot(tmp_path)
         o = SimpleNamespace(status="extract_failed", failure_reason="url")

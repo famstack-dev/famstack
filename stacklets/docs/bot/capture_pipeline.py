@@ -171,11 +171,11 @@ class CaptureOutcome:
     envelope: dict | None = None
     transcript: str | None = None
     failure_reason: str | None = None
-    # Set when a URL capture filed as a *link card* rather than a summary:
-    # the gate's verdict name (`challenge`, `login`, `consent`, `paywall`,
-    # `empty`). The entry exists either way -- this is what the reply layer
-    # uses to say why there is a link but no summary. None on every other
-    # capture, including a URL that read cleanly.
+    # Set when a URL capture filed as a *link card* and not a summary.
+    # It holds the gate's verdict name (`challenge`, `login`, `consent`,
+    # `paywall`, `http_error:<status>`, `empty`). The entry exists either
+    # way. The reply layer uses this to say why there is no summary.
+    # None on every other capture, including a URL that read cleanly.
     blocked_reason: str | None = None
     # The vault bucket the capture filed under (`entity_slug`): a topic path
     # like `family/camping` or a bare personal bucket like `homer`. `stack
@@ -314,7 +314,7 @@ class CapturePipeline:
         source = outcome.content
         if source is None:
             source = _link_card(outcome.url or url, user_hint)
-            blocked_reason = outcome.verdict.name
+            blocked_reason = outcome.verdict.reason
 
         result = await self._publish(
             source=source, kind="bookmark", sender_mxid=sender_mxid,

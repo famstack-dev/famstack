@@ -68,9 +68,10 @@ class FakeExtractor:
     than just that something went wrong.
     """
 
-    def __init__(self, result, verdict="challenge"):
+    def __init__(self, result, verdict="challenge", status=0):
         self._result = result
         self._verdict = verdict
+        self._status = status
 
     async def extract(self, _arg):
         return self._result
@@ -78,7 +79,7 @@ class FakeExtractor:
     async def fetch(self, url):
         if self._result is None:
             return FetchOutcome(
-                verdict=Verdict(self._verdict, f"the site returned a {self._verdict}"),
+                verdict=Verdict(self._verdict, f"the site returned a {self._verdict}", self._status),
                 url=url,
             )
         return FetchOutcome(
@@ -223,6 +224,17 @@ class TestCaptureUrl:
         )
 
         assert out.blocked_reason == "login"
+
+    @pytest.mark.asyncio
+    async def test_an_http_error_carries_its_status_to_the_reply(self):
+        pipe = _pipeline(url_extractor=FakeExtractor(None, verdict="http_error", status=404))
+
+        out = await pipe.capture_url(
+            url="https://example.com/gone", sender_mxid="@homer:s",
+            notifier=FakeNotifier(),
+        )
+
+        assert out.blocked_reason == "http_error:404"
 
     @pytest.mark.asyncio
     async def test_a_readable_page_is_not_marked_blocked(self):
