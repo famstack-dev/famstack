@@ -542,6 +542,11 @@ class TestABookmarkSaysWhyItWasKept:
         assert "three sentences" in summary
         assert "why the person kept" not in summary
 
+    def test_the_summary_never_calls_the_sharer_the_user(self):
+        for hint in (None, "for the trip in June"):
+            summary = _field(_build_capture_prompt(**self.PAGE, user_hint=hint), "summary")
+            assert "never 'the user'" in summary
+
     def test_it_is_never_a_digest_of_the_page(self):
         for hint in (None, "for the trip in June"):
             prompt = _build_capture_prompt(**self.PAGE, user_hint=hint)

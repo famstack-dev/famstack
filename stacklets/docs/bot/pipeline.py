@@ -1350,6 +1350,15 @@ _CLEAN_RULE = (
 )
 
 
+# The capture prompt does not name who shared a link, so a model that
+# writes about the sharer falls back to "the user", which reads wrong on a
+# family member's card.
+_NO_SHARER = (
+    "Write it without naming who kept it, as in 'For next year's tomato "
+    "beds.': never 'the user' or 'the person'."
+)
+
+
 def _summary_field(*, kind: str, user_hint: str | None) -> tuple[str, str]:
     """The summary's description in the JSON structure, and its rule."""
     if kind == "bookmark" and user_hint and user_hint.strip():
@@ -1357,7 +1366,8 @@ def _summary_field(*, kind: str, user_hint: str | None) -> tuple[str, str]:
             "At most three sentences. The first says why the person kept this, "
             "from what they said when they shared it (the user context above): "
             "what or whom it is for. The others say what the page is and what "
-            "it is good for. Not a digest of everything on the page.",
+            "it is good for. Not a digest of everything on the page. "
+            + _NO_SHARER,
             "- summary: at most three sentences, the person's reason for "
             "keeping it first. Do NOT include the source URL; it's surfaced "
             "separately in the vault entry.",
@@ -1365,7 +1375,7 @@ def _summary_field(*, kind: str, user_hint: str | None) -> tuple[str, str]:
     if kind == "bookmark":
         return (
             "At most three sentences saying what the page is and what it is "
-            "good for. Not a digest of everything on the page.",
+            "good for. Not a digest of everything on the page. " + _NO_SHARER,
             "- summary: at most three sentences. Do NOT include the source "
             "URL; it's surfaced separately in the vault entry.",
         )
