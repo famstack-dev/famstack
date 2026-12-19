@@ -114,3 +114,57 @@ class TestSendingIntoAConversation:
         assert "/send/m.reaction/" in sent[0]["path"]
         assert sent[0]["body"] == {"m.relates_to": {
             "rel_type": "m.annotation", "event_id": "$note", "key": "📌"}}
+
+
+class TestReadingAnEncryptedRoom:
+    """A room whose events are all m.room.encrypted says so instead of looking empty."""
+
+    def _read(self, httpserver, chunk, argv, capsys):
+        from stacklets.messages.cli import read
+
+        httpserver.expect_request(
+            f"/_synapse/admin/v1/rooms/{ROOM}/messages").respond_with_json(
+            {"chunk": chunk})
+        client = _client(httpserver)
+
+        def reader(limit):
+            return read._fetch(client, httpserver.url_for("").rstrip("/"), ROOM, limit)
+
+        opts, _ = read._parse_args([ROOM, *argv])
+        chosen, encrypted, err = read._await(reader, opts)
+        if not err:
+            read._show(chosen, opts, encrypted)
+        return chosen, encrypted, err, capsys.readouterr().out
+
+    def test_a_room_of_encrypted_messages_says_so(self, httpserver, capsys):
+        chunk = [{"type": "m.room.encrypted", "event_id": f"$e{i}"} for i in range(3)]
+
+        chosen, encrypted, err, out = self._read(httpserver, chunk, [], capsys)
+
+        assert (chosen, encrypted, err) == ([], 3, None)
+        assert "3 messages" in out and "end-to-end encrypted" in out
+        assert "no messages" not in out
+
+    def test_waiting_in_an_encrypted_room_stops_at_once(self, httpserver, capsys):
+        import time
+
+        chunk = [{"type": "m.room.encrypted", "event_id": "$e"}]
+        start = time.time()
+
+        _, _, err, _ = self._read(httpserver, chunk, ["--from", "archivist", "--wait", "240"], capsys)
+
+        assert "1 message in this room is end-to-end encrypted" in err
+        assert time.time() - start < 5
+
+    def test_plain_messages_still_show_beside_encrypted_ones(self, httpserver, capsys):
+        chunk = [{"type": "m.room.encrypted", "event_id": "$e"}, _event("$p", "marge", "hello")]
+
+        chosen, encrypted, _, out = self._read(httpserver, chunk, [], capsys)
+
+        assert [m["body"] for m in chosen] == ["hello"] and encrypted == 1
+        assert "marge: hello" in out
+
+    def test_an_unencrypted_room_reads_as_before(self, httpserver, capsys):
+        _, encrypted, _, out = self._read(httpserver, [], [], capsys)
+
+        assert encrypted == 0 and "(no messages in" in out
