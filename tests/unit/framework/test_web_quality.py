@@ -104,6 +104,53 @@ class TestBlockedPagesAreClassifiedByReason:
         assert verdict.name == "paywall"
 
 
+class TestHttpErrorsAreNamedByStatus:
+    """An error page has a body that is not the article. The verdict
+    names the status, because it is the site's own answer."""
+
+    @pytest.mark.parametrize("status,words", [
+        (404, "not found (404)"),
+        (410, "not found (410)"),
+        (429, "refuses requests for now (429)"),
+        (500, "error (500)"),
+    ])
+    def test_error_status_is_named(self, status, words):
+        verdict = assess(Page(
+            url="https://example.com/x", status=status,
+            html="<html><title>Oops</title></html>", text="Oops",
+        ))
+
+        assert verdict.name == "http_error"
+        assert verdict.status == status
+        assert words in verdict.detail
+        assert not verdict.escalate
+
+    def test_a_long_404_page_is_not_an_article(self):
+        verdict = assess(Page(
+            url="https://example.com/x", status=404,
+            html="<html><title>Gone</title></html>", text="word " * 400,
+        ))
+
+        assert verdict.name == "http_error"
+
+    def test_a_403_bot_check_stays_a_challenge(self):
+        verdict = assess(Page(
+            url="https://example.com/", status=403,
+            html="<html><title>Just a moment...</title></html>",
+        ))
+
+        assert verdict.name == "challenge"
+        assert verdict.status == 0
+
+    def test_a_200_page_is_not_an_http_error(self):
+        verdict = assess(Page(
+            url="https://example.com/x", status=200,
+            html="<html></html>", text="word " * 100,
+        ))
+
+        assert verdict.ok
+
+
 # ── Good pages must survive the gate ──────────────────────────────────
 
 class TestRealPagesPass:

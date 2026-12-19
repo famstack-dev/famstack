@@ -320,7 +320,7 @@ def _judge(response: Response, profile: Profile, *, tier: str = "2") -> FetchOut
         if profile.blocked_note:
             detail = f"{detail} — {profile.blocked_note}"
         return FetchOutcome(
-            verdict=Verdict(verdict.name, detail),
+            verdict=Verdict(verdict.name, detail, verdict.status),
             url=response.url, tier=tier, profile=profile.name,
         )
 

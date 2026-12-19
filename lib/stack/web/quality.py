@@ -1,4 +1,4 @@
-"""The quality gate — what may become a vault entry, and what may not.
+"""The quality gate: what may become a vault entry, and what may not.
 
 The archivist's URL capture used to succeed whenever the extractor
 returned a non-empty string. Three different pages return a non-empty
@@ -13,15 +13,16 @@ The family ended up with wiki entries about cookie policies. This
 module is the fix: nothing reaches the vault without being named first.
 
 The verdict is a value rather than a boolean because two readers need
-it. The chat reply says something different for "this site wants you
-logged in" than for "this site is checking your browser", and whoever
-reads the logs later needs to know which sites fail which way.
+it. The chat reply differs for "this site wants you logged in" and
+"this site is checking your browser". Whoever reads the logs later
+needs to know which sites fail which way.
 
     ok          there is a body worth filing
     challenge   bot protection is between us and the page
     login       the site redirected us to a sign-in
     consent     a cookie or consent wall is being served instead
     paywall     the content exists but is not ours to read
+    http_error  the site answered with an error status (404, 429, 500)
     empty       we got a page and it had nothing on it
 
 Only `challenge` is worth escalating to a browser tier. The rest are
@@ -29,11 +30,11 @@ terminal no matter how expensively we fetch them, which is what keeps
 tier 3 from being a retry loop.
 
 Detection keys on structure, never on prose. An article *about*
-Cloudflare contains every word its challenge page does; what it does not
-contain is Cloudflare's DOM ids, its challenge host, or that exact
-`<title>`. Where a structural signal exists off-page -- the URL a
-redirect chain ended on -- it is preferred, because it is the one part
-of a JavaScript shell that cannot be styled away.
+Cloudflare contains every word its challenge page does. It does not
+contain Cloudflare's DOM ids, its challenge host, or that exact
+`<title>`. A structural signal off the page is preferred, such as the
+URL a redirect chain ended on. A JavaScript shell cannot style that
+URL away.
 
 Stdlib only: the host CLI runs this without a virtualenv.
 """
@@ -78,10 +79,17 @@ class Verdict:
 
     name: str
     detail: str
+    # The HTTP status behind an `http_error`, 0 for every other verdict.
+    status: int = 0
 
     @property
     def ok(self) -> bool:
         return self.name == "ok"
+
+    @property
+    def reason(self) -> str:
+        """The name, with the status after a colon when there is one: `http_error:404`."""
+        return f"{self.name}:{self.status}" if self.status else self.name
 
     @property
     def escalate(self) -> bool:
@@ -191,6 +199,23 @@ def _is_paywall(page: Page) -> str | None:
     return None
 
 
+# ── HTTP error ────────────────────────────────────────────────────────
+#
+# An error page has a body, and the body is not the article. A long 404
+# page would pass as one. The verdict names the status, because it is
+# the site's own answer. The check runs after the block shapes above, because
+# they carry their own verdicts at 401, 402 and 403.
+
+def _is_http_error(page: Page) -> str | None:
+    if page.status < 400:
+        return None
+    if page.status in (404, 410):
+        return f"the page was not found ({page.status})"
+    if page.status == 429:
+        return f"the site refuses requests for now ({page.status})"
+    return f"the site answered with an error ({page.status})"
+
+
 # ── The gate ──────────────────────────────────────────────────────────
 
 def assess(page: Page, *, min_chars: int = DEFAULT_MIN_CHARS) -> Verdict:
@@ -206,10 +231,11 @@ def assess(page: Page, *, min_chars: int = DEFAULT_MIN_CHARS) -> Verdict:
     profile can lower it for a domain that legitimately publishes short
     pages, instead of that domain having to skip the gate.
     """
-    for check in (_is_challenge, _is_login, _is_consent, _is_paywall):
+    for check in (_is_challenge, _is_login, _is_consent, _is_paywall, _is_http_error):
         detail = check(page)
         if detail:
-            return Verdict(check.__name__.removeprefix("_is_"), detail)
+            status = page.status if check is _is_http_error else 0
+            return Verdict(check.__name__.removeprefix("_is_"), detail, status)
 
     body = (page.text or "").strip()
     if len(body) < min_chars:

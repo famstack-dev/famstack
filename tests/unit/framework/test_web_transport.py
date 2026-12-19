@@ -96,7 +96,7 @@ class TestABlockIsAPageNotAnError:
         assert outcome.verdict.name == "challenge"
         assert outcome.content is None
 
-    async def test_a_404_is_reported_as_empty_not_unreachable(self, httpserver):
+    async def test_a_404_is_reported_as_an_http_error_not_unreachable(self, httpserver):
         httpserver.expect_request("/missing").respond_with_data(
             "<html><body>Not found</body></html>", status=404,
             content_type="text/html",
@@ -107,7 +107,8 @@ class TestABlockIsAPageNotAnError:
         )
 
         assert not outcome.ok
-        assert outcome.verdict.name == "empty"
+        assert outcome.verdict.name == "http_error"
+        assert outcome.verdict.status == 404
 
     async def test_a_dead_host_is_still_a_verdict(self):
         """A genuine transport failure — nothing listening — must also

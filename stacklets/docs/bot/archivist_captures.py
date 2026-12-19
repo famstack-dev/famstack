@@ -376,7 +376,11 @@ class ArchivistCaptures:
         if not o.blocked_reason:
             return reply, html
         host = urlsplit(o.display_link or "").netloc or "the site"
-        note = self._bot.t(f"capture_blocked_{o.blocked_reason}", host=host)
+        name, _, status = o.blocked_reason.partition(":")
+        key = f"capture_blocked_{name}"
+        if name == "http_error" and status in ("404", "410", "429"):
+            key += "_too_many" if status == "429" else "_not_found"
+        note = self._bot.t(key, host=host, status=status)
         reply = f"{note}\n\n{reply}"
         if html is not None:
             html = f"{matrix_html(note)}\n{html}"
