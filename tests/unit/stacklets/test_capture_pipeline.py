@@ -259,6 +259,35 @@ class TestCaptureUrl:
         assert out.status == "no_mirror"
 
 
+class TestAnUnreadLinkKeepsTheSendersWords:
+    """A page that was not read gives the model nothing to summarise but
+    the URL. Its summary would be invented from the slug."""
+
+    @pytest.mark.asyncio
+    async def test_the_summary_is_the_senders_words(self):
+        classifier = FakeClassifier({
+            "title": "Treehouse", "tags": [], "persons": [],
+            "summary": "The page provides a step-by-step tutorial on how to build a treehouse"})
+        words = "Found a good guide for the platform, looks doable for the two of us"
+        out = await _pipeline(classifier=classifier, url_extractor=FakeExtractor(None)).capture_url(
+            url="https://x.test/How-to-Build-a-Treehouse", sender_mxid="@tom:s",
+            notifier=FakeNotifier(), user_hint=words)
+        assert out.classification["summary"] == words
+        assert out.classification["title"] == "Treehouse"
+
+    @pytest.mark.asyncio
+    async def test_a_bare_unread_link_has_no_summary(self):
+        out = await _pipeline(url_extractor=FakeExtractor(None)).capture_url(
+            url="https://x.test/a", sender_mxid="@tom:s", notifier=FakeNotifier())
+        assert out.classification["summary"] == ""
+
+    @pytest.mark.asyncio
+    async def test_a_readable_page_keeps_the_models_summary(self):
+        out = await _pipeline().capture_url(
+            url="http://x", sender_mxid="@tom:s", notifier=FakeNotifier(), user_hint="nice")
+        assert out.classification["summary"] == "s"
+
+
 class TestCaptureText:
 
     @pytest.mark.asyncio

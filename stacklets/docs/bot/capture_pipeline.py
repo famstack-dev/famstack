@@ -227,7 +227,7 @@ def _link_card(url: str, user_hint: str | None) -> SourceContent:
 
     body = f"{hint}\n\n{url}" if hint else url
     return SourceContent(
-        text=body, mime="text/markdown", title_hint=title, source_uri=url,
+        text=body, mime="text/markdown", title_hint=title, source_uri=url, summary=hint,
     )
 
 

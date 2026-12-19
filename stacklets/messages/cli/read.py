@@ -110,17 +110,29 @@ def select(messages: list[dict], *, after: str | None, sender: str | None) -> li
     return messages
 
 
+def encrypted_notice(count: int) -> str:
+    """The one line that says why an encrypted room shows no text."""
+    many = count != 1
+    return (f"{count} message{'s' if many else ''} in this room "
+            f"{'are' if many else 'is'} end-to-end encrypted and cannot be read here. "
+            f"Read {'them' if many else 'it'} on a phone.")
+
+
 def _fetch(client, base_url, room_id, limit):
+    """(messages, encrypted count, error) of the newest `limit` events."""
     status, resp = _get(
         f"{base_url}/_synapse/admin/v1/rooms/{quote(room_id)}"
         f"/messages?dir=b&limit={limit}",
         token=client.token,
     )
     if status != 200:
-        return None, resp.get("error", status)
+        return None, 0, resp.get("error", status)
+    chunk = resp.get("chunk", [])
+    # The server cannot decrypt. It can only count what it holds.
+    encrypted = sum(1 for ev in chunk if ev.get("type") == "m.room.encrypted")
     # Flip to reading order (oldest-first) and keep only chat messages.
-    return [message_of(ev) for ev in reversed(resp.get("chunk", []))
-            if ev.get("type") == "m.room.message"], None
+    return [message_of(ev) for ev in reversed(chunk)
+            if ev.get("type") == "m.room.message"], encrypted, None
 
 
 def _print(messages, show_ids):
@@ -143,11 +155,12 @@ def run(args, stacklet, config):
     reader, err = _reader(config, opts["room"])
     if reader is None:
         return {"error": err}
-    chosen, err = _await(reader, opts)
+    chosen, encrypted, err = _await(reader, opts)
     if err:
         return {"error": err}
-    _show(chosen, opts)
-    return {"ok": True, "room": opts["room"], "count": len(chosen), "messages": chosen}
+    _show(chosen, opts, encrypted)
+    return {"ok": True, "room": opts["room"], "count": len(chosen),
+            "encrypted": encrypted, "messages": chosen}
 
 
 def _reader(config, room):
@@ -163,23 +176,29 @@ def _reader(config, room):
 
 
 def _await(reader, opts):
-    """The messages asked for, waiting up to `--wait` seconds for them to appear."""
+    """(messages, encrypted count, error): the messages asked for, waiting up
+    to `--wait` seconds. A room holding only encrypted events ends the wait at
+    once, because nothing readable will ever appear."""
     limit = max(opts["limit"], AFTER_WINDOW) if opts["after"] else opts["limit"]
     deadline = time.time() + opts["wait"]
     while True:
-        messages, err = reader(limit)
+        messages, encrypted, err = reader(limit)
         if messages is None:
-            return [], f"Couldn't read {opts['room']!r}: {err}"
+            return [], 0, f"Couldn't read {opts['room']!r}: {err}"
         chosen = select(messages, after=opts["after"], sender=opts["sender"])
         if chosen or time.time() >= deadline:
             break
+        if encrypted and not messages and opts["wait"]:
+            return [], encrypted, encrypted_notice(encrypted)
         time.sleep(POLL_SECONDS)
     if not chosen and opts["wait"]:
-        return [], f"Nothing from {opts['sender'] or 'anyone'} in {opts['room']} within {opts['wait']}s"
-    return chosen, None
+        return [], encrypted, f"Nothing from {opts['sender'] or 'anyone'} in {opts['room']} within {opts['wait']}s"
+    return chosen, encrypted, None
 
 
-def _show(messages, opts):
+def _show(messages, opts, encrypted=0):
     _print(messages, opts["ids"])
-    if not messages:
+    if encrypted:
+        print(f"({encrypted_notice(encrypted)})")
+    elif not messages:
         print(f"(no messages in {opts['room']})")

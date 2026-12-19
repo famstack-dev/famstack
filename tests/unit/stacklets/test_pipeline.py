@@ -1956,3 +1956,26 @@ class TestACaptureAnswerSaysWhichPromptTemplateMadeIt:
     async def test_no_answer_has_no_template(self):
         c = _make_classifier(response="")
         assert await c.classify_capture(text="x", person_names=[]) == {}
+
+
+class TestPastDueTodos:
+    """A to-do whose deadline passed before the filing day is not filed."""
+
+    ITEMS = ('{"title": "t", "action_items": ['
+             '{"action": "Cancel policy", "due": "2026-11-30"},'
+             '{"action": "Renew", "due": "2027-02-20"},'
+             '{"action": "Call", "due": null}]}')
+
+    @pytest.mark.asyncio
+    async def test_a_document_keeps_only_open_todos(self):
+        c = _make_classifier(response=self.ITEMS)
+        got = await c.classify(ocr_text="x", tags={}, doc_types={}, correspondents={},
+                               date_filed="2026-12-19")
+        assert [i["action"] for i in got["action_items"]] == ["Renew", "Call"]
+
+    @pytest.mark.asyncio
+    async def test_a_note_keeps_only_open_todos(self, monkeypatch):
+        monkeypatch.setenv("STACK_TODAY", "2026-12-19")
+        c = _make_classifier(response=self.ITEMS)
+        got = await c.classify_capture(text="x", person_names=[], extract_action_items=True)
+        assert [i["action"] for i in got["action_items"]] == ["Renew", "Call"]

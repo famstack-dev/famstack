@@ -194,6 +194,33 @@ def test_a_server_with_several_models_sends_back_the_choice_and_the_pick_is_stor
     assert tomllib.loads(fresh.toml())["ai"]["default"] == "mistral-7b"
 
 
+def test_the_model_the_installer_wrote_is_no_choice_of_the_admin(
+        tmp_path, monkeypatch, as_stack_runs_it, brew, no_omlx_from_homebrew, httpserver):
+    """Given a fresh install whose `[ai] default` is the model for this
+    Mac's memory. Given a server that lists that model and a larger one.
+    When the admin names the server, then the setup asks which model to
+    use. It offers the installer's model as the default and stores the
+    pick."""
+    larger = "mlx-community/Qwen3.5-35B-A3B-4bit"
+    httpserver.expect_request("/v1/models").respond_with_json(
+        {"data": [{"id": larger}, {"id": MODEL}]})
+    httpserver.expect_request("/v1/chat/completions", method="POST").respond_with_json(
+        {"choices": [{"message": {"role": "assistant", "content": "OK"}}]})
+    installed = _instance(tmp_path, monkeypatch, f'[ai]\nprovider = ""\ndefault = "{MODEL}"\n')
+    route = ["--answer", "route=external", "--answer", f"address={httpserver.url_for('/v1')}",
+             "--answer", "api_key="]
+
+    form = installed("configure", "ai", "--json", *route).answer.get("form")
+    picked = installed("configure", "ai", "--json", *route, "--answer", f"model={larger}").answer
+
+    assert form and form["id"] == "ai.model", installed.toml()
+    model = form["schema"]["properties"]["model"]
+    assert [c["const"] for c in model["oneOf"]] == [larger, MODEL]
+    assert model["default"] == MODEL
+    assert picked == {"ready": True}
+    assert tomllib.loads(installed.toml())["ai"]["default"] == larger
+
+
 def test_no_with_a_refused_key_stores_nothing_and_says_why(fresh, httpserver):
     """Given a server that refuses the key, then nothing is stored and the
     error names the key, as `stack ai switch` does; the next start asks

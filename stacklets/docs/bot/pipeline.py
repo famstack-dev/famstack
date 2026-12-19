@@ -35,7 +35,7 @@ import aiohttp
 from loguru import logger
 
 from .note_topics import TOPICS_FIELD, TOPICS_RULE, tags_hint
-from stack import clock
+from stack import briefing, clock
 from stack.filing.clean_words import TIDY
 from .matching import (
     MAX_TITLE_LENGTH,
@@ -737,7 +737,7 @@ class Classifier:
         if not response:
             return {}
         try:
-            return json.loads(response)
+            return briefing.without_past_todos(json.loads(response), date_filed or clock.today().isoformat())
         except json.JSONDecodeError:
             logger.warning("[pipeline] LLM returned invalid JSON: {}", response[:200])
             return {}
@@ -825,7 +825,7 @@ class Classifier:
         if not response:
             return {}
         try:
-            answer = json.loads(response)
+            answer = briefing.without_past_todos(json.loads(response), prompt_args["today"])
         except json.JSONDecodeError:
             logger.warning(
                 "[pipeline] capture: LLM returned invalid JSON: {}",
@@ -1350,6 +1350,15 @@ _CLEAN_RULE = (
 )
 
 
+# The capture prompt does not name who shared a link, so a model that
+# writes about the sharer falls back to "the user", which reads wrong on a
+# family member's card.
+_NO_SHARER = (
+    "Write it without naming who kept it, as in 'For next year's tomato "
+    "beds.': never 'the user' or 'the person'."
+)
+
+
 def _summary_field(*, kind: str, user_hint: str | None) -> tuple[str, str]:
     """The summary's description in the JSON structure, and its rule."""
     if kind == "bookmark" and user_hint and user_hint.strip():
@@ -1357,7 +1366,8 @@ def _summary_field(*, kind: str, user_hint: str | None) -> tuple[str, str]:
             "At most three sentences. The first says why the person kept this, "
             "from what they said when they shared it (the user context above): "
             "what or whom it is for. The others say what the page is and what "
-            "it is good for. Not a digest of everything on the page.",
+            "it is good for. Not a digest of everything on the page. "
+            + _NO_SHARER,
             "- summary: at most three sentences, the person's reason for "
             "keeping it first. Do NOT include the source URL; it's surfaced "
             "separately in the vault entry.",
@@ -1365,7 +1375,7 @@ def _summary_field(*, kind: str, user_hint: str | None) -> tuple[str, str]:
     if kind == "bookmark":
         return (
             "At most three sentences saying what the page is and what it is "
-            "good for. Not a digest of everything on the page.",
+            "good for. Not a digest of everything on the page. " + _NO_SHARER,
             "- summary: at most three sentences. Do NOT include the source "
             "URL; it's surfaced separately in the vault entry.",
         )
