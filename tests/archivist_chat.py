@@ -44,6 +44,7 @@ from stacklets.docs.bot.extractors import TextExtractor
 from stacklets.docs.bot.git_mirror import GitMirror
 from stacklets.docs.bot.pipeline import LLMTimeoutError
 from stacklets.docs.bot.vault_context import VaultContext
+from tests.model import whole_changes
 
 BOT_ID = "@archivist-bot:simpson"
 MARGE = "@marge:simpson"
@@ -167,7 +168,8 @@ class ModelAnswers:
     `calls` keeps what each call was asked (`text`, `images`, `user_hint`,
     `kind`), so a test can say what the model was shown. A correction is
     answered from `corrections` in turn; with none left, it changes no
-    field and writes the events below the card's text.
+    field and writes the corrections below the card's text.
+    `conversations` keeps the messages of each correction's first step.
     """
 
     def __init__(self, *answers: dict):
@@ -188,16 +190,25 @@ class ModelAnswers:
         return text
 
 
-    async def correct_card(self, messages, *, text, todos=False):
-        """What a correction changes: the next of `corrections`, else the
-        card's text with each event below it."""
-        import json
+    async def correction_changes(self, messages):
+        """What a correction names: the next of `corrections`, else a wrong
+        fact in the text. An answer with ``clean`` says the text is wrong,
+        and `corrected_text` then gives that text."""
         self.conversations.append(messages)
-        if self.corrections:
-            return dict(self.corrections.pop(0))
-        card = json.loads(messages[2]["content"])
-        events = [m["content"] for m in messages[3:-1]]
-        return {"clean": "\n\n".join([card.get("clean") or "", *events]).strip()} if text else {}
+        self._answer = dict(self.corrections.pop(0)) if self.corrections else {"clean": None}
+        changes = {k: v for k, v in self._answer.items() if k != "clean"}
+        return whole_changes({**changes, "content_fact_wrong": True} if "clean" in self._answer else changes)
+
+    async def corrected_text(self, messages):
+        """The card's text after the correction: the answer's ``clean``,
+        else the text with each correction below it."""
+        if self._answer.get("clean") is not None:
+            return {"text": self._answer["clean"]}
+        content = messages[1]["content"]
+        text = content.split("---\n", 1)[1].split("\n---", 1)[0]
+        replies = content.split("Reply:\n", 1)[1].split("\n\nFact changes", 1)[0]
+        said = [line.split(": ", 1)[-1] for line in replies.splitlines()]
+        return {"text": "\n\n".join([text, *said]).strip()}
 
 
 

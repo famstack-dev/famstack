@@ -22,6 +22,7 @@ from stack.cards.sources import ORIGINAL, Source, quotes_of, source_from
 from stack.frontmatter import parse
 from stack.memory import MemoryAPI, Refused
 from stacklets.docs.bot.extractors import SourceContent
+from tests.correction_asked import asked as shown_card
 from tests.archivist_chat import FAILED_MARK, FILED_MARK, MARGE, PIXEL, ROOM_ID, ChatRoom, ModelAnswers
 from tests.memory.unit.instance import running_memory
 
@@ -71,9 +72,13 @@ class ModelThatIsInterrupted(ModelAnswers):
         await self._answering()
         return await super().classify_capture(**asked)
 
-    async def correct_card(self, messages, *, text, todos=False):
+    async def correction_changes(self, messages):
         await self._answering()
-        return await super().correct_card(messages, text=text, todos=todos)
+        return await super().correction_changes(messages)
+
+    async def corrected_text(self, messages):
+        await self._answering()
+        return await super().corrected_text(messages)
 
 
 class HistoryDown(MemoryAPI):
@@ -156,10 +161,11 @@ def a_line(words: str, event_id: str = "$line") -> Source:
     return Source(ORIGINAL, "marge", "2025-11-22T08:22:00+00:00", "chat", "text", event_id, quote=words)
 
 
-async def test_a_correction_of_a_note_of_a_photo_a_voice_message_and_a_line_shows_the_model_all_three(
+async def test_a_correction_of_a_note_of_a_photo_a_voice_message_and_a_line_reads_no_photo_again(
         room, memory):
     """Given a note made of a photo, a voice message and a line, when Marge replies in its thread,
-    then the model is shown the photo and the words of the voice message and of the line."""
+    then the model is shown the card with her reply, and the photo is not read again: the card is
+    corrected in place."""
     voice, line = "Call the camping shop on Monday.", "The big one costs 120 dollars."
     memo = Source(ORIGINAL, "marge", "2025-11-22T08:21:00+00:00", "chat", "voice", "$memo",
                   quote=voice, text={"form": "transcript"})
@@ -168,36 +174,29 @@ async def test_a_correction_of_a_note_of_a_photo_a_voice_message_and_a_line_show
 
     await room.says(MARGE, "Call it Tent day", event_id="$fix", thread="$tent")
 
-    shown = room.model.calls[asked:]
-    assert any(call.get("images") for call in shown)
-    assert all(any(words in (call.get("text") or "") for call in shown) for words in (voice, line))
+    assert room.model.calls[asked:] == [], "no photo or words are read again"
+    card, replies = shown_card(room.model.conversations[-1])
+    assert replies == ["Marge: Call it Tent day"]
+    assert card["title"] and card["text"]
 
 
-async def test_a_correction_of_a_note_of_two_photos_and_a_line_shows_the_model_both_photos(room, memory):
-    """Given a note made of two photos and a line, when Lisa replies in its thread, then the model is
-    shown both photos: the second photo is as much the note as the first."""
-    _, stove = await a_photo(room, memory, "stove.png", "$stove")
-    await a_note_of_a_photo_and(room, memory, stove, a_line("Both fit in the car."))
-    asked = len(room.model.calls)
-
-    await room.says("@lisa:simpson", "Call it Tents", event_id="$fix", thread="$tent")
-
-    assert [len(call.get("images") or []) for call in room.model.calls[asked:]] == [2]
-
-
-async def test_a_reply_to_a_photo_note_that_changes_its_title_is_given_to_the_model(room, memory):
-    """Given Marge's photo, filed as a note that shows a summary, when she replies with a new title, then
-    the model reads her reply with the photo, and the card takes the title it answers."""
-    room.model.answers.append({**FILED, "title": "Bart's tent"})
+async def test_a_reply_to_a_photo_note_that_changes_its_title_changes_only_the_title(room, memory):
+    """Given Marge's photo, filed as a note that shows a summary, when she replies with a new title,
+    then the card takes the title the model names, keeps its summary, and the photo is not read
+    again."""
     path, _ = await a_photo(room, memory, "tent.png", "$tent")
+    summary = parse(memory.text(path))
     asked = len(room.model.calls)
+    room.model.corrections.append({"title": "Bart's tent"})
 
     await room.says(MARGE, "Call it Bart's tent", event_id="$fix", thread="$tent")
 
-    [call] = room.model.calls[asked:]
-    assert "Call it Bart's tent" in (call.get("user_hint") or "")
-    assert call.get("images")
-    assert parse(memory.text(path))["title"] == "Bart's tent"
+    assert room.model.calls[asked:] == []
+    corrected = parse(memory.text(path))
+    assert corrected["title"] == "Bart's tent"
+    assert {k: corrected.get(k) for k in ("tags", "persons", "date")} == \
+        {k: summary.get(k) for k in ("tags", "persons", "date")}
+    assert "Charcoal and propane." in memory.text(path)
 
 
 # ── The form is read from the card ────────────────────────────────────
@@ -480,3 +479,49 @@ async def test_an_answer_says_the_text_stayed_when_the_check_refused_the_rewrite
     answer = room.notices()[-1].body
     assert "stays as it was" in answer
     assert "nothing changed" not in answer
+
+
+async def test_a_photo_summary_rewritten_to_the_corrected_value_alone_keeps_the_summary(
+        tmp_path, memory, httpserver):
+    """Given Marge's photo filed with a summary that holds a price and a place, when she corrects
+    the price and the model rewrites the summary to the new price alone, then the card keeps its
+    summary, and the answer says that the text stays as it was."""
+    summary = "Bart's tent for 4 people, bought in Springfield for 120 dollars."
+    model = ModelAnswers({"title": "Tent", "tags": [], "persons": [], "summary": summary}, FILED)
+    chat = ChatRoom(tmp_path, memory, httpserver, model)
+    try:
+        await chat.sends_file(MARGE, PIXEL, "tent.png", msgtype="m.image", mimetype="image/png",
+                              caption="", event_id="$tent")
+        path = chat.envelope(chat.notices()[-1])["data"]["vault_path"]
+        model.corrections.append({"clean": "150 dollars."})
+
+        await chat.says(MARGE, "It was 150 dollars, not 120", event_id="$fix", thread="$tent")
+
+        assert summary in memory.text(path)
+        assert "stays as it was" in chat.notices()[-1].body
+    finally:
+        await chat.close()
+
+
+async def test_a_reply_to_a_photo_note_filed_without_a_summary_reads_the_photo_again(
+        tmp_path, memory, httpserver):
+    """Given Marge's photo without a caption, filed while the model gave no summary, when she replies in its thread,
+    then the photo is read again with her reply as a hint, and the card shows the summary of that
+    reading: a card with no summary has no text to correct in place."""
+    model = ModelAnswers({"title": "Photo", "tags": [], "persons": [], "summary": ""}, FILED)
+    chat = ChatRoom(tmp_path, memory, httpserver, model)
+    try:
+        await chat.sends_file(MARGE, PIXEL, "tent.png", msgtype="m.image", mimetype="image/png",
+                              caption="", event_id="$tent")
+        path = chat.envelope(chat.notices()[-1])["data"]["vault_path"]
+        assert "Charcoal and propane." not in memory.text(path)
+        asked = len(model.calls)
+
+        await chat.says(MARGE, "It is the grill, not a tent", event_id="$fix", thread="$tent")
+
+        [again] = model.calls[asked:]
+        assert again["images"], "the photo is read again"
+        assert "It is the grill, not a tent" in again["user_hint"]
+        assert "Charcoal and propane." in memory.text(path)
+    finally:
+        await chat.close()

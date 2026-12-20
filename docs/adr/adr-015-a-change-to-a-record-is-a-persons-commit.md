@@ -3,7 +3,7 @@
 ## Status
 Accepted, 2026-10-22. ADR-018 replaces §3, §5 and §6: a correction is a
 source of the card, a person's edit is read from the card's history, and
-a rebuild applies both through the card conversation (ADR-018 §7). There
+a rebuild applies both as a correction (ADR-018 §7, ADR-025). There
 are no trailers and no merge. §1, §2 and §4 stand.
 
 ## Context

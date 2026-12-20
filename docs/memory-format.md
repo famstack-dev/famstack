@@ -581,8 +581,9 @@ family/itchy-scratchy-land/notes/2026/10/lisa-s-sax-lesson-7903f2.json
 - **Card and sidecar change together, in one commit.**
 
 `made.conversation_template` is present when a refile worked corrections
-or edits in with the card conversation (ADR-018 §7). Cards rebuilt by
-earlier versions may record `correction_template` instead.
+in. It is the hash of the correction's prompts
+(`stack.filing.correction.split`). Cards rebuilt by earlier versions may
+record `correction_template` instead.
 
 `made.summary_template` is present on a note of a group with a photo or a
 file. It is the hash of the prompt that summed up the whole group. It

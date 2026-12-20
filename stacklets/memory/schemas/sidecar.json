@@ -199,7 +199,7 @@
           "type": "string"
         },
         "conversation_template": {
-          "description": "The same hash for the card conversation (ADR-018 §7), when the card was rebuilt with corrections or edits.",
+          "description": "The same hash for the correction's prompts (ADR-025), when the card was rebuilt with corrections or edits.",
           "type": "string"
         },
         "requested_by": {

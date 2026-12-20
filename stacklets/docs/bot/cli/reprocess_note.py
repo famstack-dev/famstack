@@ -21,7 +21,7 @@ yet, read from the chat as the archivist, and `msg`, a correction by
 says (`stack.cards.history`, read by the host from the memory's git
 history): the clean version before the first correction or edit, each
 edit a person made to it, and each field edit. A note a person edited is
-rebuilt as a card conversation from that clean version, and the field
+corrected from that clean version (ADR-025), and the field
 edits are applied again to the card (ADR-018 §7); `left_out` names the
 ones that no longer fit. Without them (a request with no `prior`) the
 history is not read here: the bot runner leaves that to the host.
@@ -95,28 +95,35 @@ class _AnsweredClassifier:
     The pipeline files a capture without a model answer, under its old
     title and no tags, because a capture is still worth keeping then. A
     refile without one would replace a good card with that, so the
-    preview says so instead of proposing it.
+    preview says so instead of proposing it. A refile of hand edits
+    alone asks the model nothing, and its card is still a proposal:
+    ``answered`` is then True.
     """
 
     def __init__(self, classifier: Classifier):
         self._classifier = classifier
-        self.answered = False
+        self.answered = True
 
     async def classify_capture(self, **kwargs) -> dict:
         answer = await self._classifier.classify_capture(**kwargs)
         self.answered = bool(answer)
         return answer
 
-    async def correct_card(self, messages, *, text: bool, todos: bool = False) -> dict:
-        """The model's answer to the card conversation.
+    async def correction_changes(self, messages) -> dict:
+        """What a correction names (step 1 of the split correction).
 
-        A corrected note gets only this answer. It therefore shows whether the
-        model answered.
+        A corrected note gets this answer first. It therefore shows whether
+        the model answered.
         """
-        answer = await self._classifier.correct_card(messages, text=text, todos=todos)
+        answer = await self._classifier.correction_changes(messages)
         self.answered = bool(answer)
         return answer
 
+    async def corrected_text(self, messages) -> dict:
+        """The text with a wrong fact fixed; asked only after step 1 answered."""
+        answer = await self._classifier.corrected_text(messages)
+        self.answered = self.answered and bool(answer)
+        return answer
 
 def _history(request: dict) -> CardHistory | None:
     """The card's history as the host read it (`prior`, `edits`, `ops`,
@@ -202,6 +209,8 @@ async def run(paperless: PaperlessAPI, classifier: Classifier, argv: list[str]) 
         # The host's `--apply` writes only the card and puts nothing on a topic's
         # list. The model is therefore not asked for to-dos.
         todos=False,
+        # A refile under today's rules reads a note's photos again.
+        reread=True,
     )
     if not model.answered or preview.entry is None:
         err(f"No proposal for {path}: the model gave no answer ({outcome.status}).")

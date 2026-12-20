@@ -31,7 +31,7 @@ import re
 from openai import AsyncOpenAI
 
 from stack.ai.client import LLM
-from tests.model import Model
+from tests.model import Model, whole_changes
 
 def _person(pid: str, name: str, aliases: tuple[str, ...] = ()) -> tuple[str, str]:
     said = "".join(f"\n  - {alias}" for alias in aliases)
@@ -144,12 +144,13 @@ class Household:
                                "summary": words if self._summary is None else self._summary,
                                "tags": self._tags, "persons": self._persons,
                                "topics": self._tags if self._topics is None else self._topics})
-        if "Answer what the events change" in prompt:
-            # The card conversation: the people and tags it names now, as
-            # whole lists, and a note's clean version as the card holds it.
-            card = json.loads(messages[2]["content"])
-            answer = {"persons": self._persons, "tags": [*self._tags, *(self._topics or [])]}
-            return json.dumps({**answer, "clean": card["clean"]} if "clean" in card else answer)
+        if messages[0]["content"].startswith("You extract ONLY the explicit changes"):
+            # A correction's first step: the people and tags it names now,
+            # as plain lists, which only add. No fact of the text is wrong,
+            # so the text stays as the card holds it. The bot reads only an
+            # answer with the whole schema, as a real model gives it.
+            return json.dumps(whole_changes(
+                {"persons": self._persons, "tags": [*self._tags, *(self._topics or [])]}))
         if prompt.startswith("Write the opening paragraph"):
             return "A month of camping and quilting."
         self.unknown.append(prompt[:80])
