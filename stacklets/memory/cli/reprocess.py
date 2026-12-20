@@ -236,7 +236,7 @@ def _propose(path: str, text: str, sidecar: str, *, msg: str, by: str,
 
     The history is read here, from the local clone, which follows a move
     of the card; the clean version a correction starts from, a
-    person's edits of it, their field edits and their edits of a quote go
+    person's edits of it and their edits of a quote go
     with the request: `quotes_as_sent` maps a source id to the quote to
     put back, `quote_edits` are the `note` sources to append, each a
     sidecar entry with its quote.
@@ -244,7 +244,6 @@ def _propose(path: str, text: str, sidecar: str, *, msg: str, by: str,
     request = json.dumps({"path": path, "text": text, "sidecar": sidecar, "msg": msg, "by": by,
                           "prior": history.prior,
                           "edits": [e.to_json() for e in history.edits],
-                          "ops": [o.to_json() for o in history.ops],
                           "quotes_as_sent": dict(history.quotes_as_sent),
                           "quote_edits": [s.shown() for s in history.quote_edits]})
     try:

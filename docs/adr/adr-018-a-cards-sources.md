@@ -8,6 +8,10 @@ ADR-015 §3 (trailers), §5 (how a regenerate keeps a person's change) and
 and §5 (a record's source ids), §6 (when a note is a record), §9 (who
 changes what), §11 (Obsidian, OKF) and §12 (media).
 
+ADR-026 replaces the reading of a person's field edits from the card's
+history (§4, §7) and the diary exception (§4, §8, Consequences). A card's
+record keeps its changes, and every rebuild replays them.
+
 ## Context
 - **Cards are rebuilt from Matrix, and Matrix is one channel of several.**
   `stack memory capture`, the mail bot, the agent and the card editor write
@@ -217,6 +221,11 @@ A voice diary entry's source, and a document's:
   is the one exception until its cards move to sources (Order, step 3): a
   diary card a person corrected or edited is theirs, and the compile
   leaves it alone (ADR-017 §9). Then its `digest` goes.
+
+  *Replaced by ADR-026:* a rebuild no longer reads a field edit from the
+  card's history. A correction from a reply, the card page or a command is
+  a change in the card's record. Every rebuild replays it. The diary
+  has no exception and no `digest`.
 - **Sources are only appended.** The card write endpoint refuses a change
   to an existing quote or sidecar entry. Only a transcribe step replaces
   the text of its own source's quote.
@@ -330,6 +339,11 @@ ADR-025 replaces the card conversation of this section: a correction
 names its field changes, plain code applies them, and the model rewrites
 the text only when a fact in it is wrong. The rest of the section stands.
 
+*Replaced by ADR-026:* a person's field edits are no longer read from the
+card's history. They are changes in the card's record, which every rebuild
+replays. A text a person edited is still the text that a correction starts
+from.
+
 A card's history is its event log, and the card is its projection. A
 person's edit is not stored a second time: it is read from git.
 
@@ -391,6 +405,9 @@ person's edit is not stored a second time: it is read from git.
   record: its compile files new messages into sources, and a reply in a
   card's thread is a `reply` source. The diary exception in
   `docs/agent/dev.md` goes with Order step 3.
+
+  *Replaced by ADR-026:* the diary exception is removed. A diary entry is
+  rebuilt from its messages, and its record is replayed over it.
 - **A bridge for notes filed before their sidecar.** Until the first
   release after 0.5, a refile of a note also reads its Matrix thread where
   the bot runner can: a reply the old card never held is appended as a
@@ -448,8 +465,9 @@ into the sidecar, without model calls:
 - A card reads as what it is about. Its origin is one file away.
 - A card can be rebuilt from git alone, except where a text form is only
   referenced or a binary must be transcribed again.
-- Every record can always be rebuilt; no card is frozen once the diary
-  has moved (Order, step 3).
+- Every record can always be rebuilt. No card is frozen once the diary
+  has moved (Order, step 3). *Replaced by ADR-026:* no card is frozen,
+  and the diary has no exception.
 - People keep editing cards where they read them, and a rebuild keeps
   what they changed.
 - Matrix history can be lost without losing the memory.

@@ -33,7 +33,6 @@ import pytest
 
 from stack.frontmatter import parse
 from tests.memory.unit.instance import TOKEN, running_memory
-from tests.correction_asked import asked
 from tests.model import Model
 from tests.memory.unit.simpsons_cards import ONTOLOGY, VAULT
 
@@ -249,28 +248,25 @@ def test_a_correction_then_marges_edit_of_another_point_keep_both(
         memory, archivist, homer, marge, model):
     """Given Homer's note, Homer's correction `we leave at 5, not 4`, and
     then Marge's edit of the clean version by hand (4 sleeping bags, not
-    3), when the note is refiled, then the model is shown the card with
-    her edit and Homer's correction, and the card shows what it answered.
+    3), when the note is refiled, then the card keeps her edit and Homer's
+    correction, and the model is not asked again.
 
     Why: a refile reads the note from its sources, and a person's edit is
     no source. Shown as the card's text, it is kept;
-    rebuilt from the sources alone, it was lost. The note is refiled, not
-    refused because somebody changed it by hand."""
+    rebuilt from the sources alone, it was lost. Homer's reply is recorded
+    as read, so no later refile sends it to the model again (ADR-026). The
+    note is refiled, not refused because somebody changed it by hand."""
     note = _filed(archivist, tags=["camping"])
     model.answers({"clean": AT_5})
     homer.refiles(note.card_id, correction="we leave at 5, not 4")
     _edits_the_text(memory, note.path, "- Bring 3 sleeping bags.",
                     "- Bring 4 sleeping bags.", by="marge")
-    rebuilt = AT_5.replace("3 sleeping", "4 sleeping")
-    model.answers({"clean": rebuilt})
 
     refiled = marge.refiles(note.card_id)
 
     assert refiled.get("ok"), refiled
-    card, replies = asked(model.requests[2])
-    assert "Bring 4 sleeping bags." in card["text"]
-    assert replies == ["Homer: we leave at 5, not 4"]
-    assert rebuilt in _shown(memory.page(note.path))
+    assert len(model.requests) == 2, "only the filing and Homer's correction ask the model"
+    assert AT_5.replace("3 sleeping", "4 sleeping") in _shown(memory.page(note.path))
 
 
 def test_a_note_nobody_corrected_or_edited_is_asked_once_as_today(memory, archivist, marge, model):

@@ -1312,7 +1312,7 @@ The 07:30 job still runs every day. The archivist's log shows each run on `--` i
 
 The first time, one notice in the room says how to correct a card. After two weeks without a new memory, one notice invites the next one. It does this once for each quiet stretch.
 
-A family member corrects a card by replying in its thread, typed or spoken. The curator commits the correction to the vault under their name. A later run never overwrites a card that a person corrected or edited by hand.
+A family member corrects a card by replying in its thread, typed or spoken. The curator commits the correction to the vault under their name. It also keeps the correction in the card's record. A later run rebuilds the card from its messages and then applies every recorded correction again, in the order they were made. A correction from a reply, from the card page or from a `stack memory` command stays. An edit of the file by hand in Forgejo is not recorded, and a rebuild can write over it.
 
 The archivist says nothing else in the Memories room. The user guide describes what the family sees: [Memories](use/memories.md).
 

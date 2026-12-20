@@ -158,18 +158,22 @@ class TestChangingACard:
         assert ("> **About** [Marge](../../../../family/people/marge.md), "
                 "[Bart](../../../../family/people/bart.md)\n") in forgejo.file(NOTE)
 
-    def test_a_change_to_a_note_leaves_its_sidecar_as_it_is(self, endpoint, forgejo):
+    def test_a_change_to_a_note_adds_one_change_to_its_record_and_keeps_its_sources(self, endpoint, forgejo):
         """A note's sidecar keeps where it came from and how it was made
-        (ADR-018): a person changes what the card says, so the commit holds
-        the card alone, and its sources are as they were."""
+        (ADR-018). A person changes what the card says. The commit therefore
+        holds the card and the record, and the record gains the change. The
+        sources are as they were."""
         sidecar = forgejo.file(SIDECAR)
         _, etag = _read(endpoint, "note-7f3a9c21e4")
 
         status, _, _ = _patch(endpoint, "note-7f3a9c21e4", {"description": "For Marge's class."}, etag=etag)
 
         assert status == 200
-        assert forgejo.changed() == [NOTE]
-        assert forgejo.file(SIDECAR) == sidecar
+        assert forgejo.changed() == sorted([NOTE, SIDECAR])
+        record = json.loads(forgejo.file(SIDECAR))
+        assert [c["ops"] for c in record.pop("changes")] == [
+            [{"op": "set", "field": "description", "value": "For Marge's class."}]]
+        assert record == json.loads(sidecar)
         assert forgejo.file(NOTE).endswith("## Sources\n\n> brushes + paper for next time\n")
 
     def test_a_removed_field_is_gone_from_the_file(self, endpoint, forgejo):
@@ -310,13 +314,15 @@ def test_before_the_clone_is_there_the_endpoint_says_so(tmp_path):
     assert status == 503 and b"stack up memory" in body
 
 
-def test_the_write_token_reaches_the_curator_and_the_bot_runner_and_no_other_stacklet():
+def test_the_write_token_reaches_the_curator_core_and_no_other_stacklet():
     """The write token is in memory's `.env`, which the curator, which checks
     it, reads; and in core's `.env`, for the memory's code in the bot runner
     (the diary, the archivist's filings), which writes through the curator.
-    No other stacklet's containers, the agent's among them, carry it."""
+    Core's compose file passes it to the tools server, whose card door
+    writes a page's change through the curator (ADR-026). No other
+    stacklet's containers, the agent's among them, carry it."""
     holders = [p.relative_to(_REPO).as_posix() for p in (_REPO / "stacklets").rglob("*")
                if p.suffix in (".yml", ".toml") and "CARDS_WRITE_TOKEN" in p.read_text()]
 
-    assert sorted(holders) == ["stacklets/core/stacklet.toml", "stacklets/memory/docker-compose.yml",
-                               "stacklets/memory/stacklet.toml"]
+    assert sorted(holders) == ["stacklets/core/docker-compose.yml", "stacklets/core/stacklet.toml",
+                               "stacklets/memory/docker-compose.yml", "stacklets/memory/stacklet.toml"]

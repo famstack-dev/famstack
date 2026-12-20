@@ -53,7 +53,7 @@ from loguru import logger
 from .. import clock
 from ..cards.lookup import renamed_topic
 from ..cards.sources import Source, now
-from .capture import Capture, Refile, original_of
+from .capture import Capture, Change, Refile, original_of
 from .identity import OnFile
 from .card_tags import tag_list, with_chosen_topics, with_room_topic
 from .cards import code_commit
@@ -89,7 +89,9 @@ class Reading:
 
     ``corrected`` says the answer is a correction's. Its people and date
     are then the card's, exactly as they are. A correction changes only
-    the fields it names.
+    the fields it names. ``change`` is what the correction changed, as the
+    record keeps it (`stack.cards.record.change_between`). It is None when
+    the correction changed no field.
 
         Reading({"title": "Grill charcoal", "tags": ["grill"]}, model="qwen3")
     """
@@ -104,6 +106,7 @@ class Reading:
     said: str = ""
     unknown: tuple[str, ...] = ()
     corrected: bool = False
+    change: Change | None = None
 
 
 class Reader(Protocol):
@@ -413,7 +416,7 @@ async def _write(capture: Capture, policy: Policy, writer: Writer, refile: Refil
         submitter=origin.account, kept_media=capture.kept_media, caption=capture.caption,
         replies=capture.replies, clean=reading.clean,
         sources=_note_sources(capture), made=_made(capture, refile, reading),
-        ops=refile.ops if refile else (), changed_by=(refile.by or None) if refile else None,
+        changes=refile.changes_with(reading.change) if refile else (), changed_by=(refile.by or None) if refile else None,
         base=base, sidecar_base=sidecar_base)
 
 

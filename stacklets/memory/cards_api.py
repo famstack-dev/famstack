@@ -75,7 +75,7 @@ from .graph import Card, Graph, View, load_graph, media_of, person_slug, tags_of
 from .aibox import BoxStore
 from .overview import NoSuchPage, overview
 from stack import clock
-from stack.cards import ARCHIVE
+from stack.cards import ARCHIVE, blob_id
 from stack.cards.audience import audience_of
 from stack.cards.activity import card_files, log_command, parse_log
 from stack.cards.sources import SourcesMismatch
@@ -156,7 +156,9 @@ class CardsAPI:
             return _json(_found(graph, query))
         if route == "card":
             card = graph.card(unquote(rest))
-            return _json(_full(card, graph, self.language)) if card else _missing(rest)
+            # `etag` is the file's blob id on disk, the version a page sends as `If-Match`.
+            return _json({**_full(card, graph, self.language),
+                          "etag": blob_id((self.vault / card.path).read_bytes())}) if card else _missing(rest)
         if route == "links":
             card = graph.card(unquote(rest))
             if card is None:
@@ -520,7 +522,7 @@ def serve(api: CardsAPI, *, host: str = "0.0.0.0", port: int = PORT,
             self.end_headers()
 
         def do_POST(self):
-            if self._store("POST"):
+            if self._store("POST") or self._card("POST"):
                 return
             # Forgejo sends the push as JSON; its content is not needed,
             # the curator reads what changed from git.

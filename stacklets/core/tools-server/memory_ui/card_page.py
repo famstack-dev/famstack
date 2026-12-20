@@ -1,4 +1,4 @@
-"""A card's page: one layout for every card type, read only.
+"""A card's page: one layout for every card type.
 
 `/card/<card id>` shows one card of the family memory as a paper sheet
 in the wiki's look, from the top:
@@ -22,40 +22,48 @@ in the wiki's look, from the top:
     html = page(card, names={"homer": "Homer"}, now=now, language="en")
 
 A diary entry or a note filed from a chat (`entry/`) shows famstack's
-summary as its text, then its sections in the order they were sent: a
-voice message with its transcript, a photo, 2 to 10 photos as a mosaic, a
-video, a file, and each reply under who added it. A note the AI wrote has
+summary as its text. Then come its sections in the order they were sent.
+Each section is one of these: a voice message with its transcript, a
+photo, 2 to 10 photos as a mosaic, a video, a file. Each reply shows under
+who added it. A note the AI wrote has
 ✦ beside its date, and a note filed from a room has "Something wrong?"
 with how to correct it there.
 
 A note made from a file (`file_notes.py`) shows its summary as a
-bookmark does: the panel opens the file from the media store, and its
-full text waits behind "Full text", closed, which the page's script asks
-for when it is opened (`addresses.text_address`): a PDF's text can run to many
-pages, and most visits read only the summary. A note made from a photo
-shows the photo in a bordered panel with "Open the image", then the
-sender's caption, quoted, and famstack's description, which is the card's
-text.
+bookmark does: the panel opens the file from the media store. Its full
+text waits behind "Full text", closed. The page's script asks for it only
+when it is opened (`addresses.text_address`). A PDF's text can run to many
+pages, and most visits read only the summary.
+
+A note made from a photo shows the photo in a bordered panel with "Open
+the image". Then come the sender's caption, quoted, and famstack's
+description, which is the card's text.
 
 What changes per type (facts, extra, outside link, icon) is in
-`card_types.py`; the text is the type's renderer's (`stack.card_render`,
-ADR-016 §4), the same the chat shows, made safe HTML by `text.py`.
+`card_types.py`. The text comes from the type's renderer
+(`stack.card_render`, ADR-016 §4), the same the chat shows. `text.py`
+makes it safe HTML.
 
 Its people, its tags and a document's sender lead on into the memory's
-pages: a person's page, a topic's page or the search for a tag, a
-sender's page; the frame's side leads back to the memory. Which page a
-name or a tag opens is the memory's answer, never worked out here: the
-card comes with the page of each person it names (`person_pages`,
-`{"Mom": "marge", "grampa": ""}`), the topic of each tag (`tag_topics`)
-and its sender's card (`sender_page`), as the memory's graph linked them
-for the device's audience. "" means no page the device may read, and the
-chip shows the name without a link: a link to the memory's "not found"
-page would still say that the page exists for someone else.
+pages. A person opens their page, and a sender opens theirs. A tag opens
+its topic's page or the search for it. The frame's side leads back to the
+memory.
+
+Which page a name or a tag opens is the memory's answer, never worked out
+here. The card comes with the page of each person it names
+(`person_pages`, `{"Mom": "marge", "grampa": ""}`), the topic of each tag
+(`tag_topics`) and its sender's card (`sender_page`). The memory's graph
+linked them for the device's audience. "" means no page the device may
+read. The chip then shows the name without a link. A link to the memory's
+"not found" page would still say that the page exists for someone else.
 
 What it deliberately does not show: links between cards ("linked from",
-"links to", a graph), and anything to edit a card, on any device. Editing
-comes later, in place on the card itself; the sheet's top right corner
-keeps room for it next to the creation date.
+"links to", a graph).
+
+A reader gets the card read only. A person whose device may change the card
+gets more. On a list it is a tap on an item (`lists.py`). On a note or a
+diary entry it is a pencil next to the creation date. The pencil makes the
+title, the people and the tags editable in place (`editing/controls.py`).
 
 Pure: no I/O. `card` is the cards API's answer to `GET /card/<id>`.
 """
@@ -66,14 +74,14 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from html import escape
 
-import person_tone
 from memory_ui.card_types import Head, Part, head_of
-from memory_ui.chips import avatar, chip, chip_row, type_icon
+from memory_ui.chips import person_name
 from memory_ui.due_days import due_days
 from memory_ui.entry import draw, sections_of
 from memory_ui.entry.body import rendered
 from memory_ui.entry.made import correction, mark
-from memory_ui.addresses import diary_month, history_address, media_address, memory_page, memory_search, text_address
+from memory_ui.addresses import diary_month, history_address, media_address, text_address
+from memory_ui.editing import controls
 from memory_ui.file_notes import FileNote, file_of
 from memory_ui.frame import Frame, icon
 from memory_ui.lists import body as list_body
@@ -90,17 +98,22 @@ __all__ = ["page", "description_of", "notice", "full_text"]
 
 def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: str, frame: Frame,
          tones: dict[str, str], kept: Mapping | None = None, paperless: str = "",
-         media: Mapping[str, Mapping | None] | None = None, route: str = "") -> str:
+         media: Mapping[str, Mapping | None] | None = None, route: str = "", editor: str = "") -> str:
     """The whole page of `card`, its sheet in `frame` (the memory's header
-    and menu for the device, `frame.Frame`). `names` maps a person id to the name a
-    reader knows; `now` is aware, in the instance's time zone; `kept` is
-    the media store's record of the file a note was made from, None when
-    the store has none (then the page shows no panel for it); `tones` is
-    each person's avatar tone (`person_tone.tones`); `paperless`
-    is Paperless's public address today, for a document's "Open in
-    Paperless" (`card_types`); `media` is the store's record of each file
-    of a diary entry, by its path (`entry.media_paths`); `route` is the
-    AI's (`ai_route.of`), which ✦ names.
+    and menu for the device, `frame.Frame`).
+
+    - `names` maps a person id to the name a reader knows.
+    - `now` is aware, in the instance's time zone.
+    - `kept` is the media store's record of the file a note was made from.
+      It is None when the store has none, and the page then shows no panel for it.
+    - `tones` is each person's avatar tone (`person_tone.tones`).
+    - `paperless` is Paperless's public address today, for a document's
+      "Open in Paperless" (`card_types`).
+    - `media` is the store's record of each file of a diary entry, by its
+      path (`entry.media_paths`).
+    - `route` is the AI's (`ai_route.of`), which ✦ names.
+    - `editor` is the name of the person whose device may change this
+      card on the page. It is "" for a reader.
 
         page({"id": "note-0b6e2d91aa", "type": "note", "title": "Grill",
               "path": "homer/notes/grill.md", "meta": {}, "text": "Buy charcoal."},
@@ -115,19 +128,23 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
     sections = _sections(card, found)
     body = rendered(card, names, language, summary_only=found is not None,
                      narrative_only=bool(sections))
+    # A list's editor changes its items (`lists.py`), any other card's its fields.
+    editing = bool(editor) and card.get("type") not in _LISTS
     sheet = "".join([
-        f'<article class="sheet card" data-type="{escape(str(card.get("type") or ""))}">',
-        f'<div class="cardtop">{_created(card, now, language)}</div>',
+        f'<article class="sheet card{" cardedit" if editing else ""}" '
+        f'data-type="{escape(str(card.get("type") or ""))}"'
+        f'{controls.data(card, w) if editing else ""}>',
+        f'<div class="cardtop">{_created(card, now, language)}'
+        f'{controls.pencil(w) + controls.script() if editing else ""}</div>',
         _head(head, title),
         panel(head.outside),
         _photo(found, kept, title, w),
-        (f'<div class="body">{_body(card, body, names, now, language)}</div>'
+        (f'<div class="body">{_body(card, body, names, now, language, editor)}</div>'
          if body.strip() or not sections else ""),
         draw(sections, media=media or {}, names=names, language=language, now=now),
         _correction(card, sections, language),
         _full_text(card, found, w),
-        chip_row(w["people"], _people(card, names, tones)),
-        chip_row(w["tags"], [chip(t.text, lead=type_icon("topic", size=11), href=t.href) for t in _tags(card)]),
+        controls.rows(card, names=names, tones=tones, w=w, editing=editing),
         _diary_line(card, w) if card.get("type") == "diary" else _wiki(card, w),
         _history(card, w),
         _details(card, found, w, names=names, now=now, language=language),
@@ -262,13 +279,13 @@ def _full_text(card: Mapping, found: FileNote | None, w: dict) -> str:
 # ── The text, people, tags and the wiki ────────────────────────────────────
 
 def _body(card: Mapping, body: str, names: Mapping[str, str], now: datetime,
-          language: str) -> str:
+          language: str, editor: str = "") -> str:
     """The rendered text as safe HTML, its to-dos' due days as words, or
     a line that nothing is written yet. A list shows its sections and
     items instead (`lists.py`): its rendered text is the file's checkbox
     lines, with every ticked item."""
     if card.get("type") in _LISTS:
-        return list_body(card, names=names, today=now.date(), language=language)
+        return list_body(card, names=names, today=now.date(), language=language, editor=editor)
     if not body.strip():
         return f'<p class="empty-text">{escape(words(language)["nothing"])}</p>'
     # A to-do's day reads as the memory writes days, not as the file's
@@ -283,31 +300,6 @@ def _body(card: Mapping, body: str, names: Mapping[str, str], now: datetime,
 
 # A list and a month of its archive (the graph's card type for it).
 _LISTS = ("list", ARCHIVE)
-
-
-def _people(card: Mapping, names: Mapping[str, str], tones: dict[str, str]) -> list[str]:
-    """The people the card names as chips on their avatar, each opening the
-    page the memory names for them (`person_pages`); a name without one has
-    no link."""
-    pages = card.get("person_pages") or {}
-    return [chip(name := _name(p, names), lead=avatar(name, person_tone.tone(tones, p)),
-                 href=memory_page("person", page) if (page := pages.get(p)) else "")
-            for p in _strings(card.get("persons"))]
-
-
-def _tags(card: Mapping) -> list[Part]:
-    """The card's tags as their labels (a topic's id shows as its name).
-    A tag the memory names a topic for (`tag_topics`) opens the topic's
-    page; any other tag opens the memory's search for its label, which is
-    what the reader sees on the chip. `Person:` tags repeat `persons` and
-    are left out (ADR-017 §4)."""
-    labels = card.get("tag_labels") or {}
-    topics = card.get("tag_topics") or {}
-    tags = [t for t in _strings((card.get("meta") or {}).get("tags"))
-            if not t.lower().startswith("person:")]
-    return [Part(f"#{label}", memory_page("topic", topic) if (topic := topics.get(t))
-                 else memory_search(label))
-            for t in tags for label in [str(labels.get(t, t))]]
 
 
 def _diary_line(card: Mapping, w: dict) -> str:
@@ -353,21 +345,10 @@ def _details(card: Mapping, found: FileNote | None, w: dict, *, names: Mapping[s
               else [s for s in card.get("sources") or [] if isinstance(s, Mapping)])
     # A file's source is named by the file: its words wait behind "Full
     # text", and a photo and its caption show above.
-    sources = "".join(source_html(s, name=_name(str(s.get("person") or ""), names), now=now,
+    sources = "".join(source_html(s, name=person_name(str(s.get("person") or ""), names), now=now,
                                   language=language, said=found.name if found and i == 0 else None)
                       for i, s in enumerate(listed))
     sources_html = (f'<h3 class="label subhead">{escape(w["sources"])}</h3>{sources}' if sources else "")
     return (f'<details class="more details"><summary><span class="label">{escape(w["details"])}</span>'
             f'</summary><dl class="facts-grid">{rows}</dl>{sources_html}</details>')
 
-
-# ── Small readers ──────────────────────────────────────────────────────────
-
-def _name(person: str, names: Mapping[str, str]) -> str:
-    return names.get(person.lower()) or (person[:1].upper() + person[1:])
-
-
-def _strings(value: object) -> list[str]:
-    if isinstance(value, str):
-        return [value] if value.strip() else []
-    return [str(v) for v in value or [] if str(v).strip()] if isinstance(value, list) else []

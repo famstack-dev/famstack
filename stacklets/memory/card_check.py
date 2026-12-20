@@ -96,7 +96,8 @@ class CardCheck:
     vocabulary_of: Callable = field(default_factory=_memory_vocabulary)
 
     def __call__(self, puts: Sequence[tuple[str, str]], read: Reader, repo, *,
-                 formats: bool = True, removes: Sequence[str] = ()) -> list[dict]:
+                 formats: bool = True, removes: Sequence[str] = (),
+                 changed_only: bool = False) -> list[dict]:
         """What is wrong with `puts`, `(path, text)` each, against the memory
         `read` gives and the clone `repo` holds the instance's values in.
 
@@ -105,6 +106,11 @@ class CardCheck:
         the last of them has run, and what has to meet the format is the end
         of the chain (`test_memory_migration_chain`). Identity is checked
         either way.
+
+        `changed_only` True checks only the fields a write changes against
+        the schemas: the card editor changes a few fields of a card that may
+        hold a value the schema refuses now. Every other writer puts a whole
+        card, which meets the schemas in every field.
         """
         cards = {path: fields for path, text in puts if path.endswith(".md")
                  and (fields := _fields(text)) is not None}
@@ -118,7 +124,10 @@ class CardCheck:
                     if fields.get("type"):
                         stored = read(path) or _moved_from(fields, removes, read)
                         values = self._values(repo, path, stored=stored)
-                        problems += [{"path": path, **p} for p in self.schemas.problems(fields, values)]
+                        before = (_fields(stored) or {}) if stored and changed_only else {}
+                        problems += [{"path": path, **p} for p in self.schemas.problems(fields, values)
+                                     if p["field"] not in before
+                                     or before[p["field"]] != fields.get(p["field"])]
             except tomllib.TOMLDecodeError as e:
                 return problems + [_ontology_unparsed(e)]
         for path, fields in cards.items():

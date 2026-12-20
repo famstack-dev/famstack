@@ -261,7 +261,6 @@ date: "2026-03-15"
 persons:
   - homer
 kind: voice
-digest: 9f86d081884c7d65
 ---
 
 # Abe's birthday lunch
@@ -321,13 +320,15 @@ Its sidecar, `2026-03-15-3f9a0c1b2d.json`:
   found (`date_basis`: `spoken`, `taken`, `sent`, `uncertain` or
   `corrected`), how its words were spoken (`mode`) and, for a voice
   message, its length (`duration_ms`).
-- **A correction in the card's thread is a source of its own**, with the
-  role `note`. It is not quoted; the commit that applies it keeps the
-  words.
+- **A correction in the card's thread is a change in the sidecar**, not a
+  source. The change holds the fields the correction changed, the words
+  said (`said`) and the id of the reply (`source`).
 
-`digest` is a hash of the card's text as it was compiled. A card whose
-text no longer matches it was changed by a person, and the diary leaves it
-as the person wrote it.
+The sidecar's `changes` list holds every change a person made to the card,
+by the page or in chat (ADR-026). The compile rebuilds the card from its
+messages. Then it applies the changes in order. The latest change of a
+field wins. A change of the date moves the card to its new day. A card
+holds no digest line.
 
 ### list
 
@@ -713,16 +714,23 @@ one of `transcribe:`, `declare:`, `rename:`, `lists:`, a migration or a
 seed, whoever it names; so is the diary written again (`update:`,
 committed by the memory bot).
 
-You may change a card in any editor. The change is your commit. When
-famstack makes a note again from its sources, it reads your commit and
-keeps what you changed: the fields, and the words above `## Sources`. A
-change to a quote under `## Sources` is read as your correction: the
-quote goes back to the words as they were sent, and your words are added
-below it as a source of yours. A diary card you changed is left as you
-wrote it. Documents, bookmarks and emails do not keep a hand edit through
-a reprocess yet. Leave the sidecar to famstack, and do not move or
-rename a card: this version does not support it, and the card would
-lose the sidecar beside it.
+You may change a card in any editor. The change is your commit.
+
+When famstack makes a note again from its sources, it reads your commit.
+It keeps the words that you changed above `## Sources`. It keeps a
+change of the fields only when the card's record holds it. The page, the
+command and a correction in chat write the record. A field that you
+change in an editor is not kept. Change it with `stack memory card edit`
+instead.
+
+A change to a quote under `## Sources` is read as your correction. The
+quote goes back to the words as they were sent. Your words are added
+below it as a source of yours.
+
+A diary card you changed is left as you wrote it. Documents, bookmarks
+and emails do not keep a hand edit through a reprocess yet. Leave the
+sidecar to famstack. Do not move or rename a card. This version does not
+support it, and the card would lose the sidecar beside it.
 
 ## Checking a memory
 

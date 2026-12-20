@@ -1,39 +1,37 @@
-"""A person's field edits, as operations a rebuild applies again (ADR-018 §7).
+"""A person's field edits as operations, and the schema check that says whether one still fits.
 
-A person changes a card's fields (`stack memory card edit`, the card
-browser) and the change is their commit. A rebuild interprets the card
-again from its sources, which would write over those changes; so each
-one is read from the card's history as operations (`ops_between`) and
-applied again after the model, in order (`apply_ops`):
+A change to a card's fields is a list of operations (`FieldOp`):
 
-- a list field changes item by item, `add` and `remove`, so the model's
-  other suggestions still come in: Marge took `camping` off, the model
+- a list field changes item by item, `add` and `remove`, because then the
+  model's other suggestions still come in: Marge took `camping` off, the model
   suggests `camping` and `tent`, the card gets `tent`;
 - any other field is `set` or `unset`.
 
-An operation that no longer fits the card's schema (a person a later
-change removed from the people, a field the type dropped) is left out and
-named, never applied silently:
+`ops_between` turns two versions of a card's fields into operations.
+`apply_to_fields` applies operations to fields in order. It leaves out and
+names an operation that no longer fits the card's schema, such as a person
+a later change removed. `op_problem` says why one does not fit.
+`with_fields` writes changed fields into a card's text.
 
     ops = ops_between({"tags": ["camping"]}, {"tags": ["tent"]}, person="marge", at="…")
     # [FieldOp('marge', '…', 'add', 'tags', 'tent'), FieldOp('marge', '…', 'remove', 'tags', 'camping')]
-    values = FieldValues(schemas=SCHEMA_DIR, person_ids={"marge"}, ontology=ontology)
-    text, left_out = apply_ops(card, ops, values=values, path=path, bucket="family")
 
-The check reads the card schemas with the standard library, as the
-memory's `card_fields` does, since the host CLI has no JSON Schema
-library: the field's place in the type, `readOnly`, `required`, its
-type, `minLength`, `pattern`, and the values the instance decides
-(people, topics, tags). The schemas are the memory's
-(`stacklets/memory/schemas/cards/`, `card_fields.SCHEMA_DIR`), so the
-caller names their folder in `FieldValues`: `base.json`, which every
-card type extends, and one `<type>.json` per type. The card write
-endpoint checks a person's edit with the full validator before it is
-ever committed; this check is about whether it still fits the card the
-rebuild made.
+The one place that replays a card's recorded changes at a rebuild is
+`stack.cards.record.apply` (ADR-026). It calls `apply_to_fields`.
+
+The check reads the card schemas with the standard library, because the
+host CLI has no JSON Schema library. It checks that the type has the field,
+and these keys of it: `readOnly`, `required`, `type`, `minLength` and
+`pattern`. It also checks the values the instance decides: people, topics
+and tags. The card write endpoint checks a person's edit with the full validator before the commit.
+This check says whether the edit still fits the card the rebuild made.
+
+The schemas are the memory's (`stacklets/memory/schemas/cards/`,
+`card_fields.SCHEMA_DIR`). The caller names their folder in `FieldValues`.
+It holds `base.json`, which every card type extends, and one `<type>.json`
+per type.
 """
 
-from __future__ import annotations
 
 import json
 import re
@@ -42,7 +40,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from ..frontmatter import FrontmatterError, parse, with_field
+from ..frontmatter import with_field
 from ..ontology import Ontology
 from ..tags import is_tag
 from .links import with_about_from_fields
@@ -71,15 +69,6 @@ class FieldOp:
         """`marge: add tags=tent`."""
         value = "" if self.op == "unset" else f"={self.value}"
         return f"{self.person}: {self.op} {self.field}{value}"
-
-    def to_json(self) -> dict:
-        return {"person": self.person, "at": self.at, "op": self.op, "field": self.field,
-                "value": self.value}
-
-
-def op_from_json(record: dict) -> FieldOp:
-    return FieldOp(str(record.get("person") or ""), str(record.get("at") or ""),
-                   str(record.get("op") or ""), str(record.get("field") or ""), record.get("value"))
 
 
 @dataclass(frozen=True)
@@ -129,22 +118,32 @@ def _items(value: object) -> list:
 # ── Applying them ─────────────────────────────────────────────────────
 
 
-def apply_ops(text: str, ops: Sequence[FieldOp], *, values: FieldValues,
-              path: str, bucket: str) -> tuple[str, list[str]]:
-    """`text` with `ops` applied in order, and the ones left out with why.
+def with_fields(text: str, before: Mapping[str, object], after: Mapping[str, object], *,
+                path: str, bucket: str) -> str:
+    """`text`, whose frontmatter holds `before`, with the fields `after` written into it.
 
-    The changed fields are written into the frontmatter where they are
-    (`with_field`), the title heading follows a changed title, and the
-    meta block's people links follow `persons`, as a person's edit does
-    them (`card_edit`).
+    Each changed field is written where it is (`with_field`), the title
+    heading follows a changed title, and the meta block's people links
+    follow `persons`. Equal fields leave the text as it is.
     """
-    if not ops:
-        return text, []
-    try:
-        before = parse(text)
-    except FrontmatterError:
-        return text, [f"{op.shown()}: the card's frontmatter does not parse" for op in ops]
-    fields = dict(before)
+    if before == after:
+        return text
+    for name in [k for k in before if k not in after]:
+        text = with_field(text, name, "")
+    for name, value in after.items():
+        if before.get(name) != value:
+            text = with_field(text, name, value)
+    old_title, new_title = str(before.get("title") or ""), str(after.get("title") or "")
+    if new_title and new_title != old_title:
+        text = text.replace(f"\n{_HEADING}{old_title}\n", f"\n{_HEADING}{new_title}\n", 1)
+    return with_about_from_fields(text, path, bucket=bucket)
+
+
+def apply_to_fields(fields: dict, ops: Sequence[FieldOp], *, values: FieldValues) -> list[str]:
+    """Apply `ops` in order to `fields` in place. Return the ones left out, with why.
+
+    `stack.cards.record.apply` replays a record with it.
+    """
     left_out = []
     for op in ops:
         why = op_problem(op, str(fields.get("type") or ""), fields, values)
@@ -152,15 +151,7 @@ def apply_ops(text: str, ops: Sequence[FieldOp], *, values: FieldValues,
             left_out.append(f"{op.shown()}: {why}")
         else:
             _apply(fields, op)
-    for name in [k for k in before if k not in fields]:
-        text = with_field(text, name, "")
-    for name, value in fields.items():
-        if before.get(name) != value:
-            text = with_field(text, name, value)
-    old_title, new_title = str(before.get("title") or ""), str(fields.get("title") or "")
-    if new_title and new_title != old_title:
-        text = text.replace(f"\n{_HEADING}{old_title}\n", f"\n{_HEADING}{new_title}\n", 1)
-    return with_about_from_fields(text, path, bucket=bucket), left_out
+    return left_out
 
 
 def _apply(fields: dict, op: FieldOp) -> None:

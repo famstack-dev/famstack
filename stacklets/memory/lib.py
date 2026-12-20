@@ -29,7 +29,6 @@ Forgejo was unreachable on install).
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import re
@@ -57,7 +56,7 @@ from stack.vault import DEFAULT_SHARED_BUCKET, correspondents_dir
 from stack.cards.commits import (MEMORY_BOT_EMAIL, NoServerName,  # noqa: F401
                                 commit_author, commit_subject)
 from stack.memory import CURATOR_URL, MEMORY_BOT, MemoryAPI, put, remove
-from stack.cards import HAND_WRITTEN, CardIdError, card_id_from, is_view, new_card_id, with_card_id
+from stack.cards import HAND_WRITTEN, CardIdError, blob_id, card_id_from, is_view, new_card_id, with_card_id
 from stack import media
 from stack.forgejo import ForgejoClient
 from stack.ontology import Ontology
@@ -2021,7 +2020,7 @@ def _read_with_version(vault: Path, path: str) -> tuple[str, str]:
         # ('---\ntype: note\n…', '3b18e512dba79e4c8300dd08aeb37f8e728b8dad')
     """
     data = (vault / path).read_bytes()
-    sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+    sha = blob_id(data)
     return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n"), sha
 
 

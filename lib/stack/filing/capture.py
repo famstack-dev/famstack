@@ -27,7 +27,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from ..cards.fields import FieldOp
+from ..cards.record import Change
 from ..cards.sources import ORIGINAL, Source, new_id, now
 
 __all__ = ["Capture", "Content", "KeptTags", "Origin", "Refile", "original_of"]
@@ -114,14 +114,17 @@ class Capture:
 class Refile:
     """A correction of a filed capture: it files again as the same card.
 
-    ``existing_path`` is where the card is; it is rewritten there.
-    ``by`` is who corrected it (the commit's author). ``own_tags`` are the
-    card's own tags as the correction's room may see them, put back where
-    the reading was not shown them; ``ops`` a person's field edits,
-    applied again; ``requested_by`` who asked for this interpretation;
-    ``words`` what the person wrote, which an email's correction reads;
-    ``people`` who the card is about now, kept when the correction's
-    answer names nobody.
+    ``existing_path`` is where the card is. It is rewritten there.
+    ``by`` is who corrected it (the commit's author). ``requested_by`` is
+    who asked for this interpretation.
+
+    ``own_tags`` are the card's own tags as the correction's room may see
+    them. They are put back where the reading was not shown them.
+    ``changes`` are the record's changes, replayed after the model.
+
+    ``words`` is what the person wrote, which an email's correction reads.
+    ``people`` is who the card is about now. It is kept when the
+    correction's answer names nobody.
 
         Refile(existing_path="marge/notes/2026/11/grill-0c401e.md", by="@marge:simpson")
     """
@@ -129,10 +132,14 @@ class Refile:
     existing_path: str
     by: str
     own_tags: KeptTags | None = None
-    ops: "Sequence[FieldOp]" = field(default_factory=tuple)
+    changes: "Sequence[Change]" = field(default_factory=tuple)
     requested_by: str = ""
     words: str = ""
     people: "Sequence[str]" = ()
+
+    def changes_with(self, change: Change | None) -> "Sequence[Change]":
+        """The changes the record holds after this write: the ones it held, then ``change``."""
+        return (*self.changes, *([change] if change else []))
 
 
 def original_of(capture: Capture) -> Source:

@@ -1,11 +1,11 @@
 """The memory pages' files, and where a browser's reads and writes go.
 
-The card pages (`/card/<card id>`) are rendered on this
-server (`memory_ui`); their stylesheet and script (`memory_ui/static`) are
-served as they are: no build step, no request leaves the house. A browser's
-own reads of the memory (`/card/api/<route>`) go to the memory stacklet's
-cards API (`stacklets/memory/cards_api.py`) on the stack network; this
-server passes them through, so a browser never reaches the memory stacklet.
+This server renders the card pages (`/card/<card id>`) in `memory_ui`.
+Their stylesheet and script (`memory_ui/static`) are served as they are.
+There is no build step, and no request leaves the house. A browser's own
+reads of the memory (`/card/api/<route>`) go to the memory stacklet's
+cards API (`stacklets/memory/cards_api.py`) on the stack network. This
+server passes them through. A browser never reaches the memory stacklet.
 
 Each caller has its own list of the read routes it may pass, because they
 are reached from different places:
@@ -14,21 +14,27 @@ are reached from different places:
     upstream("tree/family", {}, routes=BROWSER_ROUTES)          # a phone: None
     upstream("tree/family", {}, routes=MAC_ROUTES)              # this Mac: passed
 
-`/card/api` is open to every device on the home network, and the pages
-render on the server, so a browser there reads only the pages' media and
-fonts (`BROWSER_ROUTES`). `/cards/api` is published on this Mac only, for
-the host's commands, and reads the whole store (`MAC_ROUTES`). The pages'
-own reads on the stack network keep their list in `memory_ui/reads.py`.
+`/card/api` is open to every device on the home network. A browser there
+reads only the pages' media and fonts (`BROWSER_ROUTES`), because the
+pages render on the server. `/cards/api` is for the host's commands and is
+published on this Mac only. It reads the whole store (`MAC_ROUTES`). The
+pages' own reads on the stack network keep their list in
+`memory_ui/reads.py`.
 
-A change to a card (`PATCH /cards/api/cards/<card id>`) is passed
-on the same way, with the headers the memory stacklet decides it by: the
-write token, the version it was read at, who it is by. This server adds
-no token and checks none, although core's `.env` carries one for the bot
-runner: a write from this Mac is the client's, with the client's token.
+A change to a card (`PATCH /cards/api/cards/<card id>`) is passed on the
+same way. It keeps the headers the memory stacklet decides it by: the
+write token, the version it was read at, and who it is by. This server
+adds no token and checks none. Core's `.env` carries a token for the bot
+runner. A write from this Mac is the client's and carries the client's token.
 The memory stacklet refuses a write without it (`stack memory card edit`,
 docs/memory-reference.md).
 
-Pure: no web framework, so it is tested on its own.
+A page's own changes take another road: `PATCH /card/<card id>` and
+`POST /card/<card id>/items` (`memory_ui/editing`). That door decides who
+the editor is from the paired device and writes with the token core's
+environment holds.
+
+Pure: it is tested on its own, because it uses no web framework.
 """
 
 from __future__ import annotations
@@ -45,7 +51,8 @@ PAGE_DIR = Path(__file__).parent / "cards"
 # The memory pages' files (`memory_ui/static`) and what they are. Anything
 # else under /card/static is not one.
 STATIC_DIR = Path(__file__).parent / "memory_ui" / "static"
-_ASSETS = {"memory.css": "text/css", "memory.js": "text/javascript", "forward.js": "text/javascript"}
+_ASSETS = {"memory.css": "text/css", "memory.js": "text/javascript", "forward.js": "text/javascript",
+           "edit.js": "text/javascript", "list.js": "text/javascript", "door.js": "text/javascript"}
 # The memory API's read routes this Mac's commands may ask for, through
 # `/cards/api` on the listener published on this Mac only: all of them.
 MAC_ROUTES = re.compile(r"^(find|people|history|report|card/.+|cards/[^/]+|cards/[^/]+/versions"

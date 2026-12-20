@@ -37,7 +37,6 @@ import argparse
 import re
 import shlex
 import sys
-from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -50,8 +49,9 @@ from ._shared_bucket import shared_bucket
 from ._update import still_to_follow, update_memory
 
 from stack import clock
-from stack.cards.commits import commit_subject
+from stack.cards.list_edit import KEPT_OWN, KIND, change_subject, count as _count
 from stack.cards.list_names import list_name, name_by_title
+from stack.cards.list_pick import NotOneItem, already, arriving, item_for, section_named, section_of
 from stack.links import go_page, public
 from stack.lists import (
     ARCHIVE_DIR,
@@ -129,10 +129,6 @@ USAGE = """\
 
 VERBS = ("show", "create", "add", "tick", "untick", "remove", "move", "reset", "set", "delete")
 
-# A commit subject's length, as git and Forgejo show it without wrapping.
-_SUBJECT_MAX = 72
-# The commit grammar's prefix for a person's change to a list (`stack.cards.commits`).
-KIND = "chore(lists)"
 
 # The name every caller can use for the family calendar, whatever its file
 # is called in this household ("termine", "dates", or one the family started),
@@ -277,7 +273,7 @@ def run(args, stacklet, config):
         if ns.verb == "add":
             return add(vault, config, ns, actor, readable=readable)
         return change(vault, config, ns, actor, readable=readable)
-    except (Refusal, NotKept) as e:
+    except (Refusal, NotKept, NotOneItem) as e:
         return {"error": str(e)}
 
 
@@ -565,7 +561,7 @@ def add(vault: Path, config, ns, actor: str, *,
             raise Refusal(_which_list(name, candidates, ns.topic))
         lst = by_slug[target][1]
         here = seen if seen and seen.slug == target else None
-        asked = _section(lst, ns.section) if ns.section else ""
+        asked = section_of(lst, ns.section) if ns.section else ""
         section = asked or \
             (here.section if here and (not lst.sections or here.section in lst.sections) else "")
         plan.setdefault(target, []).append(_Entry(here.text if here else name, section, asked))
@@ -828,8 +824,8 @@ def move(vault: Path, config, words: list[str], to: str, actor: str, *,
     target_path, target = _find_list(vault, to, readable) if to else (path, lst)
     if target_path == path:
         return _move_within(config, path, lst, names, section, actor)
-    asked = _section(target, section) if section.strip() else ""
-    items = [_arriving(_one(lst, name), target, asked) for name in names]
+    asked = section_of(target, section) if section.strip() else ""
+    items = [arriving(item_for(lst, name, "move"), target, asked) for name in names]
 
     def _add_all(prior: str) -> str:
         for item in items:
@@ -856,33 +852,19 @@ def _section_in_to(vault: Path, lst: FamilyList, to: str, section: str,
                    readable: Callable[[str], bool] = _every_list) -> str:
     """The section of `lst` that a `--to` naming no list means, or a refusal.
 
-    Matched as `_section` matches, but only against the sections the list
+    Matched as `section_of` matches, but only against the sections the list
     names: on a list without any, a mistyped list name would otherwise
     become a new heading. A `--section` naming another section is refused,
     so the move never picks one of the two.
     """
-    named = _section_named(lst, to)
+    named = section_named(lst, to)
     if not named:
         raise Refusal(f"--to {to!r} names no list and no section of {lst.title}. "
                       f"Lists: {_slugs(vault, readable)}. Sections of {lst.title}: {'; '.join(lst.sections) or '(none)'}")
-    if section.strip() and _section(lst, section) != named:
+    if section.strip() and section_of(lst, section) != named:
         raise Refusal(f"--to {to!r} and --section {section!r} name two sections of {lst.title}; "
                       "name one")
     return named
-
-
-def _arriving(item: Item, target: FamilyList, asked: str) -> Item:
-    """`item` with the section it gets on `target`: the one asked for, else its own.
-
-    Its own section is kept only where `target` has it, or names none: a
-    section the other list does not have would be refused there, so the
-    item goes above its first heading instead.
-    """
-    if asked:
-        return replace(item, section=asked)
-    if not target.sections or item.section.casefold() in {s.casefold() for s in target.sections}:
-        return item
-    return replace(item, section="")
 
 
 def _move_within(config, path: str, lst: FamilyList, names: list[str], section: str,
@@ -893,7 +875,7 @@ def _move_within(config, path: str, lst: FamilyList, names: list[str], section: 
     a part of a name ("Eier" for "Bio-Eier") would move the wrong item; a
     ticked item of the same name stays where it is.
     """
-    section = _section(lst, section)
+    section = section_of(lst, section)
     if not section:
         sections = f" Sections: {'; '.join(lst.sections)}" if lst.sections else ""
         raise Refusal(f"a move needs another list (--to <list>) or a section (--section <section>). "
@@ -943,11 +925,6 @@ def _same_on(lst: FamilyList, item: Item) -> Item | None:
                  if i.text.casefold() == item.text.casefold() and i.done == item.done), None)
 
 
-# The note an `add` that moved items appends when it was also given people
-# or a date. It is for whoever reads the answer, so a commit subject stops
-# before it (`_CLAUSE_END`).
-_KEPT_OWN = "--for and --due were given to new items only; an item already on the list keeps its own"
-
 
 def _add(text: str, lst: FamilyList, entries: list[_Entry],
          links: tuple, due: str, path: str) -> tuple[str, str]:
@@ -977,7 +954,7 @@ def _add(text: str, lst: FamilyList, entries: list[_Entry],
     if (moved or placed) and (links or due):
         # The agent relays the answer; it must not read as if the people
         # and the date were written on an item that was already there.
-        said.append(_KEPT_OWN)
+        said.append(KEPT_OWN)
     said += [f"{name!r} is already on {lst.title}" for name in already]
     return text, "; ".join(said)
 
@@ -986,11 +963,11 @@ def _each(text: str, title: str, verb: str, names: list[str], today: str,
           path: str) -> tuple[str, str]:
     done, unchanged = [], []
     for name in names:
-        item = _one(read_list(text, path=path), name, verb=verb)
+        item = item_for(read_list(text, path=path), name, verb)
         if verb == "remove":
             text = remove_item(text, item)
         elif item.done == (verb == "tick"):
-            unchanged.append(f"{item.text!r} is already {'ticked' if item.done else 'open'}")
+            unchanged.append(already(item))
             continue
         else:
             text = set_done(text, item, done=verb == "tick", today=today, path=path)
@@ -1008,61 +985,6 @@ def _reset(text: str, lst: FamilyList, today: str, path: str) -> tuple[str, str]
     if not ticked:
         return text, f"nothing is ticked on {lst.title}; the list is already open"
     return text, f"reopened {'; '.join(i.text for i in ticked)} on {lst.title}"
-
-
-# The day `show` prints in front of a calendar entry: a weekday, the date,
-# and how far away it is in brackets.
-_PRINTED_DAY = re.compile(r"^\S+ \S+(?: \S+)? \([^)]*\)\s+")
-
-
-def _one(lst: FamilyList, name: str, *, verb: str = "") -> Item:
-    """The single item `name` means, or a refusal that names the candidates.
-
-    The same item can be on a list twice, ticked once and open again
-    ("we need yoghurt again"). Its name cannot tell the two apart, so a
-    tick means the open one, an untick the ticked one, and anything
-    else the open one.
-    """
-    matches = find(lst, name)
-    if not matches and lst.kind == CALENDAR:
-        # Named the way `show` prints it, the day in front:
-        # "Mon 19 Oct (in 2 days) 17:00 Turnen", "Mo 19.10. (in 2 Tagen) 17:00 Turnen".
-        bare = _PRINTED_DAY.sub("", name, count=1)
-        matches = find(lst, bare) if bare != name else matches
-    if len(matches) > 1:
-        # A tick can only mean an open item, an untick a ticked one; nothing of that state: all stay.
-        wanted = [i for i in matches if i.done == (verb == "untick")] or matches
-        matches = wanted[:1] if len({i.text.casefold() for i in matches}) == 1 else wanted if verb in ("tick", "untick") else matches
-    if not matches:
-        open_items = "; ".join(i.text for i in lst.open_items) or "(none)"
-        raise Refusal(f"no item matching {name!r} on {lst.title}. Open items: {open_items}")
-    if len(matches) > 1:
-        # The same item open twice is one choice, so the refusal names each text once.
-        choices = {i.text.casefold(): i.text for i in reversed(matches)}
-        names = [choices[key] for key in dict.fromkeys(i.text.casefold() for i in matches)]
-        raise Refusal(f"{name!r} matches several items: "
-                         f"{'; '.join(names)}. Name the item more exactly.")
-    return matches[0]
-
-
-def _section(lst: FamilyList, section: str) -> str:
-    """The list's own spelling of `section`, or a refusal naming its sections."""
-    section = " ".join((section or "").split())
-    if not section or not lst.sections:
-        return section
-    if known := _section_named(lst, section):
-        return known
-    raise Refusal(f"{lst.title} has no section {section!r}. Sections: {'; '.join(lst.sections)}")
-
-
-def _section_named(lst: FamilyList, name: str) -> str:
-    """The list's own spelling of the section `name` names, "" when it names none.
-
-    Whitespace and case do not count: `milchprodukte  & eier` names
-    "Milchprodukte & Eier".
-    """
-    wanted = " ".join((name or "").split()).casefold()
-    return next((known for known in lst.sections if known.casefold() == wanted), "") if wanted else ""
 
 
 def _people(vault: Path, config, names: list[str]) -> list:
@@ -1096,7 +1018,7 @@ def _commit(config, path: str, transform, actor: str,
         written["after"] = transform(prior)
         return written["after"]
     result = update_memory(config, path, _recorded, actor=actor, kind=KIND,
-                           describe=lambda before, after: _title_and_body(actor, path, _said()))
+                           describe=lambda before, after: change_subject(actor, path, _said()))
     if "error" in result or quiet:
         return result
     if not result.get("committed"):
@@ -1110,54 +1032,6 @@ def _commit(config, path: str, transform, actor: str,
     link = f"\n  {url}" if url else ""
     print(f"{_said()} (by {actor}){link}{lag}")
     return {"ok": True, "committed": True, "path": path, "by": actor, "summary": _said()}
-
-
-def _title_and_body(actor: str, path: str, said: str) -> tuple[str, str]:
-    """`marge added Joghurt to Einkaufsliste`, short enough for a subject.
-
-    When the sentence is too long, the title counts the items instead of
-    naming them and the whole sentence moves to the body, so the history
-    still says what changed and to which list.
-    """
-    title = f"{actor} {said}"
-    if len(commit_subject(KIND, title)) <= _SUBJECT_MAX:
-        return title, ""
-    return f"{actor} {_counted(said, path)}", said
-
-
-# "moved A; B from Einkaufsliste to Wochenmarkt", "ticked off A; B on Einkaufsliste",
-# "moved A; B to section Milchprodukte on Einkaufsliste". Items are joined by "; " too,
-# so a clause ends only before a quoted item, another verb or the note on
-# --for and --due.
-_CLAUSE_END = re.compile(rf"; (?=['\"]|moved |{re.escape(_KEPT_OWN)})")
-_MOVED = re.compile(r"^moved (?P<items>.+) from (?P<a>.+) to (?P<b>[^;]+)$")
-_MOVED_IN = re.compile(r"^moved (?P<items>.+) to section (?P<section>.+) on (?P<list>[^;]+)$")
-_CHANGED = re.compile(r"^(?P<verb>added|ticked off|reopened|removed) (?P<items>.+) "
-                      r"(?P<prep>to|on|from) (?P<list>[^;]+)$")
-
-
-def _counted(said: str, path: str) -> str:
-    """The first clause of an answer with its items counted: `ticked off 3 items on Einkaufsliste`."""
-    clause = _CLAUSE_END.split(said)[0]
-    # Within a list first: " from " in an item's name would read as a move
-    # to another list, while " to section " marks only a move within one.
-    if m := _MOVED_IN.match(clause):
-        return f"moved {_items(m['items'])} to section {m['section']} on {m['list']}"
-    if m := _MOVED.match(clause):
-        return f"moved {_items(m['items'])} from {m['a']} to {m['b']}"
-    if m := _CHANGED.match(clause):
-        return f"{m['verb']} {_items(m['items'])} {m['prep']} {m['list']}"
-    return f"changed {path}"
-
-
-def _items(names: str) -> str:
-    """The items of an answer, joined by "; ", counted: `2 items`."""
-    return _count(len(names.split("; ")))
-
-
-def _count(n: int) -> str:
-    """`1 item`, `3 items`."""
-    return "1 item" if n == 1 else f"{n} items"
 
 
 # ── Small things ─────────────────────────────────────────────────────────

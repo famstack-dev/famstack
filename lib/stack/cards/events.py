@@ -47,11 +47,15 @@ def name_of(person: str) -> str:
 
 @dataclass(frozen=True)
 class Correction:
-    """A reply or a note that corrects the note, by `person` at `at`."""
+    """A reply or a note that corrects the note, by `person` at `at`.
+
+    `id` is the id of the reply's source, which a change of the record names.
+    """
 
     person: str
     at: str
     words: str
+    id: str = ""
     # Whether the event edits the clean version's text; `text_of` reads it.
     edits_the_text: ClassVar[bool] = False
 

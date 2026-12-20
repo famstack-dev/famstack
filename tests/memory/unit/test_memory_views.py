@@ -70,7 +70,7 @@ def _diary(entry_id: str, on: date, title: str, body: str, *, persons: list[str]
         persons=persons, tags=tags, summary=f"{title}.", card_id=f"diary-{entry_id}")
     path = card_path(card, bucket="family")
     SIDECARS[sidecar_path(path)] = render_sidecar(card)
-    return path, render(card, family_owned=True)
+    return path, render(card)
 
 
 SIDECARS: dict[str, str] = {}

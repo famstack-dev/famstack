@@ -33,9 +33,9 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 from stack.filing.vocabulary import Vocabulary  # noqa: E402
-from stack.cards.sources import NOTE, REPLY, Source, sidecar_path  # noqa: E402
-from stacklets.memory.bot.diary.card import (Card, card_path, correct as corrected, edited_by_hand,
-                                             files as card_files, parse as parse_card, render,
+from stack.cards.sources import REPLY, Source, sidecar_path  # noqa: E402
+from stacklets.memory.bot.diary.card import (Card, card_path, correct as corrected,
+                                             parse as parse_card, render,
                                              render_sidecar, to_card, to_entry)
 from stacklets.memory.bot.diary.dating import basis_text
 from stacklets.memory.bot.diary.entries import Entry
@@ -64,8 +64,6 @@ def _extraction(**kw) -> Extraction:
     return Extraction(**base)
 
 
-# A family member's correction in a card's thread, as the archivist hands it on.
-FIX = dict(by="marge", words="That was Lisa's report card.", time="2026-03-17T09:00:00+00:00")
 
 
 def _read_back(card) -> Card:
@@ -207,7 +205,7 @@ class TestACardLivesAtOnePath:
         assert len(first) == len(_compile())
 
 
-# ── A person's edit wins ──────────────────────────────────────────────
+# ── The compile follows the room ──────────────────────────────────────────────
 
 
 def _vault(cards) -> dict[str, str]:
@@ -225,7 +223,7 @@ class TestADiaryCardKeepsItsId:
         cards = _cards(_compile())
         plan = plan_files(_vault(cards), (c for c in cards), bucket=BUCKET,
                           complete=True)
-        assert plan.deletes == [] and plan.kept == []
+        assert plan.deletes == [] and plan.removed == []
 
     def test_a_new_card_gets_one(self):
         cards = _cards(_compile())
@@ -249,12 +247,11 @@ class TestADiaryCardKeepsItsId:
         card = _cards(_compile())[0]
         signed = render(card)
         with_id = signed.replace("type: diary\n", "type: diary\ncard_id: diary-0b6e2d91aa\n", 1)
-        assert not edited_by_hand(with_id)
         path = card_path(card, bucket=BUCKET)
         plan = plan_files({path: with_id, sidecar_path(path):
                                 render_sidecar(card)}, [card],
                                bucket=BUCKET, complete=True)
-        assert plan.writes == {} and plan.kept == []
+        assert plan.writes == {}
 
     def test_the_report_names_each_card_by_the_id_it_was_written_with(self):
         """The archivist posts the cards a run filed, and their links use the id."""
@@ -274,24 +271,15 @@ def _diary_report():
     return report
 
 
-class TestAPersonsEditWins:
+class TestTheCompileFollowsTheRoom:
 
-    def test_a_card_as_written_is_the_compilers_own(self):
-        card = _cards(_compile())[0]
-        assert not edited_by_hand(render(card))
 
-    def test_changing_a_word_makes_it_a_persons_card(self):
-        text = render(_cards(_compile())[0])
-        assert edited_by_hand(text.replace("Entry 0", "Entry zero"))
 
-    def test_trailing_whitespace_from_an_editor_is_not_an_edit(self):
-        text = render(_cards(_compile())[0])
-        assert not edited_by_hand(text.rstrip("\n") + "\n\n")
 
     def test_an_unchanged_room_writes_nothing(self):
         cards = _cards(_compile())
         plan = plan_files(_vault(cards), cards, bucket=BUCKET, complete=True)
-        assert plan.writes == {} and plan.deletes == [] and plan.kept == []
+        assert plan.writes == {} and plan.deletes == []
 
     def test_a_new_entry_is_written(self):
         cards = _cards(_compile())
@@ -309,19 +297,6 @@ class TestAPersonsEditWins:
         card_id = parse_frontmatter(vault[path])["card_id"]
         assert _cards_only(plan.writes) == {path: render(replace(changed, card_id=card_id))}
 
-    def test_an_edited_card_is_never_overwritten(self):
-        """The family fixed a misheard name. The room changes afterwards
-        (a new reply), and the next run must still leave the card as the
-        person left it, and say so rather than skip it silently."""
-        cards = _cards(_compile())
-        vault = _vault(cards)
-        path = card_path(cards[0], bucket=BUCKET)
-        vault[path] = vault[path].replace("Entry 0", "Bart's first day")
-        changed = _replied(cards[0], "homer", "Woohoo.")
-
-        plan = plan_files(vault, [changed, *cards[1:]], bucket=BUCKET, complete=True)
-        assert path not in plan.writes
-        assert plan.kept == [path]
 
     def test_the_pages_show_the_persons_correction(self):
         """What a person writes on the card is what the diary says."""
@@ -363,14 +338,7 @@ class TestAPersonsEditWins:
         assert full.deletes == [gone, sidecar_path(gone)]
         assert partial.deletes == []
 
-    def test_an_edited_card_outlives_its_messages(self):
-        cards = _cards(_compile())
-        vault = _vault(cards)
-        gone = card_path(cards[0], bucket=BUCKET)
-        vault[gone] = vault[gone].replace("Entry 0", "Keep this")
 
-        plan = plan_files(vault, cards[1:], bucket=BUCKET, complete=True)
-        assert plan.deletes == [] and plan.kept == [gone]
 
 
 # ── What a model read, held to the household's vocabulary ─────────────
@@ -535,28 +503,26 @@ def _card():
     return to_card(entry, _extraction(), media={})
 
 
-class TestACorrectionMakesTheCardTheFamilys:
+class TestACorrection:
     """A correction is a family member's reply in the card's thread. It is
-    applied once, to the card as it is in the vault, and from then on the
-    card is the family's: the nightly compile leaves it alone, like a card
-    edited by hand. The vault commit that applies it keeps the words."""
+    applied to the card as it is in the vault. The caller records its
+    difference as a change with the words said, and a rebuild keeps it."""
 
     def test_a_correction_updates_what_the_model_read_and_leaves_the_words(self):
         card = _card()
         fixed = corrected(card, _extraction(
             title="Lisa's report card", persons=["Lisa", "Marge"],
-            facts=["Report card: Lisa's"]), event_id="$fix", **FIX)
+            facts=["Report card: Lisa's"]))
 
         assert fixed.title == "Lisa's report card"
         assert fixed.persons == ["Lisa", "Marge"]
         assert fixed.facts == ["Report card: Lisa's"]
         assert fixed.body == card.body
         assert fixed.replies == card.replies
-        assert fixed.event_ids == [*card.event_ids, "$fix"]
-        assert [s.role for s in fixed.sources][-1] == NOTE
+        assert fixed.event_ids == card.event_ids
 
     def test_a_correction_can_move_the_date(self):
-        fixed = corrected(_card(), _extraction(date="2026-03-17"), event_id="$fix", **FIX)
+        fixed = corrected(_card(), _extraction(date="2026-03-17"))
 
         assert fixed.on == date(2026, 3, 17)
         assert fixed.confidence == "corrected"
@@ -566,23 +532,23 @@ class TestACorrectionMakesTheCardTheFamilys:
         """"This was for Marge, not Homie": the reading took a nickname for
         the person spoken to, and the family puts it right."""
         card = replace(_card(), addressee="Homie")
-        fixed = corrected(card, _read(addressee="marge"), event_id="$fix", **FIX)
+        fixed = corrected(card, _read(addressee="marge"))
 
         assert fixed.addressee == "Marge"
 
     def test_a_correction_that_names_no_one_keeps_who_it_was_for(self):
         card = replace(_card(), addressee="Bart")
-        assert corrected(card, _read(), event_id="$fix", **FIX).addressee == "Bart"
+        assert corrected(card, _read()).addressee == "Bart"
 
     def test_someone_outside_the_household_is_kept_as_the_family_named_them(self):
         """A memo can be for "the kids" or for Grandpa: the family's words
         stand when they name no household member."""
         card = replace(_card(), addressee="Bart")
-        fixed = corrected(card, _read(addressee="  the kids "), event_id="$fix", **FIX)
+        fixed = corrected(card, _read(addressee="  the kids "))
         assert fixed.addressee == "the kids"
 
     def test_a_correction_without_a_date_keeps_the_date(self):
-        fixed = corrected(_card(), _extraction(), event_id="$fix", **FIX)
+        fixed = corrected(_card(), _extraction())
 
         assert fixed.on == date(2026, 3, 16)
         assert fixed.confidence == "spoken"
@@ -595,30 +561,7 @@ class TestACorrectionMakesTheCardTheFamilys:
 
         assert card.on == date(2026, 3, 16)
 
-    def test_a_corrected_card_is_the_familys_and_the_compile_keeps_it(self):
-        cards = _cards(_compile())
-        fixed = corrected(cards[0], _extraction(title="Fixed"), event_id="$fix", **FIX)
-        vault = _vault(cards)
-        old = card_path(cards[0], bucket=BUCKET)
-        del vault[old], vault[sidecar_path(old)]
-        vault.update(card_files(fixed, bucket=BUCKET, family_owned=True))
 
-        assert edited_by_hand(render(fixed, family_owned=True))
-        plan = plan_files(vault, cards, bucket=BUCKET, complete=True)
-        assert plan.writes == {} and plan.deletes == []
-
-    def test_a_corrected_card_is_kept_without_being_reported_every_night(self):
-        """"Kept" tells the family the room moved on under a card they
-        edited. A corrected card is theirs by design; saying so every
-        night would be noise."""
-        cards = _cards(_compile())
-        fixed = corrected(cards[0], _extraction(title="Fixed"), event_id="$fix", **FIX)
-        vault = _vault(cards)
-        vault.update(card_files(fixed, bucket=BUCKET, family_owned=True))
-        changed = _replied(cards[0], "homer", "A new reply.")
-
-        plan = plan_files(vault, [changed, *cards[1:]], bucket=BUCKET, complete=True)
-        assert plan.kept == [] and plan.writes == {}
 
     def test_the_model_offers_a_date_only_as_an_iso_day(self):
         assert _read(date="17 March").date == ""
@@ -699,8 +642,7 @@ class TestTheDiaryPageShowsTheCard:
 
     def test_a_correction_keeps_a_short_entry_without_a_summary(self):
         card = to_card(self._note(), _extraction(), media={})
-        fixed = corrected(card, _extraction(summary="Lisa went to the lake."),
-                                   event_id="$fix", **FIX)
+        fixed = corrected(card, _extraction(summary="Lisa went to the lake."))
         assert fixed.summary == ""
 
     def test_a_correction_shows_on_the_page(self):
@@ -708,7 +650,7 @@ class TestTheDiaryPageShowsTheCard:
                                   _extraction(summary="Bart built the tower."),
                                   media={})
         fixed = corrected(card, _extraction(summary="Lisa built the tower.",
-                                                     title="Lisa's tower"), event_id="$fix", **FIX)
+                                                     title="Lisa's tower"))
         page = _page_for(fixed)
 
         assert "### Lisa's tower" in page and "Lisa built the tower." in page

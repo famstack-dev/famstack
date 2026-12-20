@@ -167,6 +167,8 @@ Reply in the thread under the archivist's answer. For example, fix a wrong name 
 
 The archivist files the card again with your reply. It answers with one line that says what changed, and the card as it is now. The card keeps your first message and every reply. A later reply does not replace an earlier one. A "thanks" in the thread changes nothing.
 
+You can also change a note's title, people and tags on its page. Tap the pencil ✎ next to the date. Then type a new title, or tap "×" or "+" on a person or a tag. Each change is saved at once. See [How to correct a memory on its page](memories.md#how-to-correct-a-memory-on-its-page).
+
 In the Memories room, a reply to the card corrects it. A reply to your memory message adds to that memory. See [How to correct a memory](memories.md#how-to-correct-a-memory).
 
 ## Where do I see my cards?

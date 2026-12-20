@@ -537,8 +537,8 @@ p.notice { margin: 0; color: var(--darkgray); }
 a.target, a.chip, a.fn-link { text-decoration: none; }
 
 /* A list's page (`lists.py`): its sections, one checkbox line per item,
-   the archive's months, the line about the chat. The boxes only show:
-   the page ticks nothing. */
+   the archive's months, the line about the chat. The boxes only show,
+   unless the device may change the list (`.listedit`, `static/list.js`). */
 .listsec h2 { margin: 1.9rem 0 0.6rem; font-size: 1.4rem; }
 .listsec:first-child h2 { margin-top: 0.2rem; }
 .body .tasks { list-style: none; margin: 0; padding: 0; }
@@ -558,6 +558,37 @@ a.target, a.chip, a.fn-link { text-decoration: none; }
   min-height: var(--tap); overflow-wrap: anywhere;
 }
 .list-description { color: var(--gray); }
+.listedit button.box { padding: 0; cursor: pointer; font: inherit; font-size: 0.65rem; }
+.listedit .item-text { cursor: text; }
+.listedit .item-edit, .listedit .add-item {
+  font: inherit; padding: 0.2rem 0.4rem; border: 1px solid var(--lightgray);
+  border-radius: 4px; background: var(--light); color: inherit; min-width: 12rem;
+}
+.listedit .add-item { margin: 0.3rem 0 0 1.6rem; }
+.list-note:empty { display: none; }
+.list-note { color: var(--gray); margin: 0 0 0.6rem; }
 .body .archive { list-style: none; margin: 0.4rem 0 0; padding: 0; }
 .archive li { padding: 0.2rem 0; }
 .chatline { margin-top: 1.4rem; }
+
+/* A card that a person may change has the class `.cardedit`, and the script edit.js works on it.
+   The pencil next to the creation date turns on `.editing`. Only then does each chip show its "×".
+   Each row then shows its "+", and the title takes typing. A reader's page has none of these. */
+.pencil {
+  min-height: var(--tap); min-width: var(--tap); padding: 0 0.5rem; cursor: pointer;
+  border: 1px solid var(--lightgray); border-radius: 999px; background: var(--light);
+  font: 500 0.82rem/1 var(--bodyFont); color: var(--darkgray);
+}
+.cardedit .x, .cardedit .plus { display: none; }
+.cardedit.editing .x, .cardedit.editing .plus { display: inline-flex; }
+.editchip { display: inline-flex; align-items: center; gap: 0.1rem; }
+.cardedit .x, .cardedit .plus {
+  align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap);
+  padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: var(--gray);
+}
+.cardedit.editing .title[contenteditable] { outline: 1px dashed var(--lightgray); outline-offset: 0.2rem; cursor: text; }
+.cardedit .addinput {
+  font: inherit; font-size: 0.85rem; padding: 0.2rem 0.4rem; border: 1px solid var(--lightgray);
+  border-radius: 4px; background: var(--light); color: inherit; min-width: 9rem;
+}
+.edit-note { color: var(--gray); font-size: 0.85rem; margin: 0.3rem 0 0.6rem; }

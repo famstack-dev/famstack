@@ -49,11 +49,12 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
-from stack.cards.events import text_of
 from stack.filing.clean_words import kept, starting_point
 from stack.filing.correction import split
 from stack.filing.correction.extract import FieldChanges
-from stack.filing.correction.note import card_of, corrections_of, note_reading, summary_reading
+from stack.filing.correction.note import (
+    card_of, corrections_of, said_of, note_reading, summary_reading,
+)
 from stack.filing.correction.split import CardCorrection
 from .pipeline import ImageAttachment, LLMModelNotFoundError, LLMTimeoutError, LLMUnavailableError
 from stack import resolve_model
@@ -228,7 +229,7 @@ class CaptureReader:
             if replies:
                 result = await split.correct(
                     self._classifier, {**card, "text": text}, replies,
-                    said=text_of([e for e in rebuild.events if not e.edits_the_text]),
+                    said=said_of(rebuild),
                     people=self._people(), tag_names=names,
                     kind=("photo" if self._images else self._kind) if summed else "note",
                     language=self._write_in or "", current_list=current_list,
@@ -241,8 +242,8 @@ class CaptureReader:
         if result is None:
             return Reading({}, degraded="model_unreadable")
         if summed:
-            return summary_reading(result, rebuild, model=self._model())
-        return note_reading(result, rebuild, words=own, prior=prior,
+            return summary_reading(result, rebuild, card=card, model=self._model())
+        return note_reading(result, rebuild, card=card, words=own, prior=prior,
                             todos=current_list is not None, model=self._model())
 
     def _tag_names(self, entity: str, tags: list[str]) -> dict[str, list[str]]:

@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
     from .split import CardCorrection
 
-__all__ = ["card_of", "corrections_of", "note_reading", "summary_reading"]
+__all__ = ["card_of", "corrections_of", "said_of", "note_reading", "summary_reading"]
 
 
 def card_of(rebuild: "Rebuild", prefer_tags: list[str] | None) -> dict:
@@ -57,15 +57,23 @@ def corrections_of(rebuild: "Rebuild") -> list[str]:
     """The replies of `rebuild` with their writer, for the model.
 
     A hand edit of the text is not a reply: the text that the card shows
-    (`Rebuild.current`) already holds it."""
-    return [e.message() for e in rebuild.events if not e.edits_the_text]
+    (`Rebuild.current`) already holds it. A reply that a change of the
+    record names is not read again, because the card holds what it
+    changed. A later correction would otherwise bring back what a person
+    removed since."""
+    return [e.message() for e in rebuild.unread]
 
 
-def note_reading(result: "CardCorrection", rebuild: "Rebuild", *, words: str, prior: str,
-                 todos: bool, model: str | None) -> Reading:
+def said_of(rebuild: "Rebuild") -> str:
+    """The words of the replies that the model reads for fields (`Rebuild.unread`)."""
+    return text_of(rebuild.unread)
+
+
+def note_reading(result: "CardCorrection", rebuild: "Rebuild", *, card: dict, words: str,
+                 prior: str, todos: bool, model: str | None) -> Reading:
     """The reading of a corrected note from the split correction's `result`.
 
-    ``words`` are the note's words. ``prior`` is the clean version that
+    ``card`` is the card as the correction read it (`card_of`). ``words`` are the note's words. ``prior`` is the clean version that
     the correction showed. ``todos`` is true when the correction asked
     for to-dos, which happens in a topic with a list.
 
@@ -92,10 +100,11 @@ def note_reading(result: "CardCorrection", rebuild: "Rebuild", *, words: str, pr
     if rebuild.summary_template:
         made_by["summary_template"] = rebuild.summary_template
     return Reading(classification, clean or None, why, made_by, model, result.template,
-                   unknown=result.unknown, corrected=True)
+                   unknown=result.unknown, corrected=True, change=rebuild.change(card, result.fields))
 
 
-def summary_reading(result: "CardCorrection", rebuild: "Rebuild", *, model: str | None) -> Reading:
+def summary_reading(result: "CardCorrection", rebuild: "Rebuild", *, card: dict,
+                    model: str | None) -> Reading:
     """The reading of a corrected card that shows a summary: a photo or a link.
 
     The summary is the card's text. A rewrite replaces it, and each fact
@@ -114,7 +123,8 @@ def summary_reading(result: "CardCorrection", rebuild: "Rebuild", *, model: str 
                       "facts": [substituted(f, facts) for f in rebuild.facts], "action_items": []}
     why = f"{result.refused}; the card keeps the text it shows" if result.refused else ""
     return Reading(classification, None, why, _made_by(result), model,
-                   result.template, unknown=result.unknown, corrected=True)
+                   result.template, unknown=result.unknown, corrected=True,
+                   change=rebuild.change(card, result.fields))
 
 
 def _made_by(result: "CardCorrection") -> dict:
@@ -185,3 +195,4 @@ def _text_after(text: str | None, rebuild: "Rebuild", *, words: str, prior: str,
     if rebuild.current:
         return rebuild.current, ""
     return kept_rebuilt(words, prior, events=said)
+

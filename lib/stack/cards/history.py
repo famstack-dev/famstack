@@ -1,50 +1,49 @@
 """A note's history, read from git: what people changed by hand, for a rebuild (ADR-018 §7).
 
 A person's edit of a note is not stored a second time: the card's history
-holds it. A rebuild (`stack memory reprocess`) reads that history once,
-one `git log` of the card, and derives from it what the model and the
-code apply again (`history_of`):
+holds it. A rebuild (`stack memory reprocess`) reads that history once.
+It uses one `git log` of the card. From it, it derives what the model
+and the code apply again (`history_of`):
 
 - the clean version the note had before its first correction or edit,
   which a correction starts from (`prior`);
 - each edit a person made to the clean version, which the text that the
   card shows holds (`stack.cards.events.TextEdit`);
-- each edit a person made to the fields, as an operation applied after
-  the model (`stack.cards.fields.FieldOp`);
 - each edit a person made to a quote under `## Sources`, which is their
-  correction (ADR-018 §4): the quote is put back to the words as sent
-  (`quotes_as_sent`), and what they changed it to is appended as a `note`
+  correction (ADR-018 §4). The quote is put back to the words as sent
+  (`quotes_as_sent`). What they changed it to is appended as a `note`
   source of theirs (`quote_edits`).
 
-Whose commit counts is the one rule the dashboard and `stack memory
-history` use (`stack.cards.commits.is_machine`): a person's change, not
-a bot's own rebuild, a migration or a plain reprocess. A person's commit
-that carries a source (a filing, a reply, a refile with `--msg`) is a
-correction: the correction is read from the card's sources, and the card
-that commit wrote is the model's, so it is no edit.
+The dashboard and `stack memory history` use the same rule for whose
+commit counts (`stack.cards.commits.is_machine`). A person's change
+counts. A bot's own rebuild, a migration or a plain reprocess does not.
+A person's commit can carry a source (a filing, a reply, a refile with
+`--msg`). That commit is a correction, and it is no edit. The correction
+is read from the card's sources, because the card that commit wrote is
+the model's.
 
     versions = store.history("family/camping/notes/2026/10/camping-3f2a1b.md",
                              card_id="note-3f2a1b9c0d")     # the curator's card store
     history = history_of(versions, read_sources=card_sources)
     history.prior     # "Camping trip next weekend:\\n\\n- Flanders lends us his tent. ..."
     history.edits     # (TextEdit('marge', '…', (('Bring 3 sleeping bags.', 'Bring 4 sleeping bags.'),)),)
-    history.ops       # (FieldOp('marge', '…', 'add', 'tags', 'camping'),)
     history.quotes_as_sent  # (('$camping:simpson', 'bring 3 sleeping bags, we leave at 4'),)
     history.quote_edits     # (Source('note', 'marge', '…', 'cards', 'text', 'cards:…', …),)
 
-Which sources a version holds is read by the caller's reader: the
-memory passes `note_card.card_sources`, which reads a note filed in the
-format before ADR-018 as well as one with a sidecar.
+The caller's reader says which sources a version holds. The memory
+passes `note_card.card_sources`. It reads a note filed in the format
+before ADR-018, and a note with a sidecar.
 
-A card's versions are read one way (`card_versions`), by the memory's
-curator from its clone (`CardStore.history`), which every other reader
-asks through the curator's API (`Version.to_json`, `Version.from_json`).
-`parse_log` and `parse_blobs` read git's output for it.
+A card's versions are read one way (`card_versions`). The memory's
+curator reads them from its clone (`CardStore.history`). Every other
+reader asks through the curator's API (`Version.to_json`,
+`Version.from_json`). `parse_log` and `parse_blobs` read git's output
+for it.
 
-The history follows the card across moves by its `card_id`
-(ADR-018 §7), not by how alike the file is before and after: a move is
-one commit that removes the card at its old path and adds it at the new
-one, and the removed file is the card's past only when it held the same
+The history follows the card across moves by its `card_id` (ADR-018 §7).
+It does not compare how alike the file is before and after. A move is
+one commit. It removes the card at its old path and adds it at the new
+one. The removed file is the card's past only when it held the same
 `card_id` just before.
 
 Stdlib only: the host CLI and the bot runner import it.
@@ -138,7 +137,6 @@ class CardHistory:
 
     prior: str = ""
     edits: tuple[TextEdit, ...] = ()
-    ops: tuple[FieldOp, ...] = ()
     quotes_as_sent: tuple[tuple[str, str], ...] = ()
     quote_edits: tuple[Source, ...] = ()
 
@@ -164,7 +162,6 @@ def history_of(versions: Sequence[Version], *, read_sources: SourcesReader) -> C
     from then on, and nothing older is put back over it.
     """
     edits: list[TextEdit] = []
-    ops: list[FieldOp] = []
     as_sent: dict[str, str] = {}
     notes: list[Source] = []
     first = None
@@ -189,12 +186,26 @@ def history_of(versions: Sequence[Version], *, read_sources: SourcesReader) -> C
         if changes:
             edits.append(TextEdit(after.author, after.at, changes))
             first = n if first is None else first
-        ops += ops_between(_fields(before.card), _fields(after.card), person=after.author,
-                           at=after.at, skip=MACHINE_FIELDS)
     start = versions[first - 1] if first else (versions[-1] if versions else None)
     return CardHistory(prior=_clean(start) if start else "", edits=tuple(edits),
-                       ops=tuple(ops), quotes_as_sent=tuple(as_sent.items()),
+                       quotes_as_sent=tuple(as_sent.items()),
                        quote_edits=tuple(notes))
+
+
+def hand_field_ops(versions: Sequence[Version], *, read_sources: SourcesReader) -> list[FieldOp]:
+    """The field edits people made by hand in `versions`, oldest first, as operations.
+
+    A rebuild does not read them: a change of the card's record holds
+    each edit (ADR-026). The migration that records the hand edits of a
+    card made before the record held them reads them here once.
+    """
+    ops: list[FieldOp] = []
+    for before, after in zip(versions, versions[1:]):
+        if _adds_a_correction(before, after, read_sources) or not after.by_hand:
+            continue
+        ops += ops_between(_fields(before.card), _fields(after.card), person=after.author,
+                           at=after.at, skip=MACHINE_FIELDS)
+    return ops
 
 
 def _adds_a_correction(before: Version, after: Version, read_sources: SourcesReader) -> bool:

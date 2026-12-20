@@ -593,6 +593,19 @@ def set_done(text: str, item: Item, *, done: bool, today: str, path: str) -> str
     return _edit_body(text, edit)
 
 
+def rename_item(text: str, item: Item, new_text: str, *, path: str) -> str:
+    """The list text with the words of `item` changed to `new_text`.
+
+    The item keeps its section, its people, its due day and its tick.
+    Only the words of its line change.
+    """
+    changed = replace(item, text=new_text)
+
+    def edit(lines: list[str]) -> None:
+        lines[item.line] = format_item(changed, path=path)
+    return _edit_body(text, edit)
+
+
 def remove_item(text: str, item: Item) -> str:
     """The list text without `item`'s line, and without a section heading it leaves empty.
 

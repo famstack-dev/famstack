@@ -29,11 +29,17 @@ import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
-from stacklets.memory.bot.diary.card import Card, card_path, edited_by_hand, render
+from stacklets.memory.bot.diary.card import Card, card_path, render as _plain
 from stacklets.memory.lib import BOT_USERNAME, tag_diary_topics_by_id  # noqa: E402
+from stack.digest import signed  # noqa: E402
 from stack.frontmatter import parse  # noqa: E402
 from tests.memory.unit.instance import RunningMemory, git, running_memory  # noqa: E402
 from tests.memory.unit.diary_cards import diary_card_of
+
+
+def render(card: Card) -> str:
+    """The card as the compile signed it before a card held its changes, the shape the older migrations read."""
+    return signed(_plain(card))
 
 # The family's ontology. It has no topic for family life: a card an older
 # ontology tagged with one keeps it as a keyword.
@@ -87,7 +93,7 @@ VAULT = {
     _path(ENGLISH): render(ENGLISH),
     _path(FAMILY_LIFE): render(FAMILY_LIFE),
     _path(EDITED): EDITED_TEXT,
-    _path(CORRECTED): render(CORRECTED, family_owned=True),
+    _path(CORRECTED): _plain(CORRECTED),
     _path(TODAY): render(TODAY),
     NOTE: NOTE_TEXT,
 }
@@ -122,7 +128,6 @@ class TestDiaryTopicsByIdOnce:
         for card, ids in ((GERMAN, ["medical"]), (ENGLISH, ["medical", "education"])):
             text = memory.page(_path(card))
             assert text == render(replace(card, tags=ids)), _path(card)
-            assert not edited_by_hand(text)
 
     def test_a_topic_the_ontology_does_not_know_stays_as_the_tag_rule_writes_it(self, found, memory):
         text = memory.page(_path(FAMILY_LIFE))
@@ -133,7 +138,6 @@ class TestDiaryTopicsByIdOnce:
         the compile still leaves it alone."""
         edited = memory.page(_path(EDITED))
         assert edited == EDITED_TEXT.replace("\n  - Gesundheit\n", "\n  - medical\n")
-        assert edited_by_hand(edited)
 
         corrected = memory.page(_path(CORRECTED))
         assert parse(corrected)["tags"] == ["education", "Person: Bart"]

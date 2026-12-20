@@ -142,6 +142,10 @@
     "stacklets/memory/lib.py",
     "stacklets/memory/place_tags.py",
 ]
+"stacklets/memory/migrations/0014_record_card_changes.py" = [
+    "stacklets/memory/lib.py",
+    "stacklets/memory/record_changes.py",
+]
 
 # R2  No stacklet imports another stacklet's code
 [R2]

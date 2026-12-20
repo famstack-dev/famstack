@@ -654,10 +654,10 @@ def treehouse(room) -> Room:
 
 def test_after_the_migration_a_compile_of_the_same_room_writes_no_card(
         older, media_root, treehouse, monkeypatch, bot_runner, bot_command):
-    """Given the card an older release wrote for Homer's line and Marge's
-    reply, migrated, when the diary compiles the same room, then no card
-    is written: the migrated card has the entry's messages, words and
-    reply, and a reply's unknown time is no change."""
+    """Given the card an older release wrote for Homer's line and Marge's reply, migrated.
+    When the diary compiles the same room.
+    Then no card is written for it, because a reply's unknown time is no change.
+    And a card whose entry is not in the room goes, with its record."""
     from tests.memory.unit.test_memory_diary_compile import Diary
 
     monkeypatch.setenv("MEMORY_API_URL", older.curator)
@@ -669,5 +669,5 @@ def test_after_the_migration_a_compile_of_the_same_room_writes_no_card(
     compile_.runs()
 
     assert "error" not in compile_.answer and "exit" not in compile_.answer, compile_.progress
-    assert commits_since(older, mark) == []
-    assert sorted(older.pages(ENTRIES)) == sorted([older.owned_path, EDITED])
+    assert commits_since(older, mark) == ["forget: 1 diary entry deleted in the room"]
+    assert sorted(older.pages(ENTRIES)) == [older.owned_path]

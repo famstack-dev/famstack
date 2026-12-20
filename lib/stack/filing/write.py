@@ -43,7 +43,7 @@ from typing import NamedTuple, Protocol
 
 from loguru import logger
 
-from ..cards.fields import FieldOp
+from ..cards.record import Change
 from ..cards.sources import Source, sidecar_path
 from ..memory import CuratorDown, File, MemoryAPI, Refused, put, why_not_written
 from .cards import CardContext, capture_entry, capture_filepath
@@ -122,7 +122,7 @@ async def write_capture(
     clean: str | None = None,
     sources: "Sequence[Source]" = (),
     made: dict | None = None,
-    ops: "Sequence[FieldOp]" = (),
+    changes: "Sequence[Change]" = (),
     changed_by: str | None = None,
     base: str | None = None,
     sidecar_base: str | None = None,
@@ -183,7 +183,7 @@ async def write_capture(
             title_hint=title_hint, title=title, classification=classification,
             captured_at=captured_at, model=model, tags=tags, capture_id=capture_id,
             submitter=submitter, kept_media=kept_media, caption=caption, replies=replies,
-            clean=clean, sources=sources, made=made, ops=ops, changed_by=changed_by,
+            clean=clean, sources=sources, made=made, changes=changes, changed_by=changed_by,
             base=card_base, sidecar_base=side_base)
         # A file that appeared at a new note's name meanwhile: the message
         # is looked up again, then the next free name is tried.
@@ -244,7 +244,7 @@ async def _write_at(
     classification: dict, captured_at: str, model: str | None, tags: list[str] | None,
     capture_id: str | None, submitter: str | None, kept_media: dict | None, caption: str,
     replies: "list[tuple[str, str]] | tuple", clean: str | None, sources: "Sequence[Source]",
-    made: dict | None, ops: "Sequence[FieldOp]", changed_by: str | None,
+    made: dict | None, changes: "Sequence[Change]", changed_by: str | None,
     base: str, sidecar_base: str,
 ) -> Filed | NotFiled:
     """Write the capture's card at `place`, on `base` and `sidecar_base`,
@@ -255,7 +255,7 @@ async def _write_at(
         kind=kind, source_uri=source_uri, title_hint=title_hint,
         classification=classification, captured_at=captured_at, model=model, tags=tags,
         capture_id=capture_id, submitter=submitter, kept_media=kept_media,
-        caption=caption, replies=replies, clean=clean, sources=sources, made=made, ops=ops,
+        caption=caption, replies=replies, clean=clean, sources=sources, made=made, changes=changes,
     )
     for line in entry.left_out:
         logger.warning("[filing] {}: a field edit no longer fits, left out: {}", target_path, line)
