@@ -27,7 +27,9 @@ A **note** is a card that keeps your words, your photos and your files. A **book
    !config entries grouped
    ```
 
-   Without this setting, each message becomes a note of its own. With it on, each person gets their own note even when two people write at the same time.
+   Without this setting, each link, photo, file and voice memo becomes a note of its own.
+   A short text stays a chat message until somebody reacts to it with 📌, because the room is a conversation.
+   With grouped notes on, each person gets their own note even when two people write at the same time.
 3. Write as in any chat. Send your messages, photos and links, then send `--` as a message of its own when you are done. Without `--`, the archivist files the note 30 minutes after your last message.
 4. Check the card in the thread under your message. While you write, your first message shows 📥. On `--`, the archivist shows 👀, then ✅, and replies with the new card.
 5. Reply in the thread under the archivist's answer to add or correct anything later. For example, write "Also: bring the folding chairs." The archivist updates the card and keeps every reply with who added it. A "thanks" in the thread changes nothing.
@@ -108,7 +110,7 @@ Send `!config` in a room to see its current settings.
 | Command | What it does |
 |---|---|
 | `!config entries grouped` | Groups consecutive messages from one person into one note (in a topic room or your own capture room). |
-| `!config entries single` | Files each message as its own note (the default). |
+| `!config entries single` | Files each link, photo, file and voice memo as its own note (the default). A short text needs 📌. |
 | `!config process react` | In a shared room, files a message only when somebody reacts with 📌. |
 | `!config process auto` | Goes back to filing links, files and voice memos automatically. |
 | `!config language default` | Writes titles, summaries and facts in your family's language (the default). |
