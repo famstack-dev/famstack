@@ -144,3 +144,27 @@ class TestThePeopleListOffersEveryCandidate:
         for line in ("  - Homer (Homer Simpson)", "  - Bart (Bart Simpson)",
                      "  - Maggie (Maggie Simpson, Margaret)"):
             assert line in prompt
+
+
+class TestTheTopicListIsNotPartOfTheEntry:
+    """A topic the family already has ("Bart's birthday") is a label for the
+    answer's topics, never something the entry says happened: a model that
+    reads the list before the entry puts it into the title and the facts."""
+
+    VOCABULARY = "The memory's own topics: [\"Bart's birthday\", \"Garden\"]"
+    ENTRY = "Today we built the raised bed in the garden and Bart dug for worms."
+
+    def _prompt(self, monkeypatch) -> str:
+        monkeypatch.setenv("LANGUAGE", "en")
+        return _entry_reading()._extract_prompt(
+            _entry(self.ENTRY), vocabulary=self.VOCABULARY, people_section=PEOPLE)
+
+    def test_the_entry_comes_before_the_topic_list(self, monkeypatch):
+        prompt = self._prompt(monkeypatch)
+        assert prompt.index(self.ENTRY) < prompt.index(self.VOCABULARY)
+
+    def test_the_card_text_is_taken_from_the_entry_alone(self, monkeypatch):
+        prompt = self._prompt(monkeypatch)
+        between = _flat(prompt[prompt.index(self.ENTRY):prompt.index(self.VOCABULARY)])
+        assert "not part of the entry" in between
+        assert "never put a topic into the title" in between
