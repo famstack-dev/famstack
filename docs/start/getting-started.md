@@ -464,13 +464,16 @@ Christmas dinner is a good first topic.
 
 1. In Element X, create a room called `Topic: Christmas dinner`.
    Invite **Archivist** and the people who plan with you.
-2. Send the menu, a recipe link and who brings what.
+2. Send `!config entries grouped` in the room.
+   Then several messages in a row become one note.
+   Without it, a short text stays a chat message.
+3. Send the menu, a recipe link and who brings what.
    Send `--` as a message of its own when you are done.
    The archivist files your messages as a note and answers with its card.
-3. Later, ask a question in the room.
+4. Later, ask a question in the room.
    Start it with the archivist's name, for example "Archivist, who brings the dessert?".
    The archivist answers from the notes of the topic.
-4. Tap the topic's tag on the card to open the **topic page**.
+5. Tap the topic's tag on the card to open the **topic page**.
    It shows every note, link and list of the topic.
 
 See [How to use a topic room](../use/notes.md#how-to-use-a-topic-room).
