@@ -41,7 +41,7 @@ Only known names match, and only when they are written as names.
 `place` reads that text only when the caller passes it.
 The capture passes it for a note, never for a bookmark or an email.
 
-A model can also misread a word as a name: "Tom" in "Tomaten", "Bart" in "bartender".
+A model can also misread a word as a name: "Jo" in "Jogging", "Tom" in "Tomaten".
 `place` drops a person whose names occur in the capture's own words only inside a longer word,
 and never as a word of their own.
 A person that the words do not mention at all stays,
