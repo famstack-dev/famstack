@@ -46,12 +46,19 @@ You are filing one entry from a family's private memories room into the
 family archive. Report what the entry says. Never translate its words,
 never add to them. When you quote, copy the words exactly.
 
-{vocabulary}
-
 {people}
 
 The entry:
 {entry}
+
+Everything the card says comes from the entry's words above. The topics
+below are the labels the archive uses. They are not part of the entry
+and say nothing about what happened. Use them for "topics" only, giving
+each by its name alone, without the words in brackets, and never put a
+topic into the title, the description, the summary or the facts unless
+the entry's words say it.
+
+{vocabulary}
 
 The people in it: name them, in the title, the description, the summary
 and "persons", and never describe someone by their place in the family
@@ -81,8 +88,8 @@ Reply with a JSON object with these keys:
   not say who took part, the people it could be. Only names from that
   list.
 
-"topics": up to three topics from the vocabulary above that fit the
-  entry. Only topics from that vocabulary. An empty list when none fits.
+"topics": up to three topics from the topic list above that fit the
+  entry. Only topics from that list. An empty list when none fits.
 
 "quotes": when the entry's words are longer than about 100 words: up to
   three short passages copied word for word from them, complete
