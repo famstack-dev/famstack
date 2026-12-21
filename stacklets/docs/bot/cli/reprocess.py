@@ -11,8 +11,8 @@ summary at the end gives the number of skipped ids.
 
 `--msg "your hint"` adds a clarification to the classify prompt, and the
 model files the document again as new. A reply in the chat works
-differently. The archivist asks it as the card conversation. The model
-sees the card as filed, then each correction. It keeps each tag and person that the reply
+differently. The archivist asks only what the correction changes
+(ADR-025). The model sees the card as filed, then each correction. It keeps each tag and person that the reply
 does not name.
 
     reprocess 7 --msg "The holiday is in February 2026"

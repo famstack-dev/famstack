@@ -209,8 +209,8 @@ A voice diary entry's source, and a document's:
 - **People may edit a card by hand,** in Forgejo's editor or in a clone
   opened in Obsidian. The edit is that person's commit (ADR-015 §1, §2),
   and a rebuild reads it from the card's history (§7): a changed field is
-  applied again as an operation, a changed clean version goes into the
-  card conversation. The card editor writes the same kind of commit,
+  applied again as an operation, a changed clean version is the text
+  that the correction starts from (ADR-025). The card editor writes the same kind of commit,
   `edit: <title>` authored by the person. Neither carries a trailer: the
   diff is the change.
 - **No card is frozen, so every record can always be rebuilt.** The diary
@@ -286,7 +286,7 @@ prompt change, a new topic or a new person rewrites nothing; the card's
 
 A card nobody corrected or edited is interpreted from its sources alone,
 never from its interpretation. A card with corrections or a person's edits
-is rebuilt as a card conversation (§7), which starts from its previous
+is rebuilt from its corrections (§7, ADR-025), which start from its previous
 clean version: that is what keeps a person's edit.
 
 **The commit grammar.** Every bot builds its subject from this table
@@ -325,56 +325,28 @@ a reader takes the commit for.
 - **The table is closed.** A new prefix is a change to this table, made
   in the same commit as the writer that uses it.
 
-### 7. Corrections and a person's edits: the card conversation
+### 7. Corrections and a person's edits
+ADR-025 replaces the card conversation of this section: a correction
+names its field changes, plain code applies them, and the model rewrites
+the text only when a fact in it is wrong. The rest of the section stands.
+
 A card's history is its event log, and the card is its projection. A
 person's edit is not stored a second time: it is read from git.
 
 | Event | Where it is read from | How a rebuild applies it |
 |---|---|---|
-| A correction (chat reply, `--msg`) | `## Sources` and the sidecar (a document: its thread in the chat) | a message in the card conversation |
-| A person's edit of the clean version | the card's history: the diff of its clean version before and after the person's commit | a message in the card conversation: "Marge edited the card: changed '…' to '…'" |
+| A correction (chat reply, `--msg`) | `## Sources` and the sidecar (a document: its thread in the chat) | a reply in step 1 of the correction (ADR-025) |
+| A person's edit of the clean version | the card's history: the diff of its clean version before and after the person's commit | the text that the correction starts from (ADR-025) |
 | A person's field edit (tags, persons, title, date) | the card's history: its frontmatter before and after the person's commit | an operation applied in code after the model: `add`/`remove` for a list, `set`/`unset` for a value |
 
 - **Whose commit counts** is decided by the one rule the dashboard and
   `stack memory history` use (§6, `stack.cards.commits.is_machine`): a
   person's change, not a bot's own rebuild, a migration or a plain
   reprocess.
-- **One conversation for every card kind.** A note and a document are
-  corrected the same way. There is no separate correction prompt. The
-  capture prompt is not asked again after a correction, because a whole
-  new filing replaces values that nobody named.
-- **The card conversation** has these messages, in this order:
-  1. The task: change only what an event names, and later events win.
-     For a note's text, add nothing and drop nothing.
-  2. What was sent: a note's words or a document's text.
-  3. The card as filed, as the model's own answer: title, tags, persons,
-     date and a note's clean version.
-  4. One message for each correction or edit, in time order.
-  5. The request for what the events change.
-
-  The model answers only the keys that change.
-- **One guard for the fields.** Most corrections are about the content,
-  for example a fact that a transcript got wrong. The fields therefore
-  get one guard only (`stack.filing.correction.changes`):
-
-  | Field | After a correction |
-  |---|---|
-  | title, date | The model's answer. |
-  | tags | The model's new tags come in. A tag goes only when a correction names it by one of its names. |
-  | persons | The model's additions and explicit removals, when a correction names a person or its writer ("only me", "Marge and Bart were there"). Otherwise the card's people. |
-
-  A correction about people is the usual way to fix a card with too many
-  people. A person goes only by an explicit remove, because the request
-  asks the people as additions and removals. A whole list in the answer
-  only adds. An added person must be in the person files. The reply
-  names an unknown person. An answer that is not a JSON object changes
-  nothing.
-- **A note's text is always answered whole.** A correction's words
-  replace the old words where the note makes the point. Something new
-  goes where it belongs. A text answered only when it changes can leave
-  out a point of the correction. The conversation keeps the shape of the
-  card's text. A list item that the first filing wrote as a sentence
-  therefore stays a sentence.
+- **One correction for every card kind** (ADR-025). A note and a
+  document are corrected the same way. The capture prompt is not asked
+  again after a correction, because a whole new filing replaces values
+  that nobody named.
 - **The text and the to-dos.** An answer without a text keeps the text
   that the card shows, with the edits of people. A note in a topic with a
   list gets the list in the request. The same call answers the new to-dos.

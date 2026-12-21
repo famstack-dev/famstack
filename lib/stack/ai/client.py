@@ -353,9 +353,9 @@ class LLM:
         """A chat completion over `messages` (system, user and assistant
         turns), returning the response text; otherwise as `complete`.
 
-        For a task that is a conversation rather than one prompt: a note's
-        clean version rebuilt from the events after it
-        (`stack.filing.correction.conversation`) starts from the model's own earlier answer.
+        For a task that is a conversation rather than one prompt, or one
+        that needs its own system message, such as a card's correction
+        (`stack.filing.correction.split`).
         """
         model = model_override or self.model_for(role)
 

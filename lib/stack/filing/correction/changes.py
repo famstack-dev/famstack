@@ -10,30 +10,30 @@
     # {'title': 'Camper van fuel, March', 'tags': ['vehicle', 'travel'], 'persons': ['Homer']}
     corrected.changed     # ('title', 'tags')
 
-The model reads a correction as the card conversation (`conversation`).
-It answers what the correction changes. This module applies that answer
-to the card's fields.
+The model answers what a correction changes (`extract`). This module
+applies that answer to the card's fields (`apply` builds on it).
 
 Most corrections are about a card's content, for example a wrong number
-in a transcript. The fields therefore get one guard only. The guard keeps
-a tag that the correction does not name, because a model can drop values
-that nobody named. A tag that a person set is then lost without notice.
-The people follow the answer only when the correction is about people.
-A typical correction about people is "only me" on a card with too many
-people.
+in a transcript. A model can still answer a field change that nobody
+asked for, and a value that a person set is then lost without notice. So
+every field has one guard: it changes only when the correction names it.
 
 | Field | After the correction |
 |---|---|
-| title, date | The model's answer. A date counts only as `YYYY-MM-DD`. No answer keeps the card's value. |
+| title | The model's answer, when the correction holds that title or a word about the title ("call it", "Titel"). |
+| date | The model's answer as `YYYY-MM-DD`, when the correction holds a date word: a number, a weekday, a month, "today", "gestern". |
 | tags | The model's additions. A tag goes only when the correction names it, by its id or by a name in any language (`tag_names`). |
-| persons | The model's additions and its explicit removals (`{"remove": [...]}`), when the correction names a person or its writer. Otherwise the card's people. |
+| persons | Each addition and each explicit removal (`{"remove": [...]}`) of a person that the correction names. |
 
-A correction names its writer with `me` or `mine`, or with one of their
-German forms (`_WRITER`). A whole list of people in the answer only adds,
-because a person goes only by an explicit remove. A person that the person
-files do not hold is not added. `Corrected.unknown` names that person,
-because the reply tells the writer. An answer that is not an object
-changes nothing.
+Any other answer keeps the card's value. A correction names its writer
+with `me`, `ich` or `mine`, or with another of their forms (`_WRITER`):
+that names the writer, whom `writers` gives. "only me" or "only Marge and
+Bart" also removes the others (`_ONLY`), because the correction names
+them all at once. A whole list
+of people in the answer only adds, because a person goes only by an
+explicit remove. A person that the person files do not hold is not added.
+`Corrected.unknown` names that person, because the reply tells the
+writer. An answer that is not an object changes nothing.
 
 The answer can give a list field as changes (`{"add": [...], "remove":
 [...]}`) or as a whole list. A whole list is compared with the card's
@@ -48,11 +48,27 @@ from dataclasses import dataclass
 
 from stack.people import Person, resolve
 
-__all__ = ["Corrected", "named_changes"]
+__all__ = ["Corrected", "named_changes", "strings"]
 
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # The words by which the writer of a correction names themselves.
-_WRITER = re.compile(r"(?<!\w)(?:me|mich|ich|mine|meins)(?!\w)", re.IGNORECASE)
+_WRITER = re.compile(r"(?<!\w)(?:me|mich|mir|ich|mine|meins)(?!\w)", re.IGNORECASE)
+# The words by which a correction names its people as the only ones ("only me",
+# "it is mine").
+_ONLY = re.compile(r"(?<!\w)(?:only|just|alone|nur|allein|alleine|mine|meins)(?!\w)",
+                   re.IGNORECASE)
+# The words by which a correction talks about the card's title.
+_TITLE_WORD = re.compile(
+    r"(?<!\w)(?:title|titel|überschrift|heading|rename|renamed|called|call|"
+    r"umbenennen|heißen|heissen|heißt|heisst|nenn|nenne|nennen)(?!\w)", re.IGNORECASE)
+# The words by which a correction names a date.
+_DATE_WORD = re.compile(
+    r"\d|(?<!\w)(?:today|tomorrow|yesterday|heute|morgen|gestern|vorgestern|übermorgen|"
+    r"date|datum|day|week|weekend|woche|wochenende|"
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+    r"montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag|"
+    r"january|february|march|april|may|june|july|august|september|october|november|december|"
+    r"januar|februar|märz|mai|juni|juli|oktober|dezember)(?!\w)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -74,11 +90,11 @@ class Corrected:
 
 def named_changes(filed: Mapping, answer: object, *, said: str,
                   people: Sequence[Person] = (),
-                  tag_names: Mapping[str, Sequence[str]] | None = None) -> Corrected:
+                  tag_names: Mapping[str, Sequence[str]] | None = None,
+                  writers: Sequence[str] = ()) -> Corrected:
     """The card `filed` with the changes of `answer`, after the guard.
 
-    No tag goes that `said` does not name. The people change only when
-    `said` is about people.
+    No field changes that `said` does not name: see the module's table.
 
     ``filed`` holds the card's ``title``, ``tags``, ``persons`` and
     ``date``. Its other keys pass through unchanged. ``answer`` is the
@@ -87,23 +103,24 @@ def named_changes(filed: Mapping, answer: object, *, said: str,
 
     ``people`` are the person files. A person that the answer adds must be
     one of them. ``tag_names`` gives the other names of each tag, for
-    example the name of the topic `vehicle` in each language.
+    example the name of the topic `vehicle` in each language. ``writers``
+    are the names of the people who wrote the corrections; "me" names them.
 
         named_changes({"title": "BBQ", "tags": ["grill"], "persons": ["Marge"]},
                       {"title": "Grill party", "persons": {"remove": ["Marge"]},
                        "tags": {"add": ["party"]}},
-                      said="it was a party").fields
-        # {'title': 'Grill party', 'tags': ['grill', 'party'], 'persons': ['Marge']}
-        # Marge stays, because the correction names no person.
+                      said="call it Grill party").fields
+        # {'title': 'Grill party', 'tags': ['grill'], 'persons': ['Marge']}
+        # Marge stays and no tag comes, because the correction names neither.
     """
     fields = dict(filed)
     if not isinstance(answer, Mapping):
         return Corrected(fields)
-    fields["title"] = _title(str(filed.get("title") or ""), answer.get("title"))
-    fields["tags"] = _tags(_strings(filed.get("tags")), answer.get("tags"), said, tag_names or {})
-    fields["persons"], unknown = _persons(_strings(filed.get("persons")), answer.get("persons"),
-                                          said, people)
-    fields["date"] = _date(filed.get("date"), answer.get("date"))
+    fields["title"] = _title(str(filed.get("title") or ""), answer.get("title"), said)
+    fields["tags"] = _tags(strings(filed.get("tags")), answer.get("tags"), said, tag_names or {})
+    fields["persons"], unknown = _persons(strings(filed.get("persons")), answer.get("persons"),
+                                          said, people, writers)
+    fields["date"] = _date(filed.get("date"), answer.get("date"), said)
     changed = tuple(k for k in ("title", "tags", "persons", "date")
                     if _differs(filed.get(k), fields[k]))
     if "date" not in filed and fields["date"] is None:
@@ -114,14 +131,26 @@ def named_changes(filed: Mapping, answer: object, *, said: str,
 # ── The fields ────────────────────────────────────────────────────────
 
 
-def _title(title: str, answered: object) -> str:
-    """The answer's title, else the card's."""
-    return answered.strip() if isinstance(answered, str) and answered.strip() else title
+def _title(title: str, answered: object, said: str) -> str:
+    """The answer's title when the correction names it, else the card's.
+
+    The correction names it when it holds the new title, or a word about
+    the title.
+
+        _title("Tent", "Lisa's tent", "call it Lisa's tent")    # "Lisa's tent"
+        _title("Tent", "Lisa's tent", "Did Lisa pack it?")      # 'Tent'
+    """
+    if not isinstance(answered, str) or not answered.strip():
+        return title
+    named = _TITLE_WORD.search(said) is not None or _names(said, answered.strip())
+    return answered.strip() if named else title
 
 
-def _date(date: object, answered: object) -> object:
-    """The answer's date when it is one (`YYYY-MM-DD`), else the card's."""
-    return answered if isinstance(answered, str) and _ISO_DATE.match(answered) else date
+def _date(date: object, answered: object, said: str) -> object:
+    """The answer's date when it is one (`YYYY-MM-DD`) and the correction
+    names a date, else the card's."""
+    is_date = isinstance(answered, str) and _ISO_DATE.match(answered) is not None
+    return answered if is_date and _DATE_WORD.search(said) is not None else date
 
 
 def _tags(tags: list[str], answered: object, said: str,
@@ -141,7 +170,7 @@ def _tags(tags: list[str], answered: object, said: str,
     add, remove = _list_change(tags, answered)
     if isinstance(answered, list):
         add = [a for a in add if not any(_holds(names(t), a) for t in tags)]
-        remove = [t for t in tags if not among(_strings(answered), t)]
+        remove = [t for t in tags if not among(strings(answered), t)]
     kept = [t for t in tags
             if not (among(remove, t) and any(_names(said, n) for n in names(t)))]
     added: list[str] = []
@@ -152,24 +181,30 @@ def _tags(tags: list[str], answered: object, said: str,
 
 
 def _persons(persons: list[str], answered: object, said: str,
-             people: Sequence[Person]) -> tuple[list[str], tuple[str, ...]]:
+             people: Sequence[Person], writers: Sequence[str]) -> tuple[list[str], tuple[str, ...]]:
     """The card's people after the answer, and the added names that the
     person files do not hold.
 
-    The people change only when the correction names a person or its
-    writer. A name that the person files do not hold is not added.
+    Each person changes only when the correction names that person, by a
+    name or, for its writer, by "me". "only" with a person it names
+    removes every other person. A name that the person files do not hold is not added.
 
         _persons(["Homer", "Marge", "Bart", "Lisa"],
-                 {"remove": ["Marge", "Bart", "Lisa"]}, "only me", SIMPSONS)
+                 {"remove": ["Marge", "Bart", "Lisa"]}, "only me", SIMPSONS, ["Homer"])
         # (['Homer'], ())
-        _persons(["Homer"], ["Marge"], "Marge was there too", SIMPSONS)
+        _persons(["Homer"], ["Marge"], "Marge was there too", SIMPSONS, ["Homer"])
         # (['Homer', 'Marge'], ())
+        _persons(["Bart"], {"add": ["Lisa"], "remove": ["Bart"]}, "Did Lisa paint it?",
+                 SIMPSONS, ["Marge"])
+        # (['Bart', 'Lisa'], ()): Bart goes only when the correction names him.
     """
     add, remove = _list_change(persons, answered)
     if isinstance(answered, list):
         remove = []  # A whole list only adds: a person goes only by an explicit remove.
-    if not _about_people(said, people, add + remove):
-        return persons, ()
+    add = [n for n in add if _person_said(said, n, people, writers)]
+    only = _ONLY.search(said) is not None and (
+        _WRITER.search(said) is not None or any(_person_named(said, p.id, people) for p in people))
+    remove = [n for n in remove if only or _person_said(said, n, people, writers)]
     kept = [p for p in persons if not _same_person_in(remove, p, people)]
     added: list[str] = []
     unknown: list[str] = []
@@ -189,16 +224,20 @@ def _list_change(current: list[str], answered: object) -> tuple[list[str], list[
     """What the answer adds to and removes from a list field: its `add`
     and `remove`, or a whole list's difference to `current`."""
     if isinstance(answered, Mapping):
-        return _strings(answered.get("add")), _strings(answered.get("remove"))
+        return strings(answered.get("add")), strings(answered.get("remove"))
     if isinstance(answered, list):
-        whole = _strings(answered)
+        whole = strings(answered)
         return ([a for a in whole if not _holds(current, a)],
                 [c for c in current if not _holds(whole, c)])
     return [], []
 
 
-def _strings(value: object) -> list[str]:
-    """A list field's values as strings. A single string is a list of one."""
+def strings(value: object) -> list[str]:
+    """A list field's values as strings. A single string is a list of one.
+
+        strings(["Lisa", " ", 7])     # ['Lisa', '7']
+        strings("Lisa")               # ['Lisa']
+    """
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, list):
@@ -236,15 +275,11 @@ def _spaced(value: str) -> str:
     return " ".join(re.sub(r"[-_]+", " ", value).casefold().split())
 
 
-def _about_people(said: str, people: Sequence[Person], answered: Sequence[str]) -> bool:
-    """Whether the correction is about people.
-
-    It is when it names its writer or a person of the person files. It is
-    also when it names a person that the answer adds or removes ("Lenny
-    was there too")."""
-    return (_WRITER.search(said) is not None
-            or any(_person_named(said, p.id, people) for p in people)
-            or any(_names(said, n) for n in answered))
+def _person_said(said: str, name: str, people: Sequence[Person], writers: Sequence[str]) -> bool:
+    """Whether the correction names the person `name`: by one of their
+    names ("Lenny was there too"), or by "me" when they wrote it."""
+    return (_person_named(said, name, people)
+            or (_WRITER.search(said) is not None and _same_person_in(writers, name, people)))
 
 
 def _person_named(said: str, name: str, people: Sequence[Person]) -> bool:
@@ -264,5 +299,5 @@ def _same_person_in(names: Sequence[str], name: str, people: Sequence[Person]) -
 
 def _differs(before: object, after: object) -> bool:
     if isinstance(before, list) or isinstance(after, list):
-        return sorted(_strings(before)) != sorted(_strings(after))
+        return sorted(strings(before)) != sorted(strings(after))
     return (before or None) != (after or None)

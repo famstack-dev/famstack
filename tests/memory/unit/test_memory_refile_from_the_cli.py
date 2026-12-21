@@ -16,7 +16,7 @@ from tests.memory.unit import test_memory_reprocess_surface as surface
 from tests.memory.unit.test_memory_reprocess_surface import (
     ROOM, TRIP, TRIP_CARD, TRIP_SIDE, TRIP_SIDECAR, TRIP_WORDS, _event, _Model, _reprocess,
 )
-from tests.model import Model
+from tests.model import Model, as_correction
 
 # The stack of the reprocess surface tests: its memory, its model and Paperless, and the same stack
 # whose refile reads the chat.
@@ -36,10 +36,10 @@ def test_a_line_lisa_adds_while_the_model_answers_is_not_written_over(stack, htt
     stck, memory = stack({TRIP: TRIP_CARD, TRIP_SIDE: TRIP_SIDECAR})
     model = Model(httpserver)
 
-    def answers_while_lisa_edits(_messages) -> str:
+    def answers_while_lisa_edits(messages) -> str:
         memory.edited_in_forgejo(
             {TRIP: memory.text(TRIP).replace("## Sources", LISAS_LINE + "\n\n## Sources", 1)}, by="lisa")
-        return json.dumps(ANSWER)
+        return json.dumps(as_correction(messages, ANSWER))
 
     model.answering(answers_while_lisa_edits)
     preview = _reprocess(stck, "note-26933f6ef8", "--msg", "budget is 250 now", "--by", "marge")

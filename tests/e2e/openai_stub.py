@@ -8,8 +8,10 @@ prompt of each incoming request and routes it:
     classify    "Classify this document..." (documents room)
                 "Summarize and tag this content..." (captures)
     reformat    "Reformat this OCR-scanned document..."
-    correct     "You keep a family card up to date..." (the card conversation:
-                a reply that corrects a filed card)
+    correct     "You extract ONLY the explicit changes..." (step 1 of a
+                correction: what a reply to a filed card changes)
+    retext      "You update a family card's text..." (step 3 of a
+                correction: the text with a wrong fact fixed)
     rewrite     "You extract search keywords from a question..."
     synthesize  "You are answering a family member's question..."
 
@@ -57,14 +59,15 @@ _ROUTES: tuple[tuple[str, str], ...] = (
     ("classify", "Tag this note for a personal knowledge vault"),
     ("classify", "Classify this document."),
     ("reformat", "Reformat this OCR-scanned document"),
-    # A correction of a card, asked as the card conversation
-    # (lib/stack/filing/correction/conversation.py).
-    ("correct", "You keep a family card up to date."),
+    # A correction of a card, in the steps of
+    # lib/stack/filing/correction/split.py.
+    ("correct", "You extract ONLY the explicit changes"),
+    ("retext", "You update a family card's text"),
     ("rewrite", "You extract search keywords from a question"),
     ("synthesize", "You are answering a family member's question"),
 )
 
-_KINDS = ("classify", "reformat", "correct", "rewrite", "synthesize")
+_KINDS = ("classify", "reformat", "correct", "retext", "rewrite", "synthesize")
 
 
 def _chat_completion(content: str, model: str = "test-model") -> dict:
@@ -179,17 +182,19 @@ class OpenAIStub:
         self._queues["reformat"].append(markdown)
 
     def correct(self, clean: str) -> None:
-        """Queue one corrected note: `{"clean": clean}`, the card
-        conversation's answer that changes its text and no field. The bot
-        checks it (`clean_words.kept_rebuilt`), so it keeps every name and
-        number of the note that the correction does not replace."""
-        self._queues["correct"].append(json.dumps({"clean": clean}))
+        """Queue one corrected note that changes its text and no field:
+        step 1 says a fact in the text is wrong, step 3 answers `clean`.
+        The bot checks it (`clean_words.kept_rebuilt`), so it keeps every
+        name and number of the note that the correction does not replace."""
+        self._queues["correct"].append(json.dumps(_whole({"content_fact_wrong": True})))
+        self._queues["retext"].append(json.dumps({"text": clean}))
 
     def correct_fields(self, changes: dict) -> None:
-        """Queue one correction answer that changes card fields only, for
+        """Queue one step 1 answer that changes card fields only, for
         example `{"title": "..."}` or `{"persons": {"add": [], "remove": []}}`.
-        A document is corrected this way: it has no text for the model."""
-        self._queues["correct"].append(json.dumps(changes))
+        The keys it leaves out are answered empty, because the bot reads
+        only an answer that holds the whole schema."""
+        self._queues["correct"].append(json.dumps(_whole(changes)))
 
     def rewrite(self, keywords: list[str]) -> None:
         """Queue one search-keyword rewrite: `{"keywords": [...]}`."""
@@ -237,3 +242,10 @@ def stub_reformat(stub: OpenAIStub, markdown: str) -> None:
 
 def stub_unavailable(stub: OpenAIStub) -> None:
     stub.set_unavailable()
+
+
+def _whole(named: dict) -> dict:
+    """A step 1 answer with every key of the schema: `named`, the rest empty."""
+    empty = {"persons": {"add": [], "remove": []}, "tags": {"add": [], "remove": []},
+             "title": None, "date": None, "content_fact_wrong": False, "fact_changes": []}
+    return {**empty, **named}

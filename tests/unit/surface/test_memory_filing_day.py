@@ -43,6 +43,7 @@ from stacklets.docs.bot.vault_context import VaultContext
 from tests.dashboard_host import DashboardHost
 from tests.memory.unit.instance import running_memory
 from tests.memory.unit.simpsons_cards import PEOPLE
+from tests.model import whole_changes
 
 from .conftest import tools_server
 from .dsl import Browser, Page
@@ -80,7 +81,7 @@ NEWSLETTER = {"title": "Springfield Power Newsletter", "date": TODAY.isoformat()
 DENTAL_BILL = {"title": "Dental Bill", "date": TODAY.isoformat(),
                "correspondent": "Springfield Dental", "document_type": "Invoice",
                "persons": ["homer"], "summary": "A cleaning."}
-# What the model answers to Marge's correction, as the card conversation asks.
+# What the model answers to Marge's correction: what it changes.
 CORRECTED = {"title": "Dental Bill for Marge", "persons": {"add": ["Marge"], "remove": ["Homer"]}}
 MINE = 'this one is mine, call it "Dental Bill for Marge"'
 
@@ -147,8 +148,8 @@ class Model:
     async def classify(self, *, ocr_text, user_hint=None, **context):
         return dict(next(c for c, text in LETTERS.values() if text == ocr_text))
 
-    async def correct_card(self, messages, *, text, todos=False):
-        return dict(CORRECTED)
+    async def correction_changes(self, messages):
+        return whole_changes(CORRECTED)
 
 
 def archivist_pipeline(memory, data: Path) -> DocumentPipeline:

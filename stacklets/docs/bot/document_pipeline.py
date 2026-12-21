@@ -482,10 +482,11 @@ class DocumentPipeline:
         is the Matrix id of the person whose reply corrects the document. The
         card's commit is that person's change, not the filer's.
 
-        The model reads the card conversation (ADR-018 §7). It answers what the
-        corrections change. `stack.filing.correction.changes` keeps each tag and
-        person that no correction names. The type, the correspondent and the
-        summary stay as filed.
+        The correction runs in three steps (`stack.filing.correction.split`):
+        the model names what the corrections change, plain code applies it,
+        and the model writes the summary again only when a fact in it is
+        wrong. `stack.filing.correction.changes` keeps each tag and person
+        that no correction names. The type and the correspondent stay as filed.
 
         The result goes to Paperless and to the card. The card's write uses the
         card's version from before the model call. A change that landed in the
@@ -493,8 +494,9 @@ class DocumentPipeline:
 
         The method returns a ReprocessOutcome, which the archivist turns into a
         reply. Its status is ``reclassified``, ``doc_missing`` or ``llm_error``.
-        It is ``not_changed`` with ``model_unreadable`` when the answer is not
-        an object. The method then writes nothing.
+        It is ``not_changed`` with ``model_unreadable`` when an answer is not
+        an object, or a needed new summary is empty. The method then writes
+        nothing.
 
             await pipeline.reprocess(doc_id=47, corrections=[Correction(
                 "marge", "", 'the title is "Fuel receipt, March"')],
@@ -507,20 +509,20 @@ class DocumentPipeline:
 
         ontology = self._document_ontology()
         correction = DocumentCorrection.of(filed, title=doc.get("title"))
-        messages = correction.messages((doc.get("content") or "")[:self.classify_max_chars], corrections)
+        people = self._vault.people() or []
         # The card's version before the model answers. A correction that lands
         # in the meantime refuses this write, because it must not be overwritten.
         read_at = await self._mirror.document_version(doc_id) if self._mirror else None
         try:
-            answer = await self._classifier.correct_card(messages, text=False)
+            corrected = await correction.correct(self._classifier, corrections, people=people,
+                                                 language=self.language or "")
         except (LLMUnavailableError, LLMModelNotFoundError, LLMTimeoutError) as e:
             return ReprocessOutcome(status="llm_error", doc_id=doc_id,
                                     llm_error=(type(e).__name__, str(e)))
-        if not answer:
+        if corrected is None:
             return ReprocessOutcome(status="not_changed", doc_id=doc_id,
                                     failure_reason="model_unreadable")
-        people = self._vault.people() or []
-        classification, corrected = correction.after(answer, corrections, people=people)
+        classification = correction.after(corrected)
         tags, doc_types, correspondents = await asyncio.gather(
             self._paperless.get_tags(), self._paperless.get_doc_types(),
             self._paperless.get_correspondents())
