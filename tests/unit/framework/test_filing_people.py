@@ -101,3 +101,14 @@ def test_a_spelling_on_a_wiki_page_places_the_person(tmp_path):
     page.write_text("---\nkind: person\ncanonical: Homer\nsynonyms:\n  - Homie\n---\n\n# Homer\n")
 
     assert People.of(vault, pages=tmp_path / "brain").place(["Homie"]).names == ["Homer"]
+
+
+def test_a_name_seen_only_inside_a_longer_word_is_a_misreading():
+    """Given a link shared with "Tomaten-Anleitung fürs nächste Jahr" and a
+    model that names Tom, then the card is about the sender: "Tom" occurs
+    only inside "Tomaten". A text that names Tom as a word keeps him."""
+    people = People({"tom": "Tom", "anna": "Anna"})
+    shared = "Tomaten-Anleitung fürs nächste Jahr"
+
+    assert people.place(["Tom"], read=shared, sender="Anna").names == ["Anna"]
+    assert people.place(["Tom"], read="Tom mag Tomaten", sender="Anna").names == ["Tom"]

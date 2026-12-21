@@ -56,6 +56,29 @@ def test_a_note_that_names_only_a_stranger_is_about_its_sender(archivist, memory
     assert PLANT in memory.page(card["path"])
 
 
+def test_a_name_seen_only_inside_a_longer_word_is_not_on_the_card(archivist, memory, household):
+    """Given Homer's note "Ask the bartender at Moe's about Friday." and a
+    model that names Bart, then the card is about Homer, not Bart: the
+    words hold "Bart" only inside "bartender", so the model misread a word
+    as a name."""
+    household.says(persons=["Bart"])
+
+    card = files(archivist, memory, "Ask the bartender at Moe's about Friday.", by="homer")
+
+    assert card["persons"] == ["homer"]
+
+
+def test_a_person_the_words_do_not_mention_stays_on_the_card(archivist, memory, household):
+    """Given Homer's note "Pick up a gift for my daughter." and a model
+    that names Lisa, then the card is about Lisa: the model may work out
+    who "my daughter" is, and nothing in the words says otherwise."""
+    household.says(persons=["Lisa"])
+
+    card = files(archivist, memory, "Pick up a gift for my daughter.", by="homer")
+
+    assert card["persons"] == ["lisa"]
+
+
 def test_a_name_nobody_goes_by_is_reported_once_with_the_cards_id(archivist, memory, household):
     """Given the model names Mr. Burns for Marge's note, then the archivist's
     log names him once, with the id of the card he was left off, so an

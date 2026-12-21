@@ -314,7 +314,8 @@ def _place_people(capture: Capture, classification: dict, directory: Directory |
         classification["persons"] = list(refile.people)
     sender = capture.origin.person.capitalize() if capture.default_person else ""
     placed = (directory.known_people() if directory else People()).place_answer(
-        classification, note=capture.kind == "note", sender=sender, said=said)
+        classification, note=capture.kind == "note", sender=sender, said=said,
+        read=f"{capture.content.text}\n{capture.caption}")
     classification["persons"] = placed.names
     return placed.unplaced
 
