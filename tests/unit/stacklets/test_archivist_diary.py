@@ -500,3 +500,137 @@ class TestTheCardsTitleLinksToItsPage:
                                     link="https://h/go/diary/e1").split("\n\n")[0]
         links = re.findall(r'<a href="([^"]*)">(.*?)</a>', matrix_html(line))
         assert links == [("https://h/go/diary/e1", title)]
+
+
+# ── A "--" files the entry now ────────────────────────────────────────
+
+
+@pytest.fixture
+def compile_cli(monkeypatch):
+    """`stack memory diary` at its boundary, for a run on "--".
+
+    Records the arguments of each call and answers with a report that
+    holds `cards`. While `hold` is an unset event, a run waits on it, so
+    a test can send a second "--" during the first run.
+    """
+    import json as _json
+    cli = SimpleNamespace(calls=[], cards=[], hold=None)
+
+    async def run(*args, timeout):
+        cli.calls.append(args)
+        if cli.hold is not None:
+            await cli.hold.wait()
+        return 0, _json.dumps({"room_id": ROOM_ID, "cards": cli.cards,
+                               "new": len(cli.cards),
+                               "read": {"after": "$filed", "messages": 2}}) + "\n", ""
+
+    monkeypatch.setattr(diary_room, "_diary_cli", run)
+    return cli
+
+
+def _now_ms() -> int:
+    return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+
+def _close(event_id="$end", sender=MARGE, **kw):
+    return _message(event_id, sender, "--", **kw)
+
+
+class TestADoubleDashFilesTheEntryNow:
+    """A family member ends a memory with "--". The archivist files the
+    entries that closed since the newest one on file and posts their
+    cards in their threads within minutes, not the next morning."""
+
+    @pytest.mark.asyncio
+    async def test_the_entry_is_filed_and_its_card_posted_in_its_thread(
+            self, bot, compile_cli):
+        compile_cli.cards = [_card("a", at=_now_ms(), root="$end")]
+
+        await bot._on_text(_memories_room(), _close())
+        await bot._diary.filing
+
+        assert compile_cli.calls == [("--json", "--since-filed")]
+        room_id, text, reply_to, kw = bot.sent[0]
+        assert (room_id, reply_to, kw["thread_root_event_id"]) == (ROOM_ID, "$end", "$end")
+        assert kw["metadata"]["dev.famstack.event"]["type"] == "diary.filed"
+        assert text.startswith("📔 **Sandcastle at the lake**")
+
+    @pytest.mark.asyncio
+    async def test_the_morning_job_still_runs_after_a_run_on_double_dash(
+            self, bot, compile_cli):
+        import json as _json
+        compile_cli.cards = [_card("a", at=_now_ms(), root="$end")]
+
+        await bot._on_text(_memories_room(), _close())
+        await bot._diary.filing
+
+        state = _json.loads(bot._diary.state_path.read_text(encoding="utf-8"))
+        assert "last_run" not in state
+
+    @pytest.mark.asyncio
+    async def test_a_second_double_dash_during_the_run_starts_nothing(
+            self, bot, compile_cli):
+        import asyncio
+        compile_cli.hold = asyncio.Event()
+
+        await bot._on_text(_memories_room(), _close("$end1"))
+        await asyncio.sleep(0)
+        await bot._on_text(_memories_room(), _close("$end2"))
+        compile_cli.hold.set()
+        await bot._diary.filing
+
+        assert len(compile_cli.calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_double_dash_soon_after_a_run_starts_nothing(self, bot, compile_cli):
+        await bot._on_text(_memories_room(), _close("$end1"))
+        await bot._diary.filing
+        await bot._on_text(_memories_room(), _close("$end2"))
+
+        assert len(compile_cli.calls) == 1
+
+    def test_runs_on_double_dash_are_two_minutes_apart(self):
+        now = datetime(2026, 9, 24, 20, 0, tzinfo=timezone.utc)
+        assert diary_room.may_file_now(None, now)
+        assert not diary_room.may_file_now(now - timedelta(seconds=30), now)
+        assert diary_room.may_file_now(now - timedelta(minutes=2), now)
+
+    @pytest.mark.asyncio
+    async def test_after_a_failed_compile_a_double_dash_waits(self, bot, compile_cli):
+        """The AI server is likely away; the retry wait of the daily job
+        holds for a run on "--" too."""
+        import json as _json
+        bot._diary.state_path.write_text(_json.dumps(
+            {"failed_at": diary_room.household_now().isoformat()}), encoding="utf-8")
+
+        await bot._on_text(_memories_room(), _close())
+
+        assert compile_cli.calls == [] and bot._diary.filing is None
+
+    @pytest.mark.asyncio
+    async def test_a_double_dash_in_a_cards_thread_is_a_correction(self, bot, compile_cli):
+        _card_thread(bot)
+        seen = []
+
+        async def correct(room_id, event, found, words):
+            seen.append((event.event_id, words))
+
+        bot._diary.correct = correct
+        await bot._on_text(_memories_room(), _close(
+            "$fix", content=_thread_relation("$memo", falls_back_to="$card")))
+
+        assert seen == [("$fix", "--")]
+        assert compile_cli.calls == [] and bot._diary.filing is None
+
+    @pytest.mark.asyncio
+    async def test_a_message_without_a_double_dash_starts_no_run(self, bot, compile_cli):
+        await bot._on_text(_memories_room(), _message("$m", MARGE, "Lisa's first concert."))
+        await bot._on_text(_memories_room(), _message("$b", MARGE, "- milk"))
+
+        assert compile_cli.calls == [] and bot._diary.filing is None
+
+    @pytest.mark.asyncio
+    async def test_another_bots_double_dash_starts_no_run(self, bot, compile_cli):
+        await bot._on_text(_memories_room(), _close(sender="@mail-bot:server"))
+
+        assert compile_cli.calls == [] and bot._diary.filing is None

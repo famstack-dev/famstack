@@ -6,6 +6,13 @@
 entries, writes one card per entry through the curator and publishes
 the pages. Each step is a function of its own module; `run` names them
 in order.
+
+    rc = await run(llm, ["--json", "--since-filed"])
+
+With `--since-filed` it reads only the messages after the newest entry
+on file (`diary.since_filed`). That is the archivist's run on a "--".
+The cards and the pages go through the same steps. Such a run removes
+no card, because it did not read the whole room.
 """
 
 from __future__ import annotations
@@ -30,6 +37,7 @@ from ...diary.grouping import card_threads, filed_groups, group_room
 from ...diary.messages import resolve
 from ...diary.pages import pages_for
 from ...diary.plan import plan as plan_files
+from ...diary.since_filed import filed_event_ids, not_filed
 from ...diary.texts import configure_language
 from .cards import cards_for, made_under_older_prompts
 from .correction import correct
@@ -85,6 +93,11 @@ async def run(llm, argv: list[str]) -> int:
         err("MATRIX_HOMESERVER not set; is core up?")
         return 1
     bucket = os.environ.get("SHARED_BUCKET", "family")
+    filed = None
+    if opts.since_filed:
+        filed = _filed_ids(bucket)
+        if filed is None:
+            return 1
 
     # No transcription address is an ordinary setting (speech off), as
     # for the bots: the text entries compile, the recordings wait.
@@ -95,7 +108,7 @@ async def run(llm, argv: list[str]) -> int:
         transcriber = None
     try:
         room = await _read(llm, opts, caches, zone=zone, homeserver=homeserver,
-                           transcriber=transcriber, bucket=bucket)
+                           transcriber=transcriber, bucket=bucket, filed=filed)
     finally:
         if transcriber is not None:
             await transcriber.aclose()
@@ -132,14 +145,20 @@ class _Room(NamedTuple):
     messages: list
     readings: dict
     kept: dict
+    # With `--since-filed`: the filed message the read stopped at, "" when
+    # it read the whole room.
+    read_after: str = ""
 
 
 async def _read(llm, opts: Options, caches: _Caches, *, zone, homeserver: str,
-                transcriber, bucket: str) -> "_Room | int":
+                transcriber, bucket: str,
+                filed: "frozenset[str] | None" = None) -> "_Room | int":
     """The room, its files kept, its recordings decoded and its messages read.
 
-    Returns the exit code instead when the room cannot be read, or when it
-    holds nothing and the pages for that are published.
+    `filed`, the event ids on the cards on file, reads only the messages
+    after the newest entry on file (`--since-filed`). Returns the exit
+    code instead when the room cannot be read, or when it holds nothing
+    and the pages for that are published.
     """
     # Recordings can be tens of megabytes; the default five seconds is
     # for APIs, not for media.
@@ -148,12 +167,17 @@ async def _read(llm, opts: Options, caches: _Caches, *, zone, homeserver: str,
             token = await admin_token(session, homeserver)
             room_id = await resolve_room(session, homeserver, token, opts.room)
             events = await history(session, homeserver, token, room_id,
-                                    limit=opts.limit)
+                                    limit=opts.limit, filed=filed)
         except (RuntimeError, httpx.HTTPError) as e:
             err(str(e))
             return 1
 
         messages = resolve(events, zone=zone)
+        after = ""
+        if filed is not None:
+            messages, after = _since_filed(events, messages, filed)
+            if not messages:
+                return _nothing_new(opts, room_id=room_id, after=after)
         if opts.preview:
             messages = newest_entries(messages, opts.preview, window_s=opts.window)
         if not messages:
@@ -167,7 +191,39 @@ async def _read(llm, opts: Options, caches: _Caches, *, zone, homeserver: str,
                                      token=token, transcriber=transcriber, llm=llm,
                                      retranscribe=opts.retranscribe)
         readings = await read_room(decoded, llm, None if opts.force else caches.readings)
-    return _Room(room_id, events, decoded, readings, kept)
+    return _Room(room_id, events, decoded, readings, kept, after)
+
+
+def _filed_ids(bucket: str) -> "frozenset[str] | None":
+    """The event ids on the cards on file, for `--since-filed`; None, and
+    said why, when the memory cannot be read."""
+    try:
+        tree = read_diary_tree(MemoryAPI.from_container(os.environ), bucket)
+    except (Refused, CuratorDown) as e:
+        err(f"could not read the diary records from the memory: {e}; nothing read")
+        return None
+    return filed_event_ids({p: t for p, (_, t) in tree.items()})
+
+
+def _since_filed(events: list, messages: list, filed: "frozenset[str]") -> tuple[list, str]:
+    """The messages not on a card yet, and the filed message the read stopped
+    at ("" when it read back to the start of the room)."""
+    oldest = events[-1].get("event_id", "") if events else ""
+    after = oldest if oldest in filed else ""
+    messages = not_filed(messages, filed)
+    err(f"read back to {after or 'the start of the room'}: "
+        f"{len(messages)} message(s) not on a card yet")
+    return messages, after
+
+
+def _nothing_new(opts: Options, *, room_id: str, after: str) -> int:
+    """A read since the newest entry on file that found nothing new: no
+    card, no page. An empty read is not an empty diary."""
+    err("nothing new since the newest entry on file")
+    if opts.as_json:
+        print(json.dumps({"room_id": room_id, "cards": [], "new": 0, "kept_as_edited": [],
+                          "read": {"after": after, "messages": 0}}))
+    return 0
 
 
 def _nothing_recorded(opts: Options, *, room_id: str, bucket: str) -> int:
@@ -217,8 +273,10 @@ async def _compile(llm, opts: Options, caches: _Caches, room: _Room, *, bucket: 
     cards = await cards_for(entries, llm, caches.extractions, bucket=bucket,
                              media=room.kept, on_file=on_file, rebuild=opts.rebuild,
                              force=opts.force)
-    plan = plan_files(on_file, cards, bucket=bucket, complete=not opts.limit,
-                      rebuild=opts.rebuild)
+    # A run that read part of the room removes no card, because it cannot
+    # tell a deleted entry from one it did not read.
+    plan = plan_files(on_file, cards, bucket=bucket,
+                      complete=not (opts.limit or opts.since_filed), rebuild=opts.rebuild)
     _say_plan(plan, entries, on_file, opts, bucket=bucket)
     failed = write(memory, plan, tree, cards, dry_run=opts.dry_run, bucket=bucket)
     caches.readings.save()
@@ -229,10 +287,12 @@ async def _compile(llm, opts: Options, caches: _Caches, room: _Room, *, bucket: 
         bucket=bucket, rebuild=opts.force, dry_run=opts.dry_run)
     if opts.as_json:
         ended_by = {entry_id_for(e.event_ids[0]): e.ended_by for e in entries}
-        print(json.dumps(diary_report(cards, plan, tree, failed, bucket=bucket,
-                                 room_id=room.room_id,
-                                 posted=card_threads(room.events), ended_by=ended_by),
-                         ensure_ascii=False))
+        report = diary_report(cards, plan, tree, failed, bucket=bucket,
+                              room_id=room.room_id,
+                              posted=card_threads(room.events), ended_by=ended_by)
+        if opts.since_filed:
+            report["read"] = {"after": room.read_after, "messages": len(room.messages)}
+        print(json.dumps(report, ensure_ascii=False))
     return rc or (1 if failed else 0)
 
 

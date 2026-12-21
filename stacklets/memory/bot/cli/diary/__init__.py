@@ -31,6 +31,10 @@ expensive half is cached rather than repeated: transcripts live in
                                             JSON (the host renders it);
                                             writes nothing but the reading
                                             caches
+    stack memory diary --since-filed        only the messages after the
+                                            newest entry on file: the
+                                            archivist's run on a "--";
+                                            removes no card
     stack memory diary --limit 20           only the newest 20 messages,
                                             always a dry run: writes no
                                             card, removes none, publishes
@@ -73,6 +77,7 @@ One module per step, in the order a compile runs them:
 
     options          the command line
     room             the room through the admin API, its files kept
+                     (with `--since-filed`, back to the newest entry on file)
     transcribe       each recording's words, decoded once
     reading          the model's reading of each message (the day it names)
     household_files  the family's names, topics and language, from its files

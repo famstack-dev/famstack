@@ -62,6 +62,7 @@ class Options:
     window: float
     limit: int
     preview: int
+    since_filed: bool
 
 
 def options(argv: list[str]) -> "Options | None":
@@ -108,6 +109,9 @@ def options(argv: list[str]) -> "Options | None":
         return None
     # A preview writes nothing either: its report is the output.
     dry_run = dry_run or bool(preview)
+    # --since-filed reads only the messages after the newest entry on
+    # file (`diary.since_filed`): the archivist's run on a "--".
+    since_filed = "--since-filed" in argv
     return Options(room=room_arg, dry_run=dry_run, as_json=as_json, force=force,
                    rebuild=rebuild, retranscribe=retranscribe, window=window,
-                   limit=limit, preview=preview)
+                   limit=limit, preview=preview, since_filed=since_filed)

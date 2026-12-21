@@ -2,7 +2,15 @@
 
 The memories room is the family's own. The archivist says nothing about
 what is posted there. Once a day it posts each new diary card as a
-notice in a thread on the entry's first message. The first time, one
+notice in a thread on the entry's first message. A family member who
+ends a memory with "--" gets its card within minutes instead.
+
+The "--" starts a run that reads only the messages after the newest
+entry on file (`stack memory diary --since-filed`). The archivist then
+posts the cards of the entries that the run filed. The daily job still
+runs every morning.
+
+The first time, one
 notice in the room says how many memories were added and how to correct
 a card; after that the cards are the announcement. After two weeks
 without a new memory, one notice invites the next, once per quiet
@@ -26,6 +34,18 @@ The daily job is deliberately simple: a check once a minute against a
 local time of day and the date of the last run, which also catches up
 after a night the machine slept through. A framework mechanism for jobs
 like this one is planned; until then it lives here.
+
+A run on "--" is lighter still. It starts as a task, because the sync
+loop must go on while it runs. A "--" starts nothing in three cases:
+
+- another diary run holds the lock,
+- the last run on "--" started less than `FILE_NOW_GAP` ago,
+- a failed run waits (`may_run`).
+
+A run on "--" never sets the daily job's date. The next morning's job
+files what a "--" run missed: an entry without "--", a late reply, a
+skipped run. Each run on "--" writes its log lines under
+`[archivist] diary on '--':`.
 """
 
 from __future__ import annotations
@@ -43,6 +63,7 @@ from loguru import logger
 
 from stack.links import go_card, go_topic, public
 from stack.matrix.messages import strip_reply_fallback
+from stack.message_groups import is_close_marker
 from .reply_presenter import card_in_reply
 
 ENTRYPOINT = "/stacklets/memory/bot/cli_entrypoint.py"
@@ -74,6 +95,10 @@ NUDGE_AFTER = timedelta(days=14)
 # usual cause is the AI server being away, and a compile every minute
 # until it is back helps nobody.
 RETRY_AFTER = timedelta(minutes=30)
+# Runs on "--" start at least this far apart. Several memories in a row,
+# each ended by "--", get one run for the burst. The next run or the
+# daily job files what that run missed.
+FILE_NOW_GAP = timedelta(minutes=2)
 
 
 def household_now(now: datetime | None = None) -> datetime:
@@ -105,6 +130,13 @@ def job_due(at: str, last_run: str, now: datetime) -> bool:
     if last_run == now.date().isoformat():
         return False
     return (now.hour, now.minute) >= (hour, minute)
+
+
+def may_file_now(last_start: datetime | None, now: datetime) -> bool:
+    """Whether a "--" may start a run now: the last run on "--" started
+    at `last_start` (None for none since the bot started), at least
+    `FILE_NOW_GAP` ago."""
+    return last_start is None or now - last_start >= FILE_NOW_GAP
 
 
 def read_report(stdout: str) -> dict | None:
@@ -229,6 +261,10 @@ class DiaryRoom:
         self.job_at = job_at
         self.state_path = Path(state_path)
         self._running = asyncio.Lock()
+        # The run a "--" started, and when. Kept in memory: after a
+        # restart the first "--" may run at once.
+        self.filing: asyncio.Task | None = None
+        self._filing_started: datetime | None = None
 
     def is_room(self, ctx) -> bool:
         return bool(self.alias) and ctx.alias == self.alias
@@ -258,9 +294,13 @@ class DiaryRoom:
         """A message in the memories room, voice already decoded to text.
 
         Only a reply in one of our card threads is ours: it corrects the
-        card. Everything else is the family's and gets no answer.
+        card. A family member's "--" outside any thread starts a run that
+        files the entries it closed (`file_closed`). Everything else is
+        the family's and gets no answer.
         """
         if self.bot.get_thread_root(event) is None:
+            if _ends_an_entry(event):
+                self.file_closed()
             return
         if not await self.bot._thread_is_ours(room.room_id, event):
             return
@@ -333,9 +373,7 @@ class DiaryRoom:
         now = now or household_now()
         async with self._running:
             state = self._state()
-            if "since_ms" not in state:
-                since = now - timedelta(days=FIRST_RUN_LOOKBACK_DAYS)
-                state["since_ms"] = int(since.timestamp() * 1000)
+            _first_run_since(state, now)
             rc, out, err = await _diary_cli("--json", timeout=JOB_TIMEOUT_S)
             report = read_report(out) if rc == 0 else None
             if report is None:
@@ -345,27 +383,14 @@ class DiaryRoom:
                 self._save(state)
                 return None
             state.pop("failed_at", None)
-            room_id = report.get("room_id", "")
-            fresh, older = to_announce(report, since_ms=int(state["since_ms"]))
-            explain = int(state.get("explained", 0)) < EXPLAIN_TIMES
-            for card in fresh:
-                await self.bot._send(
-                    room_id, card_text(card, self._t, hint=explain,
-                              link=card_link(card, self.bot.link_base_url)),
-                    reply_to=card["root"], thread_root_event_id=card["root"],
-                    metadata={self.bot.FAMSTACK_EVENT_KEY: envelope(
-                        card, CARD_FILED, actor=self.bot.user_id)},
-                    msgtype="m.notice")
+            room_id, fresh, older, explain = await self._post_cards(report, state)
             # Only the introduction carries a count. The backlog is in
             # it once: its cards never get a notice, so a daily count
             # would announce them again every morning.
             added = len(fresh) + older
             newest = quiet_since(report, nudged_for=int(state.get("nudged_for", 0)), now=now)
             if explain and added and room_id:
-                link = public(go_topic("diary"), self.bot.link_base_url)
-                await self.bot._send(room_id, summary_text(
-                    added, link=link, t=self._t), msgtype="m.notice")
-                state["explained"] = int(state.get("explained", 0)) + 1
+                await self._introduce(room_id, added, state)
             elif newest and room_id:
                 await self.bot._send(room_id, self._t("diary_nudge"), msgtype="m.notice")
             # The introduction invites the next memory as well, so it
@@ -376,6 +401,114 @@ class DiaryRoom:
             self._save(state)
             logger.info("[archivist] diary job: {} card(s) posted, {} counted", len(fresh), older)
             return report
+
+    async def _post_cards(self, report: dict, state: dict) -> tuple[str, list, int, bool]:
+        """Post each card of `report` not posted yet in its thread.
+
+        Returns the room, the cards posted, how many older unposted cards
+        were only counted (`to_announce`), and whether the cards carried
+        the hint on how to correct one.
+        """
+        room_id = report.get("room_id", "")
+        fresh, older = to_announce(report, since_ms=int(state["since_ms"]))
+        explain = int(state.get("explained", 0)) < EXPLAIN_TIMES
+        for card in fresh:
+            await self.bot._send(
+                room_id, card_text(card, self._t, hint=explain,
+                          link=card_link(card, self.bot.link_base_url)),
+                reply_to=card["root"], thread_root_event_id=card["root"],
+                metadata={self.bot.FAMSTACK_EVENT_KEY: envelope(
+                    card, CARD_FILED, actor=self.bot.user_id)},
+                msgtype="m.notice")
+        return room_id, fresh, older, explain
+
+    async def _introduce(self, room_id: str, added: int, state: dict) -> None:
+        """Post the introduction: how many memories were added, and how to
+        correct a card. Counted in `state`, so it is shown `EXPLAIN_TIMES`."""
+        link = public(go_topic("diary"), self.bot.link_base_url)
+        await self.bot._send(room_id, summary_text(added, link=link, t=self._t),
+                             msgtype="m.notice")
+        state["explained"] = int(state.get("explained", 0)) + 1
+
+    # ── A run on "--" ──
+
+    def file_closed(self, now: datetime | None = None) -> None:
+        """Start a run that files the entries closed since the newest one on
+        file. Return at once: the run is a task (`filing`).
+
+        Nothing starts in the three cases of the module header (the
+        lock, `FILE_NOW_GAP`, `may_run`). Each case writes one log line.
+        """
+        now = now or household_now()
+        if self._running.locked():
+            logger.info("[archivist] diary on '--': skipped, a diary run is in progress")
+            return
+        if not may_file_now(self._filing_started, now):
+            logger.info("[archivist] diary on '--': skipped, the last run on '--' started "
+                        "less than {} minutes ago", int(FILE_NOW_GAP.total_seconds() // 60))
+            return
+        if not self.may_run(now):
+            logger.info("[archivist] diary on '--': skipped, the last diary run failed "
+                        "less than {} minutes ago", int(RETRY_AFTER.total_seconds() // 60))
+            return
+        self._filing_started = now
+        logger.info("[archivist] diary on '--': start, filing the entries closed since "
+                    "the newest one on file")
+        self.filing = asyncio.create_task(self._file_closed(now))
+
+    async def _file_closed(self, now: datetime) -> None:
+        """Compile the messages after the newest entry on file, and post the
+        cards of the entries they close.
+
+        Like the daily job, minus what belongs to the day: it sets no
+        `last_run`, posts no nudge and records no failure, so the daily
+        job runs as it would have without it.
+        """
+        try:
+            async with self._running:
+                state = self._state()
+                _first_run_since(state, now)
+                rc, out, err = await _diary_cli("--json", "--since-filed",
+                                                timeout=JOB_TIMEOUT_S)
+                report = read_report(out) if rc == 0 else None
+                if report is None:
+                    logger.warning("[archivist] diary on '--': compile failed rc={}: {}", rc,
+                                   err.strip().splitlines()[-1:] or "")
+                    return
+                room_id, fresh, older, explain = await self._post_cards(report, state)
+                added = len(fresh) + older
+                if explain and added and room_id:
+                    await self._introduce(room_id, added, state)
+                self._save(state)
+                read = report.get("read") or {}
+                logger.info("[archivist] diary on '--': read {} message(s) after {}, "
+                            "{} new card(s) filed, {} card(s) posted",
+                            read.get("messages", "?"),
+                            read.get("after") or "the start of the room",
+                            report.get("new", 0), len(fresh))
+        except Exception as e:
+            logger.exception("[archivist] diary on '--': failed: {}", e)
+
+
+def _first_run_since(state: dict, now: datetime) -> None:
+    """Set `since_ms` in `state` on the first run: cards older than
+    `FIRST_RUN_LOOKBACK_DAYS` are counted, not posted (`to_announce`)."""
+    if "since_ms" not in state:
+        since = now - timedelta(days=FIRST_RUN_LOOKBACK_DAYS)
+        state["since_ms"] = int(since.timestamp() * 1000)
+
+
+def _ends_an_entry(event) -> bool:
+    """Whether `event` is a family member's "--" that ends their entry.
+
+    Only a "--" on its own in the room counts, as in the compile's
+    grouping (`stack.message_groups`): a "--" sent as a reply belongs to
+    the message it answers, and a bot's message starts nothing.
+    """
+    sender = str(getattr(event, "sender", "")).split(":")[0].lstrip("@")
+    content = (getattr(event, "source", None) or {}).get("content") or {}
+    return (not sender.endswith("-bot") and "m.relates_to" not in content
+            and is_close_marker(getattr(event, "body", "") or ""))
 
 
 async def _diary_cli(*args: str, timeout: float) -> tuple[int, str, str]:

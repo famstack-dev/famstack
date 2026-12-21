@@ -17,7 +17,7 @@ The Memories room is the main reason that famstack exists. It becomes more valua
 2. Record a voice message, send photos or write a few lines in one go. Everything you send within 5 minutes becomes one memory.
 3. Say the date when it matters, for example "Today is the third of March" or "on Halloween". famstack then files the memory on that day, even if you send it a week later.
 4. Say who the message is for when you record a letter to one person, for example "Hi Alex, ...". The diary shows it as a letter and marks it **FOR YOU** on that person's phone.
-5. Check the room the next morning. The archivist posts a diary card in the thread under your memory, and the memory is in your family diary.
+5. Send `--` when your memory is complete. The archivist then posts a diary card in the thread under your memory within a few minutes. Without `--`, the card comes the next morning.
 
 The archivist says nothing when you post in the Memories room.
 
@@ -30,6 +30,10 @@ In the morning, the archivist posts each new card in a thread. The thread is und
 > **archivist**: ❤️ 3 new memories are in the family diary. Each has a card in the thread under its message: reply there to fix a name, a date or a fact. [Open the diary]
 
 After two weeks without a new memory, the archivist posts one reminder. It posts no more until the next memory. All these messages are quiet. No phone rings. A memory that you post today gets its card tomorrow morning.
+
+### How do I get the card sooner?
+
+Send `--` as a message of its own after your memory. The archivist then files the memory and posts its card within a few minutes. It files only the memories that are complete since the last card. A second `--` within 2 minutes starts nothing. The morning run files what the `--` did not, for example a late reply.
 
 When speech is off on a smaller Mac, a voice memo waits in the room. The archivist answers each memo once to say so. The memo goes into the diary after the admin turns on speech.
 
