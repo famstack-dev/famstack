@@ -568,26 +568,41 @@ class TestADoubleDashFilesTheEntryNow:
         assert "last_run" not in state
 
     @pytest.mark.asyncio
-    async def test_a_second_double_dash_during_the_run_starts_nothing(
+    async def test_a_double_dash_during_the_run_gets_one_catch_up_run(
             self, bot, compile_cli):
+        """Two "--" during one run start one run after it, not two, and
+        that run waits for the gap between runs."""
         import asyncio
+        bot._diary.file_now_gap = timedelta(milliseconds=50)
         compile_cli.hold = asyncio.Event()
 
         await bot._on_text(_memories_room(), _close("$end1"))
         await asyncio.sleep(0)
         await bot._on_text(_memories_room(), _close("$end2"))
+        await bot._on_text(_memories_room(), _close("$end3"))
+        assert len(compile_cli.calls) == 1
         compile_cli.hold.set()
+        await bot._diary.catching_up
         await bot._diary.filing
 
-        assert len(compile_cli.calls) == 1
+        assert compile_cli.calls == [("--json", "--since-filed")] * 2
 
     @pytest.mark.asyncio
-    async def test_a_double_dash_soon_after_a_run_starts_nothing(self, bot, compile_cli):
+    async def test_a_double_dash_soon_after_a_run_gets_a_catch_up_run(
+            self, bot, compile_cli):
+        """The second memory's card comes when the gap is over, not the
+        next morning."""
+        bot._diary.file_now_gap = timedelta(milliseconds=50)
         await bot._on_text(_memories_room(), _close("$end1"))
         await bot._diary.filing
+        first = bot._diary.filing
         await bot._on_text(_memories_room(), _close("$end2"))
-
         assert len(compile_cli.calls) == 1
+
+        await bot._diary.catching_up
+        await bot._diary.filing
+
+        assert bot._diary.filing is not first and len(compile_cli.calls) == 2
 
     def test_runs_on_double_dash_are_two_minutes_apart(self):
         now = datetime(2026, 9, 24, 20, 0, tzinfo=timezone.utc)

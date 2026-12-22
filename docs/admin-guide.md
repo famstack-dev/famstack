@@ -1300,11 +1300,11 @@ At 07:30 local time, the archivist posts each new card as a quiet notice in the 
 
 A family member can get the card sooner with a message `--` in the Memories room. The `--` starts a short run of `stack memory diary --since-filed` in the bot runner. This run reads only the messages after the newest entry on file. It files the complete entries among them, and the archivist posts their cards. The run removes no card.
 
-A run on `--` does not start in these cases:
+A run on `--` does not start at once in these cases:
 
-- Another diary run goes on.
-- The last run on `--` started less than 2 minutes ago.
-- A diary run failed less than 30 minutes ago.
+- Another diary run goes on. One catch-up run starts when it ends.
+- The last run on `--` started less than 2 minutes ago. One catch-up run starts when the 2 minutes are over.
+- A diary run failed less than 30 minutes ago. No run starts, because the AI server is likely not available.
 
 The 07:30 job still runs every day. The archivist's log shows each run on `--` in lines that start with `[archivist] diary on '--':`.
 

@@ -36,15 +36,20 @@ after a night the machine slept through. A framework mechanism for jobs
 like this one is planned; until then it lives here.
 
 A run on "--" is lighter still. It starts as a task, because the sync
-loop must go on while it runs. A "--" starts nothing in three cases:
+loop must go on while it runs. A "--" does not start a run at once in
+three cases:
 
 - another diary run holds the lock,
 - the last run on "--" started less than `FILE_NOW_GAP` ago,
 - a failed run waits (`may_run`).
 
+In the first two cases, one catch-up run starts when the lock is free
+and the gap is over. Every "--" then gets its card within minutes. A
+failed run starts no catch-up, because the AI server is likely away.
+
 A run on "--" never sets the daily job's date. The next morning's job
 files what a "--" run missed: an entry without "--", a late reply, a
-skipped run. Each run on "--" writes its log lines under
+run that waited for a failed one. Each run on "--" writes its log lines under
 `[archivist] diary on '--':`.
 """
 
@@ -95,9 +100,8 @@ NUDGE_AFTER = timedelta(days=14)
 # usual cause is the AI server being away, and a compile every minute
 # until it is back helps nobody.
 RETRY_AFTER = timedelta(minutes=30)
-# Runs on "--" start at least this far apart. Several memories in a row,
-# each ended by "--", get one run for the burst. The next run or the
-# daily job files what that run missed.
+# Runs on "--" start at least this far apart. A burst of memories, each
+# ended by "--", gets one run. One catch-up run after it files the rest.
 FILE_NOW_GAP = timedelta(minutes=2)
 
 
@@ -132,11 +136,12 @@ def job_due(at: str, last_run: str, now: datetime) -> bool:
     return (now.hour, now.minute) >= (hour, minute)
 
 
-def may_file_now(last_start: datetime | None, now: datetime) -> bool:
+def may_file_now(last_start: datetime | None, now: datetime,
+                 gap: timedelta = FILE_NOW_GAP) -> bool:
     """Whether a "--" may start a run now: the last run on "--" started
     at `last_start` (None for none since the bot started), at least
-    `FILE_NOW_GAP` ago."""
-    return last_start is None or now - last_start >= FILE_NOW_GAP
+    `gap` ago."""
+    return last_start is None or now - last_start >= gap
 
 
 def read_report(stdout: str) -> dict | None:
@@ -265,6 +270,10 @@ class DiaryRoom:
         # restart the first "--" may run at once.
         self.filing: asyncio.Task | None = None
         self._filing_started: datetime | None = None
+        # The one catch-up run that a skipped "--" waits for. The gap
+        # between runs on "--" is an attribute, because a test shortens it.
+        self.catching_up: asyncio.Task | None = None
+        self.file_now_gap = FILE_NOW_GAP
 
     def is_room(self, ctx) -> bool:
         return bool(self.alias) and ctx.alias == self.alias
@@ -436,16 +445,21 @@ class DiaryRoom:
         """Start a run that files the entries closed since the newest one on
         file. Return at once: the run is a task (`filing`).
 
-        Nothing starts in the three cases of the module header (the
-        lock, `FILE_NOW_GAP`, `may_run`). Each case writes one log line.
+        Nothing starts at once in the three cases of the module header
+        (the lock, the gap, `may_run`). Each case writes one log line. The
+        lock and the gap schedule one catch-up run (`catching_up`).
         """
         now = now or household_now()
         if self._running.locked():
-            logger.info("[archivist] diary on '--': skipped, a diary run is in progress")
+            logger.info("[archivist] diary on '--': a diary run is in progress, "
+                        "a catch-up run follows")
+            self._catch_up_later()
             return
-        if not may_file_now(self._filing_started, now):
-            logger.info("[archivist] diary on '--': skipped, the last run on '--' started "
-                        "less than {} minutes ago", int(FILE_NOW_GAP.total_seconds() // 60))
+        if not may_file_now(self._filing_started, now, self.file_now_gap):
+            logger.info("[archivist] diary on '--': the last run on '--' started less than "
+                        "{} seconds ago, a catch-up run follows",
+                        int(self.file_now_gap.total_seconds()))
+            self._catch_up_later()
             return
         if not self.may_run(now):
             logger.info("[archivist] diary on '--': skipped, the last diary run failed "
@@ -455,6 +469,24 @@ class DiaryRoom:
         logger.info("[archivist] diary on '--': start, filing the entries closed since "
                     "the newest one on file")
         self.filing = asyncio.create_task(self._file_closed(now))
+
+    def _catch_up_later(self) -> None:
+        """Schedule the one catch-up run, unless one waits already."""
+        if self.catching_up is None or self.catching_up.done():
+            self.catching_up = asyncio.create_task(self._catch_up())
+
+    async def _catch_up(self) -> None:
+        """Wait until the gap is over and no diary run holds the lock, then
+        file what closed since (`file_closed`)."""
+        if self._filing_started is not None:
+            due = self._filing_started + self.file_now_gap
+            await asyncio.sleep(max(0.0, (due - household_now()).total_seconds()))
+        async with self._running:
+            pass
+        # No other run can take the lock in between, because nothing
+        # awaits until the run starts.
+        self.catching_up = None
+        self.file_closed()
 
     async def _file_closed(self, now: datetime) -> None:
         """Compile the messages after the newest entry on file, and post the

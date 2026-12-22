@@ -33,7 +33,7 @@ After two weeks without a new memory, the archivist posts one reminder. It posts
 
 ### How do I get the card sooner?
 
-Send `--` as a message of its own after your memory. The archivist then files the memory and posts its card within a few minutes. It files only the memories that are complete since the last card. A second `--` within 2 minutes starts nothing. The morning run files what the `--` did not, for example a late reply.
+Send `--` as a message of its own after your memory. The archivist then files the memory and posts its card within a few minutes. It files only the memories that are complete since the last card. Two `--` within 2 minutes give one run now and one run 2 minutes later. The morning run files what the `--` did not, for example a late reply.
 
 When speech is off on a smaller Mac, a voice memo waits in the room. The archivist answers each memo once to say so. The memo goes into the diary after the admin turns on speech.
 
