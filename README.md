@@ -49,7 +49,7 @@ Ours is already a treasure of our kids' short stories, voice memos and everyday 
 The reference implementation runs on a Mac Studio M1 in our living room at Lake Constance, Germany. Where is yours going to run?
 
 > [!NOTE]
-> [**v0.5.0-rc.3**](https://github.com/famstack-dev/famstack/releases/tag/v0.5.0-rc.3) is the current release candidate of 0.5.0 ([all releases](https://github.com/famstack-dev/famstack/releases)).
+> [**v0.5.0**](https://github.com/famstack-dev/famstack/releases/tag/v0.5.0) is the current release ([all releases](https://github.com/famstack-dev/famstack/releases)).
 >
 > famstack runs in other homes now, and just landed its first outside pull requests. If it breaks on your Mac, tell me: [open an issue](https://github.com/famstack-dev/famstack/issues), start a [discussion](https://github.com/famstack-dev/famstack/discussions) or join our [Discord](https://discord.gg/hfutdmmfBe). If it works, a star or a post helps keep a side project like this alive.
 
