@@ -206,6 +206,8 @@ Only a browser on this Mac with this key can set up famstack.
 
 The installer also adds the `famstack` command.
 It works in any folder, for example `famstack status`.
+If an older `famstack` command is already on your Mac, the installer leaves it alone.
+The final screen then shows `./stack status`, and you run `./stack` in the famstack folder.
 
 ## How do I set up the family?
 
@@ -388,11 +390,122 @@ The installer continues where it stopped.
 For more cases, see [Troubleshooting](../admin-guide.md#troubleshooting).
 For help, ask in [Discord](https://discord.gg/hfutdmmfBe) or open an issue on [GitHub](https://github.com/famstack-dev/famstack/issues).
 
+## What can I try first?
+
+Get a cup of coffee and your phone, and try these seven things.
+Each one takes about 5 minutes.
+Start with the family diary, because it is the main reason that famstack exists.
+[Try famstack](https://famstack.dev/try/) shows the same steps with a short video for each.
+
+### How do I start the family diary?
+
+WhatsApp Status and Instagram Stories disappear after 24 hours.
+Many of these moments are worth more in ten years than today.
+Think of a first swim or a funny sentence at dinner.
+Post them in the **Memories** room instead.
+They stay on your Mac at home, not with a big tech company.
+
+1. In Element X, open the **Memories** room.
+2. Send a photo of your child or your partner.
+3. Write one line about the moment right after the photo.
+   For example, write "First swim without arm bands!".
+   Do not send the line as a reply.
+4. Record a voice message about the same moment.
+   Everything that you send within 5 minutes becomes one memory.
+5. Send `--` as a message of its own.
+   It ends the memory.
+6. To see the memory in the diary now, run `famstack memory diary` on the Mac.
+   Then open the dashboard, tap **Family memory** and select **Diary** in the menu.
+
+The next morning at 7:30, the archivist also posts the diary card in the thread under your memory.
+
+See [Memories](../use/memories.md).
+
+### How do I file a recipe and an invoice?
+
+You read a letter once and need it again months later, often in a hurry.
+famstack files it now, and finds it again when you ask.
+
+1. Take a photo of a recipe from a cookbook.
+   Send it to the **Documents Room**.
+   The photo shows 👀 while the archivist reads it and ✅ when it is filed.
+2. Take a photo of an invoice, for example a bill from the dentist.
+   Send it to the **Documents Room** too.
+   The archivist answers in the thread under the photo.
+   Its answer shows a short summary, the amounts and any to-do with its due day.
+3. Ask about it.
+   For example, type "When is the dentist bill due?".
+   The archivist answers and links the invoice as its source.
+4. On the dashboard, tap **Documents** and sign in with your user name and password.
+   Paperless-ngx shows both documents, their text and their tags.
+   Only admins have an account in Paperless-ngx.
+
+See [Documents](../use/documents.md) and [Ask months later](../use/documents.md#ask-months-later).
+
+### How do I keep my own notes?
+
+A room with only you and the archivist keeps your links, ideas and voice memos.
+
+1. In Element X, create a room called `My notes` and invite **Archivist**.
+2. Send a link to an article that you want to read later.
+   Write a few words with the link, for example "gift idea: https://...".
+   The archivist keeps it as a bookmark with a summary.
+3. Record a voice message with an idea or a to-do.
+   The archivist writes down your words on your Mac and files them as a note.
+4. On the dashboard, tap **Family memory**.
+   Your memory page shows your bookmarks and notes.
+
+See [Your own notes](../use/notes.md#your-own-notes-a-capture-room) and [What is on my memory page?](../use/ask.md#what-is-on-my-memory-page).
+
+### How do I plan something together in a topic room?
+
+A topic room keeps the plan, the links and the photos of one topic in one place.
+Christmas dinner is a good first topic.
+
+1. In Element X, create a room called `Topic: Christmas dinner`.
+   Invite **Archivist** and the people who plan with you.
+2. Send `!config entries grouped` in the room.
+   Then several messages in a row become one note.
+   Without it, a short text stays a chat message.
+3. Send the menu, a recipe link and who brings what.
+   Send `--` as a message of its own when you are done.
+   The archivist files your messages as a note and answers with its card.
+4. Later, ask a question in the room.
+   Start it with the archivist's name, for example "Archivist, who brings the dessert?".
+   The archivist answers from the notes of the topic.
+5. Tap the topic's tag on the card to open the **topic page**.
+   It shows every note, link and list of the topic.
+
+See [How to use a topic room](../use/notes.md#how-to-use-a-topic-room).
+
+### What does Stacky do?
+
+**Stacky**, the family agent, keeps [lists](../use/lists.md) and sets [reminders](../use/reminders.md).
+Stacky is a beta.
+To start Stacky, run `famstack up agent`.
+Then write "Stacky, we need milk and eggs" in a room that Stacky is in.
+Stacky needs much memory.
+On a Mac with 16 GB, it asks before its first start.
+
+### How do I back up the photos of my phone?
+
+1. Install the Immich app and sign in with your famstack password.
+2. Turn on **Background backup**.
+
+From then on, every new photo goes to your Mac.
+See [Photos](../use/photos.md#how-to-use-it).
+
+### How do I bring in the family?
+
+Add a phone for each person.
+See [How do the others get on?](#how-do-the-others-get-on).
+Then send the [User Guide](../user-guide.md) to your family.
+
 ## What next?
 
-- Send the [User Guide](../user-guide.md) to your family. It says what to type in the chat.
 - Read [Documents](../use/documents.md) to see how famstack files a letter.
 - Read the [Admin Guide](../admin-guide.md) for backups, updates and each service.
+- Before you turn off the Mac, stop famstack. [Lifecycle](../admin-guide.md#lifecycle) tells how to stop and start it.
 - Plan your backups with the [backup strategy for a Mac home server](https://famstack.dev/guides/backup-strategy-mac-home-server/).
 - Move your old photos into Photos with [How to migrate your photo library to Immich](https://famstack.dev/guides/migrate-photo-library-to-immich/).
 - Share photos in the family with [Immich for families](https://famstack.dev/guides/immich-family-sharing-setup/).
