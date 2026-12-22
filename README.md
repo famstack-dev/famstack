@@ -45,7 +45,7 @@ Send a voice message, and famstack writes it into a family diary. Send a letter,
 </p>
 
 <p align="center">
-  <img src="docs/assets/dashboard.webp" width="740" alt="The famstack dashboard of the Simpsons family. The activity list shows diary entries from Bart, Lisa, Homer and Marge and the documents they filed. Next to it, every part of the stack shows Running.">
+  <img src="docs/assets/dashboard.webp" width="560" alt="The famstack dashboard of the Simpsons family. The activity list shows diary entries from Bart, Lisa, Homer and Marge and the documents they filed. Next to it, every part of the stack shows Running.">
   <br><em>The dashboard on your Mac: what the family filed, and what runs</em>
 </p>
 
