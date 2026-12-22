@@ -48,6 +48,7 @@
 "tests/unit/framework/test_uninstall.py" = 1
 "tests/unit/framework/test_web_fetch.py" = 2
 "tests/unit/stacklets/test_agent_allow.py" = 4
+"tests/unit/stacklets/test_agent_list_create_with_items.py" = 1
 "tests/unit/stacklets/test_agent_runtime_shims.py" = 11
 "tests/unit/stacklets/test_agent_vault_tools.py" = 6
 "tests/unit/stacklets/test_ai_first_words.py" = 3
@@ -61,7 +62,7 @@
 "tests/unit/stacklets/test_ai_switch.py" = 12
 "tests/unit/stacklets/test_ai_voice_download.py" = 1
 "tests/unit/stacklets/test_ai_whisper_bind.py" = 1
-"tests/unit/stacklets/test_archivist_diary.py" = 6
+"tests/unit/stacklets/test_archivist_diary.py" = 8
 "tests/unit/stacklets/test_archivist_routing.py" = 2
 "tests/unit/stacklets/test_archivist_welcome.py" = 1
 "tests/unit/stacklets/test_backup_configure.py" = 14
@@ -101,6 +102,7 @@
 "tests/unit/surface/test_dashboard_forms.py" = 1
 "tests/unit/surface/test_dashboard_health.py" = 2
 "tests/unit/surface/test_dashboard_live.py" = 7
+"tests/unit/surface/test_dashboard_root.py" = 2
 "tests/unit/surface/test_dashboard_stack.py" = 8
 "tests/unit/surface/test_dashboard_status_pills.py" = 2
 "tests/unit/surface/test_dashboard_welcome.py" = 1
@@ -110,7 +112,7 @@
 "tests/unit/surface/test_extensions.py" = 1
 "tests/unit/surface/test_family.py" = 2
 "tests/unit/surface/test_four_word_passwords.py" = 1
-"tests/unit/surface/test_host_api_callers.py" = 1
+"tests/unit/surface/test_host_api_callers.py" = 2
 "tests/unit/surface/test_host_api_configure.py" = 1
 "tests/unit/surface/test_host_api_family.py" = 1
 "tests/unit/surface/test_host_api_firewall.py" = 1
@@ -122,7 +124,7 @@
 "tests/unit/surface/test_installer_ai_route.py" = 27
 "tests/unit/surface/test_join_a_device.py" = 2
 "tests/unit/surface/test_join_notice.py" = 4
-"tests/unit/surface/test_memory_card_page.py" = 1
+"tests/unit/surface/test_memory_card_page.py" = 2
 "tests/unit/surface/test_memory_links.py" = 7
 "tests/unit/surface/test_memory_list_page.py" = 2
 "tests/unit/surface/test_memory_pages.py" = 1
