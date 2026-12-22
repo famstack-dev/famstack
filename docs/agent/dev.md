@@ -527,7 +527,7 @@ Pre-tag gate, in order. A published tag is never moved; anything missed here shi
 3. Full test round green: framework, stacklets, integration.
 3b. Every commit since the previous tag parses as a changelog entry. An unclassified subject blocks the tag: it would be missing from the release notes and from the website. Reword it if it has not shipped, add the entry by hand if it has. `script/release-notes` shows such a subject under Unclassified.
 4. Fresh-instance install verified.
-5. Stale references updated: README version callouts, docs links, blog "Try it" instructions.
+5. Stale references updated: docs links, blog "Try it" instructions. The README names no version: it links to the newest release.
 6. Write the notes with the `release-notes` skill (`.claude/skills/release-notes/`): it generates the change list with `script/release-notes`, merges and drops entries, names the issue each fix closes (`(#364, fixes #334)`), and writes Highlights and an "Upgrading from" section, with an audit that accounts for every generated entry. The generated list is its input, never the published text.
 7. Tag (`vX.Y.Z` / `vX.Y.Z-beta.N`, annotated), push main + tag, publish the GitHub release with those notes.
 8. Close the release's milestone. Every issue the release fixes carries the milestone of the first release that contains the fix, so the issue says which release fixed it. The milestone is named after the tag (`vX.Y.Z`), and its due date is the day the release was published. Every release closes the issues it fixes, a prerelease too, so the open issues are only the work still to do. The `release-notes` skill has the commands.
