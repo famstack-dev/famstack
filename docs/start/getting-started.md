@@ -411,12 +411,14 @@ They stay on your Mac at home, not with a big tech company.
    Do not send the line as a reply.
 4. Record a voice message about the same moment.
    Everything that you send within 5 minutes becomes one memory.
+   On a Mac with less than 24 GB, speech is off after the install.
+   The voice message then waits until the admin turns speech on ([What does a 16 GB Mac get?](../admin-guide.md#what-does-a-16-gb-mac-get)).
 5. Send `--` as a message of its own.
    It ends the memory.
-6. To see the memory in the diary now, run `famstack memory diary` on the Mac.
-   Then open the dashboard, tap **Family memory** and select **Diary** in the menu.
+   Within a few minutes, the archivist posts the diary card in the thread under your memory.
+6. To see the diary, open the dashboard, tap **Family memory** and select **Diary** in the menu.
 
-The next morning at 7:30, the archivist also posts the diary card in the thread under your memory.
+A memory without `--` gets its diary card the next morning at 7:30.
 
 See [Memories](../use/memories.md).
 
@@ -451,6 +453,7 @@ A room with only you and the archivist keeps your links, ideas and voice memos.
    The archivist keeps it as a bookmark with a summary.
 3. Record a voice message with an idea or a to-do.
    The archivist writes down your words on your Mac and files them as a note.
+   This step needs speech, which is off after the install on a Mac with less than 24 GB.
 4. On the dashboard, tap **Family memory**.
    Your memory page shows your bookmarks and notes.
 
