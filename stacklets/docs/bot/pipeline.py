@@ -1985,6 +1985,9 @@ async def apply_classification(
                                             tags=tags, doc_types={}, correspondents={})
         result.resolved_topics   # ['vehicle']
     """
+    if not isinstance(classification, dict):
+        logger.warning("[pipeline] classification is %r, treating as empty", type(classification).__name__)
+        classification = {}
     result = EnrichResult(classification=classification)
     updates: dict[str, Any] = {}
 
