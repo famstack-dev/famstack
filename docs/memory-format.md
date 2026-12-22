@@ -727,7 +727,14 @@ A change to a quote under `## Sources` is read as your correction. The
 quote goes back to the words as they were sent. Your words are added
 below it as a source of yours.
 
-A diary card you changed is left as you wrote it. Documents, bookmarks
+A diary card is written again when its messages change. The changes in
+its record are then replayed over it, as for a note. A field that you
+change in an editor is not kept on a diary card either. Change it on the
+card's page, with `stack memory card edit` or with a reply in chat. A
+diary card with a change in its record stays when its messages are
+deleted from the room.
+
+Documents, bookmarks
 and emails do not keep a hand edit through a reprocess yet. Leave the
 sidecar to famstack. Do not move or rename a card. This version does not
 support it, and the card would lose the sidecar beside it.
