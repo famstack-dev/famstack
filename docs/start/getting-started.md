@@ -486,8 +486,9 @@ See [How to use a topic room](../use/notes.md#how-to-use-a-topic-room).
 Stacky is a beta.
 To start Stacky, run `famstack up agent`.
 Then write "Stacky, we need milk and eggs" in a room that Stacky is in.
-Stacky needs much memory.
-On a Mac with 16 GB, it asks before its first start.
+
+Stacky needs a Mac with 24 GB or more.
+It does not work with the smaller model of a Mac with 16 GB ([What does a 16 GB Mac get?](../admin-guide.md#what-does-a-16-gb-mac-get)).
 
 ### How do I back up the photos of my phone?
 

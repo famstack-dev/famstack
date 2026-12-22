@@ -122,7 +122,7 @@ famstack takes on the everyday pain of managing a home and closes the gaps I ran
 | What you need | Details |
 |---|---|
 | **Mac** | Apple Silicon (M1 or later), plugged in and kept awake on your home network |
-| **Memory** | 16 GB minimum (smaller model: fine in English, weaker in German, speech off by default). **32 GB+** for the best answers |
+| **Memory** | 16 GB minimum (smaller model: fine in English, weaker in German, speech off by default, no Stacky). **24 GB** for Stacky, **32 GB+** for the best answers |
 | **Disk** | 5 to 8 GB for Docker images, up to 25 GB for local AI models, plus room for your photos |
 | **Tools** | [Homebrew](https://brew.sh) and Python 3.11+ (`brew install python`, because macOS Command Line Tools ships 3.9) |
 | **Time** | About 1 hour total (20 to 30 minutes of that is the AI model download in the background) |
