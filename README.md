@@ -33,18 +33,20 @@
 
 **Conserve your family's memories, documents and photos on your own Mac.**
 
-Ours is already a treasure of our kids' short stories, voice memos and everyday moments we conserve for our future selves and our kids to read. Send a voice message to the Memories room and famstack turns it into a family diary you can read and listen to for years. Drop a letter in the family chat, ask about it months later, and get the answer with its source, while every phone backs up its photos. Everything is stored as plain Markdown cards you can open in Obsidian. Local by default, no cloud account needed. Open source.
+Ours is already a treasure of our kids' short stories and voice memos, kept for our future selves and our kids.
+
+Send a voice message, and famstack writes it into a family diary. Send a letter, and ask about it months later. Every phone backs up its photos. Local by default, no cloud account needed. Open source.
 
 *famstack gets more valuable the more you use it.*
 
 <p align="center">
-  <video src="https://github.com/user-attachments/assets/8137328d-7672-4077-93ff-e9fe65867a3c" controls muted width="740"></video>
-  <br><em>famstack in one minute. The full overview (2:48) is in the <a href="https://famstack.dev/blog/famstack-0-5/">0.5 announcement</a>.</em>
+  <a href="https://famstack.dev/try/#start"><img src="docs/assets/readme-overview.jpg" width="740" alt="Play the video: famstack in one minute. A phone shows the family diary of April 2025, next to the words: Their voices, kept in the family diary."></a>
+  <br><em>famstack in one minute. The <a href="https://famstack.dev/famstack/#overview">full overview (2:48)</a> is on famstack.dev.</em>
 </p>
 
 <p align="center">
-  <img src="docs/start/images/07-ready.png" width="740" alt="The famstack browser setup wizard showing all steps complete for the Simpsons family, with Local AI, Documents, Memory, Chat and Photos running.">
-  <br><em>One setup on your Mac: Local AI, Documents, Memory, Chat and Photos running together</em>
+  <img src="docs/assets/dashboard.webp" width="560" alt="The famstack dashboard of the Simpsons family. The activity list shows diary entries from Bart, Lisa, Homer and Marge and the documents they filed. Next to it, every part of the stack shows Running.">
+  <br><em>The dashboard on your Mac: what the family filed, and what runs</em>
 </p>
 
 *"I built this because our photos, our voices, our documents: That's our life. It belongs on our hardware, not in someone else's cloud."*
