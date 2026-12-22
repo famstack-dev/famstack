@@ -38,6 +38,11 @@ Ours is already a treasure of our kids' short stories, voice memos and everyday 
 *famstack gets more valuable the more you use it.*
 
 <p align="center">
+  <video src="https://github.com/user-attachments/assets/8137328d-7672-4077-93ff-e9fe65867a3c" controls muted width="740"></video>
+  <br><em>famstack in one minute. The full overview (2:48) is in the <a href="https://famstack.dev/blog/famstack-0-5/">0.5 announcement</a>.</em>
+</p>
+
+<p align="center">
   <img src="docs/start/images/07-ready.png" width="740" alt="The famstack browser setup wizard showing all steps complete for the Simpsons family, with Local AI, Documents, Memory, Chat and Photos running.">
   <br><em>One setup on your Mac: Local AI, Documents, Memory, Chat and Photos running together</em>
 </p>
