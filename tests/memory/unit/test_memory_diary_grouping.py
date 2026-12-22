@@ -603,3 +603,18 @@ def test_a_card_counts_as_posted_by_the_notice_in_its_dashes_thread(
     answer = report(bot_command, model)
 
     assert [(card["root"], card["posted"]) for card in answer["cards"]] == [(dashes, True)]
+
+
+def test_a_card_on_file_counts_as_posted_by_the_notice_in_its_dashes_thread(
+        diary, sends, bot_command, model):
+    """Given a line ended by "--", filed, and its card notice in the thread
+    of the dashes, when the archivist asks for the report the next day,
+    then the card counts as posted and is not posted again."""
+    sends.text("homer", EVENING, "First swim in the lake")
+    dashes = sends.text("homer", EVENING + MINUTE, "--")
+    diary.runs()
+    sends.card_notice(dashes, EVENING + 2 * MINUTE)
+
+    answer = report(bot_command, model)
+
+    assert [(card["root"], card["posted"]) for card in answer["cards"]] == [(dashes, True)]

@@ -30,7 +30,7 @@ from dataclasses import replace
 from datetime import date
 
 from stack.cards.sources import REPLY
-from stack.message_groups import GROUP_WINDOW_S, MessageGroup, group_messages
+from stack.message_groups import GROUP_WINDOW_S, MessageGroup, group_messages, is_close_marker
 
 from .dating import parse_spoken_date
 from .entries import Reading
@@ -153,6 +153,23 @@ def card_threads(events) -> set[str]:
     return roots
 
 
+def _ended_by(last, messages) -> str:
+    """The event id that ended the group whose last own message is `last`:
+    the "--" its sender sent next (`messages` oldest first), else `last`.
+
+    A reply or a thread message in between does not count, because it
+    belongs to another message. Any other own message first means the
+    group ended without "--".
+    """
+    seen = False
+    for message in messages:
+        if message.event_id == last.event_id:
+            seen = True
+        elif seen and message.sender == last.sender and message.parent is None:
+            return message.event_id if is_close_marker(message.body) else last.event_id
+    return last.event_id
+
+
 def filed_groups(existing: "dict[str, str]", messages) -> "dict[str, MessageGroup]":
     """The message group each card on file holds, by every event id on it.
 
@@ -162,7 +179,9 @@ def filed_groups(existing: "dict[str, str]", messages) -> "dict[str, MessageGrou
     room's messages of those ids; an id the room no longer holds is left
     out, and a card none of whose own messages the room holds has no
     group. A card dated uncertain was a message of a late queue, and its
-    group says so (`queued`).
+    group says so (`queued`). A group ends with the "--" its sender sent
+    right after its last message (`_ended_by`), as when it was filed, so
+    the card's notice is found in the thread of that "--".
 
     The compile passes these to `group_room` as `filed`, so a
     message on a card keeps that card's grouping on every compile and on
@@ -179,7 +198,7 @@ def filed_groups(existing: "dict[str, str]", messages) -> "dict[str, MessageGrou
                    if i in by_id]
         group = MessageGroup(sender=own[0].sender, messages=tuple(own), replies=tuple(replies),
                              queued=card.confidence == "uncertain",
-                             ended_by=own[-1].event_id, closes_at_ms=own[-1].ts)
+                             ended_by=_ended_by(own[-1], messages), closes_at_ms=own[-1].ts)
         for message in (*own, *replies):
             out.setdefault(message.event_id, group)
     return out
