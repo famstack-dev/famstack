@@ -100,6 +100,8 @@ A Mac with less than 24 GB gets the `small` profile. The profile changes four th
 The oMLX app and an AI server on another computer keep their own settings, because famstack changes nothing that it did not install. When your own AI server is an oMLX, the setup page shows these settings as a recommendation.
 4. **The agent (beta) asks before its first start.** The agent sends the AI long prompts. On a 16 GB test Mac, a prompt of 6,000 tokens took 4 minutes. Other services moved to swap meanwhile. The default answer is no, and a no starts nothing.
 
+   **Stacky does not work with the smaller model.** It says that it saved a date, a reminder or a list item when it did not. It can answer in another language, and an answer can take minutes. Use Stacky on a Mac with 24 GB or more, or [with an AI server on another computer](#how-do-i-use-my-own-ai-server).
+
 #### What does speech off cost?
 
 With speech off, the stack keeps voice messages but does not transcribe them. The stack also gives no spoken answers.
