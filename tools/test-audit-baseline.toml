@@ -62,7 +62,7 @@
 "tests/unit/stacklets/test_ai_switch.py" = 12
 "tests/unit/stacklets/test_ai_voice_download.py" = 1
 "tests/unit/stacklets/test_ai_whisper_bind.py" = 1
-"tests/unit/stacklets/test_archivist_diary.py" = 8
+"tests/unit/stacklets/test_archivist_diary.py" = 9
 "tests/unit/stacklets/test_archivist_routing.py" = 2
 "tests/unit/stacklets/test_archivist_welcome.py" = 1
 "tests/unit/stacklets/test_backup_configure.py" = 14

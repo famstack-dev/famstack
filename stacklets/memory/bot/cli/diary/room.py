@@ -27,6 +27,7 @@ from stack import media, media_dates
 
 from ... import diary_store
 from ...diary.dating import with_capture_days
+from ...diary.since_filed import read_back_to
 from .progress import err
 
 # One page of room history per request. Synapse caps this well above
@@ -72,13 +73,16 @@ async def resolve_room(session, homeserver, token, room: str) -> str:
 
 
 async def history(session, homeserver, token, room_id: str,
-                   limit: int = 0) -> list[dict]:
+                   limit: int = 0, filed: "frozenset[str] | None" = None) -> list[dict]:
     """Message events in the room, newest page first.
 
     Paginates backwards until Synapse stops handing back a cursor. A
     positive ``limit`` stops after that many events: the newest part
-    of the room, for a bounded preview run. The caller sorts; order
-    here is only what the API gives us.
+    of the room, for a bounded preview run. ``filed`` holds the event ids
+    on the cards on file. With it, the read stops at the newest entry on
+    file (`since_filed.read_back_to`). The filed message that ended the
+    read is the last event. The caller sorts; order here is only what
+    the API gives us.
 
     Counts out loud as it goes. A room with years in it takes many
     round trips before anything else can start, and a command that
@@ -104,6 +108,8 @@ async def history(session, homeserver, token, room_id: str,
         cursor = payload.get("end") or ""
         if limit and len(events) >= limit:
             return events[:limit]
+        if filed is not None and (keep := read_back_to(events, filed)) is not None:
+            return events[:keep]
         if not chunk or not cursor:
             return events
 

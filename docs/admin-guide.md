@@ -1298,6 +1298,16 @@ Each night, the curator does these steps:
 
 At 07:30 local time, the archivist posts each new card as a quiet notice in the thread under its memory. `diary_job_at` in the archivist's `bot.toml` sets the time. The job catches up after a night that the Mac slept through.
 
+A family member can get the card sooner with a message `--` in the Memories room. The `--` starts a short run of `stack memory diary --since-filed` in the bot runner. This run reads only the messages after the newest entry on file. It files the complete entries among them, and the archivist posts their cards. The run removes no card.
+
+A run on `--` does not start at once in these cases:
+
+- Another diary run goes on. One catch-up run starts when it ends.
+- The last run on `--` started less than 2 minutes ago. One catch-up run starts when the 2 minutes are over.
+- A diary run failed less than 30 minutes ago. No run starts, because the AI server is likely not available.
+
+The 07:30 job still runs every day. The archivist's log shows each run on `--` in lines that start with `[archivist] diary on '--':`.
+
 The first time, one notice in the room says how to correct a card. After two weeks without a new memory, one notice invites the next one. It does this once for each quiet stretch.
 
 A family member corrects a card by replying in its thread, typed or spoken. The curator commits the correction to the vault under their name. A later run never overwrites a card that a person corrected or edited by hand.

@@ -119,7 +119,7 @@ To keep several messages as one note, type `!config entries grouped`. Then send 
 
 ### Memories
 
-The archivist says nothing about what you post in Memories. Each night, famstack writes the diary from your voice messages and photos. The next morning, the archivist posts each new diary card in a thread under the memory. A reply to the card corrects it. See [Memories](memories.md).
+The archivist says nothing about what you post in Memories. Each night, famstack writes the diary from your voice messages and photos. The next morning, the archivist posts each new diary card in a thread under the memory. Send `--` after a memory to get its card within a few minutes. A reply to the card corrects it. See [Memories](memories.md).
 
 ### A room with a mailbox
 
@@ -141,7 +141,7 @@ The mail bot posts each new email in the room. The archivist files each email as
 | A photo, a PDF or a voice memo | A room with the archivist | A **note**. See [Notes and topics](notes.md). |
 | A text of 100 characters or more | A room with only you and the archivist | A **note** with your text. |
 | Several messages, then `--` | A topic room with grouped notes | One note for all of them. |
-| Voice messages and photos with a story | The Memories room | A **diary** card, the next morning. See [Memories](memories.md). |
+| Voice messages and photos with a story | The Memories room | A **diary** card, the next morning, or a few minutes after a `--`. See [Memories](memories.md). |
 | "Stacky, we need milk" | A room with Stacky | An item on a **list**. See [Lists](lists.md). |
 | An email | A room with a mailbox | An **email** card. See [Email](email.md). |
 

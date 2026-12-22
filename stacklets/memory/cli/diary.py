@@ -16,6 +16,8 @@ from those cards, in the words it was recorded in.
                                          make them; writes nothing
     stack memory diary --rebuild         write every card again under the
                                          current prompts
+    stack memory diary --since-filed     only the messages after the newest
+                                         entry on file; removes no card
     stack memory diary --limit 20        only the newest 20 messages; always
                                          a dry run, it writes and removes
                                          no card and publishes no page
@@ -23,10 +25,13 @@ from those cards, in the words it was recorded in.
 WHEN IT RUNS
     The curator compiles the diary on its nightly sweep, so new
     recordings reach the wiki overnight without anyone asking. Running
-    it by hand does the same thing sooner.
+    it by hand does the same thing sooner. A "--" in the memories room
+    makes the archivist run it with `--since-filed`. That run reads only
+    the messages after the newest entry on file, and files the entries
+    they complete. The nightly pass still reads the whole room.
 
-    Every run is a full pass over the room rather than an append. It has
-    to be: a reply to a memo from March can arrive in September, and an
+    Every other run is a full pass over the room rather than an append.
+    It has to be: a reply to a memo from March can arrive in September, and an
     edit can land on a year-old note. A compiler that walked forward from
     where it last stopped would never attach either. It stays cheap
     because what each recording and each reading cost is kept against the

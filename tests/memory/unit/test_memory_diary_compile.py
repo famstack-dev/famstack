@@ -686,3 +686,83 @@ def tagged_by_label_as_before_the_update(memory: RunningMemory, labels: dict[str
 
     memory.edited_in_forgejo({path: by_label(text) for path, text in memory.pages(ENTRIES).items()},
                              by="memory-bot", subject="cards as an older release tagged them")
+
+
+# ── A run since the newest entry on file ─────────────────────────────────
+
+MAGGIE = "Maggie said her first word today."
+
+
+def _report(printed: str) -> dict:
+    """The JSON report `--json` prints on its last line."""
+    return json.loads(printed.strip().splitlines()[-1])
+
+
+def test_a_run_since_the_newest_entry_reads_only_the_messages_after_it(
+        memory, room, diary, model):
+    """Given three entries on file with their card notices in the room,
+    and then a new memory ended by "--", when the archivist runs `stack
+    memory diary --since-filed`, then the run reads the room back to the
+    newest entry on file only, files the new entry, reports its card, and
+    leaves every card on file as it was.
+
+    This is the run a "--" in the memories room starts. Reading the whole
+    room is the nightly compile's job.
+    """
+    treehouse = room.says("homer", TREEHOUSE)
+    skateboard = room.says("bart", SKATEBOARD)
+    lisa = room.says("marge", LISA)
+    diary.runs()
+    for entry in (treehouse, skateboard, lisa):
+        room.files_the_card(entry)
+    before, mark = cards(memory), head(memory)
+    model.entries_read.clear()
+    room.says("marge", MAGGIE)
+    end = room.says("marge", "--")
+
+    report = _report(diary.runs("--json", "--since-filed"))
+
+    assert model.entries_read == [MAGGIE]
+    assert [(c["title"], c["state"], c["root"]) for c in report["cards"]] == [
+        (MAGGIE.rstrip("."), "new", end)]
+    assert report["read"] == {"after": lisa, "messages": 2}
+    assert len(commits_since(memory, mark)) == 1
+    assert cards(memory) == {**before, MAGGIE: MAGGIE.rstrip(".")}
+
+
+def test_a_run_since_the_newest_entry_leaves_a_late_reply_to_the_full_compile(
+        memory, room, diary):
+    """Given two entries on file, and then a reply to the older one and a
+    "--", when the archivist runs `--since-filed`, then no card is written:
+    the reply belongs to an entry the run did not read. The next full
+    compile adds it to the entry it answers, as before.
+    """
+    treehouse = room.says("homer", TREEHOUSE)
+    room.says("marge", LISA)
+    diary.runs()
+    mark = head(memory)
+    room.answers("bart", treehouse, "And I painted it red.")
+    room.says("bart", "--")
+
+    report = _report(diary.runs("--json", "--since-filed"))
+
+    assert report["cards"] == []
+    assert commits_since(memory, mark) == []
+    diary.runs()
+    assert len(commits_since(memory, mark)) == 1
+
+
+def test_a_run_since_the_newest_entry_with_nothing_new_publishes_nothing(
+        memory, room, diary, brain):
+    """Given every entry on file and nothing posted since, when the
+    archivist runs `--since-filed`, then it reports no card and leaves the
+    pages as they are: an empty read is not an empty diary."""
+    room.says("homer", TREEHOUSE)
+    diary.runs()
+    mark, pages = head(memory), brain.pages()
+
+    report = _report(diary.runs("--json", "--since-filed"))
+
+    assert report["cards"] == []
+    assert commits_since(memory, mark) == []
+    assert brain.pages() == pages
