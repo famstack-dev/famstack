@@ -77,10 +77,11 @@ def diary_report(cards, plan, tree, failed, *, bucket: str, room_id: str,
                     "posted": any(i in posted for i in (root, *card.event_ids) if i)})
     return {"room_id": room_id, "cards": out,
             "new": sum(1 for c in out if c["state"] == "new"),
-            "removed": _removed(plan, on_file_by_path)}
+            "removed": _named(plan.removed, on_file_by_path),
+            "kept": _named(plan.kept, on_file_by_path)}
 
 
-def _removed(plan, on_file_by_path: dict) -> list[dict]:
-    """The cards the compile removes, each as `{entry_id, path, title}`."""
+def _named(paths: list[str], on_file_by_path: dict) -> list[dict]:
+    """The cards at `paths`, each as `{entry_id, path, title}`."""
     return [{"entry_id": on_file_by_path[p].entry_id, "path": p, "title": on_file_by_path[p].title}
-            for p in plan.removed if p in on_file_by_path]
+            for p in paths if p in on_file_by_path]

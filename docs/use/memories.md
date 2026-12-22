@@ -49,7 +49,7 @@ The AI can hear a name wrong or get a fact wrong. To correct a memory:
 
 The archivist puts 👀 on your reply and posts the corrected card in the thread. Then 👀 changes to ✅. You can correct these fields: the title, the date, the people it is about, the person it was for, the summary and the facts. The recorded words stay as they were.
 
-famstack saves your correction in the family's archive under your name. From then on, the card is yours. The nightly run does not change it back. To correct it again, reply in the same thread.
+famstack saves your correction in the family's archive under your name. From then on, the card is yours. The nightly run does not change it back. It also keeps the card when someone deletes the memory's messages from the room. To correct it again, reply in the same thread.
 
 ### How to correct a memory on its page
 

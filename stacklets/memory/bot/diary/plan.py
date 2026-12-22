@@ -1,12 +1,14 @@
 """Which files a compile writes to the diary tree, and which it leaves alone.
 
-    plan(existing, cards, bucket="family", complete=True)   # Plan(writes, deletes, removed)
+    plan(existing, cards, bucket="family", complete=True)   # Plan(writes, deletes, removed, kept)
     same_sources(before, card)   # was the card made from the entry as it is?
     cards_on_file(existing)      # entry id -> (path, Card)
 
 A compile writes a card again only when its entry changed or `--rebuild`
 asks for it. It removes a card whose entry is gone only after a complete
-read of the room. The cards it writes carry the changes people recorded
+read of the room. A card with a change in its record stays, because
+that change holds the family's words.
+The cards it writes carry the changes people recorded
 (`stack.cards.record.apply`). A card whose header does not parse is not on file.
 The compile never writes over its path, because a person broke it and it
 stays as they left it.
@@ -31,12 +33,14 @@ class Plan:
 
     `writes` maps a path to its new content. A card and its sidecar are
     always together. `deletes` lists the files to remove. `removed` lists
-    the cards among them whose entry is gone from the room.
+    the cards among them whose entry is gone from the room. `kept` lists
+    the cards whose entry is gone but which a person changed: they stay.
     """
 
     writes: dict[str, str] = field(default_factory=dict)
     deletes: list[str] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
+    kept: list[str] = field(default_factory=list)
 
 
 def _plain(text: str) -> str:
@@ -139,8 +143,12 @@ def _plan_card(out: Plan, card: Card, on_file: "tuple[str, Card | None]",
 
 def _plan_gone(out: Plan, gone: "dict[str, tuple[str, Card]]",
                existing: "dict[str, str]") -> None:
-    """Add to `out` the cards on file whose entry is gone: removed with their records, changes included."""
-    for path, _ in gone.values():
+    """Add to `out` the cards on file whose entry is gone: removed with
+    their records, or kept when their record holds a person's change."""
+    for path, card in gone.values():
+        if card.changes:
+            out.kept.append(path)
+            continue
         out.removed.append(path)
         out.deletes += _pair_on_file(path, existing)
 

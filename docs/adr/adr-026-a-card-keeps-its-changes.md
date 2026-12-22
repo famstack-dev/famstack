@@ -98,7 +98,9 @@ file. A page sends it as `If-Match` to change the card.
 - A hand edit of a field in a file stops winning over a later chat
   correction. The user guide says so.
 - An edited diary entry takes a later reply. A diary entry whose messages
-  were all deleted goes, with its changes.
+  were all deleted goes, unless a person changed it. A changed entry stays
+  with its record, because the stack deletes no family words on its own,
+  and the compile's report names it as kept.
 - One migration moves the stored corrections into the records: the hand
   edits and the replies of notes, and the diary's edited cards. It runs
   before the code stops reading history for fields.

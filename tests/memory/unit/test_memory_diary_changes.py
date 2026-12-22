@@ -131,12 +131,12 @@ def test_a_night_with_nothing_new_writes_no_card_and_makes_no_commit(memory, roo
     assert commits_since(memory, mark) == []
 
 
-def test_an_entry_gone_from_the_room_takes_its_card_and_record_and_the_report_names_it(
+def test_an_entry_gone_from_the_room_keeps_a_card_a_person_changed_and_the_report_names_it(
         memory, room, bot_command, model):
-    """Given a card with a change.
+    """Given a card with a change of Lisa's.
     When its only message is deleted in the room and the diary compiles.
-    Then the card and its record are removed.
-    And the report names the entry."""
+    Then the card and its record stay, with Lisa's title.
+    And the report names the entry as kept, not as removed."""
     room.says("marge", LISA)
     room.says("homer", "We built a treehouse in the backyard.")
     bot_command_runs(bot_command, model)
@@ -146,9 +146,11 @@ def test_an_entry_gone_from_the_room_takes_its_card_and_record_and_the_report_na
 
     answer = bot_command_runs(bot_command, model, "--json")
 
-    assert lisa_path not in memory.pages(ENTRIES)
-    assert memory.forgejo.file(lisa_path.removesuffix(".md") + ".json") is None
-    assert [r["title"] for r in answer["removed"]] == ["Lisa's big concert"]
+    assert lisa_path in memory.pages(ENTRIES)
+    assert memory.forgejo.file(lisa_path.removesuffix(".md") + ".json") is not None
+    assert "Lisa's big concert" in memory.pages(ENTRIES)[lisa_path]
+    assert [r["title"] for r in answer["kept"]] == ["Lisa's big concert"]
+    assert answer["removed"] == []
 
 
 def test_a_correction_that_changes_no_field_is_applied_once_when_it_arrives_twice(memory, room, diary, model):
