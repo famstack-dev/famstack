@@ -131,6 +131,28 @@ def test_a_night_with_nothing_new_writes_no_card_and_makes_no_commit(memory, roo
     assert commits_since(memory, mark) == []
 
 
+def test_a_run_on_a_close_marker_keeps_a_persons_title_and_removes_no_card(memory, room, diary):
+    """Given a card with a title Lisa set, and then a new memory ended by "--".
+    When the archivist runs the compile with `--since-filed`.
+    Then the new memory gets its card and the report removes no card.
+    And Lisa's card keeps her title and her change in its record."""
+    line = room.says("marge", LISA)
+    diary.runs()
+    room.files_the_card(line)
+    lisa_retitles(memory, "Lisa's big concert")
+    room.says("marge", "Maggie said her first word today.")
+    room.says("marge", "--")
+
+    report = json.loads(diary.runs("--json", "--since-filed").strip().splitlines()[-1])
+
+    assert [c["state"] for c in report["cards"]] == ["new"]
+    assert report["removed"] == []
+    assert len(memory.pages(ENTRIES)) == 2
+    _, fields, record = the_card(memory, "concert")
+    assert fields["title"] == "Lisa's big concert"
+    assert [c["by"] for c in record["changes"]] == ["lisa"]
+
+
 def test_an_entry_gone_from_the_room_keeps_a_card_a_person_changed_and_the_report_names_it(
         memory, room, bot_command, model):
     """Given a card with a change of Lisa's.
