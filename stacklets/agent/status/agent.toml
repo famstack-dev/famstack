@@ -1,0 +1,49 @@
+# The status line for the agent's own commands, and "*" for a command that
+# brings no line of its own. Stacklet commands bring theirs in
+# `stacklets/<id>/cli/status.toml`. `done` and `failed` are what the runtime
+# tells the person after a change (`familiar/toolbox/changes.py`).
+
+["aloud"]
+read = true
+en = "One moment"
+de = "Einen Moment"
+
+["voice"]
+takes = "rest"
+en = "Recording a voice message…"
+de = "Nehme Sprachnachricht auf…"
+done = {en = "The voice message is in the chat.", de = "Die Sprachnachricht ist im Chat."}
+failed = {en = "I could not send the voice message.", de = "Die Sprachnachricht konnte ich nicht schicken."}
+
+["skill"]
+read = true
+takes = "rest"
+en = "Checking how that works…"
+de = "Schaue nach, wie das geht…"
+
+["*"]
+en = "One moment"
+de = "Einen Moment"
+# What the runtime tells the person after a change with no sentences of its own.
+done = {en = "Done.", de = "Das hat geklappt."}
+failed = {en = "That did not work.", de = "Das hat nicht geklappt."}
+
+["remind remove"]
+takes = "rest"
+en = "Removing the reminder"
+de = "Lösche die Erinnerung"
+done = {en = "The reminder is removed.", de = "Die Erinnerung ist gelöscht."}
+failed = {en = "I could not remove the reminder.", de = "Die Erinnerung konnte ich nicht löschen."}
+
+["remind"]
+takes = "rest"
+# A reminder is known by all its words: its text, its time and whom it is for,
+# so a refused reminder at 08:00 is not repaired by one at 20:00. A line
+# without --when (the text form, or fields that could not be read) names no
+# time: the next reminder with --when for its text repairs its failure.
+identity = "all"
+exact_with = "--when"
+en = "Setting the reminder"
+de = "Trage die Erinnerung ein"
+done = {en = "The reminder is set.", de = "Die Erinnerung ist eingetragen."}
+failed = {en = "I could not set the reminder.", de = "Die Erinnerung konnte ich nicht eintragen."}

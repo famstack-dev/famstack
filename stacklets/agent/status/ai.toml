@@ -1,0 +1,13 @@
+# What the agent's status line says while it runs one of these commands,
+# keyed by the command as typed after `stack ai` (see memory/cli/status.toml).
+
+["say"]
+takes = "rest"
+en = "Saying it out loud"
+de = "Sage es laut"
+# The house heard it: nothing to tell.
+done = {en = "", de = ""}
+failed = {en = "I could not say it out loud.", de = "Das konnte ich nicht laut sagen."}
+
+["voices"]
+read = true

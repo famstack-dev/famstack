@@ -1,0 +1,215 @@
+# The 30 messages of the filler review, with what each hears
+# before its answer: `warm` (also a cold turn with a short wait) and
+# `long_cold` (the uncached prompt over `LONG_WAIT_TOKENS`). Said in this
+# order through one voice module per column, because phrases rotate.
+# The rows are the reviewed choices, and a test checks the fillers against them.
+
+[[row]]
+message = "Was steht auf der Einkaufsliste?"
+language = "de"
+kind = "lookup"
+warm = ["Ich schau auf die Einkaufsliste."]
+long_cold = ["Moment kurz.", "Ich schau auf die Einkaufsliste."]
+
+[[row]]
+message = "Wann ist der nächste Zahnarzttermin?"
+language = "de"
+kind = "lookup"
+warm = ["Moment, ich schau mal nach."]
+long_cold = ["Moment kurz.", "Ich schau mal."]
+
+[[row]]
+message = "Was steht diese Woche im Kalender?"
+language = "de"
+kind = "lookup"
+warm = ["Ich schau in den Kalender."]
+long_cold = ["Moment kurz.", "Ich schau in den Kalender."]
+
+[[row]]
+message = "Und morgen?"
+language = "de"
+kind = "lookup"
+warm = ["Ich schau mal."]
+long_cold = ["Moment kurz.", "Mal sehen."]
+
+[[row]]
+message = "Wo ist der Vertrag von der Kfz-Versicherung?"
+language = "de"
+kind = "lookup"
+warm = ["Ich such das raus."]
+long_cold = ["Moment kurz.", "Ich such das raus."]
+
+[[row]]
+message = "Haben wir noch Milch?"
+language = "de"
+kind = "lookup"
+warm = ["Mal sehen."]
+long_cold = ["Moment kurz.", "Einen Augenblick, ich seh nach."]
+
+[[row]]
+message = "Setz bitte Kerzen auf die Einkaufsliste."
+language = "de"
+kind = "action"
+warm = ["Mach ich."]
+long_cold = ["Moment kurz.", "Mach ich."]
+
+[[row]]
+message = "Erinner mich morgen um acht an den Müll."
+language = "de"
+kind = "action"
+warm = ["Okay, mach ich."]
+long_cold = ["Moment kurz.", "Okay, mach ich."]
+
+[[row]]
+message = "Kannst du Butter von der Liste streichen?"
+language = "de"
+kind = "action"
+warm = ["Gern, mach ich."]
+long_cold = ["Moment kurz.", "Gern, mach ich."]
+
+[[row]]
+message = "Trag Bart am Freitag zum Fußball ein."
+language = "de"
+kind = "action"
+warm = ["Alles klar."]
+long_cold = ["Moment kurz.", "Alles klar."]
+
+[[row]]
+message = "Was sollen wir am Wochenende machen?"
+language = "de"
+kind = "open"
+warm = ["Hmm, lass mich kurz überlegen."]
+long_cold = ["Moment kurz.", "Hmm, lass mich kurz überlegen."]
+
+[[row]]
+message = "Warum ist der Himmel blau?"
+language = "de"
+kind = "open"
+warm = ["Hmm, mal überlegen."]
+long_cold = ["Moment kurz.", "Hmm, mal überlegen."]
+
+[[row]]
+message = "Was meinst du, Pizza oder Pasta?"
+language = "de"
+kind = "open"
+warm = ["Lass mich kurz nachdenken."]
+long_cold = ["Moment kurz.", "Lass mich kurz nachdenken."]
+
+[[row]]
+message = "Hallo Stacky!"
+language = "de"
+kind = "social"
+warm = []
+long_cold = ["Moment kurz."]
+
+[[row]]
+message = "Wie geht es dir heute?"
+language = "de"
+kind = "social"
+warm = []
+long_cold = ["Moment kurz."]
+
+[[row]]
+message = "Gute Nacht!"
+language = "de"
+kind = "social"
+warm = []
+long_cold = ["Moment kurz."]
+
+[[row]]
+message = "Danke!"
+language = "de"
+kind = "thanks"
+warm = ["Gern geschehen."]
+long_cold = ["Gern geschehen."]
+
+[[row]]
+message = "Super, danke dir!"
+language = "de"
+kind = "thanks"
+warm = ["Kein Problem."]
+long_cold = ["Kein Problem."]
+
+[[row]]
+message = "Vielen Dank"
+language = "de"
+kind = "thanks"
+warm = ["Gerne."]
+long_cold = ["Gerne."]
+
+[[row]]
+message = "Danke, und morgen?"
+language = "de"
+kind = "thanks and more"
+warm = ["Immer gern."]
+long_cold = ["Immer gern."]
+
+[[row]]
+message = "Danke, setz noch Eier drauf."
+language = "de"
+kind = "thanks and more"
+warm = ["Gern geschehen."]
+long_cold = ["Gern geschehen."]
+
+[[row]]
+message = "What is on the groceries list?"
+language = "en"
+kind = "lookup"
+warm = ["I'll check the groceries list."]
+long_cold = ["One moment.", "I'll check the groceries list."]
+
+[[row]]
+message = "What is coming up tomorrow?"
+language = "en"
+kind = "lookup"
+warm = ["Let me check."]
+long_cold = ["One moment.", "Let me check."]
+
+[[row]]
+message = "And on Friday?"
+language = "en"
+kind = "lookup"
+warm = ["One moment, I'll look."]
+long_cold = ["One moment.", "Let me see."]
+
+[[row]]
+message = "Add bananas to the shopping list."
+language = "en"
+kind = "action"
+warm = ["Will do."]
+long_cold = ["One moment.", "Will do."]
+
+[[row]]
+message = "Remind me to call Patty at five."
+language = "en"
+kind = "action"
+warm = ["Sure, on it."]
+long_cold = ["One moment.", "Sure, on it."]
+
+[[row]]
+message = "Why do leaves change colour?"
+language = "en"
+kind = "open"
+warm = ["Hmm, let me think."]
+long_cold = ["One moment.", "Hmm, let me think."]
+
+[[row]]
+message = "Good morning!"
+language = "en"
+kind = "social"
+warm = []
+long_cold = ["One moment."]
+
+[[row]]
+message = "Thanks a lot!"
+language = "en"
+kind = "thanks"
+warm = ["You're welcome."]
+long_cold = ["You're welcome."]
+
+[[row]]
+message = "Thanks, and what about Sunday?"
+language = "en"
+kind = "thanks and more"
+warm = ["No problem."]
+long_cold = ["No problem."]

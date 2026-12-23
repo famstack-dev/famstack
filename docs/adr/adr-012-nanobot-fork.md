@@ -1,7 +1,8 @@
 # ADR-012: Fork nanobot instead of shimming it
 
 ## Status
-Proposed
+Superseded by [ADR-025](adr-025-the-agent-is-an-engine-behind-ports.md). The agent
+is its own engine behind ports, and nanobot is not forked.
 
 Supersedes the "no fork" position in
 `stacklets/agent/runtime/README.md`. The condition for revisiting it is

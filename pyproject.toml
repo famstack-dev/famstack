@@ -60,6 +60,9 @@ test = [
     # and exec guard with the agent's config, so what one chat may read is
     # proven against the code that runs, not a stand-in.
     "nanobot-ai==0.3.5",
+    # The agent's engine (stacklets/agent/familiar) takes `override` from it,
+    # because Python 3.11 has no `typing.override`.
+    "typing_extensions",
 ]
 
 # The dashboard's first run in a real browser (tests/integration/
@@ -180,7 +183,7 @@ extraPaths = ["lib", "stacklets/ai"]
 
 [[tool.basedpyright.executionEnvironments]]
 root = "stacklets/agent"
-extraPaths = ["lib", "stacklets/agent", "stacklets/agent/bot", "stacklets"]
+extraPaths = ["lib", "stacklets/agent", "stacklets/agent/bot", "stacklets/agent/runtime", "stacklets"]
 
 [[tool.basedpyright.executionEnvironments]]
 root = "stacklets/ai"

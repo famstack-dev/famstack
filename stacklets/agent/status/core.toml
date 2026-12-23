@@ -1,0 +1,23 @@
+# What the agent's status line says while it runs one of these commands,
+# keyed by the command as typed after `stack core`, and what the runtime
+# tells the person once it ran (`familiar/toolbox/changes.py`).
+
+["schedule add"]
+takes = "rest"
+en = "Setting the reminder"
+de = "Trage die Erinnerung ein"
+done = {en = "The reminder is set.", de = "Die Erinnerung ist eingetragen."}
+failed = {en = "I could not set the reminder.", de = "Die Erinnerung konnte ich nicht eintragen."}
+
+["schedule remove"]
+takes = "rest"
+en = "Removing the reminder"
+de = "Lösche die Erinnerung"
+done = {en = "The reminder is removed.", de = "Die Erinnerung ist gelöscht."}
+failed = {en = "I could not remove the reminder.", de = "Die Erinnerung konnte ich nicht löschen."}
+
+["schedule list"]
+read = true
+
+["schedule"]
+read = true

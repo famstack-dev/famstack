@@ -1,0 +1,131 @@
+# What the agent's status line says while it runs one of these commands,
+# keyed by the command as typed after `stack memory`. The longest key that
+# matches wins; {rest} is what follows it, up to the first option. English is
+# the fallback for a language without a line of its own.
+#
+# What the runtime knows of each command is declared here too
+# (`familiar/toolbox/commands.py`, the command table):
+#   read = true      it only reads: it runs alongside others, nothing is told
+#   takes            what follows the command: "rest" (any words), "list"
+#                    (a list's name), "list items" (a list, then its items),
+#                    "items"; without `takes` nothing may follow but options
+#   list_left_out_with  the option that means the list is not named
+#   actor            the option the runtime adds with the person who asked
+#   refuse           an option the agent may not pass, and why
+#   done, done_many (more than one item), failed: what the runtime tells the
+#                    person once a change ran; {items} are the items, {list}
+#                    the list's title, {rest} the words after the command. An
+#                    empty sentence tells nothing.
+
+["list show calendar"]
+read = true
+en = "Checking the calendar…"
+de = "Schaue in den Kalender…"
+
+["list add calendar"]
+takes = "items"
+en = "Adding it to the calendar"
+de = "Trage es in den Kalender ein"
+done = {en = "{items} is on the calendar.", de = "{items} steht im Kalender."}
+failed = {en = "I could not put {items} on the calendar.", de = "{items} konnte ich nicht in den Kalender eintragen."}
+
+["list show"]
+read = true
+takes = "list"
+# A text room shows the list whole, as the list writes it (`familiar.loop`).
+whole = true
+en = "Checking the {rest} list…"
+de = "Schaue auf die Liste {rest}…"
+
+["list"]
+read = true
+actor = "--as"
+en = "Going through the lists…"
+de = "Schaue in die Listen…"
+
+["list add"]
+takes = "list items"
+list_left_out_with = "--topic"
+en = "Adding it to the {list} list"
+de = "Setze es auf die Liste {list}"
+done = {en = "{items} is on the {list} list.", de = "{items} steht auf der Liste {list}."}
+done_many = {en = "{items} are on the {list} list.", de = "{items} stehen auf der Liste {list}."}
+failed = {en = "I could not put {items} on the {list} list.", de = "{items} konnte ich nicht auf die Liste {list} setzen."}
+
+["list tick"]
+takes = "list items"
+en = "Ticking it off"
+de = "Hake es ab"
+done = {en = "{items} is ticked off.", de = "{items} ist abgehakt."}
+done_many = {en = "{items} are ticked off.", de = "{items} sind abgehakt."}
+failed = {en = "I could not tick off {items}.", de = "{items} konnte ich nicht abhaken."}
+
+["find"]
+read = true
+takes = "rest"
+en = "Looking for “{rest}”…"
+de = "Suche nach „{rest}“…"
+
+["card"]
+read = true
+takes = "rest"
+en = "Reading up on it…"
+de = "Lese nach…"
+
+["links"]
+read = true
+takes = "rest"
+en = "Seeing what else belongs to it…"
+de = "Schaue, was dazugehört…"
+
+["history"]
+read = true
+en = "Checking what changed lately…"
+de = "Schaue, was sich zuletzt geändert hat…"
+
+["capture"]
+takes = "rest"
+actor = "--by"
+en = "Writing it down"
+de = "Schreibe es auf"
+done = {en = "I have noted it.", de = "Ich habe es mir gemerkt."}
+failed = {en = "I could not note that.", de = "Das konnte ich mir nicht merken."}
+
+["list untick"]
+takes = "list items"
+done = {en = "{items} is open again.", de = "{items} ist wieder offen."}
+done_many = {en = "{items} are open again.", de = "{items} sind wieder offen."}
+failed = {en = "I could not reopen {items}.", de = "{items} konnte ich nicht wieder öffnen."}
+
+["list remove calendar"]
+takes = "items"
+done = {en = "{items} is off the calendar.", de = "{items} ist aus dem Kalender gestrichen."}
+failed = {en = "I could not take {items} off the calendar.", de = "{items} konnte ich nicht aus dem Kalender streichen."}
+
+["list remove"]
+takes = "list items"
+done = {en = "{items} is off the {list} list.", de = "{items} ist von der Liste {list} gestrichen."}
+done_many = {en = "{items} are off the {list} list.", de = "{items} sind von der Liste {list} gestrichen."}
+failed = {en = "I could not take {items} off the {list} list.", de = "{items} konnte ich nicht von der Liste {list} streichen."}
+
+["write"]
+takes = "rest"
+actor = "--by"
+done = {en = "The page is saved.", de = "Die Seite ist gespeichert."}
+failed = {en = "I could not save the page.", de = "Die Seite konnte ich nicht speichern."}
+
+["search"]
+read = true
+takes = "rest"
+
+["person show"]
+read = true
+takes = "rest"
+
+["topic show"]
+read = true
+takes = "rest"
+
+["list delete"]
+takes = "list"
+refuse = {option = "--yes", reason = "a list with open items is deleted only by its family, not by you: tell them what is still open."}

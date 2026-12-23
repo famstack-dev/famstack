@@ -1,0 +1,278 @@
+# What Stacky says before its answer in voice mode, in German.
+#
+# One [[phrase]] per entry: `id` (unique in this file), `language`, `text`,
+# and the tags the selector chooses by (`familiar/presence/fillers.py`):
+#   kind   lookup, action, open, thanks; `any` for the opener
+#   wait   `any`, or `long` for a turn whose uncached prompt is long
+#   topic  list, calendar, document, or "" for none; a list phrase
+#          names the list as the person did, `{name}`
+# The selector takes the phrases of a kind in turn, never one twice in a
+# row while another fits, so four or five per kind keep it varied.
+# No "still working" phrases and no slow tails;
+# "Gute Frage." dropped as patronizing.
+
+# ── What the rules read in a message (`familiar/presence/fillers.py`) ──────────────
+# Regular expressions, case ignored; every language's are matched at once.
+[words]
+thanks = ['(?:vielen |herzlichen |tausend )?dank(?:e|e ?sch(?:ö|oe)n|e sehr|e dir|e euch)?', 'merci']
+# Words that may stand next to a thank-you without asking for more.
+polite = ['super', 'toll', 'klasse', 'prima', 'perfekt', 'lieb', 'ok(?:ay)?', 'stacky']
+social = ['^\W*(?:hallo|hi|hey|moin|servus|grüß dich|guten (?:morgen|tag|abend)|gute nacht|tschüss|ciao)\b',
+          "wie geht'?s", 'wie geht es (?:dir|euch)', '\bwer bist du\b',
+          '\b(?:magst|liebst|kannst) du (?:eigentlich )?(?:den |die |das )?(?:herbst|winter|sommer|frühling|musik|witze)\b']
+action = ['^\W*(?:bitte\s+)?(?:setz|schreib|trag|füg|nimm|lösch|streich|erinner|hak|stell|leg|pack|mach .* (?:an|aus)|schick|plan|merk)\w*\b',
+          '\b(?:kannst|könntest|würdest) du\b.*\b(?:setzen|schreiben|eintragen|hinzufügen|löschen|streichen|erinnern|abhaken|stellen|legen|merken|schicken|planen)\b',
+          # A reminder request wherever it stands ("Stacky, erinnere mich ..."); not "Das erinnert mich an ...".
+          '\berinner(?:e|st)?\s+(?:mich|uns|dich|ihn|sie|euch|du|\w+\s+(?:in|um|am|an|ans|morgen|heute|übermorgen|daran)\b)']
+open = ['^\W*(?:warum|wieso|weshalb|erklär)\b', 'was (?:meinst|denkst|hältst) du', 'was würdest du', 'meinst du',
+        'was soll(?:en)? (?:ich|wir)', 'was schlägst du vor', 'empfiehl', 'vorschlag', '\bideen?\b', 'erzähl', 'wie kann ich']
+# How a question or follow-up that wants facts starts ("Und morgen?").
+lookup = ['^\W*(?:und|zeig|was|wann|wo|wer|welche\w*|wie viele?|gibt es|haben wir|steht|sind)\b']
+calendar = ['\b(?:kalender|termin\w*)\b']
+document = ['\b(?:dokument\w*|unterlagen|brief|rechnung\w*|vertrag|versicherung\w*|police)\b']
+# A list named by its word in a message: "Einkaufsliste" (the first group).
+list = ['\b(\w*liste)\b']
+
+# ── How the runtime puts names into sentences ─────────────────────────────
+[format]
+list = "Liste {name}"            # a list the family named: "Liste Groceries"
+list_word = "{Word}"             # a list named by its word: "Einkaufsliste"
+and = "und"                      # "Milch und Eier"
+or = "oder"                       # "Hafermilch oder Soja"
+
+# ── What the runtime says itself ──────────────────────────────────────────
+[text]
+cap = "Das habe ich nicht rechtzeitig geschafft. Frag mich noch einmal, vielleicht in kleineren Schritten."
+# The question when the stack says several items fit a name (`familiar/toolbox/changes.py`).
+ambiguous = "Was genau meinst du mit {name}: {choices}?"
+# What `!forget` says: the room's conversation is set aside (`familiar/answering/direct_commands.py`).
+forgot = "Ich habe vergessen, was in diesem Raum gesagt wurde. Wir fangen neu an."
+# A reminder, as the house hears it when it is due (`familiar/household/reminders.py`).
+reminder = "Erinnerung: {text}"                    # for the person who set it
+reminder_for = "Erinnerung für {person}: {text}"   # for someone else
+
+# ── The phrases said before an answer ─────────────────────────────────────
+
+[[phrase]]
+id = "opener"
+language = "de"
+text = "Moment kurz."
+kind = "any"
+wait = "long"
+topic = ""
+
+[[phrase]]
+id = "lookup-schau-nach"
+language = "de"
+text = "Moment, ich schau mal nach."
+kind = "lookup"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "lookup-schau-mal"
+language = "de"
+text = "Ich schau mal."
+kind = "lookup"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "lookup-mal-sehen"
+language = "de"
+text = "Mal sehen."
+kind = "lookup"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "lookup-augenblick"
+language = "de"
+text = "Einen Augenblick, ich seh nach."
+kind = "lookup"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "lookup-guck"
+language = "de"
+text = "Ich guck mal nach."
+kind = "lookup"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "list-schau-auf"
+language = "de"
+text = "Ich schau auf die {name}."
+kind = "lookup"
+wait = "any"
+topic = "list"
+
+[[phrase]]
+id = "list-seh-nach"
+language = "de"
+text = "Ich seh auf der {name} nach."
+kind = "lookup"
+wait = "any"
+topic = "list"
+
+[[phrase]]
+id = "list-moment"
+language = "de"
+text = "Moment, ich schau auf die {name}."
+kind = "lookup"
+wait = "any"
+topic = "list"
+
+[[phrase]]
+id = "calendar-schau"
+language = "de"
+text = "Ich schau in den Kalender."
+kind = "lookup"
+wait = "any"
+topic = "calendar"
+
+[[phrase]]
+id = "calendar-seh-nach"
+language = "de"
+text = "Ich seh im Kalender nach."
+kind = "lookup"
+wait = "any"
+topic = "calendar"
+
+[[phrase]]
+id = "calendar-moment"
+language = "de"
+text = "Moment, ich schau in den Kalender."
+kind = "lookup"
+wait = "any"
+topic = "calendar"
+
+[[phrase]]
+id = "document-raus"
+language = "de"
+text = "Ich such das raus."
+kind = "lookup"
+wait = "any"
+topic = "document"
+
+[[phrase]]
+id = "document-unterlagen"
+language = "de"
+text = "Ich seh in den Unterlagen nach."
+kind = "lookup"
+wait = "any"
+topic = "document"
+
+[[phrase]]
+id = "document-moment"
+language = "de"
+text = "Moment, ich such das Dokument."
+kind = "lookup"
+wait = "any"
+topic = "document"
+
+[[phrase]]
+id = "action-mach-ich"
+language = "de"
+text = "Mach ich."
+kind = "action"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "action-okay"
+language = "de"
+text = "Okay, mach ich."
+kind = "action"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "action-gern"
+language = "de"
+text = "Gern, mach ich."
+kind = "action"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "action-alles-klar"
+language = "de"
+text = "Alles klar."
+kind = "action"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "action-wird-gemacht"
+language = "de"
+text = "Wird gemacht."
+kind = "action"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "open-ueberlegen"
+language = "de"
+text = "Hmm, lass mich kurz überlegen."
+kind = "open"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "open-mal-ueberlegen"
+language = "de"
+text = "Hmm, mal überlegen."
+kind = "open"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "open-nachdenken"
+language = "de"
+text = "Lass mich kurz nachdenken."
+kind = "open"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "open-moment-nachdenken"
+language = "de"
+text = "Moment, da muss ich kurz nachdenken."
+kind = "open"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "thanks-gern-geschehen"
+language = "de"
+text = "Gern geschehen."
+kind = "thanks"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "thanks-kein-problem"
+language = "de"
+text = "Kein Problem."
+kind = "thanks"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "thanks-gerne"
+language = "de"
+text = "Gerne."
+kind = "thanks"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "thanks-immer-gern"
+language = "de"
+text = "Immer gern."
+kind = "thanks"
+wait = "any"
+topic = ""

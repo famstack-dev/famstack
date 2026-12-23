@@ -1,0 +1,132 @@
+"""One reading of a command line, for every part of the runtime that needs one.
+
+Four parts read a line through the command table
+(`familiar.toolbox.commands`):
+
+- the status line
+- the change sentence
+- the order calls run in
+- the options the runtime adds
+
+Before, two parsers disagreed: `memory list add Shopping Coffee`
+showed the status line of a read and told the outcome of a change.
+"""
+
+from __future__ import annotations
+
+import doctest
+
+from .paths import FAMILIAR, FAMSTACK as _REPO  # noqa: E402,F401
+
+import stacklets.agent.familiar.toolbox.commands as commands  # noqa: E402
+from stacklets.agent.familiar.toolbox import Tools, command_argv  # noqa: E402
+from stacklets.agent.familiar.toolbox.commands import CommandTable  # noqa: E402
+from stacklets.agent.familiar.toolbox.skills import Skills  # noqa: E402
+
+TABLE = CommandTable.discover([], FAMILIAR / "status")
+NAMES = {"groceries": "Shopping"}
+
+
+class TestALineIsReadOnce:
+    def test_a_list_named_by_its_title_is_the_same_list_for_the_status_line_and_the_sentence(self):
+        command = TABLE.parse("memory list add Shopping Coffee", NAMES)
+
+        assert command.status_line("en") == "Adding it to the Shopping list"
+        assert command.sentence(True, "en") == "Coffee is on the Shopping list."
+        assert not command.read
+
+    def test_a_slug_gives_the_familys_title(self):
+        command = TABLE.parse("memory list add groceries Milk Eggs", NAMES)
+
+        assert (command.list, command.items) == ("Shopping", ("Milk", "Eggs"))
+        assert command.sentence(True, "en") == "Milk and Eggs are on the Shopping list."
+
+    def test_one_word_is_an_item_and_names_no_list(self):
+        command = TABLE.parse("memory list add Coffee", NAMES)
+
+        assert (command.list, command.items) == ("", ("Coffee",))
+        assert command.status_line("en") == "Going through the lists…"
+        assert command.sentence(True, "en") == "Done."
+
+    def test_the_option_that_leaves_the_list_out(self):
+        command = TABLE.parse("memory list add Milk Eggs --topic groceries", NAMES)
+
+        assert (command.list, command.items) == ("", ("Milk", "Eggs"))
+
+    def test_an_unknown_verb_of_a_known_group_is_a_change(self):
+        command = TABLE.parse("memory list move groceries Eggs --to market", NAMES)
+
+        assert not command.read and command.key == ""
+        assert command.actor == "--as"
+        assert command.sentence(False, "en") == "That did not work."
+
+    def test_reads(self):
+        for line in ("memory list show groceries", "memory list", "memory list --help",
+                     "memory find Bart drawing", "docs show 72 --content", "skill speaking",
+                     "core schedule list --for bart"):
+            assert TABLE.parse(line).read, line
+        for line in ("memory list add groceries Coffee", "kettle boil", 'remind in 10m "Pasta"'):
+            assert not TABLE.parse(line).read, line
+
+
+class TestTheRuntimeAddsWhoAsked:
+    def test_from_the_table(self):
+        assert command_argv(TABLE.parse("memory list tick groceries Milk"), person="homer") == \
+            ["memory", "list", "tick", "groceries", "Milk", "--as", "homer"]
+        assert command_argv(TABLE.parse('memory capture "Bart does not like peanuts"'),
+                            person="marge") == \
+            ["memory", "capture", "Bart does not like peanuts", "--by", "marge"]
+        # Who listens goes on the line signed (`StackAPI`), never as `--audience`.
+        assert command_argv(TABLE.parse("memory find report card"), person="lisa") == \
+            ["memory", "find", "report", "card"]
+        assert command_argv(TABLE.parse("memory list show groceries"), person="lisa") == \
+            ["memory", "list", "show", "groceries"]
+
+    def test_naming_the_person_asking_is_dropped(self):
+        assert command_argv(TABLE.parse("memory list tick groceries Milk --as homer"),
+                            person="homer") == \
+            ["memory", "list", "tick", "groceries", "Milk", "--as", "homer"]
+        assert command_argv(TABLE.parse("memory list tick groceries Milk --as=Homer"),
+                            person="homer") == \
+            ["memory", "list", "tick", "groceries", "Milk", "--as", "homer"]
+
+    def test_naming_someone_else_is_refused(self):
+        for line in ("memory list tick groceries Milk --as marge",
+                     "memory list tick groceries Milk --as=marge",
+                     "memory list tick groceries Milk --as"):
+            try:
+                command_argv(TABLE.parse(line), person="homer")
+            except ValueError as e:
+                assert "--as" in str(e), line
+            else:
+                raise AssertionError(f"ran: {line}")
+
+    def test_an_option_the_table_refuses(self):
+        try:
+            command_argv(TABLE.parse("memory list delete hardware --y"), person="homer")
+        except ValueError as e:
+            assert "deleted only by its family" in str(e)
+        else:
+            raise AssertionError("a delete with --yes ran")
+
+    def test_changes_run_one_after_another(self):
+        tools = Tools(None, commands=[], skills=Skills([]), table=TABLE)
+
+        assert tools.changes("stack", {"command": "memory find a\nmemory list add groceries b"})
+        assert not tools.changes("stack", {"command": "memory find a\nmemory card note-1"})
+
+
+def test_a_stacklet_that_ships_its_status_line_keeps_familiars_sentences(tmp_path):
+    (tmp_path / "memory" / "cli").mkdir(parents=True)
+    (tmp_path / "memory" / "cli" / "status.toml").write_text(
+        '["list add"]\nen = "Writing it into {list}"\n', encoding="utf-8")
+
+    command = CommandTable.discover([tmp_path], FAMILIAR / "status").parse(
+        "memory list add groceries Coffee", NAMES)
+
+    assert command.status_line("en") == "Writing it into Shopping"
+    assert command.sentence(True, "en") == "Coffee is on the Shopping list."
+
+
+def test_the_examples_in_the_module_run():
+    assert doctest.testmod(commands).failed == 0

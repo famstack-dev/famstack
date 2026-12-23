@@ -1,0 +1,477 @@
+"""The command table: what familiar knows about each `stack` command, read once per line.
+
+Stacky has one tool, `stack`, and runs the family's CLI with it
+(`familiar.toolbox.tools`). Several parts of the runtime need to know what a
+command line means. The status line says what it does ("Adding it to the
+Shopping list"). The loop runs changes one after another and reads
+together. The runtime adds who asked (`--as marge`). It also tells the
+person what a change did ("Milk is on the Shopping list.").
+
+This module parses a line
+once, against one table, because they must all agree.
+
+    table = CommandTable.discover([stacklets_dir], familiar_dir / "status")
+    command = table.parse("memory list add groceries Milk", names={"groceries": "Shopping"})
+    command.read                 # False: it changes something
+    command.list, command.items  # ("Shopping", ("Milk",))
+    command.actor                # "--as": the runtime adds "--as marge"
+    command.status_line("en")    # "Adding it to the Shopping list"
+    command.sentence(True, "en") # "Milk is on the Shopping list."
+
+Why one table, declared in data
+-------------------------------
+
+When several modules each knew some of famstack's command grammar, two
+parsers disagreed: `memory list add Shopping
+Milk` got the status line of a read ("Going through the lists…") and the
+outcome of a change ("Milk is on the Shopping list."). Now the
+grammar is data, next to each command's status line. familiar's own data is
+in `status/<stacklet>.toml`. A stacklet ships its data in
+`cli/status.toml`. The runtime knows no command by name:
+
+    ["list add"]                        # after `stack memory`
+    takes = "list items"                # a list's name, then its items
+    list_left_out_with = "--topic"      # with this option no list is named
+    en = "Adding it to the {list} list"                     # the status line
+    done = {en = "{items} is on the {list} list."}           # what it did
+    failed = {en = "I could not put {items} on the {list} list."}
+
+| Field | Meaning |
+|---|---|
+| `read = true` | only reads: nothing is told, it may run alongside others |
+| `takes` | what follows: `rest`, `list`, `list items`, `items`. Absent: options only |
+| `list_left_out_with` | the option that means the line names no list |
+| `actor` | the option the runtime adds with the person who asked (`--as`, `--by`) |
+| `refuse` | `{option, reason}`: an option the agent may not pass |
+| `en`, `de`, ... | the status line, with `{rest}` and `{list}` |
+| `done`, `done_many`, `failed` | what the runtime tells after a change (`familiar.toolbox.changes`) |
+| `identity = "all"` | a change is known by all its words, not only its free text. Options count too |
+| `whole = true` | a list read: a text room shows the list whole, as written |
+| `exact_with` | the option without which a line names its change only loosely (`familiar.toolbox.changes`) |
+
+How a line is matched
+---------------------
+
+A line's words, after `stack`, are matched against the table's keys, the
+longest first: `memory list add groceries Donuts` has the prefixes
+`memory list add` and `memory list`. The **entry** of the command is the
+longest prefix whose `takes` admits what follows it. `memory list` takes
+nothing. Because of this, it is the entry of `memory list` alone, not of
+`memory list move groceries eggs`. Each field is read where it means
+something:
+
+- `read`, `takes` and the sentences from the entry. A line with no entry
+  (an unknown command, `memory list move`) is a change, told with the
+  general sentences of the `"*"` entry: "Done.".
+- `actor` and `refuse` from the longest prefix that declares
+  them. Thus `["list"] actor = "--as"` covers every list verb.
+- The status line from the longest prefix whose line can be filled. For
+  example, an add to a list the line does not name reads "Going through
+  the lists…".
+
+A line with `--help` or `-h` only asks how a command works: a read.
+
+The list a command names is the family's title for it when `names` (slug
+-> title) knows the word as a slug or a title. Thus "groceries" and
+"Shopping" both give "Shopping". Otherwise the list is the word
+as written, when items follow it. A single word is an item: `memory list add Donuts`
+names no list, and goes where donuts were last bought.
+"""
+
+from __future__ import annotations
+
+import shlex
+import tomllib
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+from ..kernel import LANGUAGES
+
+__all__ = ["ANY", "OWN_STATUS", "Command", "CommandTable", "command_argv", "command_line", "words_of"]
+
+# The entry of no command: the general status line and sentences.
+ANY = "*"
+# familiar's own command data. `agent.toml` holds the bot's own commands.
+# `<stacklet>.toml` holds a stacklet's commands, keyed after the stacklet's name.
+OWN_STATUS = Path(__file__).resolve().parents[2] / "status"
+# The file of the bot's own commands, whose keys carry no stacklet name.
+_OWN_COMMANDS = "agent.toml"
+
+
+class CommandTable:
+    """Every command familiar knows, by its words: `"memory list add"` -> its entry.
+
+        table = CommandTable({"memory find": {"read": True, "takes": "rest",
+                                              "en": "Looking for “{rest}”…"}})
+        table.parse("memory find Bart Zeichnung").status_line("en")
+        # "Looking for “Bart Zeichnung”…"
+    """
+
+    def __init__(self, entries: dict[str, dict]):
+        self.entries = {key: entry for key, entry in entries.items() if isinstance(entry, dict)}
+
+    @classmethod
+    def discover(cls, roots: list[Path], own: Path = OWN_STATUS) -> CommandTable:
+        """familiar's own entries in `own`, then each stacklet's `cli/status.toml` under `roots`.
+
+        A stacklet's entry goes field by field over familiar's. Thus a
+        stacklet that ships its own status line keeps familiar's sentences
+        and grammar."""
+        entries = _read(own / _OWN_COMMANDS)
+        kept = [p for p in sorted(own.glob("*.toml")) if p.name != _OWN_COMMANDS]
+        shipped = [p for root in roots for p in sorted(root.glob("*/cli/status.toml"))]
+        for path in [*kept, *shipped]:
+            stacklet = path.stem if path in kept else path.parent.parent.name
+            for key, entry in _read(path).items():
+                full = f"{stacklet} {key}"
+                entries[full] = {**entries.get(full, {}), **entry}
+        return cls(entries)
+
+    def parse(self, line: str, names: dict[str, str] | None = None) -> Command:
+        """The line, read once: its entry, the list it names, its items, whether it reads.
+
+        `names` turns a list's slug or title into the family's title.
+
+            table.parse("memory list add groceries Milk Eggs", {"groceries": "Shopping"})
+            # Command(key="memory list add", list="Shopping", items=("Milk", "Eggs"), ...)
+        """
+        words = words_of(line)
+        prefixes = [(" ".join(words[:n]), self.entries[" ".join(words[:n])])
+                    for n in range(len(words), 0, -1) if " ".join(words[:n]) in self.entries]
+        readings = tuple(_reading(key, entry, words, names or {}) for key, entry in prefixes)
+        entry = next((r for r in readings if r.fits), None)
+        return Command(line=line, words=tuple(words), reading=entry, readings=readings,
+                       general=self.entries.get(ANY, {}))
+
+
+@dataclass(frozen=True)
+class Command:
+    """One command line as the table reads it, made by `CommandTable.parse`.
+
+        command = table.parse("memory find Bart --since 2026-10-01")
+        command.read, command.key, command.rest    # (True, "memory find", "Bart")
+    """
+
+    line: str
+    words: tuple[str, ...]
+    # The entry's reading (`_Reading`), None when no entry fits: an unknown command.
+    reading: _Reading | None = field(repr=False)
+    # Every prefix's reading, the longest first.
+    readings: tuple[_Reading, ...] = field(repr=False, default=())
+    general: dict = field(repr=False, default_factory=dict)
+
+    @property
+    def key(self) -> str:
+        """The entry's key ("memory list add"), or "" for an unknown command."""
+        return self.reading.key if self.reading else ""
+
+    @property
+    def read(self) -> bool:
+        """Whether the line only reads: a read entry, or a question about usage."""
+        if "--help" in self.words or "-h" in self.words or not self.words:
+            return True
+        return bool(self.reading and self.reading.entry.get("read"))
+
+    @property
+    def list(self) -> str:
+        """The family's title of the list the line names, or "" for none."""
+        return self.reading.list if self.reading else ""
+
+    @property
+    def items(self) -> tuple[str, ...]:
+        """The items a list command acts on: ("Milk", "Eggs")."""
+        return self.reading.items if self.reading else ()
+
+    @property
+    def many(self) -> bool:
+        """Whether the entry has a sentence for several items (`done_many`).
+
+        With one, several lines can be told in one sentence."""
+        return bool(self._entry("done_many"))
+
+    def with_items(self, items: tuple[str, ...]) -> Command:
+        """The same command on other items, for one sentence about several
+        lines (`familiar.toolbox.changes`).
+
+            table.parse("memory list add groceries Milk", names).with_items(("Milk", "Eggs"))
+            # its sentence: "Milk and Eggs are on the Shopping list."
+        """
+        return replace(self, reading=replace(self.reading, items=items)) if self.reading else self
+
+    @property
+    def rest(self) -> str:
+        """The words after the command, up to the first option."""
+        return self.reading.rest if self.reading else " ".join(_until_options(list(self.words)))
+
+    @property
+    def actor(self) -> str:
+        """The option for who asked ("--as", "--by"), for a change, or "" for none."""
+        return "" if self.read else str(self._declared("actor") or "")
+
+    def refusal(self) -> str:
+        """Why the agent may not run this line, or "" when it may.
+
+            table.parse("memory list delete hardware --yes").refusal()
+            # "a list with open items is deleted only by its family, ..."
+        """
+        refuse = self._declared("refuse")
+        if not isinstance(refuse, dict):
+            return ""
+        option = str(refuse.get("option", ""))
+        # argparse takes a prefix of an option: "--y" is "--yes".
+        given = any(len(w) >= 3 and option.startswith(w) for w in self.words if w.startswith("--"))
+        return str(refuse.get("reason", "")) if given else ""
+
+    def status_line(self, language: str) -> str:
+        """What the room reads while the line runs, in `language`, else English.
+
+            table.parse("memory list add Shopping Donuts").status_line("en")
+            # "Adding it to the Shopping list"
+        """
+        for reading in self.readings:
+            text = _in(reading.entry, language)
+            if isinstance(text, str) and text and reading.fills(text):
+                return reading.format(text, language)
+        text = _in(self.general, language)
+        return text if isinstance(text, str) else ""
+
+    def sentence(self, ok: bool, language: str) -> str:
+        """What the runtime tells the person once this change ran, or "" for nothing.
+
+        It is the entry's `done` (`done_many` for several items) or `failed`.
+        The general sentence comes when the entry has none, or when the line
+        lacks a value the sentence needs (a list it does not name). An entry's empty
+        sentence tells nothing (`ai say`: the house heard it). The sentence
+        starts with a capital letter, also when the model wrote the item
+        in lower case.
+
+            table.parse("memory list add groceries Donuts", names).sentence(False, "en")
+            # "I could not put Donuts on the Groceries list."
+            table.parse("memory list add groceries milk", names).sentence(True, "en")
+            # "Milk is on the Groceries list."
+        """
+        kinds = ("failed",) if not ok else ("done_many", "done") if len(self.items) > 1 \
+            else ("done",)
+        reading = self.reading
+        for kind in kinds:
+            text = _in(reading.entry.get(kind), language) if reading else None
+            if text == "":
+                return ""
+            if isinstance(text, str) and reading.fills(text):
+                return _capitalized(reading.format(text, language))
+        general = _in(self.general.get("done" if ok else "failed"), language)
+        return _capitalized(general) if isinstance(general, str) else ""
+
+    @property
+    def identity(self) -> tuple:
+        """What the change acts on, to match a retry or a repair.
+
+        It is the command with its items, or with the words of its free text
+        (all its words with `identity = "all"`). The words are sorted, because
+        a retry often moves them around.
+
+            table.parse('remind "trash" tomorrow 8:00').identity   # ("remind", ("8:00", "tomorrow", "trash"))
+        """
+        key = self.key or " ".join(self.words[:3])
+        if self._entry("identity") == "all":
+            return key, tuple(sorted(self.words[len(key.split()):]))
+        return key, self.items or tuple(sorted(self.rest.split()))
+
+    @property
+    def whole(self) -> bool:
+        """Whether a text room shows this read's result whole, as written: the
+        entry declares `whole = true` (a list)."""
+        return bool(self._entry("whole"))
+
+    @property
+    def exact(self) -> bool:
+        """Whether the line names its change exactly: it has its entry's
+        `exact_with` option, or the entry declares none."""
+        option = self._entry("exact_with")
+        return not option or option in self.words
+
+    def _entry(self, name: str):
+        """A field of the line's own entry; None without one."""
+        return self.reading.entry.get(name) if self.reading else None
+
+    def _declared(self, name: str):
+        """A field from the longest prefix that declares it."""
+        return next((r.entry[name] for r in self.readings if name in r.entry), None)
+
+
+def command_line(name: str, command: str) -> str:
+    """The tool's name and its command as one line, the words both carry once.
+
+    Qwen names the tool `stack memory list create` and begins the command
+    with `create` again, or with `memory list`: `create create groceries`
+    is no command the CLI knows.
+
+    >>> command_line("stack memory list create", "create groceries --title Shopping")
+    'stack memory list create groceries --title Shopping'
+    """
+    head = name.split()[1:]
+    words = command.split()
+    if words[:1] == ["stack"]:
+        words = words[1:]
+    overlap = next((k for k in range(min(len(head), len(words)), 0, -1)
+                    if head[-k:] == words[:k]), 0)
+    return " ".join(["stack", *head, *words[overlap:]])
+
+
+def words_of(line: str) -> list[str]:
+    """A command line's words, without a leading `stack`.
+
+        >>> words_of('stack memory list add groceries "gas cans for the camp stove"')
+        ['memory', 'list', 'add', 'groceries', 'gas cans for the camp stove']
+    """
+    try:
+        words = shlex.split(line)
+    except ValueError:
+        words = line.split()
+    return words[1:] if words[:1] == ["stack"] else words
+
+
+def command_argv(command: Command, *, person: str) -> list[str]:
+    """The argv to send for a command, attributed to `person`.
+
+    Raises ValueError when the line names someone other than `person`
+    with `--as` or `--by`. A line that names `person` there loses the option. It also raises
+    ValueError for an option that the command table refuses. Who did it and
+    who is listening are the runtime's to say, never the model's. The people
+    in the room go on the line signed by `StackAPI`, never as `--audience`.
+
+        command_argv(table.parse("memory list add groceries Donuts"), person="marge")
+        # ["memory", "list", "add", "groceries", "Donuts", "--as", "marge"]
+    """
+    words = _without_own_actor(list(command.words), person)
+    if not words:
+        raise ValueError("an empty command. Send one line such as `memory list show`.")
+    if any(w.split("=", 1)[0] in _ACTOR_OPTIONS for w in words):
+        raise ValueError("leave out --as and --by: the change is recorded as the person you are answering.")
+    if "--audience" in words:
+        raise ValueError("leave out --audience: who is listening is the room's, not yours to say.")
+    if refusal := command.refusal():
+        raise ValueError(refusal)
+    if command.actor:
+        words += [command.actor, person]
+    return words
+
+
+# ── Reading a line against one entry ──────────────────────────────────────
+
+@dataclass(frozen=True)
+class _Reading:
+    """A line read against one of its prefixes' entries: the values it gives."""
+
+    key: str
+    entry: dict
+    fits: bool  # the entry takes what follows its key
+    list: str = ""
+    items: tuple[str, ...] = ()
+    rest: str = ""
+
+    def fills(self, text: str) -> bool:
+        """Whether this reading has a value for every placeholder in `text`."""
+        values = {"{list}": self.list, "{items}": self.items, "{rest}": self.rest}
+        return all(value for name, value in values.items() if name in text)
+
+    def format(self, text: str, language: str) -> str:
+        items = _joined(self.items, language)
+        try:
+            return text.format(list=self.list, items=items, rest=self.rest)
+        except (KeyError, IndexError, ValueError):
+            return ""
+
+
+def _reading(key: str, entry: dict, words: list[str], names: dict[str, str]) -> _Reading:
+    """`words` read against the entry at `key`: what follows it, by what it takes."""
+    after = words[len(key.split()):]
+    args = _until_options(after)
+    takes = str(entry.get("takes", ""))
+    rest = " ".join(args)
+    if not takes:  # options only, but its status line may still read what follows
+        return _Reading(key, entry, fits=not args, rest=names.get(rest, rest))
+    if takes == "items":
+        return _Reading(key, entry, True, items=tuple(args), rest=rest)
+    if takes == "rest":
+        return _Reading(key, entry, True, rest=names.get(rest, rest))
+    left_out = entry.get("list_left_out_with")
+    named = _list_of(args[0], names) if args else ""
+    if takes == "list":
+        return _Reading(key, entry, True, list=named or rest, rest=names.get(rest, rest))
+    if not args or (left_out and left_out in after) or (len(args) == 1 and not named):
+        return _Reading(key, entry, True, items=tuple(args), rest=rest)
+    return _Reading(key, entry, True, list=named or args[0], items=tuple(args[1:]), rest=rest)
+
+
+def _list_of(word: str, names: dict[str, str]) -> str:
+    """The family's title for a list named by its slug or its title; "" when unknown."""
+    if word in names:
+        return names[word]
+    return next((title for title in names.values() if title.lower() == word.lower()), "")
+
+
+def _until_options(words: list[str]) -> list[str]:
+    """The words before the first option: an option's value is no part of the line."""
+    for i, word in enumerate(words):
+        if word.startswith("-"):
+            return words[:i]
+    return words
+
+
+def _joined(items: tuple[str, ...], language: str) -> str:
+    if len(items) <= 1:
+        return "".join(items)
+    return f"{', '.join(items[:-1])} {LANGUAGES.format('and', language)} {items[-1]}"
+
+
+def _in(table, language: str):
+    """A per-language value: the language's, else English; None when there is none."""
+    if not isinstance(table, dict):
+        return None
+    return table.get(language, table.get("en"))
+
+
+def _read(path: Path) -> dict[str, dict]:
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):  # a broken file costs its commands only
+        return {}
+
+
+def _capitalized(sentence: str) -> str:
+    """The sentence with a capital first letter, the rest as it was.
+
+    >>> _capitalized("milk is on the Groceries list.")
+    'Milk is on the Groceries list.'
+    """
+    return sentence[:1].upper() + sentence[1:]
+
+
+_ACTOR_OPTIONS = ("--as", "--by")
+
+
+def _without_own_actor(words: list[str], person: str) -> list[str]:
+    """The words without an actor option that names `person`.
+
+    The model often adds the person it answers (`--by marge` in Marge's
+    turn). That says what the runtime adds anyway, so the pair is dropped
+    and the line runs, instead of a refusal that costs a model call. An
+    actor option that names someone else, or no one, stays, and
+    `command_argv` refuses it.
+
+        _without_own_actor(["memory", "capture", "Zelt", "--by", "Marge"], "marge")
+        # ["memory", "capture", "Zelt"]
+    """
+    kept: list[str] = []
+    i = 0
+    while i < len(words):
+        option, _, value = words[i].partition("=")
+        if option in _ACTOR_OPTIONS:
+            given = value if value else (words[i + 1] if i + 1 < len(words) else "")
+            if given.lower() == person.lower():
+                i += 1 if value else 2
+                continue
+        kept.append(words[i])
+        i += 1
+    return kept

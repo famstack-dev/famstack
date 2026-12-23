@@ -1,0 +1,277 @@
+# What Stacky says before its answer in voice mode, in English.
+#
+# One [[phrase]] per entry: `id` (unique in this file), `language`, `text`,
+# and the tags the selector chooses by (`familiar/presence/fillers.py`):
+#   kind   lookup, action, open, thanks; `any` for the opener
+#   wait   `any`, or `long` for a turn whose uncached prompt is long
+#   topic  list, calendar, document, or "" for none; a list phrase
+#          names the list as the person did, `{name}`
+# The selector takes the phrases of a kind in turn, never one twice in a
+# row while another fits, so four or five per kind keep it varied.
+# No "still working" phrases and no slow tails;
+# "Gute Frage." dropped as patronizing.
+
+# ── What the rules read in a message (`familiar/presence/fillers.py`) ──────────────
+# Regular expressions, case ignored; every language's are matched at once.
+[words]
+thanks = ['thanks?(?: a lot| so much| you(?: so much| very much)?)?', 'thx', 'cheers', 'ty']
+# Words that may stand next to a thank-you without asking for more.
+polite = ['great', 'perfect', 'awesome', 'nice', 'ok(?:ay)?', 'stacky']
+social = ['^\W*(?:hello|hi|hey|good (?:morning|evening|night)|bye)\b', 'how are you', "how'?s it going",
+          "what'?s up", '\bdo you (?:like|love|enjoy)\b', '\bwho are you\b']
+action = ['^\W*(?:please\s+)?(?:add|put|remind|delete|remove|tick|schedule|create|set|write|send|note|book|cancel|move)\w*\b',
+          '\b(?:can|could|would|will) you (?:please )?(?:add|put|remind|delete|remove|tick|schedule|create|set|write|send|note|book|cancel|move)\w*\b',
+          '\bplease (?:add|put|remind|delete|remove|tick|schedule|create|set|write|send|note|book|cancel|move)\w*\b',
+          # A reminder request wherever it stands ("Stacky, remind me ..."); not "that reminds me of ...".
+          '\bremind (?:me|us|him|her|them|\w+ (?:in|at|on|to|about|tomorrow|tonight))\b']
+open = ['^\W*(?:why|explain)\b', 'what do you think', 'what would you', 'should (?:i|we)', 'suggest', 'recommend',
+        '\bideas?\b', 'tell me (?:a|about)', 'how (?:do|can|should) (?:i|we)']
+lookup = ['^\W*(?:and|show|what|when|where|who|which|how many|is there|do we)\b']
+calendar = ['\b(?:calendar|schedule|appointments?)\b']
+document = ['\b(?:documents?|letter|invoice|contract|insurance|policy)\b']
+# A list named by its words in a message: "the groceries list" gives "groceries list".
+list = ['\b(?:the |our |my |a |this |that )?((?:\w+ )?list)\b']
+
+# ── How the runtime puts names into sentences ─────────────────────────────
+[format]
+list = "{name} list"             # a list the family named: "groceries list"
+list_word = "{word}"             # a list named by its words: "groceries list"
+and = "and"                      # "milk and eggs"
+or = "or"                       # "oat milk or soy milk"
+
+# ── What the runtime says itself ──────────────────────────────────────────
+[text]
+cap = "I could not finish that in time. Ask me again, maybe in smaller steps."
+# The question when the stack says several items fit a name (`familiar/toolbox/changes.py`).
+ambiguous = "Which one do you mean by {name}: {choices}?"
+# What `!forget` says: the room's conversation is set aside (`familiar/answering/direct_commands.py`).
+forgot = "I have forgotten what was said in this room. We start afresh."
+# A reminder, as the house hears it when it is due (`familiar/household/reminders.py`).
+reminder = "Reminder: {text}"                      # for the person who set it
+reminder_for = "Reminder for {person}: {text}"     # for someone else
+
+# ── The phrases said before an answer ─────────────────────────────────────
+
+[[phrase]]
+id = "opener"
+language = "en"
+text = "One moment."
+kind = "any"
+wait = "long"
+topic = ""
+
+[[phrase]]
+id = "lookup-check"
+language = "en"
+text = "Let me check."
+kind = "lookup"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "lookup-look"
+language = "en"
+text = "One moment, I'll look."
+kind = "lookup"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "lookup-see"
+language = "en"
+text = "Let me see."
+kind = "lookup"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "lookup-look-up"
+language = "en"
+text = "Let me look that up."
+kind = "lookup"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "lookup-checking"
+language = "en"
+text = "Checking."
+kind = "lookup"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "list-check"
+language = "en"
+text = "I'll check the {name}."
+kind = "lookup"
+wait = "any"
+topic = "list"
+
+[[phrase]]
+id = "list-look"
+language = "en"
+text = "Let me look at the {name}."
+kind = "lookup"
+wait = "any"
+topic = "list"
+
+[[phrase]]
+id = "list-moment"
+language = "en"
+text = "One moment, checking the {name}."
+kind = "lookup"
+wait = "any"
+topic = "list"
+
+[[phrase]]
+id = "calendar-check"
+language = "en"
+text = "I'll check the calendar."
+kind = "lookup"
+wait = "any"
+topic = "calendar"
+
+[[phrase]]
+id = "calendar-look"
+language = "en"
+text = "Let me look at the calendar."
+kind = "lookup"
+wait = "any"
+topic = "calendar"
+
+[[phrase]]
+id = "calendar-moment"
+language = "en"
+text = "One moment, checking the calendar."
+kind = "lookup"
+wait = "any"
+topic = "calendar"
+
+[[phrase]]
+id = "document-find"
+language = "en"
+text = "I'll find that document."
+kind = "lookup"
+wait = "any"
+topic = "document"
+
+[[phrase]]
+id = "document-look"
+language = "en"
+text = "Let me look through the documents."
+kind = "lookup"
+wait = "any"
+topic = "document"
+
+[[phrase]]
+id = "document-moment"
+language = "en"
+text = "One moment, finding the document."
+kind = "lookup"
+wait = "any"
+topic = "document"
+
+[[phrase]]
+id = "action-will-do"
+language = "en"
+text = "Will do."
+kind = "action"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "action-on-it"
+language = "en"
+text = "Sure, on it."
+kind = "action"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "action-doing"
+language = "en"
+text = "Okay, doing that."
+kind = "action"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "action-got-it"
+language = "en"
+text = "Got it."
+kind = "action"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "action-on-it-short"
+language = "en"
+text = "On it."
+kind = "action"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "open-think"
+language = "en"
+text = "Hmm, let me think."
+kind = "open"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "open-think-about"
+language = "en"
+text = "Let me think about that."
+kind = "open"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "open-second"
+language = "en"
+text = "Hmm, give me a second."
+kind = "open"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "open-moment-think"
+language = "en"
+text = "One moment, I need to think."
+kind = "open"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "thanks-welcome"
+language = "en"
+text = "You're welcome."
+kind = "thanks"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "thanks-no-problem"
+language = "en"
+text = "No problem."
+kind = "thanks"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "thanks-sure"
+language = "en"
+text = "Sure."
+kind = "thanks"
+wait = "any"
+topic = ""
+
+[[phrase]]
+id = "thanks-anytime"
+language = "en"
+text = "Anytime."
+kind = "thanks"
+wait = "any"
+topic = ""

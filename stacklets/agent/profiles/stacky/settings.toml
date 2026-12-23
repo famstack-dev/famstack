@@ -1,0 +1,19 @@
+# Stacky's settings, read by `bot/agent.py` when it answers as famstack's
+# agent account. A setting in the declaring bot.toml's `[settings]` wins.
+
+# Plugins (`familiar/kernel/plugins.py`): "status-line" tells the room
+# what the agent is doing while tools run; "personality" adds the persona
+# in `personality.md`; "aloud" speaks the answer on the Mac, when asked
+# to.
+#
+# Voice mode is no plugin: it is a room mode, set in a room with
+# `!config voice on` (a voice room: every message is for the agent, every
+# answer is spoken on the Mac; `familiar/presence/voice_mode.py`). "voice"
+# listed here is ignored, with a warning in the log.
+plugins = ["status-line", "personality", "aloud"]
+# A reminder is also said in the house when it is due, in the language it
+# was set in (`familiar/household/reminders.py`): reminders are usually
+# important. A bot without a speaker never says one.
+speak_reminders = true
+# "!<command>" runs a `stack` command directly, no model; a bare "!" lists them.
+direct_commands = true

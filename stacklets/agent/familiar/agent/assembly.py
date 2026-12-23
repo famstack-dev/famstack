@@ -1,0 +1,85 @@
+"""The composition root: `build_agent` makes the parts and gives them to the Agent.
+
+All of familiar's wiring starts in this one function. A channel (the
+Matrix bot) reads its own settings and implements the ports. `build_agent`
+makes every part from them and returns an `Agent` ready to `start`. A test
+builds an Agent the same way, with fake ports and a scripted model.
+
+    settings = Settings(records=Path("/data/familiar/stacky"), profile=Path("profiles/stacky"),
+                        name="Stacky", language="en", plugins=("personality", "aloud"),
+                        commands=(("stack memory list show|add ...", "Show and change the lists"),))
+    agent = build_agent(settings, Ports(model=model, commands=StackAPI(token=token), context=cards,
+                                        channel=matrix, speaker=speaker),
+                        plugins=[status_notice], local_commands={"voice": voice_command})
+    await agent.start()
+
+What it makes, from the settings and the ports, and where:
+
+| Part | Made from | Made in |
+|---|---|---|
+| activation | the triggers (direct chat, a voice room, the bot's name, "!", its threads, replies) with the `Channel` and the conversations | here |
+| conversations | `Settings.records / "conversations"` | here |
+| tools | the command lines, the bot's own commands, the skills, `remind` | `familiar.agent.capabilities` |
+| plugins | `Settings.plugins` (personality, aloud with the `Speaker`) and voice mode with the `Speaker`, then the bot's own (`plugins=`) | `familiar.agent.capabilities` |
+| prompt cache | the `Model` and the budgets, the rules (the profile's, its skills, the command docs, the plugins' sections) and the `ContextSource` | `familiar.agent.shared_prompt` |
+| turns | the `ContextSource` (a message's context, the list titles), `Settings.timezone`, `Ports.detect_language` | `familiar.agent.turn_answering` |
+| answerers | courtesy (for voice rooms), direct commands, the model turn | `familiar.agent.turn_answering` |
+| records | `Settings.records`: the turn records, the prefill log | here |
+
+A composition root keeps the wiring in one place. There a reader sees
+which parts exist and how they connect. Each part is made by the module
+the table names, and nothing else knows how it is made.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from ..kernel import Plugin, Plugins, Ports
+from ..sessions import Conversations, Records
+from .activation import Activation, Command
+from .agent import Agent
+from .capabilities import LocalCommands, capabilities_for, plugins_for
+from .settings import Settings
+from .shared_prompt import prompt_cache_for
+from .turn_answering import answerers_for, turns_for
+
+__all__ = ["build_agent"]
+
+
+def build_agent(settings: Settings, ports: Ports, *, plugins: Sequence[Plugin] = (),
+                local_commands: LocalCommands | None = None) -> Agent:
+    """An Agent with every part made from `settings` and `ports`, not started yet.
+
+    `plugins` are the bot's own plugins, heard after the ones `settings`
+    names (the Matrix bot's status-line notice). `local_commands` are
+    commands the channel answers itself, offered to the model next to the
+    command line's (the Matrix bot's `voice "<text>"`): name -> (usage,
+    help, handler). Makes no request and writes nothing but the records
+    folder. `start` calibrates and warms.
+
+        agent = build_agent(Settings(records=tmp, profile=Path("profiles/stacky"), name="Max"),
+                            fake_ports)
+        await agent.answer(Message(room="!dm:simpson", sender="@marge:simpson", text="hi",
+                                   audience=("marge",)))
+    """
+    records, conversations = Records(settings.records), Conversations(
+        settings.records / "conversations")
+    turns = turns_for(settings, ports)
+    def titles() -> dict[str, str]:
+        return turns.list_titles
+    offer = capabilities_for(settings, ports, local_commands or {})
+    plugin_set = Plugins([*plugins_for(settings, ports, offer, titles=titles), *plugins])
+    cache = prompt_cache_for(settings, ports, offer, plugin_set, conversations)
+    return Agent(activation=_activation(settings, ports, conversations),
+                 conversations=conversations, cache=cache, turns=turns,
+                 answerers=answerers_for(settings, ports, offer, plugin_set, turns),
+                 channel=ports.channel, records=records)
+
+
+def _activation(settings: Settings, ports: Ports, conversations: Conversations) -> Activation:
+    """Build message activation triggers, dropping "!" when direct commands are off."""
+    activation = Activation.default(ports.channel, conversations)
+    if not settings.direct_commands:  # a "!" message is then no command
+        activation.triggers = [t for t in activation.triggers if not isinstance(t, Command)]
+    return activation
