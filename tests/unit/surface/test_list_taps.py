@@ -126,3 +126,19 @@ def test_an_item_that_is_open_already_is_not_added_twice(tools, memory):
     assert r.status_code == 409
     assert r.json()["detail"] == "Cheese is already on Groceries."
     assert memory.page(GROCERIES) == before
+
+
+def test_a_tap_ticks_the_item_on_the_familys_day(tools, memory, monkeypatch):
+    """Marge ticks Cheese shortly after midnight. The family's day has
+    begun, while UTC is still on the day before.
+
+    The item carries the family's day, as a tick in the chat or on the
+    command line does, so it stays on the list's page as ticked today.
+    """
+    monkeypatch.setenv("STACK_TODAY", "2030-01-02")
+
+    r = taps(memory, phone(tools, "marge"), "list-groceries", {"op": "tick", "index": 1, "text": "Cheese"})
+
+    assert r.status_code == 200, r.text
+    cheese = next(line for line in memory.page(GROCERIES).splitlines() if "Cheese" in line)
+    assert "2030-01-02" in cheese

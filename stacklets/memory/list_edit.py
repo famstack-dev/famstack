@@ -27,9 +27,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from stack import clock
 from stack.cards.list_edit import KIND, change_subject
 from stack.cards.list_pick import NotOneItem, already, section_of
-from stack.cards.sources import now
 from stack.frontmatter import parse
 from stack.lists import FamilyList, Item, insert_item, read_list, rename_item, set_done
 
@@ -73,7 +73,10 @@ def change_items(store: CardStore, card_id: str, actor: str, body: dict,
             raise ItemsRefused(f"no card {card_id!r}", status=404)
         if parse(card.text).get("type") != "list":
             raise ItemsRefused("This card cannot be edited yet.", status=409)
-        plan = items_plan(card.text, card.path, body, today=now()[:10], same_version=card.version == version)
+        # The family's day, as a tick in the chat or on the command line
+        # writes it: a tick after midnight belongs to the new day.
+        plan = items_plan(card.text, card.path, body, today=clock.today().isoformat(),
+                          same_version=card.version == version)
         if not plan.changed:
             return card.path, card.text, card.version, False
         title, said = change_subject(actor, card.path, plan.said)
