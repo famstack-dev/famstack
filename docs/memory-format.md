@@ -325,7 +325,7 @@ Its sidecar, `2026-03-15-3f9a0c1b2d.json`:
   said (`said`) and the id of the reply (`source`).
 
 The sidecar's `changes` list holds every change a person made to the card,
-by the page or in chat (ADR-026). The compile rebuilds the card from its
+by the page or in chat (ADR-027). The compile rebuilds the card from its
 messages. Then it applies the changes in order. The latest change of a
 field wins. A change of the date moves the card to its new day. A card
 holds no digest line.

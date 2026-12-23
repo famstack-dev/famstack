@@ -33,7 +33,7 @@ through the card store (`memory.cards`), which pushes it to Forgejo:
     description: Rides a skateboard.
 
 The body names each changed field with its new value. A card with a
-sidecar also gets the change in its record (ADR-026). The record is in
+sidecar also gets the change in its record (ADR-027). The record is in
 the same commit. A rebuild of the card therefore applies the change again. A
 change that changes nothing makes no commit. The body's `via` says whether
 a page or a command sends it (`page`, else `command`).
@@ -240,7 +240,7 @@ class CardEditor:
 
         None when the card has no record and its kind keeps none. A patch
         that changes nothing has neither puts nor problems. The patch is
-        one change of the record (ADR-026), so the card and its record are
+        one change of the record (ADR-027), so the card and its record are
         committed together. Only the fields it changes are checked, because
         an older card may hold a value the schema refuses now."""
         path, text, version = found
@@ -330,7 +330,7 @@ def edit_title(before: Mapping[str, object], after: Mapping[str, object]) -> str
 
 def edit_body(before: Mapping[str, object], after: Mapping[str, object]) -> str:
     """Each changed field with its new value, one per line. No trailer: the
-    change is in the card's record (ADR-026)."""
+    change is in the card's record (ADR-027)."""
     return _changed(fields_patch(before, after))
 
 

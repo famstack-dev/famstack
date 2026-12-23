@@ -31,7 +31,7 @@
       "$ref": "#/$defs/made"
     },
     "changes": {
-      "description": "People's changes to the card, in order. A rebuild applies them after the model (ADR-026). Left out when there are none.",
+      "description": "People's changes to the card, in order. A rebuild applies them after the model (ADR-027). Left out when there are none.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/change"
@@ -206,7 +206,7 @@
           "type": "string"
         },
         "conversation_template": {
-          "description": "The same hash for the correction's prompts (ADR-025), when the card was rebuilt with corrections or edits.",
+          "description": "The same hash for the correction's prompts (ADR-026), when the card was rebuilt with corrections or edits.",
           "type": "string"
         },
         "requested_by": {

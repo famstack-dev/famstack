@@ -3,10 +3,10 @@
 ## Status
 Accepted, 2026-10-22. ADR-018 replaces §3, §5 and §6. A correction is a
 source of the card, and a person's edit is read from the card's history.
-A rebuild applies both as a correction (ADR-018 §7, ADR-025). There
+A rebuild applies both as a correction (ADR-018 §7, ADR-026). There
 are no trailers and no merge. §1, §2 and §4 stand.
 
-ADR-026 replaces §5 and §6 again: a person's change is kept in the card's record, and every
+ADR-027 replaces §5 and §6 again: a person's change is kept in the card's record, and every
 rebuild replays it.
 
 ## Context
@@ -24,7 +24,7 @@ Today each record type treats those changes differently:
 - **Notes and bookmarks** keep the replies of their thread in the entry, under
   the replier's name, and a reprocess folds them back in.
 - **Diary cards** keep a correction in their record, and the compile applies
-  it each time it writes the card again (ADR-026). The correction's words are
+  it each time it writes the card again (ADR-027). The correction's words are
   kept by the vault commit.
 - **Documents and emails** are rewritten whole by a reprocess. A hand edit is
   lost without a trace.
@@ -90,7 +90,7 @@ is no second store.**
    commits from the card's history and applies them through the card
    conversation (text) and as operations (fields); nothing is merged.
 
-   *Replaced by ADR-026:* a person's field change is a change in the
+   *Replaced by ADR-027:* a person's field change is a change in the
    card's record, not a commit read from the history.
 6. **Diary cards stop being frozen.** A corrected card is regenerated like any
    other record, with its corrections applied again. The digest no longer
@@ -100,7 +100,7 @@ is no second store.**
    its cards move to sources (ADR-018, Order step 3); until then a
    corrected diary card is the one exception (ADR-017 §9).
 
-   *Replaced by ADR-026:* the exception is removed. A diary card's
+   *Replaced by ADR-027:* the exception is removed. A diary card's
    corrections are changes in its record, and every rebuild replays them.
 
 Rejected:

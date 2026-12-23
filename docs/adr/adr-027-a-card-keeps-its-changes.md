@@ -1,4 +1,4 @@
-# ADR-026: A Card Keeps Its Changes
+# ADR-027: A Card Keeps Its Changes
 
 ## Status
 Accepted. It replaces three rules. ADR-018 §7 read a person's field edits

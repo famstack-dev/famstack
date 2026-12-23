@@ -75,10 +75,10 @@ famstack/
 A record is rebuilt from its sources: the quotes under `## Sources` and the JSON sidecar beside the card, which hold what was sent, its text form, and every correction since, from any channel. A card nobody corrected or edited is interpreted from them alone, never from its own text. Matrix is a channel: a filing reads a message once, while it can be decrypted. See [adr-018](../adr/adr-018-a-cards-sources.md).
 
 - **A card is never rewritten on its own.** Only a change to its sources or a request (`stack memory reprocess`, `stack memory diary --rebuild`) rebuilds it. A new prompt, model, topic or person rewrites nothing.
-- **A card's corrections are kept in its record** (ADR-026): a change from the page, the command or a reply is in the sidecar. A rebuild applies them in order after the model. A text a person edited by hand is the text that the correction starts from (ADR-018 §7, ADR-025). A field edited by hand in an editor is not kept, except for the notes and diary entries the migrations recorded.
+- **A card's corrections are kept in its record** (ADR-027): a change from the page, the command or a reply is in the sidecar. A rebuild applies them in order after the model. A text a person edited by hand is the text that the correction starts from (ADR-018 §7, ADR-026). A field edited by hand in an editor is not kept, except for the notes and diary entries the migrations recorded.
 - **The author says whose change it is.** A bot commits with the person as author and its own account as committer (ADR-015), with a subject built by `stack.cards.commits.commit_subject` from the closed table in ADR-018 §6; whether a commit is a person's change is decided in one place (`stack.cards.commits.is_machine`).
 
-The diary follows the same rule. A rebuild writes a diary entry from its messages and then replays its record (ADR-026). The format itself is described in [memory-format.md](../memory-format.md).
+The diary follows the same rule. A rebuild writes a diary entry from its messages and then replays its record (ADR-027). The format itself is described in [memory-format.md](../memory-format.md).
 
 ## The memory has one writer
 
@@ -580,5 +580,5 @@ Read the relevant ADR before touching the pillar it describes.
 | [adr-022](../adr/adr-022-extensions-are-copied-from-a-repo.md) | Extensions are copied from a repo: the catalog, `.source.toml`, the warning for code from elsewhere |
 | [adr-024](../adr/adr-024-snapshots-and-their-manifest.md) | Snapshots and their manifest: the `.snapshots/` layout and `MANIFEST.json` as a contract between releases |
 | [adr-025](../adr/adr-025-the-agent-is-an-engine-behind-ports.md) | The agent is an engine behind ports: the engine imports no famstack code, the adapter fills its ports |
-| [adr-025](../adr/adr-025-corrections-name-their-fields.md) | Corrections name their fields: extract, apply, rewrite |
-| [adr-026](../adr/adr-026-a-card-keeps-its-changes.md) | A card keeps its changes: the record's `changes`, replayed at every rebuild |
+| [adr-026](../adr/adr-026-corrections-name-their-fields.md) | Corrections name their fields: extract, apply, rewrite |
+| [adr-027](../adr/adr-027-a-card-keeps-its-changes.md) | A card keeps its changes: the record's `changes`, replayed at every rebuild |

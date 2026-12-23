@@ -66,7 +66,7 @@ CARDS ARE THE RECORD
     model read out of the entry. The diary pages are compiled from the
     cards alone. A correction made on a card (in Forgejo or Obsidian)
     therefore shows on the pages. A card someone edited is written again
-    with its recorded changes applied (ADR-026).
+    with its recorded changes applied (ADR-027).
 
     The model never rewrites a card on its own. A compile writes a card
     for a new entry. It writes a card again only when its entry changed:

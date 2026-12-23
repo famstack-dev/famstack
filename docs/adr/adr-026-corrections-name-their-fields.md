@@ -1,4 +1,4 @@
-# ADR-025: Corrections Name Their Fields
+# ADR-026: Corrections Name Their Fields
 
 ## Status
 Proposed. Replaces the card conversation of ADR-018 §7. The field

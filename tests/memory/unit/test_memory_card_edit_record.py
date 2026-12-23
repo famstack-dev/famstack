@@ -1,6 +1,6 @@
 """A change to a note is written into its record, in the commit that changes the card.
 
-A rebuild of a note replays the changes its record holds (ADR-026).
+A rebuild of a note replays the changes its record holds (ADR-027).
 A change that no record holds is lost the next time the note is filed
 again. The card write endpoint therefore writes the card and its record
 together.

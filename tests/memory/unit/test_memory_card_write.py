@@ -319,7 +319,7 @@ def test_the_write_token_reaches_the_curator_core_and_no_other_stacklet():
     it, reads; and in core's `.env`, for the memory's code in the bot runner
     (the diary, the archivist's filings), which writes through the curator.
     Core's compose file passes it to the tools server, whose card door
-    writes a page's change through the curator (ADR-026). No other
+    writes a page's change through the curator (ADR-027). No other
     stacklet's containers, the agent's among them, carry it."""
     holders = [p.relative_to(_REPO).as_posix() for p in (_REPO / "stacklets").rglob("*")
                if p.suffix in (".yml", ".toml") and "CARDS_WRITE_TOKEN" in p.read_text()]

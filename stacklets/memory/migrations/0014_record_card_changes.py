@@ -1,6 +1,6 @@
 """Move the changes people made to notes and diary cards into their records.
 
-ADR-026. A note's hand edits lived only in its git history, and a diary
+ADR-027. A note's hand edits lived only in its git history, and a diary
 card a person changed was frozen by its `digest:` line. A card's record now
 holds its changes, and a rebuild applies them after the model.
 

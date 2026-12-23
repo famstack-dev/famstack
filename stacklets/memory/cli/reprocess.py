@@ -32,7 +32,7 @@ PREVIEW, THEN APPLY
 
 A PERSON'S EDITS ARE KEPT
     A note somebody edited by hand is corrected again (ADR-018 §7,
-    ADR-025): the clean version it had before the first correction or
+    ADR-026): the clean version it had before the first correction or
     edit, then each of them in time order, read from the sources and from
     the card's history as the curator reads it (`stack.cards.history`). A note with
     corrections alone is rewritten from its words by the correction prompt. A person's edit of the fields (a tag added, a title

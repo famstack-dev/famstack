@@ -1,4 +1,4 @@
-"""A diary card keeps the changes people made to it when the compile rebuilds it (ADR-026).
+"""A diary card keeps the changes people made to it when the compile rebuilds it (ADR-027).
 
 A card's record holds its changes. The compile rebuilds a card from its
 messages. Then it applies those changes in order. A person's title or a

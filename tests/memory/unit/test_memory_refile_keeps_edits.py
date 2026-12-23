@@ -254,7 +254,7 @@ def test_a_correction_then_marges_edit_of_another_point_keep_both(
     Why: a refile reads the note from its sources, and a person's edit is
     no source. Shown as the card's text, it is kept;
     rebuilt from the sources alone, it was lost. Homer's reply is recorded
-    as read, so no later refile sends it to the model again (ADR-026). The
+    as read, so no later refile sends it to the model again (ADR-027). The
     note is refiled, not refused because somebody changed it by hand."""
     note = _filed(archivist, tags=["camping"])
     model.answers({"clean": AT_5})

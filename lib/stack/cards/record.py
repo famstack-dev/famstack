@@ -2,7 +2,7 @@
 
 A card is a projection of its record, the sidecar `<stem>.json` beside it
 (ADR-018). The record holds the sources of the card and the changes people
-made (ADR-026). A change is one person's correction at one time.
+made (ADR-027). A change is one person's correction at one time.
 It names who, when and how (`page`, `chat`, `command`, `migration`).
 A chat correction also holds the words said.
 The field operations name values, never positions.

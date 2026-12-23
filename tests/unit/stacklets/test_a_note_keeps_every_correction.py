@@ -1,7 +1,7 @@
 """A note keeps every correction made to it when it is filed again.
 
 The correction can come from any surface. A correction of a note is
-written into its record (ADR-026). A rebuild replays the record after the
+written into its record (ADR-027). A rebuild replays the record after the
 model. A later correction by someone else therefore does not bring back
 what an earlier one removed.
 

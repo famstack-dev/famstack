@@ -27,8 +27,8 @@ correction by `by`, is appended as a `note` source
 The first is the clean version before the first correction or edit. The
 second is each edit a person made to it.
 
-A note a person edited is corrected from that clean version (ADR-025).
-The field changes come from the sidecar's record (ADR-026), not from the
+A note a person edited is corrected from that clean version (ADR-026).
+The field changes come from the sidecar's record (ADR-027), not from the
 history. They are applied again after the model. `left_out` names the
 ones that no longer fit. Without `prior` the history is not read here,
 because the bot runner leaves that to the host.

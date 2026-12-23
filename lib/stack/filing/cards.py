@@ -127,7 +127,7 @@ def capture_entry(
 
     A note's entry carries its sidecar too. The sidecar holds ``sources``,
     ``made`` and the record's ``changes``. The changes are replayed on its
-    card in order (ADR-026). A change that no longer fits is left out and
+    card in order (ADR-027). A change that no longer fits is left out and
     named in `CaptureEntry.left_out`.
 
     ``submitter`` is who filed it, as the curator names them. The card

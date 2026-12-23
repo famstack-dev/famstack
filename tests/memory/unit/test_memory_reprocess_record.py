@@ -1,6 +1,6 @@
 """`stack memory reprocess` replays the changes a note's record holds after the model.
 
-The record of a note (ADR-026) holds what people changed. A refile writes
+The record of a note (ADR-027) holds what people changed. A refile writes
 the card again from its sources. The changes apply after the model.
 Its answer therefore never writes over them. A change that no longer fits
 is left out, and the report names it.

@@ -17,7 +17,7 @@ a later change removed. `op_problem` says why one does not fit.
     # [FieldOp('marge', '…', 'add', 'tags', 'tent'), FieldOp('marge', '…', 'remove', 'tags', 'camping')]
 
 The one place that replays a card's recorded changes at a rebuild is
-`stack.cards.record.apply` (ADR-026). It calls `apply_to_fields`.
+`stack.cards.record.apply` (ADR-027). It calls `apply_to_fields`.
 
 The check reads the card schemas with the standard library, because the
 host CLI has no JSON Schema library. It checks that the type has the field,

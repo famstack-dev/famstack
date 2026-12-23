@@ -5,7 +5,7 @@
                    #  "family/diary/entries/2026/10/2026-10-01-ab12.md: kept as 1 change by marge"]
     found.left     # a card whose history or record cannot be read, for the admin
 
-A card's record now holds its changes (ADR-026). Before, two other places
+A card's record now holds its changes (ADR-027). Before, two other places
 held them, one for each kind:
 
 | Kind | Where the changes were | What the pass appends to the record |

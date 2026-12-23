@@ -237,7 +237,7 @@ A card's `kind` is one of its type's kinds (ADR-017 §6, `stack.cards.CARD_KINDS
 The renderer shows an archive's lines without a checkbox.
 
 A diary card holds no digest line. The compile rebuilds it from its messages and applies the changes of its record
-(ADR-026). `memory/0014` gave each card that a person changed one change with its fields, and took the `digest` line
+(ADR-027). `memory/0014` gave each card that a person changed one change with its fields, and took the `digest` line
 off every diary card. The older migrations still read the digest, because they run before 0014.
 
 ### What is a note's sidecar?
@@ -526,7 +526,7 @@ A change that changes nothing makes no commit. An `index` outside the list answe
 
 `stack memory list` names an item by its words instead (`stack.cards.list_pick`).
 
-The endpoint turns the patch into one change of the card's record (ADR-026). It writes the card and the sidecar in one commit.
+The endpoint turns the patch into one change of the card's record (ADR-027). It writes the card and the sidecar in one commit.
 
 ### What does a change need?
 

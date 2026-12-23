@@ -196,7 +196,7 @@ def hand_field_ops(versions: Sequence[Version], *, read_sources: SourcesReader) 
     """The field edits people made by hand in `versions`, oldest first, as operations.
 
     A rebuild does not read them: a change of the card's record holds
-    each edit (ADR-026). The migration that records the hand edits of a
+    each edit (ADR-027). The migration that records the hand edits of a
     card made before the record held them reads them here once.
     """
     ops: list[FieldOp] = []
