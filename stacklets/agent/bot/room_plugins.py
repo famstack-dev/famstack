@@ -1,0 +1,121 @@
+"""Matrix room plugins: typing indicator and editable status notices.
+
+`TypingPlugin` keeps Matrix typing notifications active while a turn runs,
+including greetings that run outside the framework's message handler.
+`StatusLineNotice` shows a single editable `m.notice` while slow tool rounds
+execute.
+
+    plugins = [TypingPlugin(bot),
+               StatusLineNotice.for_stacklets(bot, [stacklets, extensions], own_status, vault)]
+    plugins = own_plugins(bot, ["status-line"], paths)     # the same, from the bot's places
+
+This module exists because Matrix typing indicators and notice edits depend
+on Matrix event payloads rather than the core agent loop.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from typing_extensions import override
+
+from ..familiar import CommandTable, Lists, Plugin, StatusLine, StatusLines
+
+from .layout import BotPaths
+from .matrix_channel import record_sent
+
+__all__ = ["RoomNotice", "StatusLineNotice", "TypingPlugin", "own_plugins"]
+
+
+def own_plugins(bot, names: list[str], paths: BotPaths) -> list[Plugin]:
+    """Return the Matrix-side plugins: typing indicator and optional status line."""
+    plugins: list[Plugin] = [TypingPlugin(bot)]
+    if "status-line" in names:
+        plugins.append(StatusLineNotice.for_stacklets(
+            bot, [paths.stacklets, paths.extensions], paths.familiar_root / "status", paths.vault))
+    return plugins
+
+
+class TypingPlugin(Plugin):
+    """Turn the room typing indicator on when a turn starts and off when it ends.
+
+        plugin = TypingPlugin(bot)
+        await plugin.agent_start(turn)
+    """
+
+    name = "typing"
+
+    def __init__(self, bot):
+        self.bot = bot
+
+    @override
+    async def agent_start(self, turn) -> None:
+        await self.bot._set_typing(turn.room, on=True)
+
+    @override
+    async def agent_end(self, result, turn) -> None:
+        await self.bot._set_typing(turn.room, on=False)
+
+
+class StatusLineNotice(Plugin):
+    """Post and update one Matrix notice while a slow turn runs commands.
+
+        notice = StatusLineNotice(bot, lines, vault)
+        await notice.tool_execution_start(reply, turn)
+    """
+
+    name = "status-line"
+
+    def __init__(self, bot, lines: StatusLines, vault: Path):
+        self.bot = bot
+        self.lines = lines
+        self.vault = vault
+        self._status: dict[int, StatusLine] = {}
+
+    @classmethod
+    def for_stacklets(cls, bot, roots: list[Path], own_status: Path,
+                      vault: Path) -> StatusLineNotice:
+        """Discover command status lines under `roots` and `own_status`."""
+        return cls(bot, StatusLines(CommandTable.discover(roots, own_status)), vault)
+
+    @override
+    async def tool_execution_start(self, reply, turn) -> None:
+        status = self._status.get(id(turn))
+        if status is None:
+            notice = RoomNotice(self.bot, turn.room, turn.thread)
+            status = self._status[id(turn)] = StatusLine(
+                notice.show, self.lines, turn.language, started=turn.started,
+                names=Lists.at(self.vault).titles)
+        await status.step(reply.tool_calls)
+
+    @override
+    async def agent_end(self, result, turn) -> None:
+        if status := self._status.pop(id(turn), None):
+            status.close()
+
+
+class RoomNotice:
+    """One Matrix notice posted once and edited in place on subsequent updates.
+
+        notice = RoomNotice(bot, "!kitchen:simpson", thread=None)
+        await notice.show("Looking at the Groceries list...")
+    """
+
+    def __init__(self, bot, room_id: str, thread: str | None):
+        self.bot, self.room_id, self.thread = bot, room_id, thread
+        self.event_id: str | None = None
+
+    async def show(self, line: str) -> None:
+        """Send `line` as a new notice or replace the previous notice in place."""
+        content: dict = {"msgtype": "m.notice", "body": line}
+        if self.event_id:
+            content = {"msgtype": "m.notice", "body": f"* {line}",
+                       "m.new_content": {"msgtype": "m.notice", "body": line},
+                       "m.relates_to": {"rel_type": "m.replace", "event_id": self.event_id}}
+        elif self.thread:
+            content["m.relates_to"] = {"rel_type": "m.thread", "event_id": self.thread}
+        resp = await self.bot.client.room_send(self.room_id, "m.room.message", content)
+        if self.event_id is None:
+            self.event_id = getattr(resp, "event_id", None)
+            record_sent(self.event_id)
+        await self.bot._set_typing(self.room_id, on=True)

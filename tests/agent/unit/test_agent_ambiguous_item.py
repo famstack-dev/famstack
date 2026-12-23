@@ -1,0 +1,111 @@
+"""A stack can refuse an item name because several items fit it. That ends the
+turn. The runtime asks the person which one and names the stack's choices. The
+model does not get to pick (`Changes.asking`). The person's next message is a normal
+turn that ticks the item they chose.
+
+Whole turns through the loop with a scripted model and stack, as in
+`test_agent_changes`: "Milk is done" on a list with Oat milk, Almond milk
+and Milk 2%.
+"""
+
+from __future__ import annotations
+
+from .test_agent_changes import Model, Stack, VOICE, _turn  # noqa: E402
+
+from stacklets.agent.familiar.sessions import Conversation  # noqa: E402
+
+# The stack's own refusal, as famstack pins it in
+# `tests/memory/unit/test_memory_list_cli.py`.
+LINE = "'Milk' matches several items: Oat milk; Almond milk; Milk 2%. Name the item more exactly."
+AMBIGUOUS = (f"✗  {LINE}", 1)
+QUESTION = "Which one do you mean by Milk: Oat milk, Almond milk or Milk 2%?"
+PICK = "$ memory list tick groceries 'Milk 2%'"
+SAID = "Milk 2% is ticked off."
+
+
+class _Milk(Stack):
+    """Refuses the bare name "Milk" only; every other name works."""
+
+    async def run(self, argv, *, audience=()):
+        self.lines.append(" ".join(argv))
+        return AMBIGUOUS if "Milk" in argv else ("ticked", 0)
+
+
+@VOICE
+class TestAnAmbiguousNameEndsTheTurnWithTheQuestion:
+    async def test_a_model_that_would_pick_never_gets_to(self, voice):
+        for verb in ["tick", "remove", "move"]:
+            line = f"memory list {verb} groceries Milk" + (" --to market" if verb == "move" else "")
+            stack = Stack(**{f"memory_list_{verb}": AMBIGUOUS})
+
+            outcome, said, _ = await _turn(Model(f"$ {line}", PICK, SAID), stack, voice=voice,
+                                           message="Stacky, milk is done")
+
+            assert stack.lines == [f"{line} --as marge"]
+            assert outcome.calls == 1 and outcome.text == QUESTION
+            assert said == ([QUESTION] if voice else [])
+
+    async def test_the_record_keeps_the_refusal_as_a_failed_change(self, voice):
+        outcome, _, _ = await _turn(Model("$ memory list tick groceries Milk", SAID),
+                                    Stack(memory_list_tick=AMBIGUOUS), voice=voice,
+                                    message="Stacky, milk is done")
+
+        assert [c["ok"] for c in outcome.changes] == [False]
+        assert outcome.changes[0]["sentence"] == QUESTION
+
+    async def test_the_question_is_asked_in_german_too(self, voice):
+        outcome, _, _ = await _turn(Model("$ memory list tick groceries Milk", SAID),
+                                    Stack(memory_list_tick=AMBIGUOUS), voice=voice, language="de",
+                                    message="Stacky, Milk ist erledigt")
+
+        assert outcome.text == ("Was genau meinst du mit Milk: "
+                                "Oat milk, Almond milk oder Milk 2%?")
+
+    async def test_a_change_that_worked_earlier_is_told_before_the_question(self, voice):
+        outcome, _, _ = await _turn(
+            Model("$ memory list tick groceries Bread\n$ memory list tick groceries Milk", SAID),
+            _Milk(), voice=voice, message="Stacky, bread and milk are done")
+
+        assert outcome.told and "Bread" in outcome.told[0]
+        assert outcome.text == f"{outcome.told[0]}\n\n{QUESTION}"
+
+    async def test_next_to_another_failure_the_question_is_still_asked(self, voice):
+        class _Mixed(Stack):
+            async def run(self, argv, *, audience=()):
+                self.lines.append(" ".join(argv))
+                return AMBIGUOUS if "Milk" in argv else ("✗ the store is down", 1)
+
+        outcome, _, _ = await _turn(
+            Model("$ memory list tick groceries Milk\n$ memory list tick groceries Coffee", SAID),
+            _Mixed(), voice=voice, message="Stacky, milk and coffee are done")
+
+        assert QUESTION in outcome.text and "Coffee" in outcome.text
+
+    async def test_a_read_that_fits_several_things_is_the_models_to_handle(self, voice):
+        outcome, _, _ = await _turn(
+            Model("$ memory find Milk", "There are three."), Stack(memory_find=AMBIGUOUS),
+            voice=voice, message="Stacky, find milk")
+
+        assert outcome.calls == 2 and outcome.text == "There are three."
+
+
+@VOICE
+class TestTheNextMessageAnswersTheQuestion:
+    async def test_the_chosen_item_is_ticked(self, voice):
+        stack, talk = _Milk(), Conversation(None)
+        await _turn(Model("$ memory list tick groceries Milk", SAID), stack, voice=voice,
+                    message="Stacky, milk is done", talk=talk)
+
+        outcome, _, _ = await _turn(Model(PICK, SAID), stack, voice=voice, message="the 2% one",
+                                    talk=talk)
+
+        assert stack.lines[-1] == "memory list tick groceries Milk 2% --as marge"
+        assert outcome.failed == [] and outcome.text == SAID
+
+    async def test_an_exact_name_ticks_at_once(self, voice):
+        stack = _Milk()
+
+        outcome, _, _ = await _turn(Model("$ memory list tick groceries 'Oat milk'", "Done."),
+                                    stack, voice=voice, message="Stacky, oat milk is done")
+
+        assert outcome.failed == [] and outcome.text == "Done."

@@ -1,0 +1,46 @@
+"""Commands the agent can run, their metadata table, skills and change reporting.
+
+The agent acts through `stack` command lines and typed tools. This package owns
+the command table and Agent Skills discovery. It also handles tool dispatch
+over a `CommandRunner` port and change reporting for failures and
+confirmations.
+
+    from familiar.toolbox import CommandTable, Reporter, Skills, Tools
+
+    table = CommandTable.discover(command_roots, status_dir)
+    tools = Tools(runner, commands=commands, skills=skills, table=table)
+    result = await tools.call("stack", {"command": "memory list show groceries"}, turn)
+
+This package exists because command parsing, tool execution, skills and change
+sentences share the command table. It depends only on `familiar.kernel`. Other
+packages import only the names listed in `__all__`.
+"""
+
+from __future__ import annotations
+
+from .changes import REASON_CHARS, Changes, Reporter
+from .commands import ANY, OWN_STATUS, Command, CommandTable, command_argv, command_line, words_of
+from .skills import Skill, Skills, read_skill
+from .tools import RESULT_CHARS, UNCONVERTED, Local, Result, Tools, TypedTool
+
+__all__ = [
+    "ANY",
+    "OWN_STATUS",
+    "REASON_CHARS",
+    "RESULT_CHARS",
+    "UNCONVERTED",
+    "Changes",
+    "Command",
+    "CommandTable",
+    "Local",
+    "Reporter",
+    "Result",
+    "Skill",
+    "Skills",
+    "Tools",
+    "TypedTool",
+    "command_argv",
+    "command_line",
+    "read_skill",
+    "words_of",
+]

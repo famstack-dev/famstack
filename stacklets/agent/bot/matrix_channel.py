@@ -1,0 +1,156 @@
+"""The Matrix `Channel` port: delivery, media fetching and event tracking.
+
+`MatrixChannel` implements `familiar.Channel` over a `MicroBot`. It posts
+answers with a speaker mark when spoken and quotes a voice message's
+transcript above its reply. It fetches photos and thread roots only after
+the agent decides to answer.
+
+    channel = MatrixChannel(bot)
+    with turn_sent_scope():
+        sent = await channel.deliver(message, result)
+
+This module exists because Matrix delivery, photo fallback notes and
+per-turn sent-event tracking belong to the chat transport rather than the
+bot's event handlers.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import replace
+
+from loguru import logger
+from voice_trigger import quoted
+
+from ..familiar import Message, ThreadRoot, TurnResult, as_data_url
+
+__all__ = [
+    "PHOTO_MISSING",
+    "PHOTO_UNREADABLE",
+    "PHOTO_UNSEEN",
+    "SPOKEN",
+    "MatrixChannel",
+    "record_sent",
+    "turn_sent_scope",
+]
+
+# Marks an answer in the chat that was also spoken in the house.
+SPOKEN = "🔊"
+# What the model reads in place of a photo it cannot have, in its own words.
+PHOTO_UNSEEN = "[A photo came with this message, and the model I run on cannot see images.]"
+PHOTO_MISSING = "[A photo came with this message, but it could not be downloaded.]"
+PHOTO_UNREADABLE = "[A photo came with this message, in a format I cannot open.]"
+
+# Event ids sent in the active turn (answers, status notices, voice messages).
+_SENT: ContextVar[list[str] | None] = ContextVar("agent_sent", default=None)
+
+
+@contextmanager
+def turn_sent_scope() -> Iterator[list[str]]:
+    """Collect Matrix event ids sent during a single turn.
+
+        with turn_sent_scope() as sent:
+            record_sent("$event-1")
+            assert sent == ["$event-1"]
+    """
+    sent: list[str] = []
+    token = _SENT.set(sent)
+    try:
+        yield sent
+    finally:
+        _SENT.reset(token)
+
+
+def record_sent(event_id: str | None) -> None:
+    """Append `event_id` to the active turn's sent list when one is open.
+
+        with turn_sent_scope() as sent:
+            record_sent("$answer")
+    """
+    if event_id and (sent := _SENT.get()) is not None:
+        sent.append(event_id)
+
+
+class MatrixChannel:
+    """The `Channel` port over Matrix: delivers results and resolves references.
+
+    A spoken message's answer has its transcript quoted above it so a word
+    whisper misheard stays visible next to the reply.
+
+        channel = MatrixChannel(bot)
+        sent = await channel.deliver(message, result)
+    """
+
+    def __init__(self, bot):
+        self.bot = bot
+        # A voice message's transcript as whisper wrote it, by event id, until delivered.
+        self.heard: dict[str, str] = {}
+        self._agents: dict[str, bool] = {}
+
+    async def deliver(self, message: Message, result: TurnResult) -> list[str]:
+        """Post `result` in the message's room or thread and return sent event ids."""
+        answer = _chat_text(result) or "…"
+        if message.spoken:
+            answer = quoted(self.heard.get(message.event_id, message.text), answer)
+        await self.bot._send(message.room, answer, thread_root_event_id=message.thread)
+        return list(_SENT.get() or [])
+
+    async def resolve(self, message: Message, *, new_thread: bool) -> Message:
+        """Fetch the message's photo and, for a new thread, its thread root."""
+        if message.photo:
+            message = await self._with_photo(message)
+        if new_thread:
+            root = await self._thread_root(message.room, message.thread)
+            message = replace(message, thread_root=root)
+        return message
+
+    async def sent_by_agent(self, room: str, event_id: str) -> bool:
+        """Return whether `event_id` in `room` was sent by the bot's own account."""
+        if event_id not in self._agents:
+            try:
+                resp = await self.bot.client.room_get_event(room, event_id)
+                sender = getattr(getattr(resp, "event", None), "sender", None)
+            except Exception as e:  # noqa: BLE001  (unknown reads as not the agent's)
+                logger.debug("[agent] event {} not read: {}", event_id, e)
+                return False
+            self._agents[event_id] = sender == self.bot.user_id
+        return self._agents[event_id]
+
+    async def _with_photo(self, message: Message) -> Message:
+        """Attach the photo as a data URL when the model sees images, else a note."""
+        photos: tuple[str, ...] = ()
+        if not await self.bot._vision.has_vision(model_override=self.bot.model.model):
+            note = PHOTO_UNSEEN
+        elif not (data := await self.bot._download_media(message.photo)):
+            note = PHOTO_MISSING
+        else:
+            try:
+                photos, note = (as_data_url(data),), ""
+            except Exception as e:  # noqa: BLE001  (a format the library cannot open: HEIC)
+                logger.warning("[agent] photo {} not read: {}", message.event_id, e)
+                note = PHOTO_UNREADABLE
+        return replace(message, text=" ".join(w for w in (message.text, note) if w),
+                       photos=photos)
+
+    async def _thread_root(self, room: str, root: str) -> ThreadRoot | None:
+        """Read the root message a thread hangs off; return None when unreadable or empty."""
+        try:
+            event = getattr(await self.bot.client.room_get_event(room, root), "event", None)
+        except Exception as e:  # noqa: BLE001  (the thread is answered without its root)
+            logger.debug("[agent] thread root {} not read: {}", root, e)
+            return None
+        body = (getattr(event, "body", "") or "").strip()
+        if not body:
+            return None
+        return ThreadRoot(sender=event.sender, text=body, by_agent=event.sender == self.bot.user_id)
+
+
+# ── Formatting ────────────────────────────────────────────────────────────
+
+
+def _chat_text(result: TurnResult) -> str:
+    """Format the turn's answer for chat, prefixed with `SPOKEN` when spoken aloud."""
+    text = result.text
+    return f"{SPOKEN} {text}" if result.spoken and text else text

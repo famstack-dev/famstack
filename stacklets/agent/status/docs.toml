@@ -1,0 +1,16 @@
+# What the agent's status line says while it runs one of these commands,
+# keyed by the command as typed after `stack docs` (see memory/cli/status.toml).
+
+["show"]
+read = true
+takes = "rest"
+en = "Opening the document…"
+de = "Öffne das Dokument…"
+
+["find"]
+read = true
+takes = "rest"
+
+["search"]
+read = true
+takes = "rest"
