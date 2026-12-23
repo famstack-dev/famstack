@@ -438,8 +438,11 @@ The entries, the last due time of each entry and the run log are in `<data_dir>/
   minutes).
 - After the grace, the due time is logged as `missed`.
 - Of several due times that passed, only the latest can run.
-- A one-off entry is removed once it ran. `remove <name>` on such an entry succeeds and says it already ran; a name
-  with no entry and no run is refused.
+- A one-off entry is removed when its run ends with exit 0. A run that fails or times out runs again on the next
+  check, until a run ends with exit 0 or the grace has passed. After the grace, the entry is logged as `missed` and
+  removed. Each try has its own line in the log.
+- `remove <name>` on a one-off that is gone succeeds and says it already ran. A name with no entry and no run is
+  refused.
 
 ### How does a run go?
 
