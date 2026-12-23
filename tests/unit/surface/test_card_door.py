@@ -154,11 +154,42 @@ def test_the_mac_cannot_edit_a_card_in_another_persons_own_folder(tools, memory,
 
 # ── What may be sent ──────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("site", ["cross-site", "same-site", "none", None])
+@pytest.mark.parametrize("site", ["cross-site", "same-site", "none"])
 def test_a_request_from_another_site_is_refused(tools, memory, site):
     before = memory.new_commits()
 
     r = edits(memory, phone(tools, "marge"), PICNIC, TAGS, site=site)
+
+    assert r.status_code == 403
+    assert memory.new_commits() == before
+
+
+def test_a_page_on_plain_http_edits_by_its_origin(tools, memory):
+    """Marge's phone opens the home address over plain HTTP on the home network.
+
+    Her browser sends no `Sec-Fetch-Site` there, because the page is not a
+    secure context. It sends the page's `Origin`, which names this server.
+    The change is written.
+    """
+    before = memory.new_commits()
+
+    r = edits(memory, phone(tools, "marge"), PICNIC, TAGS, site=None)
+
+    assert r.status_code == 200, r.text
+    assert len(memory.new_commits()) == len(before) + 1
+
+
+@pytest.mark.parametrize("origin", [None, "http://evil.example:42000", "null"])
+def test_a_request_with_neither_header_from_this_server_is_refused(tools, memory, origin):
+    """A request without `Sec-Fetch-Site` must name this server as its
+    `Origin`. Without one, with `null` or with another site, nothing is
+    written."""
+    before = memory.new_commits()
+    browser = phone(tools, "marge")
+    headers = {"host": browser.host, "if-match": etag_of(memory, PICNIC), "content-type": "application/json",
+               **({"origin": origin} if origin else {})}
+
+    r = browser.client.request("PATCH", f"/card/{PICNIC}", json=TAGS, headers=headers)
 
     assert r.status_code == 403
     assert memory.new_commits() == before

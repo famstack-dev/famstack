@@ -10,7 +10,8 @@ The web server adds them once, with the reads of a request:
 A change passes these checks in order. The first refusal ends it with
 nothing written.
 
-1. The browser says the request is from a page of this server.
+1. The browser says the request is from a page of this server
+   (`door.same_origin`).
 2. The device has an editor (`door.device_editor`): its person, or the
    admin on the Mac. A household device or an unknown browser has none, and
    learns nothing about bodies or cards.

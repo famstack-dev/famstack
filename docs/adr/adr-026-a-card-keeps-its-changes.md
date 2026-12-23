@@ -84,8 +84,11 @@ changes a card through `PATCH /card/<card id>` on core's tools server,
 which writes to the memory with the token. This is safe because the door
 decides the editor from the paired device and never from a header. It reads
 the card for that device before it writes. It passes only the title, the
-people and the tags of a note or a diary entry. A request without
-`Sec-Fetch-Site: same-origin` is refused.
+people and the tags of a note or a diary entry. A request must come from a
+page of this server: `Sec-Fetch-Site: same-origin`, or an `Origin` that names
+this server when the browser sends no `Sec-Fetch-Site`. A browser on plain
+HTTP on the home network sends no `Sec-Fetch-*` header, because the page is
+not a secure context.
 
 **One rule decides who may change a card.** The editor is the person of
 a person's device, or the admin on the Mac. The card's folder must be the

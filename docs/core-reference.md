@@ -75,8 +75,12 @@ Two routes under `/card` take a change, from a paired device or the Mac. No othe
 | `PATCH /card/<card_id>` | The title, the people (`persons`) and the tags of a note or a diary entry | `{"fields": {"tags": ["paint"]}}` |
 | `POST /card/<card_id>/items` | One item of a list | `{"op": "tick", "index": 1, "text": "Milk"}` |
 
-The request must carry `If-Match` with the card's `etag` and `Sec-Fetch-Site: same-origin`. Without the second header
-the answer is 403. The memory refuses a change of fields on a version that is not the newest with 412. It refuses
+The request must carry `If-Match` with the card's `etag`. It must also come from a page of this server:
+`Sec-Fetch-Site: same-origin`, or an `Origin` with this server's host and port when the browser sends no
+`Sec-Fetch-Site`. A browser on plain HTTP sends no `Sec-Fetch-*` header, because the page is not a secure context.
+Without one of the two the answer is 403.
+
+The memory refuses a change of fields on a version that is not the newest with 412. It refuses
 a change of an item with 412 only when the item at that place no longer has those words.
 
 Core decides who the editor is from the paired device, never from a header:

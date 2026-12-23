@@ -21,6 +21,8 @@ from dataclasses import dataclass
 
 from stack.cards.record import KEEPS_CHANGES
 
+from browser_checks import origin_names
+
 __all__ = ["FIELDS", "ITEMS", "Refusal", "device_editor", "editor_for", "kind_refusal", "takes_changes", "fields_problem",
            "items_problem", "same_origin"]
 
@@ -112,7 +114,21 @@ def items_problem(body: object) -> str:
 
 
 def same_origin(headers) -> bool:
-    """Whether the browser says the request comes from a page of this server
-    (`Sec-Fetch-Site: same-origin`). A request without the header is refused,
-    because a browser that makes a cross-site request cannot leave it out."""
-    return headers.get("sec-fetch-site", "").lower() == "same-origin"
+    """Whether the browser says the request comes from a page of this server.
+
+    A browser on HTTPS or on the Mac's own address sends `Sec-Fetch-Site`,
+    and it must be `same-origin`. A browser on plain HTTP on the home
+    network sends no `Sec-Fetch-*` header, because the page is not a secure
+    context. It sends the page's `Origin` with every change, and that must
+    name this server. A request with neither is refused, because a browser
+    always sends one of them with a change.
+
+        same_origin({"sec-fetch-site": "same-origin"})                                    # True
+        same_origin({"origin": "http://192.168.1.20:42000", "host": "192.168.1.20:42000"}) # True
+        same_origin({"host": "192.168.1.20:42000"})                                       # False
+    """
+    site = headers.get("sec-fetch-site")
+    if site is not None:
+        return site.lower() == "same-origin"
+    origin = headers.get("origin")
+    return origin is not None and origin_names(origin, headers.get("host", ""))

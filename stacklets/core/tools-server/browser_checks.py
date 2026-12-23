@@ -264,12 +264,22 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 def _same_origin(origin: str | None, host: str) -> bool:
     """Whether a write with this `Origin` header may run on a request to
-    `host`. No Origin: a program, not a page, so yes. `null` (a sandboxed
-    frame, a file) or another host and port: no. The scheme is not
-    compared, because behind the proxy that serves HTTPS the server itself
-    is reached over HTTP."""
-    if origin is None:
-        return True
+    `host`. No Origin: a program, not a page, so yes. Otherwise the
+    Origin must name this server (`origin_names`)."""
+    return origin is None or origin_names(origin, host)
+
+
+def origin_names(origin: str, host: str) -> bool:
+    """Whether the `Origin` header `origin` names the server that `host`
+    reached: the same host name and port. `null` (a sandboxed frame, a
+    file) or another host and port: no. The scheme is not compared,
+    because behind the proxy that serves HTTPS the server itself is
+    reached over HTTP.
+
+        origin_names("http://192.168.1.20:42000", "192.168.1.20:42000")   # True
+        origin_names("https://memory.home.example", "memory.home.example") # True
+        origin_names("http://evil.example:42000", "192.168.1.20:42000")   # False
+    """
     parts = urlsplit(origin.strip())
     if not parts.hostname or parts.scheme not in _DEFAULT_PORTS:
         return False
