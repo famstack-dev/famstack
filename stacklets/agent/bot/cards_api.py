@@ -45,8 +45,8 @@ import urllib.request
 
 __all__ = ["CARDS_URL", "EVERY", "SHARED", "TIMEOUT", "CardsAPI", "shared_context"]
 
-# Where code in famstack's bot runner reaches memory's API, as famstack's
-# own bots do: `MEMORY_API_URL`, else the curator on the stack network.
+# Where the agent's container reaches memory's API, as famstack's own
+# bots do: `MEMORY_API_URL`, else the curator on the stack network.
 CARDS_URL = "http://stack-memory-curator:8090"
 # The family's shared folder, famstack's `[core] shared_bucket` by default.
 SHARED = "family"

@@ -5,7 +5,7 @@ assistant threads key them the same way). Every message is appended, never
 edited. Because of this, each request to the model starts with the bytes of
 the one before it. That is what lets the engine serve the history from its cache.
 
-    talk = Conversation.open(records / "conversations", "!kitchen:simpson")
+    talk = Conversation.open(records / "conversations", "!kitchen:simpson", "famstack")
     talk.say("Marge", "What's on tomorrow?", context=["Sent Saturday 31 October 2026, 09:00."])
     prompt.request(talk)       # [system, ..., {"role": "user", "content": "Marge: What's on tomorrow?\\n\\n<context>..."}]
 
@@ -57,14 +57,17 @@ class Conversation:
     `messages` is what the model sees: the latest compaction's digest, then
     the messages after it. The file holds every entry ever written.
 
-        talk = Conversation.open(Path("/data/agent/conversations"), "!room:home")
+        talk = Conversation.open(Path("/data/agent/conversations"), "!room:home", "famstack")
         talk.say("marge", "What's on tomorrow?", context=["Sent Saturday ..."])
     """
 
     def __init__(self, path: Path | None, messages: list[dict] | None = None, *,
-                 key: str = ""):
+                 key: str = "", namespace: str = ""):
         self._path = path
         self._key = key
+        # The adapter's name: the header keeps the key under it, and the
+        # runtime's own entries carry it (`familiar.sessions.session_format`).
+        self.namespace = namespace
         self.messages: list[dict] = list(messages or [])
         self._ids: list[str | None] = [None] * len(self.messages)  # entry id per message
         self._last_id: str | None = None
@@ -82,12 +85,13 @@ class Conversation:
         return Path(folder) / f"{file_name(key)}.jsonl"
 
     @classmethod
-    def open(cls, folder: Path, key: str) -> "Conversation":
+    def open(cls, folder: Path, key: str, namespace: str) -> "Conversation":
         """The conversation for `key` (a room, or room/thread) from its file in
         `folder`. A new, empty one when it has no file. A file from before
-        the session format is renamed and kept beside the new file."""
+        the session format is renamed and kept beside the new file.
+        `namespace` is the adapter's name (`Settings.namespace`)."""
         path = cls.path_of(folder, key)
-        talk = cls(path, key=key)
+        talk = cls(path, key=key, namespace=namespace)
         if not path.exists():
             return talk
         lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
@@ -99,7 +103,7 @@ class Conversation:
         return talk
 
     @staticmethod
-    def recent(folder: Path, *, within: float, limit: int) -> list[str]:
+    def recent(folder: Path, namespace: str, *, within: float, limit: int) -> list[str]:
         """The keys of the conversations written to in the last `within` seconds.
 
         The most recent comes first, and at most `limit` come back.
@@ -108,13 +112,13 @@ class Conversation:
         is not a conversation. A file from before the session format
         (renamed `*.before-sessions.jsonl`) is not one either.
 
-            Conversation.recent(folder, within=3 * 24 * 3600, limit=4)
+            Conversation.recent(folder, "famstack", within=3 * 24 * 3600, limit=4)
             # ["!kitchen:simpson", "!kitchen:simpson/$thread-root", "!homer-dm:simpson"]
         """
         now, found = time.time(), []
         for path in Path(folder).glob("*.jsonl"):
             written = path.stat().st_mtime
-            if now - written <= within and (key := key_of(path)):
+            if now - written <= within and (key := key_of(path, namespace)):
                 found.append((written, key))
         return [key for _, key in sorted(found, reverse=True)[:limit]]
 
@@ -215,7 +219,7 @@ class Conversation:
         there. The next write starts a new file.
         Returns where the file went, None when the room had none yet.
 
-            talk = Conversation.open(records / "conversations", "!kitchen:simpson")
+            talk = Conversation.open(records / "conversations", "!kitchen:simpson", "famstack")
             talk.set_aside()   # records/conversations-aside/kitchen_simpson.20261102-221500.jsonl
             talk.messages      # []
         """
@@ -240,7 +244,7 @@ class Conversation:
         new = not self._path.exists()
         with self._path.open("a", encoding="utf-8") as f:
             if new:
-                f.write(json.dumps(header(self._key), ensure_ascii=False) + "\n")
+                f.write(json.dumps(header(self._key, self.namespace), ensure_ascii=False) + "\n")
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
         self._last_id = entry["id"]
         return entry
@@ -281,7 +285,7 @@ class Conversation:
 
     # ── Compaction by reference ───────────────────────────────────────────
 
-    def compact(self, *, budget_tokens: int, keep_turns: int = 4) -> bool:
+    def compact(self, *, budget_tokens: int, tool: str, keep_turns: int = 4) -> bool:
         """Fold the earlier turns into a digest when the history is over budget.
 
         The digest is restorable, as Manus puts it. It keeps who asked what
@@ -291,6 +295,9 @@ class Conversation:
         `keep_turns` turns stay word for word. The file keeps every entry,
         and the compaction is one more entry (pi's `compaction`, with the
         digest and the first entry kept).
+
+        The digest tells the model how to read a card again with `tool`, the
+        command tool (`Settings.tool`).
 
         Every compaction costs the room its cache once. Because of this, it
         only happens over budget. The caller decides when: the room is idle,
@@ -304,7 +311,7 @@ class Conversation:
             return False
         cut = starts[-keep_turns]
         before = self.tokens()
-        folded = {"role": "user", "content": digest(self.messages[:cut])}
+        folded = {"role": "user", "content": digest(self.messages[:cut], tool)}
         first_kept = self._ids[cut]
         compaction = self._write({"type": "compaction", "summary": folded["content"],
                                   "firstKeptEntryId": first_kept or "", "tokensBefore": before})

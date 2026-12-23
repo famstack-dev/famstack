@@ -27,7 +27,7 @@ from stacklets.agent.familiar.model import Model, Usage  # noqa: E402
 from stacklets.agent.familiar.sessions.compaction import DIGEST_HEAD  # noqa: E402
 from stacklets.agent.familiar.sessions import Conversation, Prompt  # noqa: E402
 from stacklets.agent.familiar.sessions.prefill import PREFILL_TURNS, PrefillLog  # noqa: E402
-from stacklets.agent.familiar.toolbox import Tools  # noqa: E402
+from stacklets.agent.familiar.toolbox import CommandTable, Tools  # noqa: E402
 from stacklets.agent.familiar.toolbox.skills import Skills  # noqa: E402
 
 PROMPT = Prompt(tools=({"type": "function", "function": {"name": "stack", "parameters": {}}},),
@@ -58,7 +58,7 @@ class Recorded:
 
 
 def _room(folder, key: str, turns: int = 2, *, idle: float = 60.0, words: int = 5) -> Conversation:
-    talk = Conversation.open(folder, key)
+    talk = Conversation.open(folder, key, "famstack")
     for n in range(turns):
         talk.say("Marge", f"Query {n}")
         call = {"id": f"c{n}", "type": "function",
@@ -73,7 +73,8 @@ def _room(folder, key: str, turns: int = 2, *, idle: float = 60.0, words: int = 
 
 def _warmer(client: Recorded, folder, **options) -> Warmer:
     return Warmer(Model(client, "Qwen3.6-35B-A3B"), lambda: PROMPT, folder,
-                  budget=BUDGET, quiet=QUIET, **options)
+                  namespace="famstack", tool="stack", budget=BUDGET, quiet=QUIET,
+                  **options)
 
 
 class TestAtStart:
@@ -84,9 +85,9 @@ class TestAtStart:
 
         assert await warmer.at_start() == ["!kitchen:simpson"]
 
-        talk = Conversation.open(tmp_path, "!kitchen:simpson")
+        talk = Conversation.open(tmp_path, "!kitchen:simpson", "famstack")
         talk.say("Marge", "And tomorrow?")
-        await run_turn(warmer.model, Tools(None, commands=[], skills=Skills([])), PROMPT, talk,
+        await run_turn(warmer.model, Tools(None, commands=[], skills=Skills([]), table=CommandTable({}, tool="stack")), PROMPT, talk,
                        Turn(person="marge", room="!kitchen:simpson"))
         [warmed] = client.probes
         turn = client.requests[-1]["messages"]
@@ -104,7 +105,7 @@ class TestAtStart:
         for n in range(6):
             _room(tmp_path, f"!room{n}:simpson", idle=60.0 * (n + 1))
 
-        assert Conversation.recent(tmp_path, within=3600, limit=3) == \
+        assert Conversation.recent(tmp_path, "famstack", within=3600, limit=3) == \
             ["!room0:simpson", "!room1:simpson", "!room2:simpson"]
 
     async def test_a_room_with_a_turn_in_flight_is_left_alone(self, tmp_path):
@@ -157,11 +158,11 @@ class TestWhileItRuns:
 
         assert await warmer.tidy() == ["!kitchen:simpson"]
 
-        talk = Conversation.open(tmp_path, "!kitchen:simpson")
+        talk = Conversation.open(tmp_path, "!kitchen:simpson", "famstack")
         assert talk.messages[0]["content"].startswith(DIGEST_HEAD)
         assert talk.tokens() <= BUDGET  # the next turn does not compact again
         talk.say("Marge", "And tomorrow?")
-        await run_turn(warmer.model, Tools(None, commands=[], skills=Skills([])), PROMPT, talk,
+        await run_turn(warmer.model, Tools(None, commands=[], skills=Skills([]), table=CommandTable({}, tool="stack")), PROMPT, talk,
                        Turn(person="marge", room="!kitchen:simpson"))
         [warmed] = client.probes
         assert warmed == client.requests[-1]["messages"][:-1]
@@ -200,7 +201,7 @@ class TestBeforeATurn:
         talk = _room(tmp_path, "!kitchen:simpson")
         talk.saw("An older prompt.", PROMPT.tools)
         warmer = _warmer(Recorded(), tmp_path)
-        talk = Conversation.open(tmp_path, "!kitchen:simpson")
+        talk = Conversation.open(tmp_path, "!kitchen:simpson", "famstack")
 
         assert warmer.ready("!kitchen:simpson", talk, PROMPT).uncached(talk) == talk.tokens()
         await warmer.at_start()
@@ -209,7 +210,7 @@ class TestBeforeATurn:
     async def test_a_warm_conversation_reads_only_its_new_message(self, tmp_path):
         talk = _room(tmp_path, "!kitchen:simpson")
         talk.saw(PROMPT.system, PROMPT.tools)
-        talk = Conversation.open(tmp_path, "!kitchen:simpson")
+        talk = Conversation.open(tmp_path, "!kitchen:simpson", "famstack")
 
         ready = _warmer(Recorded(), tmp_path).ready("!kitchen:simpson", talk, PROMPT)
         before = talk.tokens()
@@ -244,7 +245,7 @@ class TestBeforeATurn:
         release.set()
         await warming
 
-        assert ready.behind_tokens == Conversation.open(tmp_path, "!kitchen:simpson").tokens()
+        assert ready.behind_tokens == Conversation.open(tmp_path, "!kitchen:simpson", "famstack").tokens()
         assert warmer.ready("!new:simpson", talk, PROMPT).behind_tokens == 0
 
     async def test_over_its_limit_a_conversation_is_compacted_before_the_turn(self, tmp_path):

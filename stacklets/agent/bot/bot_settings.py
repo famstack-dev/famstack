@@ -25,14 +25,21 @@ from ..familiar import Settings
 from .command_list import OfferedCommands
 from .layout import BotPaths
 
-__all__ = ["settings_for"]
+__all__ = ["NAMESPACE", "TOOL", "settings_for"]
+
+# The name of the engine's one command tool: famstack's command line.
+TOOL = "stack"
+# famstack's name in the engine's records: the conversations are kept under
+# it, and the runtime's own entries carry it (`famstack.turn`). It stays the
+# same, because the stored records are read under this name.
+NAMESPACE = "famstack"
 
 
 def settings_for(config: dict, names: list[str], offered: OfferedCommands, *,
                  paths: BotPaths, name: str, turn_seconds: float) -> Settings:
     """Build `familiar.Settings` from bot config and famstack environment."""
     return Settings(
-        records=paths.records, profile=paths.profile, name=name,
+        records=paths.records, profile=paths.profile, name=name, tool=TOOL, namespace=NAMESPACE,
         language=language_code(os.environ.get("LANGUAGE", "")),
         timezone=os.environ.get("TIMEZONE", ""),
         plugins=tuple(n for n in names if n != "status-line"),
@@ -47,6 +54,6 @@ def settings_for(config: dict, names: list[str], offered: OfferedCommands, *,
 
 
 def _commit() -> str | None:
-    """Return the commit `stack up` started the bot runner from, or None."""
+    """Return the commit `stack up` started the agent's container from, or None."""
     commit = os.environ.get("STACK_COMMIT", "").strip()
     return None if commit in ("", "unknown") else commit

@@ -46,6 +46,7 @@ def prompt_cache_for(settings: Settings, ports: Ports, offer: Capabilities, plug
                     system=rules_of(settings, offer.skills) + plugins.system_sections())
     return PromptCache(
         ports.model, prompt, settings.records, context=ports.context, busy=conversations.busy,
+        namespace=conversations.namespace, tool=settings.tool,
         budget=settings.history_budget_tokens, limit=settings.history_limit_tokens,
         quiet=settings.quiet_seconds, wait_seconds=settings.context_wait_seconds,
         commit=settings.commit)
@@ -68,7 +69,7 @@ def rules_of(settings: Settings, skills: Skills) -> str:
     rules = rules.replace("__LANGUAGE__", LANGUAGE_NAMES.get(settings.language, settings.language)
                           or "more than one language")
     catalog = skills.catalog()
-    rules += ("\n## Skills\n\nOpen one with `stack skill <name>` when the task needs it.\n\n"
+    rules += (f"\n## Skills\n\nOpen one with `{settings.tool} skill <name>` when the task needs it.\n\n"
               + catalog + "\n" if catalog else "")
     return rules + ("\n## How the commands are used\n" + "\n".join(settings.command_docs) + "\n"
                     if settings.command_docs else "")

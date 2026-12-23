@@ -27,7 +27,7 @@ PUBLIC = {
     "Plugin",
     "OpenAIModel", "as_data_url",
     "CommandTable", "StatusLines", "StatusLine",
-    "Lists", "Feedback",
+    "Feedback",
 }
 
 
@@ -37,7 +37,6 @@ def test_the_package_names_exactly_its_public_api():
 
 def test_every_public_name_is_the_one_its_module_defines():
     from stacklets.agent.familiar.agent import agent, assembly, settings
-    from stacklets.agent.familiar.household import lists
     from stacklets.agent.familiar.kernel import plugins, ports, types
     from stacklets.agent.familiar.model import images, model
     from stacklets.agent.familiar.presence import status_lines
@@ -49,7 +48,7 @@ def test_every_public_name_is_the_one_its_module_defines():
                                    "Channel", "Ports")},
              **{n: types for n in ("Message", "Turn", "TurnResult", "TurnFailed", "Change",
                                    "ThreadRoot")},
-             "Plugin": plugins, "Lists": lists, "Feedback": feedback, "CommandTable": commands,
+             "Plugin": plugins, "Feedback": feedback, "CommandTable": commands,
              **{n: status_lines for n in ("StatusLine", "StatusLines")}}
     for name, module in homes.items():
         assert getattr(familiar, name) is getattr(module, name), name

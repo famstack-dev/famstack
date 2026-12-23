@@ -152,7 +152,7 @@ class Turns:
         """
         self.list_titles = dict(await self.context.list_titles())
         conversation.append({"role": "user", "content": await self.context.greeting(message.room_name)},
-                            injected="famstack.greeting")
+                            injected=f"{conversation.namespace}.greeting")
         return Turn(person="", room=message.room, audience=message.audience or ("",),
                     version=readiness.version, prompt=readiness.prompt)
 
@@ -180,6 +180,6 @@ def _begin_thread(conversation: Conversation, message: Message) -> None:
     root = message.thread_root
     if root.by_agent:
         conversation.append({"role": "assistant", "content": root.text},
-                            details={"provider": "famstack", "model": "thread-root"})
+                            details={"provider": conversation.namespace, "model": "thread-root"})
     else:
         conversation.say(root.sender.split(":")[0].lstrip("@").capitalize(), root.text)

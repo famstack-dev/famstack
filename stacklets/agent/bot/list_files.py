@@ -1,9 +1,11 @@
-"""The family's lists by name and title, as a person names them.
+"""The family's lists by name and title, read from the memory's list files.
 
 A person says "the groceries list", "Groceries-List" or "groceries". The
-list command takes the list's name (its slug), and the runtime's
+list command takes the list's name (its slug), and the engine's
 sentences use its title. `Lists` reads both from the list files of the
-family memory. It finds the one list that a name means.
+family memory. It finds the one list that a name means. The engine gets
+the titles only through its `ContextSource` (`bot.memory_context`),
+because the list files are famstack's.
 
     lists = Lists.at(Path("/data/memory/brain"))
     lists.titles                         # {"groceries": "Groceries", "market": "Market"}

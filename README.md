@@ -256,7 +256,7 @@ Every stacklet except `core` and `messages` is opt-in. You can mix and match the
 | memory   | working | Card pages, Forgejo, Quartz   | Family memory cards, diary, lists and wiki as plain files  |
 | backup   | working | rsync + APFS immutable flags  | Nightly append-only backups to an external disk            |
 | code     | working | Forgejo                       | Private Git server                                         |
-| agent    | beta    | nanobot (new runtime in 0.6)  | Stacky, the family agent in your chat                      |
+| agent    | beta    | familiar                      | Stacky, the family agent in your chat                      |
 | infra    | beta    | Caddy, AdGuard                | Domain mode: your own names, with HTTPS                    |
 
 Want to add your own? [Creating a stacklet](docs/creating-stacklets.md) takes about 15 minutes.

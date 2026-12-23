@@ -29,6 +29,7 @@ from stacklets.agent.familiar.kernel import Turn  # noqa: E402
 from stacklets.agent.familiar.presence.courtesy import Courtesy  # noqa: E402
 from stacklets.agent.familiar.presence.fillers import LONG_WAIT_TOKENS, PhraseBook  # noqa: E402
 from stacklets.agent.familiar.presence.status_lines import StatusLines  # noqa: E402
+from stacklets.agent.familiar.toolbox import CommandTable  # noqa: E402
 from stacklets.agent.familiar.presence.voice_mode import STATUS_AFTER_COMMAND, STATUS_AFTER_TURN, VoiceMode  # noqa: E402
 
 BOOK = PhraseBook.load()
@@ -43,10 +44,12 @@ PHRASES = {kind: {lang: _phrases(kind, lang) for lang in ("de", "en")}
 # What a turn without a message's words hears first: the lookup phrases.
 FILLERS = {"de": PHRASES["lookup"]["de"], "en": PHRASES["lookup"]["en"]}
 
-LINES = StatusLines({"memory list show": {"en": "Checking the {list} list…",
-                                          "de": "Schaue auf die Liste {list}…"},
-                     "memory find": {"en": "Looking for “{rest}”…", "de": "Suche nach „{rest}“…"},
-                     "*": {"en": "One moment", "de": "Einen Moment"}})
+LINES = StatusLines(CommandTable({"memory list show": {"en": "Checking the {list} list…",
+                                                       "de": "Schaue auf die Liste {list}…"},
+                                  "memory find": {"en": "Looking for “{rest}”…",
+                                                  "de": "Suche nach „{rest}“…"},
+                                  "*": {"en": "One moment", "de": "Einen Moment"}},
+                                 tool="stack"))
 
 
 class Speaker:

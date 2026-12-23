@@ -45,8 +45,9 @@ prompt, where Qwen's template puts the tools. It would also grow with every stac
   (`Tools.written`): Qwen writes `stack memory list add ...` as its text
   now and then, instead of sending it.
 
-Writes are the person's commit (ADR-015). The runtime adds `--as` or `--by`
-with the person the turn is for. It refuses a command that names someone
+Writes are the person's commit (ADR-015). The runner runs each line as the
+person the turn is for (`CommandRunner`), and adds the option that names
+them (`--as`, `--by`). The runtime refuses a command that names someone
 itself. Nothing else can name anyone, because there is no shell. The
 command table says which commands take which option, and which only read
 (`familiar.toolbox.commands`). It declares this next to each command's
@@ -66,10 +67,10 @@ re-reading a long result costs seconds per thousand tokens. A cut result
 says how to get less.
 
     tools = Tools(StackAPI(token=token), commands=[("stack memory list show|add ...", "the lists")],
-                  skills=Skills.discover([profile / "skills"]))
+                  skills=Skills.discover([profile / "skills"]), table=table)
     turn = Turn(person="marge", room="!kitchen:simpson", language="de")
     result = await tools.call("stack", {"args": ["memory", "list", "add", "groceries", "Donuts"]}, turn)
-    # runs `memory list add groceries Donuts --as marge`; result.error False
+    # runs `memory list add groceries Donuts` as marge; result.error False
 """
 
 from __future__ import annotations
@@ -80,7 +81,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .commands import Command, CommandTable, command_argv, command_line, words_of
+from .commands import Command, CommandTable, command_argv
 
 if TYPE_CHECKING:
     from ..kernel import CommandRunner, Turn
@@ -152,29 +153,34 @@ class TypedTool:
 # ── The tools ─────────────────────────────────────────────────────────────
 
 class Tools:
-    """The `stack` tool and the typed tools: their schemas, pinned, and what
+    """The command tool and the typed tools: their schemas, pinned, and what
     running a call does.
 
+    The command tool's name is the table's (`CommandTable.tool`): `stack`
+    in famstack.
+
         tools = Tools(StackAPI(token=token), commands=[("stack memory find <words>", "Find cards ...")],
-                      skills=skills)
+                      skills=skills, table=CommandTable.discover(roots, tool="stack"))
         text = await tools.run("stack", {"command": "memory list show market"}, turn)
     """
 
     def __init__(self, api: CommandRunner, *, commands: list[tuple[str, str]], skills,
-                 local: dict[str, tuple[str, str, Local]] | None = None,
-                 table: CommandTable | None = None, typed: Sequence[TypedTool] = ()):
+                 table: CommandTable, local: dict[str, tuple[str, str, Local]] | None = None,
+                 typed: Sequence[TypedTool] = ()):
         self.api = api
         self.skills = skills
         # What each command means: reads, changes, who asked, who listens.
-        self.table = table or CommandTable.discover([])
+        self.table = table
+        # The name of the one tool that runs command lines.
+        self.tool = table.tool
         # The bot's own commands: name -> (usage, help, handler), listed with the rest.
         self.local = dict(local or {})
         # One without a usage answers its name but is not offered.
-        listed = commands + [(f"stack {usage}", help_) for usage, help_, _ in self.local.values()
+        listed = commands + [(f"{self.tool} {usage}", help_) for usage, help_, _ in self.local.values()
                              if usage]
-        # The tools that take fields, by name. Each stands for a `stack` line.
+        # The tools that take fields, by name. Each stands for a command line.
         self.typed = {tool.name: tool for tool in typed}
-        self.schemas: tuple[dict, ...] = (_schema(listed, skills.names()),
+        self.schemas: tuple[dict, ...] = (_schema(listed, skills.names(), self.tool),
                                           *(tool.schema for tool in typed))
         # What a named argument can stand for (`_command`), read off the same usage lines.
         usages = [usage for usage, _ in listed]
@@ -189,8 +195,8 @@ class Tools:
 
     async def call(self, name: str, arguments: dict | None, turn: Turn) -> Result:
         """The call's result, and whether it failed."""
-        if name != "stack" and not name.startswith("stack ") and name not in self.typed:
-            return _failed(f"Error: there is no tool {name!r}. Use stack, the command's words in args.")
+        if not self._commands(name) and name not in self.typed:
+            return _failed(f"Error: there is no tool {name!r}. Use {self.tool}, the command's words in args.")
         if arguments is None:
             return _failed("Error: the arguments were not valid JSON. Send them again as an object.")
         if name in self.typed:
@@ -243,7 +249,7 @@ class Tools:
             if not line or _FENCE.fullmatch(line):
                 continue
             line = line.strip("`").strip().removeprefix("$ ").strip()
-            if not line.startswith("stack ") or _EXAMPLE.search(line) or not self._knows(line):
+            if not line.startswith(f"{self.tool} ") or _EXAMPLE.search(line) or not self._knows(line):
                 return None
             lines.append(line)
         return "\n".join(lines) or None
@@ -282,7 +288,7 @@ class Tools:
     def _knows(self, line: str) -> bool:
         """Whether a line names a command offered in a usage line, or one of the
         table, the bot or a skill. A stacklet's command needs no status entry."""
-        words = words_of(line)
+        words = self.table.words_of(line)
         offered = any(len(words) >= len(head) and all(w in alts for w, alts in zip(words, head))
                       for head in self._offered)
         return bool(words) and (offered or words[0] in self.local or words[0] == "skill"
@@ -308,15 +314,19 @@ class Tools:
         call is the line that names it."""
         if name in self.typed:
             return self.typed[name].line(arguments)
-        if name != "stack" and not name.startswith("stack "):
+        if not self._commands(name):
             return None
         command = self._command(arguments, name)
-        if command is None or name == "stack":
+        if command is None or name == self.tool:
             return command
         # The command line written as the tool's name ("stack kettle status").
-        return command_line(name, command)
+        return self.table.command_line(name, command)
 
-    def _command(self, arguments: dict, name: str = "stack") -> str | None:
+    def _commands(self, name: str) -> bool:
+        """Whether a call's name is the command tool's, alone or with words of a command."""
+        return name == self.tool or name.startswith(f"{self.tool} ")
+
+    def _command(self, arguments: dict, name: str) -> str | None:
         """The command line a call carries, or None when its arguments make none.
 
         The schema asks for the whole line as `command`. Qwen often writes
@@ -348,7 +358,7 @@ class Tools:
         would run as `memory find`, the newest cards of every type) or send
         the field's name as a search word (`memory find words moe`).
         """
-        last = name.split()[-1] if name != "stack" else ""
+        last = name.split()[-1] if name != self.tool else ""
         # When the name or `command` gives the line, no other key is a command.
         named = not last and "command" not in arguments and "args" not in arguments
         lead: list[str] = []
@@ -360,7 +370,7 @@ class Tools:
             if texts is None:
                 return None
             if word == "args" and not key.startswith("-"):
-                lead.append(_joined(value, texts))
+                lead.append(_joined(value, texts, self.tool))
             elif word == "command" and not key.startswith("-"):
                 lead.append("\n".join(texts))
             elif word == last or (named and word in self._command_words):
@@ -388,14 +398,15 @@ class Tools:
     async def _line(self, line: str, turn: Turn) -> Result:
         try:
             words = shlex.split(line)
-            if words[:1] == ["stack"]:
+            if words[:1] == [self.tool]:
                 words = words[1:]
             if words[:1] == ["skill"]:
                 return _answered(self.skills.activate(" ".join(words[1:])))
             if words and words[0] in self.local:
                 return _answered(await self.local[words[0]][2](" ".join(words[1:]), turn))
-            argv = command_argv(self.table.parse(shlex.join(words)), person=turn.person)
-            text, code = await self.api.run(argv, audience=turn.audience)
+            argv = command_argv(self.table.parse(shlex.join(words)), person=turn.person,
+                                actors=self.table.actor_options())
+            text, code = await self.api.run(argv, person=turn.person, audience=turn.audience)
         except Exception as e:  # a failing line is an answer for the model, not a crash
             return _failed(f"Error: {e}")
         text = text.strip() or "(no output)"
@@ -425,7 +436,7 @@ def _cut(text: str, limit: int = RESULT_CHARS) -> str:
             "a narrower search, one list, or a smaller page.")
 
 
-def _schema(commands: list[tuple[str, str]], skill_names: list[str]) -> dict:
+def _schema(commands: list[tuple[str, str]], skill_names: list[str], tool: str) -> dict:
     width = max((len(c) for c, _ in commands), default=0)
     table = "\n".join(f"  {c:<{width}}  {h}".rstrip() for c, h in commands)
     skills = (f"\n  skill <name>  The instructions of a skill: {', '.join(sorted(skill_names))}"
@@ -433,9 +444,9 @@ def _schema(commands: list[tuple[str, str]], skill_names: list[str]) -> dict:
     return {
         "type": "function",
         "function": {
-            "name": "stack",
+            "name": tool,
             "description": (
-                "Run a command of the family's `stack` CLI, its words in args; for several "
+                f"Run a command of the family's `{tool}` CLI, its words in args; for several "
                 "commands, make several calls:\n"
                 + table + skills +
                 "\nAdd --help to a command for its options. Who made a change is added for "
@@ -457,29 +468,29 @@ def _schema(commands: list[tuple[str, str]], skill_names: list[str]) -> dict:
 
 # ── Reading a call's arguments ──────────────────────────────────────────────
 
-def _joined(value, texts: list[str]) -> str:
+def _joined(value, texts: list[str], tool: str) -> str:
     """The line an `args` value stands for: its words (`texts`, read by
-    `_texts`) quoted and joined, a leading `stack` left out; a text given
+    `_texts`) quoted and joined, a leading `tool` left out; a text given
     instead of a list is the line.
 
     >>> words = ["memory", "list", "tick", "groceries", "Joghurt natur"]
-    >>> _joined(words, words)
+    >>> _joined(words, words, "stack")
     "memory list tick groceries 'Joghurt natur'"
     >>> words = ["stack", "memory", "capture", "The tent\\nis in the basement"]
-    >>> _joined(words, words)
+    >>> _joined(words, words, "stack")
     "memory capture 'The tent is in the basement'"
 
     Quotes around a whole word are the line's habit carried into the array,
     and the runtime quotes for it, so they go:
 
     >>> words = ["memory", "list", "add", "groceries", '"Greek yogurt"']
-    >>> _joined(words, words)
+    >>> _joined(words, words, "stack")
     "memory list add groceries 'Greek yogurt'"
     """
     if not isinstance(value, list):
         return "\n".join(texts)
     words = [_unquoted(" ".join(text.split())) for text in texts]
-    return shlex.join(words[1:] if words[:1] == ["stack"] else words)
+    return shlex.join(words[1:] if words[:1] == [tool] else words)
 
 
 def _failed(text: str) -> Result:

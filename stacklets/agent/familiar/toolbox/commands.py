@@ -10,11 +10,11 @@ person what a change did ("Milk is on the Shopping list.").
 This module parses a line
 once, against one table, because they must all agree.
 
-    table = CommandTable.discover([stacklets_dir], familiar_dir / "status")
+    table = CommandTable.discover([stacklets_dir], familiar_dir / "status", tool="stack")
     command = table.parse("memory list add groceries Milk", names={"groceries": "Shopping"})
     command.read                 # False: it changes something
     command.list, command.items  # ("Shopping", ("Milk",))
-    command.actor                # "--as": the runtime adds "--as marge"
+    command.actor                # "--as": the runner adds "--as marge"
     command.status_line("en")    # "Adding it to the Shopping list"
     command.sentence(True, "en") # "Milk is on the Shopping list."
 
@@ -87,7 +87,7 @@ from pathlib import Path
 
 from ..kernel import LANGUAGES
 
-__all__ = ["ANY", "OWN_STATUS", "Command", "CommandTable", "command_argv", "command_line", "words_of"]
+__all__ = ["ANY", "OWN_STATUS", "Command", "CommandTable", "command_argv"]
 
 # The entry of no command: the general status line and sentences.
 ANY = "*"
@@ -101,17 +101,22 @@ _OWN_COMMANDS = "agent.toml"
 class CommandTable:
     """Every command familiar knows, by its words: `"memory list add"` -> its entry.
 
+    `tool` is the name of the one tool that runs the command lines. The
+    adapter gives it (`Settings.tool`). A line may start with it, and the
+    table reads the line without it.
+
         table = CommandTable({"memory find": {"read": True, "takes": "rest",
-                                              "en": "Looking for “{rest}”…"}})
-        table.parse("memory find Bart Zeichnung").status_line("en")
+                                              "en": "Looking for “{rest}”…"}}, tool="stack")
+        table.parse("stack memory find Bart Zeichnung").status_line("en")
         # "Looking for “Bart Zeichnung”…"
     """
 
-    def __init__(self, entries: dict[str, dict]):
+    def __init__(self, entries: dict[str, dict], *, tool: str):
         self.entries = {key: entry for key, entry in entries.items() if isinstance(entry, dict)}
+        self.tool = tool
 
     @classmethod
-    def discover(cls, roots: list[Path], own: Path = OWN_STATUS) -> CommandTable:
+    def discover(cls, roots: list[Path], own: Path = OWN_STATUS, *, tool: str) -> CommandTable:
         """familiar's own entries in `own`, then each stacklet's `cli/status.toml` under `roots`.
 
         A stacklet's entry goes field by field over familiar's. Thus a
@@ -125,7 +130,7 @@ class CommandTable:
             for key, entry in _read(path).items():
                 full = f"{stacklet} {key}"
                 entries[full] = {**entries.get(full, {}), **entry}
-        return cls(entries)
+        return cls(entries, tool=tool)
 
     def parse(self, line: str, names: dict[str, str] | None = None) -> Command:
         """The line, read once: its entry, the list it names, its items, whether it reads.
@@ -135,13 +140,48 @@ class CommandTable:
             table.parse("memory list add groceries Milk Eggs", {"groceries": "Shopping"})
             # Command(key="memory list add", list="Shopping", items=("Milk", "Eggs"), ...)
         """
-        words = words_of(line)
+        words = self.words_of(line)
         prefixes = [(" ".join(words[:n]), self.entries[" ".join(words[:n])])
                     for n in range(len(words), 0, -1) if " ".join(words[:n]) in self.entries]
         readings = tuple(_reading(key, entry, words, names or {}) for key, entry in prefixes)
         entry = next((r for r in readings if r.fits), None)
         return Command(line=line, words=tuple(words), reading=entry, readings=readings,
                        general=self.entries.get(ANY, {}))
+
+    def actor_options(self) -> set[str]:
+        """Every option the table declares for who asked: {"--as", "--by"}."""
+        return {str(entry["actor"]) for entry in self.entries.values() if entry.get("actor")}
+
+    def command_line(self, name: str, command: str) -> str:
+        """The tool's name and its command as one line, the words both carry once.
+
+        Qwen names the tool `stack memory list create` and begins the command
+        with `create` again, or with `memory list`: `create create groceries`
+        is no command the CLI knows.
+
+        >>> CommandTable({}, tool="stack").command_line("stack memory list create",
+        ...                                             "create groceries --title Shopping")
+        'stack memory list create groceries --title Shopping'
+        """
+        head = name.split()[1:]
+        words = command.split()
+        if words[:1] == [self.tool]:
+            words = words[1:]
+        overlap = next((k for k in range(min(len(head), len(words)), 0, -1)
+                        if head[-k:] == words[:k]), 0)
+        return " ".join([self.tool, *head, *words[overlap:]])
+
+    def words_of(self, line: str) -> list[str]:
+        """A command line's words, without the tool's name in front.
+
+            >>> CommandTable({}, tool="stack").words_of('stack memory list add groceries "oat milk"')
+            ['memory', 'list', 'add', 'groceries', 'oat milk']
+        """
+        try:
+            words = shlex.split(line)
+        except ValueError:
+            words = line.split()
+        return words[1:] if words[:1] == [self.tool] else words
 
 
 @dataclass(frozen=True)
@@ -299,61 +339,32 @@ class Command:
         return next((r.entry[name] for r in self.readings if name in r.entry), None)
 
 
-def command_line(name: str, command: str) -> str:
-    """The tool's name and its command as one line, the words both carry once.
+def command_argv(command: Command, *, person: str, actors: set[str]) -> list[str]:
+    """The argv to send for a command that `person` asked for.
 
-    Qwen names the tool `stack memory list create` and begins the command
-    with `create` again, or with `memory list`: `create create groceries`
-    is no command the CLI knows.
-
-    >>> command_line("stack memory list create", "create groceries --title Shopping")
-    'stack memory list create groceries --title Shopping'
-    """
-    head = name.split()[1:]
-    words = command.split()
-    if words[:1] == ["stack"]:
-        words = words[1:]
-    overlap = next((k for k in range(min(len(head), len(words)), 0, -1)
-                    if head[-k:] == words[:k]), 0)
-    return " ".join(["stack", *head, *words[overlap:]])
-
-
-def words_of(line: str) -> list[str]:
-    """A command line's words, without a leading `stack`.
-
-        >>> words_of('stack memory list add groceries "gas cans for the camp stove"')
-        ['memory', 'list', 'add', 'groceries', 'gas cans for the camp stove']
-    """
-    try:
-        words = shlex.split(line)
-    except ValueError:
-        words = line.split()
-    return words[1:] if words[:1] == ["stack"] else words
-
-
-def command_argv(command: Command, *, person: str) -> list[str]:
-    """The argv to send for a command, attributed to `person`.
-
+    `actors` are the table's options for who asked (`CommandTable.actor_options`).
     Raises ValueError when the line names someone other than `person`
-    with `--as` or `--by`. A line that names `person` there loses the option. It also raises
-    ValueError for an option that the command table refuses. Who did it and
-    who is listening are the runtime's to say, never the model's. The people
-    in the room go on the line signed by `StackAPI`, never as `--audience`.
+    with one of them. A line that names `person` there loses the option. It also raises
+    ValueError for an option that the command table refuses.
 
-        command_argv(table.parse("memory list add groceries Donuts"), person="marge")
-        # ["memory", "list", "add", "groceries", "Donuts", "--as", "marge"]
+    Who did it and who is listening are the runtime's to say, never the
+    model's. The runner adds who asked (`CommandRunner.run`). The people in
+    the room go on the line signed by the runner, never as `--audience`.
+
+        command_argv(table.parse("memory list add groceries Donuts --by marge"), person="marge",
+                     actors={"--as", "--by"})
+        # ["memory", "list", "add", "groceries", "Donuts"]
     """
-    words = _without_own_actor(list(command.words), person)
+    words = _without_own_actor(list(command.words), person, actors)
     if not words:
         raise ValueError("an empty command. Send one line such as `memory list show`.")
-    if any(w.split("=", 1)[0] in _ACTOR_OPTIONS for w in words):
-        raise ValueError("leave out --as and --by: the change is recorded as the person you are answering.")
+    if any(w.split("=", 1)[0] in actors for w in words):
+        raise ValueError(f"leave out {' and '.join(sorted(actors))}: the change is recorded "
+                         "as the person you are answering.")
     if "--audience" in words:
         raise ValueError("leave out --audience: who is listening is the room's, not yours to say.")
     if refusal := command.refusal():
         raise ValueError(refusal)
-    if command.actor:
-        words += [command.actor, person]
     return words
 
 
@@ -448,10 +459,7 @@ def _capitalized(sentence: str) -> str:
     return sentence[:1].upper() + sentence[1:]
 
 
-_ACTOR_OPTIONS = ("--as", "--by")
-
-
-def _without_own_actor(words: list[str], person: str) -> list[str]:
+def _without_own_actor(words: list[str], person: str, actors: set[str]) -> list[str]:
     """The words without an actor option that names `person`.
 
     The model often adds the person it answers (`--by marge` in Marge's
@@ -460,14 +468,14 @@ def _without_own_actor(words: list[str], person: str) -> list[str]:
     actor option that names someone else, or no one, stays, and
     `command_argv` refuses it.
 
-        _without_own_actor(["memory", "capture", "Zelt", "--by", "Marge"], "marge")
+        _without_own_actor(["memory", "capture", "Zelt", "--by", "Marge"], "marge", {"--by"})
         # ["memory", "capture", "Zelt"]
     """
     kept: list[str] = []
     i = 0
     while i < len(words):
         option, _, value = words[i].partition("=")
-        if option in _ACTOR_OPTIONS:
+        if option in actors:
             given = value if value else (words[i + 1] if i + 1 < len(words) else "")
             if given.lower() == person.lower():
                 i += 1 if value else 2

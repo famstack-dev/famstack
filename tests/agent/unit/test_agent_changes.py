@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shlex
 
 import pytest
 
@@ -31,7 +32,7 @@ from stacklets.agent.familiar.toolbox import Tools  # noqa: E402
 from stacklets.agent.familiar.toolbox.changes import Reporter  # noqa: E402
 from stacklets.agent.familiar.toolbox.skills import Skills  # noqa: E402
 
-LINES = StatusLines.discover([], FAMILIAR / "status")
+LINES = StatusLines.discover([], FAMILIAR / "status", tool="stack")
 NAMES = {"groceries": "Shopping"}
 PROMPT = Prompt(tools=(), system="You are Stacky.")
 COMMANDS = [("stack memory list show|add|tick|remove ...", "the lists"),
@@ -99,15 +100,24 @@ class _Slow:
 
 
 class Stack:
-    """The core API: each command line answered by the first rule it starts with."""
+    """The core API: each command line answered by the first rule it starts with.
+
+    A line is kept as the bot's client sends it: with the command's own
+    option naming `person` (`--as marge`), as `StackAPI` adds it."""
 
     def __init__(self, **rules: tuple[str, int]):
         self.rules = {key.replace("_", " "): answer for key, answer in rules.items()}
         self.lines: list[str] = []
 
-    async def run(self, argv: list[str], *, audience=()) -> tuple[str, int]:
-        line = " ".join(argv)
+    def sent(self, argv: list[str], person: str) -> str:
+        """The line as it goes out for `person`, and kept in `lines`."""
+        actor = LINES.table.parse(shlex.join(argv)).actor if person else ""
+        line = " ".join([*argv, actor, person] if actor else argv)
         self.lines.append(line)
+        return line
+
+    async def run(self, argv: list[str], *, person="", audience=()) -> tuple[str, int]:
+        line = self.sent(argv, person)
         for start, answer in self.rules.items():
             if line.startswith(start):
                 return answer
@@ -132,7 +142,7 @@ async def _turn(model: Model, stack: Stack, *, voice: bool, message="Put coffee 
     # The filler at once, no status line: what follows it is the answer.
     plugins = Plugins([VoiceMode(say=speaker, lines=LINES, filler_after=0.0,
                                  status_after_turn=999.0)]) if voice else Plugins()
-    tools = Tools(stack, commands=COMMANDS, skills=Skills([]))
+    tools = Tools(stack, commands=COMMANDS, skills=Skills([]), table=LINES.table)
     turn = Turn(person="marge", room="!kitchen:simpson", language=language, message=message,
                 voice_room=voice)
     outcome = await run_turn(model, tools, PROMPT, talk, turn, plugins=plugins,

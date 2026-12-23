@@ -88,7 +88,8 @@ def capabilities_for(settings: Settings, ports: Ports,
                          fake_ports, {}).tools
     """
     skills = _skills(settings, speaker=ports.speaker is not None)
-    table = CommandTable.discover(list(settings.command_roots), FAMILIAR / "status")
+    table = CommandTable.discover(list(settings.command_roots), FAMILIAR / "status",
+                                  tool=settings.tool)
     aloud = Aloud(say=ports.speaker.say, detect_language=ports.detect_language) \
         if ports.speaker and "aloud" in settings.plugins else None
     return Capabilities(skills, table, _tools(settings, ports, skills, table, aloud,
@@ -141,7 +142,7 @@ def _skills(settings: Settings, *, speaker: bool) -> Skills:
 
 def _tools(settings: Settings, ports: Ports, skills: Skills, table: CommandTable,
            aloud: Aloud | None, local_commands: LocalCommands) -> Tools:
-    """The `stack` tool (the command lines, the bot's own commands, the
+    """The command tool (the command lines, the bot's own commands, the
     skills) and the `remind` tool.
 
     A reminder is set with the `remind` tool's fields: the text command
@@ -156,15 +157,15 @@ def _tools(settings: Settings, ports: Ports, skills: Skills, table: CommandTable
     commands = list(settings.commands)
     if ports.speaker:  # voice mode is there, for voice rooms
         commands = [(usage, help_) for usage, help_ in commands
-                    if not usage.startswith("stack ai say")]
-        local["ai"] = ("", "", _ai_say(aloud))
+                    if not usage.startswith(f"{settings.tool} ai say")]
+        local["ai"] = ("", "", _ai_say(aloud, settings.tool))
     if aloud:
         local["aloud"] = aloud.command
     return Tools(ports.commands, commands=commands, local=local, skills=skills, table=table,
                  typed=[remind_tool(ports.commands, speak=speak)])
 
 
-def _ai_say(aloud: Aloud | None) -> Local:
+def _ai_say(aloud: Aloud | None, tool: str) -> Local:
     """What a call to `ai say` reads back, per turn: in a voice room that every
     answer is spoken already; elsewhere to use `aloud`, or, with no `aloud`,
     that the answer is read there, not heard."""
@@ -172,7 +173,7 @@ def _ai_say(aloud: Aloud | None) -> Local:
         if turn.voice_room:
             return IN_A_VOICE_ROOM
         if aloud:
-            return ("Error: speaking goes through `stack aloud`: call it, then write what is to "
+            return (f"Error: speaking goes through `{tool} aloud`: call it, then write what is to "
                     "be heard as your answer.")
         return "Error: here your answer is read, not heard. Write it as your answer."
     return answer

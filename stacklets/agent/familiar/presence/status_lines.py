@@ -18,7 +18,7 @@ That way, a contributed command brings its own lines. A small model writing the 
 instead read oddly on the test machine ("The chef is cooking in the kitchen...", the
 question repeated back).
 
-    lines = StatusLines.discover([stacklets_dir], familiar_dir / "status")
+    lines = StatusLines.discover([stacklets_dir], familiar_dir / "status", tool="stack")
     status = StatusLine(room_notice, lines, language="de", started=turn.started)
     await status.step(reply.tool_calls)    # each round of tools
     status.close()                         # the answer is there
@@ -31,7 +31,7 @@ import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
-from ..toolbox import ANY, CommandTable, command_line
+from ..toolbox import ANY, CommandTable
 
 # Seconds without an answer before the room is told what is going on.
 SHOW_AFTER = 7.0
@@ -45,18 +45,19 @@ Show = Callable[[str], Awaitable[None]]
 class StatusLines:
     """What the room reads while a command runs: the command table's status lines.
 
-        lines = StatusLines.discover([stacklets_dir], familiar_dir / "status")
+        lines = StatusLines.discover([stacklets_dir], familiar_dir / "status", tool="stack")
         lines.line("stack", {"command": "memory find Zeichnung"}, "en")   # "Looking for “Zeichnung”…"
     """
 
-    def __init__(self, table: CommandTable | dict[str, dict]):
-        self.table = table if isinstance(table, CommandTable) else CommandTable(table)
+    def __init__(self, table: CommandTable):
+        self.table = table
 
     @classmethod
-    def discover(cls, roots: list[Path], own: Path) -> StatusLines:
+    def discover(cls, roots: list[Path], own: Path, *, tool: str) -> StatusLines:
         """The lines of familiar's own commands in `own` and of each stacklet's
-        `cli/status.toml` under `roots` (`CommandTable.discover`)."""
-        return cls(CommandTable.discover(roots, own))
+        `cli/status.toml` under `roots` (`CommandTable.discover`). `tool` is
+        the name of the command tool."""
+        return cls(CommandTable.discover(roots, own, tool=tool))
 
     def line(self, name: str, arguments: dict | None, language: str,
              names: dict[str, str] | None = None) -> str:
@@ -65,7 +66,8 @@ class StatusLines:
         `names` turns a list's slug into the family's title
         ("groceries" -> "Shopping").
         """
-        return self.table.parse(_first_line(arguments or {}, name), names).status_line(language)
+        return self.table.parse(_first_line(arguments or {}, name, self.table),
+                                names).status_line(language)
 
     def general(self) -> set[str]:
         """The line of no command in every language ("One moment", and the German "Einen Moment")."""
@@ -129,11 +131,11 @@ class StatusLine:
             pass
 
 
-def _first_line(arguments: dict, name: str = "stack") -> str:
+def _first_line(arguments: dict, name: str, table: CommandTable) -> str:
     """The first command line a call carries, its named fields read as words."""
     command = str(arguments.get("command", "")) or " ".join(
         f"{k} {v}" for k, v in arguments.items())
     first = (command.strip().splitlines() or [""])[0]
-    if name.startswith("stack "):  # the line split between the tool's name and its argument
-        first = command_line(name, first)
+    if name.startswith(f"{table.tool} "):  # the line split between the tool's name and its argument
+        first = table.command_line(name, first)
     return first

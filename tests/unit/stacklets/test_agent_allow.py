@@ -1,22 +1,23 @@
 """`[agent] allow`: the stacklet commands the admin lets the agent run.
 
 The agent reaches the CLI only through the core API, which runs a fixed
-set of memory and docs commands. An admin who wants the agent to operate
-something more, the kitchen kettle say, lists its commands in stack.toml:
+set of memory and docs commands. An admin can let the agent operate
+more, for example the kitchen kettle. The admin lists its commands in
+stack.toml:
 
     [agent]
     allow = ["kettle"]            # every command of the kettle stacklet
     allow = ["kettle status"]     # only this one
 
-Two promises are pinned here:
+Three promises are pinned here:
 
   1. The API runs what is allowed and refuses the rest, and no entry can
      hand the agent a framework command such as `up` or `destroy`.
-  2. The agent is told what it may run, with each command's own HELP
-     line, so it can call one without asking `--help` first.
+  2. An entry that names no stacklet command is reported, for the
+     agent's start hook to warn about.
   3. A command of the agent's waits while an installed stacklet has a
-     migration left to run, so it never acts with a release's code on
-     data still in the previous release's shape.
+     migration left to run. The reason: a command must not act with a
+     release's code on data in the previous release's shape.
 
 The tests run the real API module and the real `./stack` against a
 throwaway instance (STACK_DIR) that has one extension stacklet.
@@ -30,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-from stack.agent_access import write_command_skill
+from stack.agent.commands import judge_allow
 from stack.migrations import Migrations
 from stack.stack import Stack
 
@@ -105,10 +106,6 @@ def ask(api, line: str) -> tuple[str, int]:
     if last.startswith(EXIT_MARKER):
         return body, int(last.removeprefix(EXIT_MARKER))
     return reply, 0
-
-
-def skill_for(tmp_path: Path) -> Path:
-    return tmp_path / "workspace" / "skills" / "stack-commands" / "SKILL.md"
 
 
 # ── the API runs what the admin allowed ────────────────────────────────────
@@ -199,78 +196,16 @@ def test_as_on_other_commands_names_who_acted_and_is_left_alone(api):
     assert api.sender_refusal(["memory", "list", "tick", "shopping", "milk", "--as", "homer"]) is None
 
 
-# ── the agent is told what it may run ──────────────────────────────────────
-
-def test_the_agent_sees_each_allowed_command_with_its_help(instance, tmp_path):
-    instance("kettle")
-
-    write_command_skill(Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path),
-                        tmp_path / "workspace")
-
-    skill = skill_for(tmp_path).read_text()
-    assert "stack kettle status" in skill and "Show whether the kettle is on" in skill
-    assert "stack kettle boil" in skill and "Boil the water: boil <minutes>" in skill
-
-
-def test_an_allowed_command_is_the_only_one_the_agent_sees(instance, tmp_path):
-    instance("kettle status")
-
-    write_command_skill(Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path),
-                        tmp_path / "workspace")
-
-    skill = skill_for(tmp_path).read_text()
-    assert "stack kettle status" in skill
-    assert "boil" not in skill
-
-
-def test_the_agent_is_not_told_of_a_memory_command_the_api_refuses(instance, tmp_path):
-    """Given `[agent] allow` names the whole memory stacklet, then the
-    agent's command list holds its commands that read for the room, and
-    not `memory ask`, which the API refuses in every room because it reads
-    every person's own notes."""
-    instance("memory")
-
-    write_command_skill(Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path),
-                        tmp_path / "workspace")
-
-    skill = skill_for(tmp_path).read_text()
-    assert "stack memory find" in skill
-    assert "stack memory ask" not in skill
-
-
-def test_an_entry_of_only_refused_memory_commands_gives_no_command_list(instance, tmp_path):
-    """Given `[agent] allow` names only `memory ask`, then the agent gets no
-    command list, as when nothing is allowed: nothing in it would run."""
-    instance("memory ask")
-
-    write_command_skill(Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path),
-                        tmp_path / "workspace")
-
-    assert not skill_for(tmp_path).parent.exists()
-
-
-def test_with_nothing_allowed_the_agent_gets_no_command_list(instance, tmp_path):
-    """No list at all, rather than an empty one: the agent's prompt stays
-    exactly as it is on an instance that never used `[agent] allow`."""
-    stack = Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path)
-    instance("kettle")
-    write_command_skill(stack, tmp_path / "workspace")
-
-    instance()
-    write_command_skill(stack, tmp_path / "workspace")
-
-    assert not skill_for(tmp_path).parent.exists()
-
+# ── the admin hears of an entry that names nothing ─────────────────────────
 
 def test_entries_that_name_no_stacklet_command_are_reported(instance, tmp_path):
     """The agent hook warns about these at `stack up agent`."""
     instance("kettle", "up", "kettle grind", "toaster")
 
-    refused = write_command_skill(Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path),
-                                  tmp_path / "workspace")
+    granted, refused = judge_allow(Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path))
 
     assert refused == ["up", "kettle grind", "toaster"]
-    assert "grind" not in skill_for(tmp_path).read_text()
+    assert granted == [["kettle"]]
 
 
 def test_the_agent_hook_writes_the_list_before_it_checks_the_ai_server(instance, tmp_path):
@@ -290,7 +225,7 @@ def test_the_agent_hook_writes_the_list_before_it_checks_the_ai_server(instance,
     with pytest.raises(RuntimeError):
         on_start.run(Ctx())
 
-    assert "stack kettle status" in skill_for(tmp_path).read_text()
+    assert "kettle status" in (tmp_path / "bot" / "allowed-commands.json").read_text()
 
 
 # ── the agent waits for migrations ─────────────────────────────────────────

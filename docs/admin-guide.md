@@ -591,7 +591,7 @@ A **stacklet** is one service of famstack. Examples are the chat, the photo libr
 
 `messages` is technically optional. Without it, you cannot operate famstack from your phone. That is the main point of famstack.
 
-famstack also ships a lightweight bot runtime. Bots are small helpers in your family chat. They file documents, transcribe voice memos and manage the stack itself. Some bots experiment with agent flows based on [nanobot](https://github.com/HKUDS/nanobot).
+famstack also ships a lightweight bot runtime. Bots are small helpers in your family chat. They file documents, transcribe voice memos and manage the stack itself. Stacky, the family agent, answers from the `agent` stacklet's own container.
 
 ### Messages (`messages`)
 
@@ -1990,7 +1990,7 @@ Only APFS or HFS+ disks attached through USB or Thunderbolt work. The probe refu
 
 `~/famstack-data` holds every byte of user data. Even with the backup stacklet running you may want Time Machine or `restic` against this directory for full coverage (databases, AI model caches).
 
-The agent keeps its chats in `~/famstack-data/agent/`. The folder `chat-archive/` there holds the shared history of the chats that earlier releases wrote. Each start of the agent moves that history out of the agent's reach, because every chat could read it. Nothing reads `chat-archive/` after the move. Back it up with the rest of the folder, or delete it.
+The agent keeps its chats in `~/famstack-data/agent/stacky/`, and its chat login in `~/famstack-data/agent/bot/`. `./stack destroy agent` removes both. Earlier releases wrote other files there, for example the folder `chat-archive/`. The agent does not read them. Back them up with the rest of the folder, or delete them.
 
 What is **not** in `~/famstack-data` and needs separate handling:
 

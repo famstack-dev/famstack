@@ -13,7 +13,6 @@ units = [
     "__init__",
     "__main__",
     "agent",
-    "agent_access",
     "agent_audience",
     "agent_confirm",
     "ai",
@@ -130,6 +129,7 @@ paths = [
 # Files that start a process, and so may put directories on its sys.path.
 paths = [
     "lib/stack/hooks.py",
+    "stacklets/agent/bot/main.py",
     "stacklets/core/bot-runner/main.py",
     "stacklets/core/bot/mail_cli.py",
     "stacklets/core/famstack-api.py",

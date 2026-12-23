@@ -396,7 +396,7 @@ def test_in_barts_chat_a_write_through_the_shared_folder_into_marges_is_refused(
     assert memory.new_commits() == before
 
 
-# ── 10. No memory file in the container ─────────────────────────────
+# ── 10. The memory's brain only, read-only, in the container ────────
 
 AGENT_DIR = REPO_ROOT / "stacklets" / "agent"
 
@@ -405,10 +405,11 @@ AGENT_DIR = REPO_ROOT / "stacklets" / "agent"
 DATA_DIR = Path("/Users/simpson/famstack-data")
 
 
-def _agent_mounts(compose_text: str, data_dir: Path = DATA_DIR) -> list[tuple[Path, str]]:
-    """Every bind mount in `compose_text` as `(host path, container path)`: its
-    variables rendered from the agent's `[env.defaults]` for `data_dir`, a
-    relative path resolved from the stacklet's folder, as Docker resolves it."""
+def _agent_mounts(compose_text: str, data_dir: Path = DATA_DIR) -> list[tuple[Path, str, bool]]:
+    """Every bind mount in `compose_text` as `(host path, container path,
+    read-only)`: its variables rendered from the agent's `[env.defaults]`
+    for `data_dir`, a relative path resolved from the stacklet's folder, as
+    Docker resolves it."""
     import tomllib
     import yaml
 
@@ -418,24 +419,24 @@ def _agent_mounts(compose_text: str, data_dir: Path = DATA_DIR) -> list[tuple[Pa
     mounts = []
     for service in yaml.safe_load(compose_text)["services"].values():
         for volume in service.get("volumes", []):
-            host, container = volume.split(":")[:2]
+            host, container, *mode = volume.split(":")
             for name, value in rendered.items():
                 host = host.replace("${" + name + "}", value)
             assert "${" not in host, f"{host} is not rendered from the stacklet's defaults"
-            mounts.append((Path(os.path.normpath(AGENT_DIR / host)), container))
+            mounts.append((Path(os.path.normpath(AGENT_DIR / host)), container, mode == ["ro"]))
     return mounts
 
 
 # What the agent's container needs from the host, and nothing else: its own
-# data dir, its runtime shims, the three shared modules and the `stack` shim.
+# data dir, its stacklet and the framework.
 AGENT_NEEDS = {
     DATA_DIR / "agent",
-    AGENT_DIR / "runtime",
-    REPO_ROOT / "lib" / "stack" / "name_trigger.py",
-    REPO_ROOT / "lib" / "stack" / "agent_audience.py",
-    REPO_ROOT / "lib" / "stack" / "agent_confirm.py",
-    AGENT_DIR / "client" / "stack",
+    AGENT_DIR,
+    REPO_ROOT / "lib" / "stack",
 }
+
+# The one part of the memory the adapter reads for a message's brief.
+BRAIN = DATA_DIR / "memory" / "brain"
 
 
 def _mount_refusals(compose_text: str) -> list[str]:
@@ -443,11 +444,14 @@ def _mount_refusals(compose_text: str) -> list[str]:
 
     SAFETY: a mount outside what the agent needs is refused, and so, by
     name, are the memory, every folder above it (the data dir) and the
-    stack's own folder, whose `.stack/` holds the secrets.
+    stack's own folder, whose `.stack/` holds the secrets. The brain is
+    the one exception, and only read-only.
     """
     memory = DATA_DIR / "memory"
     refused = []
-    for host, container in _agent_mounts(compose_text):
+    for host, container, read_only in _agent_mounts(compose_text):
+        if host == BRAIN and read_only:
+            continue
         if host == memory or host in memory.parents or memory in host.parents:
             refused.append(f"{host} -> {container}: the memory or a folder that holds it")
         elif host == REPO_ROOT:
@@ -460,38 +464,45 @@ def _mount_refusals(compose_text: str) -> list[str]:
 AGENT_COMPOSE = (AGENT_DIR / "docker-compose.yml").read_text()
 
 
-def test_no_mount_brings_a_memory_file_into_the_agents_container():
-    """Given the agent's compose file as `stack up agent` renders it, then each
-    mount is one the agent needs, and none holds the memory.
+def test_only_the_brain_of_the_memory_is_in_the_agents_container():
+    """Given the agent's compose file as `stack up agent` renders it. Then
+    the agent needs each mount. Of the memory, only the brain is there,
+    read-only.
 
-    Why it matters: nanobot's file tools (read_file, grep, find_files,
-    list_dir) and exec reach every file in the container, around every
-    audience rule. With the memory mounted, `read_file ./vault/marge/...`
-    in Bart's chat returned Marge's private note word for word. Without it,
-    the memory is read only through the commands, for the room's people.
+    Why it matters: a file tool in the container would reach every file
+    mounted there, around every audience rule. With the memory mounted,
+    such a tool once returned Marge's private note word for word in Bart's
+    chat. familiar has no file tool: the model reads the memory only
+    through the commands, for the room's people. The adapter reads the
+    brain for a message's brief, and cannot change it.
     """
-    assert _agent_mounts(AGENT_COMPOSE), "the agent has mounts: its home, its runtime, its shim"
+    assert (BRAIN, "/data/memory/brain", True) in _agent_mounts(AGENT_COMPOSE)
     assert _mount_refusals(AGENT_COMPOSE) == []
 
 
 def _with_mount(volume: str) -> str:
     """The agent's compose file with one more mount, as a later change could add it."""
-    anchor = "      - ${AGENT_DATA_DIR}:/home/nanobot/.nanobot\n"
+    anchor = "      - ${AGENT_DATA_DIR}:/data/agent\n"
     assert anchor in AGENT_COMPOSE
     return AGENT_COMPOSE.replace(anchor, f"{anchor}      - {volume}\n")
 
 
 @pytest.mark.parametrize("volume", [
-    "${AGENT_DATA_DIR}/../memory/brain:/home/nanobot/.nanobot/workspace/vault:ro",
+    "${AGENT_DATA_DIR}/../memory/brain:/data/brain",
     "${AGENT_DATA_DIR}/..:/data:ro",
     "${AGENT_DATA_DIR}/../memory:/memory:ro",
     "../..:/stack:ro",
     "../memory:/stacklet:ro",
 ])
 def test_the_mount_check_refuses_a_mount_that_reaches_the_memory_or_the_stack(volume):
-    """Given a mount of the memory, of the data dir above it, of the stack's
-    own folder or of anything the agent does not need, then the check above
-    refuses it: a check that cannot fail proves nothing."""
+    """Given one of these mounts, then the check above refuses it:
+
+    - a writable mount of the brain
+    - the memory, or the data dir above it
+    - the stack's own folder
+    - anything the agent does not need
+
+    A check that cannot fail proves nothing."""
     assert _mount_refusals(_with_mount(volume))
 
 

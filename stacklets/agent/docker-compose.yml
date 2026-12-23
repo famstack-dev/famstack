@@ -1,10 +1,10 @@
 # stacklets/agent/docker-compose.yml — the family agent
 #
-# Runs the nanobot harness. nanobot connects to Matrix (Synapse on the stack
-# network) as @stacky-bot through its own channel, and to the local LLM via the
-# docker-side [ai] endpoint. config.json is refreshed from stack.toml-derived
-# env on start (see entrypoint.sh); nothing is hardcoded. The image is built
-# locally, so Watchtower ignores it.
+# Runs familiar, the agent's engine, through its program `bot/main.py`. It
+# logs in to Matrix (Synapse on the stack network) as @stacky-bot, the account
+# core's bot runner provisions, and talks to the AI server through the
+# docker-side [ai] endpoint. Everything comes from the stack.toml-derived env;
+# nothing is hardcoded. The image is built locally, so Watchtower ignores it.
 
 name: stack-agent
 
@@ -23,64 +23,54 @@ services:
     networks:
       - stack
     extra_hosts:
-      # The LLM endpoint may be host-native (Metal GPU); reach it via the host.
+      # The LLM endpoint may be host-native (Metal GPU), and the host API
+      # (port 42001) runs on the host: both are reached through the host.
       - "host.docker.internal:host-gateway"
+    # The names the adapter and the framework read, filled from the
+    # agent's rendered `.env`. The stack's secret store is never mounted:
+    # the container gets its own two secrets and its chat password here.
     environment:
       AGENT_NAME: ${AGENT_NAME:-Stacky}
-      AGENT_RUNTIME: ${AGENT_RUNTIME:-nanobot}
-      AGENT_VERBOSE: ${AGENT_VERBOSE:-0}
-      AGENT_OPENAI_URL: ${AGENT_OPENAI_URL}
-      AGENT_OPENAI_KEY: ${AGENT_OPENAI_KEY}
-      AGENT_MODEL: ${AGENT_MODEL}
-      AGENT_WHISPER_URL: ${AGENT_WHISPER_URL}
-      AGENT_WHISPER_KEY: ${AGENT_WHISPER_KEY}
-      AGENT_WHISPER_MODEL: ${AGENT_WHISPER_MODEL}
-      AGENT_LANGUAGE: ${AGENT_LANGUAGE}
-      AGENT_SPEECH_OFF: ${AGENT_SPEECH_OFF:-}
-      AGENT_MATRIX_HOMESERVER: ${AGENT_MATRIX_HOMESERVER}
-      AGENT_MATRIX_SERVER_NAME: ${AGENT_MATRIX_SERVER_NAME}
       AGENT_BOT_ID: ${AGENT_BOT_ID}
-      # The agent's token for the host API, sent by the `stack` shim.
-      STACK_API_TOKEN: ${STACK_API_TOKEN}
-      # The key the runtime signs a room's people with for each memory read.
-      # Not in the exec tool's allowed_env_keys (config.json), so the
-      # model's shell never gets it in its environment.
-      STACK_AUDIENCE_KEY: ${STACK_AUDIENCE_KEY}
-      # The agent's chat password, which nanobot signs in with. It comes
-      # through the environment, because the agent's shell and file tools
-      # can read any file in the container: the stack's secret store is
-      # never mounted here.
       AGENT_MATRIX_PASSWORD: ${AGENT_MATRIX_PASSWORD}
+      MATRIX_HOMESERVER: ${AGENT_MATRIX_HOMESERVER}
+      MATRIX_SERVER_NAME: ${AGENT_MATRIX_SERVER_NAME}
+      OPENAI_URL: ${AGENT_OPENAI_URL}
+      OPENAI_KEY: ${AGENT_OPENAI_KEY}
+      AI_DEFAULT_MODEL: ${AGENT_MODEL}
+      AI_MODELS_JSON: ${AGENT_MODELS_JSON}
+      WHISPER_URL: ${AGENT_WHISPER_URL}
+      WHISPER_KEY: ${AGENT_WHISPER_KEY}
+      WHISPER_MODEL: ${AGENT_WHISPER_MODEL}
+      SPEECH_URL: ${AGENT_SPEECH_URL}
+      SPEECH_KEY: ${AGENT_SPEECH_KEY}
+      SPEECH_VOICES_JSON: ${AGENT_SPEECH_VOICES_JSON}
+      LANGUAGE: ${AGENT_LANGUAGE}
+      TIMEZONE: ${TZ:-UTC}
       TZ: ${TZ:-UTC}
+      STACK_COMMIT: ${STACK_COMMIT:-unknown}
+      # Voice messages the framework transcribes are cached in the agent's
+      # own data folder.
+      TRANSCRIPT_DIR: /data/agent/transcripts
+      # The agent's token for the host API's plaintext surface.
+      STACK_API_TOKEN: ${STACK_API_TOKEN}
+      # The key the agent signs a room's people with for each memory read.
+      STACK_AUDIENCE_KEY: ${STACK_AUDIENCE_KEY}
     volumes:
-      # nanobot home: config.json (rendered), workspace, matrix-store, sessions.
-      # SAFETY: no part of the family memory is mounted. nanobot's file
-      # tools and exec read every file in the container, around every
-      # audience rule, so a mounted memory gave one person's chat another
-      # person's private notes. The agent reads the memory only through
-      # `stack memory` commands, for the people in the room
-      # (`runtime/room_people.py`, `stack.agent_audience`).
-      - ${AGENT_DATA_DIR}:/home/nanobot/.nanobot
-      # Runtime-context shim (on PYTHONPATH). The Dockerfile COPYs it so the
-      # image runs standalone, but a bind mount means an edit + restart takes
-      # effect without a rebuild. Keep in sync with the Dockerfile COPY.
-      - ./runtime:/app/runtime:ro
-      # The name trigger is shared with the bot-runner, so every bot agrees
-      # on "was I addressed by name". It lives in lib/stack; only this one
-      # stdlib file is mounted, under the name the shim imports. Not into
-      # /app/runtime: that is a read-only mount itself, and Docker cannot
-      # create a mountpoint inside it. /app/shared is on PYTHONPATH.
-      - ../../lib/stack/name_trigger.py:/app/shared/name_trigger.py:ro
-      # The runtime signs a room's people with the module the host API checks
-      # them with, so both ends read one definition.
-      - ../../lib/stack/agent_audience.py:/app/shared/agent_audience.py:ro
-      # And signs a person's yes to deleting a list the same way
-      # (`stack.agent_confirm`), which the host API checks before `--yes`.
-      - ../../lib/stack/agent_confirm.py:/app/shared/agent_confirm.py:ro
-      # The `stack` shim, live for the same reason. It is the agent's only
-      # route to the CLI, so a bug in it takes out every vault tool at once —
-      # and it stayed baked-only long enough for one to go unnoticed.
-      - ./client/stack:/usr/local/bin/stack:ro
+      # The agent's data: the account's login state in bot/, the records in
+      # stacky/. nanobot's files from earlier releases stay here, unread.
+      - ${AGENT_DATA_DIR}:/data/agent
+      # The stacklet itself, read-only, under its package name. The
+      # program imports `stacklets.agent.bot`, as the tests do. No other
+      # stacklet is mounted, because their `.env` files hold their secrets.
+      - .:/app/stacklets/agent:ro
+      # The framework (`stack.bot`, `stack.ai`, `stack.agent_audience`).
+      - ../../lib/stack:/app/stack:ro
+      # The memory's brain, read-only. The model cannot read these files,
+      # because familiar has no file tool. Its commands run in the host
+      # API, for the room's people. The adapter reads the brain for a
+      # message's brief.
+      - ${AGENT_BRAIN_DIR}:/data/memory/brain:ro
     restart: unless-stopped
 
 networks:

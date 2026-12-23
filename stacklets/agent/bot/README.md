@@ -45,20 +45,21 @@ answer posted (thread kept); everything recorded in the room's pi session file
 
 | File | What it is |
 |---|---|
+| `main.py` | The container's program: builds the bot from the environment and runs it. |
 | `agent.py` | The Matrix edge: who is speaking, which conversation, the context of a message. |
 | `matrix_events.py` | A Matrix message, photo, reaction or redaction, as the engine gets it. |
 | `wiring.py` | Builds the familiar `Agent` and its ports from the bot's settings and environment. |
-| `layout.py` | Where the profile, the vault, the secret store and the records are. |
+| `layout.py` | Where the profile, the vault and the records are. |
 | `bot_settings.py` | The engine's settings from the bot's config and the environment. |
 | `engine_ports.py` | The engine's ports, filled with the adapters below. |
 | `model_clients.py` | The model and the photo reader, clients of the AI server. |
-| `log_bridge.py` | The engine's log lines in the bot runner's log. |
+| `log_bridge.py` | The engine's log lines in the container's log. |
 | `matrix_channel.py` | The `Channel` port: posts a turn's result, fetches a photo or a thread's root. |
 | `memory_context.py` | The `ContextSource` port: the shared facts, a message's brief, the list titles, a room's greeting. |
+| `list_files.py` | The family's list titles, read from the list files in the memory. |
 | `room_greeting.py` | What the agent is asked to write when it joins a room. |
 | `cards_api.py` | Who is who, the family's lists and topics, from memory's cards API. |
-| `stack_api.py` | The `CommandRunner` port: `stack` command lines through famstack's host API. |
-| `agent_secrets.py` | The agent stacklet's token and audience key, read for each command. |
+| `stack_api.py` | The `CommandRunner` port: `stack` command lines through famstack's host API. It adds the option that names who asked (`--as`, `--by`). |
 | `command_list.py` | The `stack` commands offered to the agent, read from the list `stack up agent` writes. |
 | `mac_speaker.py` | The `Speaker` port on the Mac's speaker. |
 | `speech_server.py` | The speech server, which synthesizes a voice message. |
@@ -90,8 +91,10 @@ answer posted (thread kept); everything recorded in the room's pi session file
 
 ## Running it on an instance
 
-Nothing starts this adapter yet. nanobot answers as the agent from the
-agent stacklet's own container.
+`stack up agent` starts the agent's container, `stack-agent`, and the
+container runs `main.py`. Core's bot runner only creates the account and
+the room. The account's login state is in `<data>/agent/bot/`, the records
+in `<data>/agent/stacky/`.
 
 The adapter reads the commands it offers from `allowed-commands.json` in the
 account's login folder (`<data>/agent/bot/`). `stack up agent` writes that

@@ -242,8 +242,7 @@ Available template variables:
 | `{parent_user_ids}` | Comma-separated user IDs of the parents with a chat account: the people whose `relation` is `parent` and who are admins or have `messages` in their `stacklets` list |
 | `{family_names}` | Comma-separated first names of everyone in `users.toml` |
 | `{ai_off}` | `"true"` while `[ai].provider = "none"` (no AI for now), else empty. The bot runner and the curator read it as `AI_OFF`: the archivist files without tags, the memory compiles without the model |
-| `{ai_speech_off}` | `"true"` while nothing speaks: `[ai].speech = false`, `[ai].provider = "none"`, or `STACK_AI_NO_VOICE=1` (`stack up ai --no-voice`); else empty. The agent reads it as `AGENT_SPEECH_OFF`: a reminder then has no spoken twin |
-| `{ai_openai_url}` | Derived from `stack.toml` → `[ai].openai_url`; empty while `[ai].provider = "none"`, as are the whisper and speech addresses and the upstreams |
+| `{ai_openai_url}` | Derived from `stack.toml` → `[ai].openai_url`. It is empty while `[ai].provider = "none"`, as are the whisper and speech addresses and the upstreams |
 | `{ai_openai_url_docker}` | Same, as a container reaches it: `localhost`, `127.0.0.1`, `::1` and `0.0.0.0` become `host.docker.internal`. An unusable URL (no scheme, a bad port) stays unchanged, never empty. The other `_docker` variables follow the same rule |
 | `{ai_openai_key}` | `stack.toml` → `[ai].openai_key` |
 | `{ai_whisper_url_docker}` | Derived from `stack.toml` → `[ai].whisper_url`, or the AI server when unset. Empty while `[ai].speech = false`, and in a run with `STACK_AI_NO_VOICE=1` (`stack up ai --no-voice`), because no Whisper runs then. The archivist then answers that it cannot read voice messages, and the agent gets a voice message without its words |
@@ -466,7 +465,7 @@ reformat = true
 | `room_members` | Who the bot runner joins to `room` on every start. `"parents"`: the admins and every person whose `relation` is `parent` and who has a chat account (the Documents Room); inviting then takes the admins' power level, so only an admin invites. Omitted: the admins only (the Server Room). Any other value is logged as a warning and means the admins only. Anyone else joins when an admin invites them. People are only added, never removed, so an invited person stays. A parent who left the room or was banned from it is not joined again; the bot and the admins are. A room whose members are already right gets no new event. |
 | `join_rooms` | Aliases of rooms another stacklet owns that the bot takes part in. Joined on every start when they exist; never created, and no one else is joined to them. |
 | `settings` | Arbitrary key-value pairs passed as kwargs to the bot constructor. |
-| `module` | The code that answers as the account, when it is not the file named after the ID: `"<stem>"` in this stacklet's `bot/`, `"<stacklet>/<stem>"` in another stacklet's, shipped or extension. Empty: the runner only provisions the account, and something outside it answers (the agent's nanobot). Optional. |
+| `module` | The code that answers as the account, when it is not the file named after the ID: `"<stem>"` in this stacklet's `bot/`, `"<stacklet>/<stem>"` in another stacklet's, shipped or extension. Empty: the runner only provisions the account, and something outside it answers (the agent's own container). Optional. |
 
 Module convention: strip `-bot` from the ID → `archivist.py` → class `ArchivistBot`.
 With `module`, the stem it names: `"kettle/agent"` → `kettle/bot/agent.py` →
@@ -1773,38 +1772,36 @@ def run(args, stacklet, config):
 
 ### Who answers as the agent
 
-The agent's account (`[agent] name`, the `agent` stacklet's) is answered
-by nanobot, from the agent stacklet's own container. Another runtime can
-answer as it instead: a stacklet that ships a `bot/agent.py`, named in
-`stack.toml`.
+familiar, the agent's engine, answers as the agent's account
+(`[agent] name`). It runs in the agent stacklet's own container,
+`stack-agent`. No setting chooses another runtime. An `[agent] runtime`
+line from an earlier release is ignored.
 
-```toml
-[agent]
-runtime = "nanobot"                   # the default
-# runtime = "kettle"                  # kettle/bot/agent.py answers as the agent
-```
-
-- The bot runner runs that stacklet's `bot/agent.py` (class `AgentBot`) as
-  the agent's account, through the agent's declaration (`module`, see
-  [Bot Convention](#bot-convention)). The agent's container keeps running
-  and waits, so nanobot does not sign in as well.
-- The account, its rooms and its login state stay the agent stacklet's,
-  so everything that addresses the agent (`--as agent`, `--mention agent`,
-  the archivist stepping back) works as before whichever runtime answers.
-  A runtime keeps its own records in its own data dir.
-- A runtime in the bot runner signs in to the account with a device of its
-  own. Room keys belong to a device, so after a switch the agent cannot
-  read the encrypted messages sent before it. The messages stay in the
-  rooms; only the agent's view of them is gone. The bot runner logs such
-  a message as undecryptable when a read comes across it (after a start,
-  or new activity in its room), not on every sync.
-- The stacklet is only code: it does not have to be up. The bot runner
-  sees the shipped stacklets and the first extension folder, so an
-  extension runtime lives there. `stack up agent` stops when the runtime
-  names no stacklet with a `bot/agent.py` it can see, and says what to set.
-- A change applies with `./stack restart agent core`: the agent's
-  container switches, and the bot runner reads the module from core's
-  environment.
+- Core's bot runner creates the account and its room from the agent's
+  declaration. The runner runs no code as the account, because the
+  declaration's `module` is empty (see [Bot Convention](#bot-convention)).
+  One message gets one answer.
+- The container runs `bot/main.py`. It logs in with the password the
+  agent's install writes (`agent__AGENT_BOT_PASSWORD`). It ends with one
+  line when the password or the command list is missing, and Docker
+  starts it again.
+- The account's login state is in `<data_dir>/agent/bot/`. The bot
+  runner looks there to decide whether the account still has to be
+  created. The agent's records (conversations, calibration) are in
+  `<data_dir>/agent/stacky/`. A snapshot of the agent holds both, and
+  `stack destroy agent` removes both.
+- The container mounts four folders: the agent stacklet, the framework
+  (`lib/stack`), the agent's data folder and the memory's brain. The
+  brain is read-only. The container mounts no other stacklet, because their `.env` files hold their secrets. It
+  mounts nothing under `.stack`. Its host API token and its audience key
+  come through its environment.
+- familiar has no file tool. The model reads the memory only through
+  the commands the host API runs for the room's people. The adapter
+  reads the brain for a message's brief.
+- An extension stacklet's skills and status lines are not seen, because
+  the container mounts no extension folder.
+- `stack down agent` stops the agent. `stack restart agent` applies a
+  new release.
 
 ### What the agent may run
 
@@ -1871,17 +1868,13 @@ commands follow, in the order of `allow`:
 - `help` is the command's `HELP` line and `doc` its docstring. Write
   `HELP` with its arguments (`HELP = "Boil the water: boil <minutes>"`),
   because **`HELP` is prompt text**.
-- Some commands are allowed and not offered: the ones only nanobot's own
-  skills name, and `ai say` while `{ai_speech_off}` is true.
+- `ai say` is allowed and not offered while nothing speaks: `[ai].speech = false`,
+  `[ai].provider = "none"`, or `STACK_AI_NO_VOICE=1` (`stack up ai --no-voice`).
 - `docs show` is neither offered nor allowed, because Paperless has one
   account for the stack.
 - The start writes the file whole, through a temporary file and a rename.
   An unchanged stack gives the same bytes, because the agent's prompt cache
   needs a prompt that does not change.
-
-nanobot also gets the allowed commands as an always-loaded skill in the
-agent's workspace. The skill has one line for each command, with its `HELP`.
-With nothing allowed there is no such skill.
 
 ### Scheduled and waiting commands
 

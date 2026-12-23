@@ -40,18 +40,17 @@ def _compose_files() -> list[Path]:
     return sorted(REPO_ROOT.glob("stacklets/*/docker-compose*.yml"))
 
 
-def _mounts_onto_commands() -> list[tuple[Path, Path, str]]:
+def _repo_mounts() -> list[tuple[Path, Path, str]]:
     """(compose file, host source, container target) for every bind mount
-    that lands on a PATH directory."""
-    found = []
-    for compose in _compose_files():
-        for match in _MOUNT_RE.finditer(compose.read_text(encoding="utf-8")):
-            target = match.group("target")
-            if not target.startswith(_BIN_DIRS):
-                continue
-            source = (compose.parent / match.group("source")).resolve()
-            found.append((compose, source, target))
-    return found
+    of a repo file or folder."""
+    return [(compose, (compose.parent / match.group("source")).resolve(), match.group("target"))
+            for compose in _compose_files()
+            for match in _MOUNT_RE.finditer(compose.read_text(encoding="utf-8"))]
+
+
+def _mounts_onto_commands() -> list[tuple[Path, Path, str]]:
+    """The repo mounts that land on a PATH directory."""
+    return [mount for mount in _repo_mounts() if mount[2].startswith(_BIN_DIRS)]
 
 
 def test_a_mounted_command_is_executable_in_the_tree():
@@ -84,11 +83,12 @@ def test_a_mounted_command_actually_exists():
 
 def test_the_audit_is_looking_at_something():
     """Guards the guard: if the mount pattern stops matching, both tests
-    above pass by finding nothing, which is how an audit quietly dies."""
-    found = _mounts_onto_commands()
+    above pass by finding nothing, which is how an audit quietly dies.
+    The guard checks that the pattern still finds the repo mounts of the
+    compose files, because no stacklet mounts a command today."""
+    found = _repo_mounts()
 
     assert found, (
-        "no compose bind mount onto a PATH directory was found — either the "
-        "agent's `stack` shim mount was removed, or _MOUNT_RE no longer "
+        "no compose bind mount of a repo file was found: _MOUNT_RE no longer "
         "matches the compose volume syntax"
     )

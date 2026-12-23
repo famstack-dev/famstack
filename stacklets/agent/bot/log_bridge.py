@@ -1,12 +1,12 @@
-"""The engine's log lines in the bot runner's log.
+"""The engine's log lines in the agent container's log.
 
 The engine logs through the standard library, under `agent.*` names. It
-does this because it imports no famstack code (ADR-025). The bot runner
+does this because it imports no famstack code (ADR-025). The adapter
 logs through loguru. `log_to_loguru` forwards the engine's lines. Then
 `stack logs` shows both in one place.
 
     log_to_loguru()
-    logging.getLogger("agent.loop").info("turn done")   # "[agent.loop] turn done" in the runner's log
+    logging.getLogger("agent.loop").info("turn done")   # "[agent.loop] turn done" in the container's log
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ def log_to_loguru() -> None:
 
 
 class _ToLoguru(logging.Handler):
-    """Forward stdlib `agent.*` logs into the bot runner's loguru sink."""
+    """Forward stdlib `agent.*` logs into loguru's sink."""
 
     def emit(self, record: logging.LogRecord) -> None:
         level = record.levelname if record.levelname in ("DEBUG", "INFO", "WARNING", "ERROR",

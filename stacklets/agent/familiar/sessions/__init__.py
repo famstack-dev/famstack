@@ -7,8 +7,8 @@ record type sit next to the conversations for tuning and analysis.
 
     from familiar.sessions import Conversations, Prompt, Records
 
-    conversations = Conversations(records_dir / "conversations")
-    records = Records(records_dir)
+    conversations = Conversations(records_dir / "conversations", "famstack")
+    records = Records(records_dir, "famstack")
     records.keep(turn, conversation, result, sent=["$answer"])
 
 This package exists because storage, compaction and records share one file

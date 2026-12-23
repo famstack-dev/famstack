@@ -17,7 +17,7 @@ not a change to the Agent.
 | Port | What it does | Implementation in Stacky |
 |---|---|---|
 | `Model` | streams a reply from the language model, and probes a prompt | `familiar.OpenAIModel` (`familiar.model.model`), the client of an OpenAI-compatible server |
-| `CommandRunner` | runs one command line and returns its output and exit code | `StackAPI` (`bot.stack_api`), famstack's `stack` command line through its host API |
+| `CommandRunner` | runs one command line as a person and returns its output and exit code | `StackAPI` (`bot.stack_api`), famstack's `stack` command line through its host API |
 | `Speaker` | says a sentence aloud, back once it starts playing | `MacSpeaker` (`bot.mac_speaker`), `stack ai say --no-wait` on the Mac's speaker |
 | `ContextSource` | gives the facts that are not in the conversation: shared, about one message, the list titles, a room's greeting | `MemoryContext` (`bot.memory_context`), the cards of famstack's memory |
 | `Channel` | delivers a turn's result to the chat. It also tells the bot's own events and fetches what a message refers to | `MatrixChannel` (`bot.matrix_channel`) |
@@ -84,8 +84,10 @@ class Model(Protocol):
 class CommandRunner(Protocol):
     """Runs one command line, the agent's only way to act.
 
-    `argv` is the command line, split into words. The runtime has added
-    the option that names who asked (`--as marge`). `audience` names the
+    `argv` is the command line, split into words. The runner runs it as
+    `person`, the person who asked: a change it makes is theirs. How the
+    command line names that person is the runner's to know. "" runs it as
+    no one. `audience` names the
     people in the room, who will see the answer. The runner tells its
     command line who they are, because a read shows only what they may
     see.
@@ -95,12 +97,13 @@ class CommandRunner(Protocol):
     A runner that cannot reach its command line raises `OSError`. The loop
     reports that as a failed command too.
 
-        await runner.run(["memory", "list", "add", "groceries", "milk", "--as", "marge"],
+        await runner.run(["memory", "list", "add", "groceries", "milk"], person="marge",
                          audience=("marge", "bart"))
         # ("added milk to Groceries (by marge)", 0)
     """
 
-    async def run(self, argv: list[str], *, audience: Sequence[str] = ()) -> tuple[str, int]:
+    async def run(self, argv: list[str], *, person: str = "",
+                  audience: Sequence[str] = ()) -> tuple[str, int]:
         """(the command's text, its exit code)."""
         ...
 

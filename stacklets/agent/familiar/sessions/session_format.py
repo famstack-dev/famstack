@@ -7,10 +7,14 @@ parent and a time.
 It is the record of everything said. It is kept to tune the agent on real
 use. Later, it is also for training a model of its own. Every model
 message names its model, its tokens and its time. The prompt and tools the
-model saw are recorded when they change. Turns the model did not write (a
-direct command, a recognizer, a courtesy) carry the provider `famstack`.
+model saw are recorded when they change.
 
-    header("!kitchen:simpson")
+Turns the model did not write (a direct command, a recognizer, a courtesy)
+carry the adapter's name as their provider. The adapter gives that name (`Settings.namespace`, `famstack`
+in famstack). The header keeps the conversation under it, and the
+runtime's own entries carry it in their type (`famstack.turn`).
+
+    header("!kitchen:simpson", "famstack")
     # {"type": "session", "version": 3, "id": "...", "famstack": {"conversation": "!kitchen:simpson"}, ...}
     entry = to_entry({"role": "user", "content": "Marge: What's on?"}, {}, {})
     from_entry(entry)        # the message again, as the model sees it
@@ -33,19 +37,19 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-__all__ = ["SESSION_VERSION", "file_name", "from_entry", "header", "key_of", "now_iso",
+__all__ = ["SESSION_VERSION", "conversation_of", "file_name", "from_entry", "header", "key_of", "now_iso",
            "now_ms", "read_file", "to_entry", "usage_record"]
 
 SESSION_VERSION = 3
 
 
-def header(key: str) -> dict:
+def header(key: str, namespace: str) -> dict:
     """The first line of a conversation's file: the session, and which conversation.
 
-        header("!kitchen:simpson")["famstack"]    # {"conversation": "!kitchen:simpson"}
+        header("!kitchen:simpson", "famstack")["famstack"]    # {"conversation": "!kitchen:simpson"}
     """
     return {"type": "session", "version": SESSION_VERSION, "id": str(uuid.uuid4()),
-            "timestamp": now_iso(), "cwd": "", "famstack": {"conversation": key}}
+            "timestamp": now_iso(), "cwd": "", namespace: {"conversation": key}}
 
 
 
@@ -133,10 +137,11 @@ def file_name(key: str) -> str:
 
 
 
-def key_of(path: Path) -> str:
+def key_of(path: Path, namespace: str) -> str:
     """The conversation key in a file's session header, or "" for a file without one.
 
-        key_of(Path("conversations/UAFrMyknmayRkDvBjI_simpson.jsonl"))   # "!UAFrMyknmayRkDvBjI:simpson"
+        key_of(Path("conversations/UAFrMyknmayRkDvBjI_simpson.jsonl"), "famstack")
+        # "!UAFrMyknmayRkDvBjI:simpson"
     """
     try:
         with path.open(encoding="utf-8") as f:
@@ -145,7 +150,16 @@ def key_of(path: Path) -> str:
         return ""
     if header.get("type") != "session":
         return ""
-    return (header.get("famstack") or {}).get("conversation", "")
+    return conversation_of(header, namespace)
+
+
+def conversation_of(header: dict, namespace: str) -> str:
+    """The conversation key a session header keeps under `namespace`, or "".
+
+    >>> conversation_of({"type": "session", "famstack": {"conversation": "!k:home"}}, "famstack")
+    '!k:home'
+    """
+    return (header.get(namespace) or {}).get("conversation", "")
 
 
 def read_file(path: Path) -> tuple[dict, list[dict]]:

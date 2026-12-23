@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 import sys
 import time
 import types
@@ -1040,19 +1039,6 @@ def test_the_runtime_counts_the_same_people_in_a_room_as_the_framework(nanobot):
                        if member != agent and not MicroBot.is_bot_user(member))
 
     assert sys.modules["room_people"].people_in(MEMBERS, agent) == framework
-
-
-def test_the_test_lane_and_the_agents_image_pin_one_nanobot():
-    """Given the nanobot the unit lane installs (`pyproject.toml`), then it is
-    the release the agent's image installs (`Dockerfile`): the tests drive
-    nanobot's own tools, so a bump of one alone tests another nanobot than
-    the one that runs."""
-    pin = re.compile(r'"nanobot-ai==([^"]+)"')
-    root = STACKLETS.parent
-
-    assert (pin.findall((root / "pyproject.toml").read_text())
-            == pin.findall((STACKLETS / "agent" / "Dockerfile").read_text()))
-    assert pin.findall((root / "pyproject.toml").read_text())
 
 
 RUNTIME_KEY = "runtime-audience-key-91fe"

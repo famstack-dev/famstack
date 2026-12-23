@@ -19,7 +19,7 @@ from .paths import BOT, FAMILIAR, FAMSTACK as _REPO, STACKY  # noqa: E402,F401
 
 from stacklets.agent.familiar.presence.status_lines import StatusLine, StatusLines  # noqa: E402
 
-LINES = StatusLines.discover([_REPO / "stacklets"], FAMILIAR / "status")
+LINES = StatusLines.discover([_REPO / "stacklets"], FAMILIAR / "status", tool="stack")
 
 
 @dataclass
@@ -79,7 +79,8 @@ class TestWhatTheLineSays:
         (tmp_path / "garden" / "cli").mkdir(parents=True)
         (tmp_path / "garden" / "cli" / "status.toml").write_text(
             '["water"]\nen = "Watering the {rest}…"\n', encoding="utf-8")
-        lines = StatusLines.discover([_REPO / "stacklets", tmp_path], tmp_path / "none")
+        lines = StatusLines.discover([_REPO / "stacklets", tmp_path], tmp_path / "none",
+                                     tool="stack")
 
         assert lines.line("stack", {"command": "garden water tomatoes"}, "en") == \
             "Watering the tomatoes…"

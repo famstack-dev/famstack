@@ -166,16 +166,14 @@ def test_without_speech_the_list_has_no_ai_say(instance, ai):
     path = start_agent(ctx)
 
     assert not any(line_of(entry["usage"]) == "ai say" for entry in offered(path))
-    assert ctx.stack.env("agent")["AGENT_SPEECH_OFF"] == "true"
 
 
 def test_with_speech_the_list_offers_ai_say(instance):
-    """The agent's container reads the same rule as `AGENT_SPEECH_OFF`."""
-    ctx = instance()
-    path = start_agent(ctx)
+    """With speech on, the agent is offered `ai say`. The adapter then
+    gives the engine a speaker."""
+    path = start_agent(instance())
 
     assert any(line_of(entry["usage"]) == "ai say" for entry in offered(path))
-    assert ctx.stack.env("agent")["AGENT_SPEECH_OFF"] == ""
 
 
 # ── the admin's grant ────────────────────────────────────────────────────

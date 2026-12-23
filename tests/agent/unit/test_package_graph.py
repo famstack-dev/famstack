@@ -9,7 +9,7 @@ engine module imports from the root. These tests parse every Python file under
 - no engine module lives at the root of `familiar/`,
 - no engine module imports from the root `familiar`,
 - the package-level arrows (including `TYPE_CHECKING` imports) match the
-  approved 35-arrow map with no cycles,
+  approved 34-arrow map with no cycles,
 - the adapter in `bot/` imports the engine only through its front door,
 - every sub-package `__init__.py` opens with a one-sentence purpose,
 - a fresh process can `import familiar` without a circular import error.
@@ -38,7 +38,7 @@ PACKAGES = {
     "toolbox",
 }
 
-# The 35 approved package arrows: (source, target, kind), where kind is
+# The 34 approved package arrows: (source, target, kind), where kind is
 # "runtime" or "type-only" (every import on the arrow is under TYPE_CHECKING).
 ALLOWED_ARROWS: set[tuple[str, str, str]] = {
     ("agent", "answering", "runtime"),
@@ -55,7 +55,6 @@ ALLOWED_ARROWS: set[tuple[str, str, str]] = {
     ("answering", "sessions", "type-only"),
     ("answering", "toolbox", "runtime"),
     ("bot", "agent", "runtime"),
-    ("bot", "household", "runtime"),
     ("bot", "kernel", "runtime"),
     ("bot", "model", "runtime"),
     ("bot", "presence", "runtime"),
