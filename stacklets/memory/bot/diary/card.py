@@ -1,20 +1,21 @@
 """Diary records: one card in the vault per entry, and its sidecar.
 
 The compiler (`entries`) turns the memories room into entries. This
-module turns each entry into a card, a vault record of `type: diary`,
-and a card back into an entry. The card is the source: the diary pages
-and every other warm view of the family's memories are compiled from
-cards, never from the room directly. That is what makes a correction
-stick. A person fixes a misheard name or a wrong day on the card, and
-the next compile shows the fix everywhere and leaves the card alone.
+module turns each entry into a card, a vault record of `type: diary`.
+It also turns a card back into an entry. The diary pages and every other
+view of the family's memories are compiled from cards, never from the
+room directly. A person's correction is kept in the card's record, and
+the next compile applies it again (`with_changes`).
 
-A card keeps its sources as a note does (ADR-018): what the entry is
-about (its frontmatter, the briefing callout, the model's quotes), then
-`## Sources`, one blockquote per message and per reply in the order
-sent, a gallery one per file. The sidecar `<stem>.json` beside it says
-who sent each one, when, its event id and its file's hash, and how the
-card was made. It is not the page the family reads; `pages.pages_for`
-renders that from it.
+A card keeps its sources as a note does (ADR-018). First comes what the
+entry is about: its frontmatter, the briefing callout and the model's
+quotes. Then comes `## Sources`. It holds one blockquote per message and
+per reply in the order sent, and one per file in a gallery.
+
+The sidecar `<stem>.json` beside the card says who sent each source. It
+gives the time, the event id and the hash of the file. It also says how
+the card was made. It is not the page the family reads.
+`pages.pages_for` renders that page from it.
 
     > ![[/media/2026/11/p1.jpg]]          Homer's photo, with its caption
     > Grampa at the gate
@@ -33,7 +34,6 @@ migration 0012.
     files(card, bucket=)                   both files, by their paths
     to_entry(card)                         Card -> the entry the pages render
     card_path(card, bucket=)               where the card lives
-    edited_by_hand(text)                   has a person changed this file?
     header_on_file(path, text)             its fields, or None when they do not parse
 """
 
@@ -41,20 +41,22 @@ from __future__ import annotations
 
 import hashlib
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 
 from stack.briefing import is_short_text, read_briefing, render_briefing
 from stack.cards import CARD_ID, card_id_from
+from stack.cards.fields import FieldValues
+from stack.cards.record import Change, apply, changes_of
 from stack.cards.sources import (NOTE, ORIGINAL, REPLY, UNKNOWN, Source, SourcesMismatch,
                                  quotes_of, read_sidecar, render_sources, sidecar_path,
                                  sidecar_text, source_from, sources_of)
-from stack.digest import changed_by_hand, signed
 from stack.frontmatter import dump as frontmatter_dump
 from stack.frontmatter import FrontmatterError
 from stack.frontmatter import parse as frontmatter_parse
 
+from ...card_fields import SCHEMA_DIR
 from .dating import basis_text
 from .entries import Entry, verify_moments
 from .extraction import Extraction
@@ -64,6 +66,8 @@ from .texts import plain_title
 
 DIARY_TYPE = "diary"
 ENTRIES_DIR = "entries"
+# The state of a card's date once a correction or a recorded change moved it.
+CORRECTED = "corrected"
 
 
 # ── The card ──────────────────────────────────────────────────────────
@@ -73,20 +77,26 @@ ENTRIES_DIR = "entries"
 class Card:
     """One diary record, as it is kept in the vault: a card and its sidecar.
 
-    `sources` are what the entry was made from, one per message and per
-    reply in the order sent, a gallery one per file (ADR-018 §2). Each is
-    a quote under the card's `## Sources` and a record in the sidecar.
-    Everything the entry is (who sent it, when, its words, its files,
-    its replies) is read from them; the rest of the card is the model's
-    reading, which a person may correct.
+    `sources` are what the entry was made from (ADR-018 §2). There is one
+    per message and per reply in the order sent, and one per file in a
+    gallery. Each is a quote under the card's `## Sources` and a record in
+    the sidecar. The entry's sender, time, words, files and replies come
+    from them. The rest of the card is the model's reading, which
+    a person may correct.
 
-    `entry_id` is the card's identity: a hash of its first message, which
-    never changes, so a recompile finds the same card whatever the model
-    calls it this time. `card_id` is the card's own id in the vault
-    (ADR-016), made when the card is first written (`plan`). `confidence`
-    is how its day was found and `mode` how its words were spoken; both
-    are kept on the first source. `model` and `prompt_template` say how
-    the reading was made, in the sidecar's `made`.
+    `changes` are the corrections people made to the card, in the order
+    they were made (`stack.cards.record`). A rebuild applies them again
+    after the model (`with_changes`).
+
+    `entry_id` is the card's identity: a hash of its first message. It
+    never changes. A recompile finds the same card whatever the model
+    calls it this time.
+
+    `card_id` is the card's own id in the vault (ADR-016). The first write
+    makes it (`plan`). `confidence` is how its day was found. `mode` is
+    how its words were spoken. Both are kept on the first source. `model`
+    and `prompt_template` say how the reading was made, in the sidecar's
+    `made`.
 
         card = to_card(entry, extraction, media={"$p1": "/media/2026/11/p1.w1600.jpg"})
         [s.person for s in card.sources]      # ['homer', 'homer', 'marge']
@@ -111,6 +121,7 @@ class Card:
     model: str = ""
     card_id: str = ""
     prompt_template: str = ""
+    changes: tuple[Change, ...] = ()
 
     @property
     def originals(self) -> list[Source]:
@@ -210,26 +221,19 @@ def to_card(entry: "Entry", extraction: Extraction, *, media: "dict[str, str]",
     )
 
 
-def correct(card: Card, extraction: Extraction, *, event_id: str, by: str,
-            words: str, time: str) -> Card:
+def correct(card: Card, extraction: Extraction) -> Card:
     """The card after a family member's correction.
 
     `extraction` is the model's reading of the current card with the
-    correction applied. It replaces everything the model reads out of an
-    entry (title, description, people, tags, summary, facts, quotes) and,
-    when the correction states them, the date and whom the entry was for.
-    The family's words, replies and files stay as they are. The correction
-    joins the sources as a `note` by `by`: what a person gave the model to
-    read the card again (ADR-018 §3), with its event id, so the card leads
-    back to the message that changed it and applying it twice changes
-    nothing. It is no part of the entry, so the pages do not show it.
+    correction applied. It replaces what the model reads out of an entry:
+    the title, description, people, tags, summary, facts and quotes. When
+    the correction states them, it also replaces the date and whom the
+    entry was for. The family's words, replies and files stay as they are.
+    The caller records the field difference as a change (`stack.cards.record.change_between`).
     """
     on, confidence = card.on, card.confidence
     if extraction.date:
-        on, confidence = date.fromisoformat(extraction.date), "corrected"
-    sources = list(card.sources)
-    if event_id not in card.event_ids:
-        sources.append(Source(NOTE, by, time, "chat", "text", event_id, quote=words.strip()))
+        on, confidence = date.fromisoformat(extraction.date), CORRECTED
     return replace(
         card, on=on, confidence=confidence,
         addressee=extraction.addressee or card.addressee,
@@ -241,8 +245,40 @@ def correct(card: Card, extraction: Extraction, *, event_id: str, by: str,
         facts=[f.strip() for f in extraction.facts if f.strip()],
         quotes=[" ".join(q.split()) for q in extraction.quotes if q.strip()],
         model=extraction.model or card.model,
-        sources=sources,
     )
+
+
+def fields_of(card: Card) -> dict:
+    """The fields of `card` that people change, by their frontmatter names. An empty one is left out."""
+    fields = {"type": DIARY_TYPE, "title": card.title, "date": card.on.isoformat(),
+              "description": card.description, "persons": list(card.persons),
+              "tags": list(card.tags), "addressee": card.addressee}
+    return {name: value for name, value in fields.items() if value not in ("", [])}
+
+
+def values_for(ontology, declared) -> FieldValues:
+    """What a recorded change is checked against: the card schema, the ontology and the declared people."""
+    return FieldValues(schemas=SCHEMA_DIR, ontology=ontology,
+                       person_ids=frozenset(p.id for p in declared or ()))
+
+
+def with_changes(card: Card, changes: Sequence[Change], *, values: FieldValues) -> tuple[Card, list[str]]:
+    """`card`, read again from its messages, with the recorded `changes` applied in order.
+
+    The changes apply to the fields people change (`fields_of`) before the
+    card's path is decided, so a changed date moves the card to its day
+    and marks the date as corrected. The second part names each change
+    that no longer fits (`stack.cards.record.apply`). The card keeps every
+    change in its record.
+    """
+    fields, left_out = apply(fields_of(card), changes, values=values)
+    on = date.fromisoformat(str(fields.get("date") or card.on.isoformat())[:10])
+    return replace(
+        card, changes=tuple(changes), on=on, confidence=CORRECTED if on != card.on else card.confidence,
+        title=str(fields.get("title") or card.title),
+        description=str(fields.get("description") or ""),
+        persons=list(fields.get("persons") or []), tags=list(fields.get("tags") or []),
+        addressee=str(fields.get("addressee") or "")), left_out
 
 
 def to_entry(card: Card) -> "Entry":
@@ -341,7 +377,8 @@ def _meta_line(card: Card) -> str:
     return "> " + " · ".join(bits)
 
 
-def _unsigned(card: Card) -> str:
+def render(card: Card) -> str:
+    """The card as a vault file. The sidecar is `render_sidecar`'s."""
     lines = ["---", frontmatter_dump(_frontmatter(card)), "---", "",
              f"# {card.title}", "", _meta_line(card), ""]
 
@@ -357,21 +394,13 @@ def _unsigned(card: Card) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render(card: Card, *, family_owned: bool = False) -> str:
-    """The card as a vault file, signed with the digest of its content.
-
-    A card a family member corrected is written unsigned: it is theirs
-    from then on, and the compile leaves it alone (`edited_by_hand`).
-    The sidecar is `render_sidecar`'s.
-    """
-    unsigned = _unsigned(card)
-    return unsigned if family_owned else signed(unsigned)
-
-
 def render_sidecar(card: Card) -> str:
-    """The card's sidecar, as written: each source's record, the first
-    original with how the day was found and how the words were spoken,
-    and `made` with the model and the prompt template.
+    """The card's sidecar, as written.
+
+    It holds each source's record. The first original also says how the
+    day was found and how the words were spoken. `made` holds the model and
+    the prompt template. The card's changes follow the sources, as a
+    record holds them.
 
         render_sidecar(card)
         # '{"card_id": "diary-2f8c6d0e7b", "filed_by": "homer", "sources": [...], "made": {...}}'
@@ -381,26 +410,15 @@ def render_sidecar(card: Card) -> str:
     if first is not None:
         sources[first] = replace(sources[first], date_basis=card.confidence, mode=card.mode)
     return sidecar_text(card_id=card.card_id, filed_by=card.sender, sources=sources,
-                        made={"model": card.model, "prompt_template": card.prompt_template})
+                        made={"model": card.model, "prompt_template": card.prompt_template},
+                        changes=card.changes)
 
 
-def files(card: Card, *, bucket: str, family_owned: bool = False) -> "dict[str, str]":
+def files(card: Card, *, bucket: str) -> "dict[str, str]":
     """The two files a card is written as, by path: the card and its sidecar.
     They are written in one commit, or neither (ADR-018 §3)."""
     path = card_path(card, bucket=bucket)
-    return {path: render(card, family_owned=family_owned),
-            sidecar_path(path): render_sidecar(card)}
-
-
-def edited_by_hand(text: str) -> bool:
-    """Whether a person has changed this file since the compiler wrote it.
-
-    A file without a digest was written by a person or corrected by one
-    (`render(..., family_owned=True)`), and a file whose content no longer
-    matches its digest was changed after the compiler wrote it. Either
-    way it is the family's, and the compiler leaves it alone.
-    """
-    return changed_by_hand(text)
+    return {path: render(card), sidecar_path(path): render_sidecar(card)}
 
 
 def header_on_file(path: str, text: str) -> "dict | None":
@@ -465,6 +483,7 @@ def parse(text: str, sidecar: str = "") -> Card:
         model=str(made.get("model") or ""),
         card_id=card_id_from(fm),
         prompt_template=str(made.get("prompt_template") or ""),
+        changes=tuple(changes_of(side)),
     )
 
 

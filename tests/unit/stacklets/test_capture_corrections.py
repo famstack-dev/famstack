@@ -3,9 +3,9 @@
 A reply or `stack memory reprocess` corrects a capture that is already
 filed. These pin what a correction keeps (the entry's file, its header,
 the note's own words, a person's edits), where it finds the capture, and
-that a corrected note is asked as the card conversation from its sources.
+that a corrected note shows the model the card and its corrections.
 They share the stand-ins of `test_capture_pipeline.py`: the classifier
-records the conversation it is shown, the mirror keeps what is written.
+records the messages it is shown, the mirror keeps what is written.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from stack.cards.sources import NOTE, Source
 from stacklets.docs.bot.vault_context import VaultContext
 from stacklets.docs.bot.vault_entry import capture_frontmatter, render_capture
 from tests.capture_mirror import FakeMirror
+from tests.correction_asked import asked
 from tests.unit.stacklets.test_capture_pipeline import FakeClassifier, _old_note, _pipeline
 
 
@@ -242,10 +243,9 @@ class TestACorrectionKeepsTheNotesOwnWords:
 
 
 class TestACorrectedNoteIsRefiledFromItsWords:
-    """A correction refiles a note as the card conversation (ADR-018 §7):
-    the model is shown the note's words, the card as filed with its clean
-    version, and each correction or edit in time order. The capture prompt
-    is not asked again, so the card's title, tags and people stay where no
+    """A correction refiles a note from the card as it shows: the model is
+    shown the card's fields and text, a person's edits included, and each
+    correction in time order. The capture prompt is not asked again, so the card's title, tags and people stay where no
     correction names them, and a topic's note keeps its topic."""
 
     PATH = "family/itchy-scratchy-land/notes/2026/10/trip-3a338e.md"
@@ -266,24 +266,19 @@ class TestACorrectedNoteIsRefiledFromItsWords:
             sender_mxid="@marge:s", reply_text="it is Friday, not Thursday")
         return mirror.captures[-1], classifier
 
-    @staticmethod
-    def _events(conversation) -> list[str]:
-        return [m["content"] for m in conversation[3:-1]]
-
     @pytest.mark.asyncio
-    async def test_the_model_is_shown_the_words_the_card_and_the_correction(self):
+    async def test_the_model_is_shown_the_card_and_the_correction(self):
         _, classifier = await self._correct()
-        conversation = classifier.saw_conversation
-        assert self.WORDS in conversation[1]["content"]
-        card = json.loads(conversation[2]["content"])
+        card, replies = asked(classifier.saw_conversation)
         assert (card["title"], card["persons"]) == ("Trip", ["homer"])
-        assert self._events(conversation) == [self.REPLY]
+        assert card["text"]
+        assert replies == [self.REPLY]
 
     @pytest.mark.asyncio
-    async def test_an_edited_note_that_shows_no_clean_version_starts_from_the_one_written_today(self):
-        """The model keeps the shape of the clean version it is given: a
-        card that shows the words alone is given a tidy one first, by the
-        capture prompt, and the conversation starts from that."""
+    async def test_an_edited_note_that_shows_no_clean_version_shows_the_one_written_today(self):
+        """A card that shows the words alone is given a tidy version first,
+        by the capture prompt, and the model is shown that version. A
+        person's edit is no correction: only the replies are."""
         tidy = "Homer calls the hotel on Thursday. Budget: at most 200."
         edit = TextEdit("lisa", "2026-10-21T09:00:00+00:00", (("max 200", "max 220"),))
         mirror = FakeMirror(history=CardHistory(edits=(edit,)))
@@ -293,9 +288,23 @@ class TestACorrectedNoteIsRefiledFromItsWords:
         await _pipeline(mirror=mirror, classifier=classifier).reprocess(
             vault_path=self.PATH, user_hint="", sender_mxid="@marge:s",
             reply_text="it is Friday, not Thursday")
-        conversation = classifier.saw_conversation
-        assert json.loads(conversation[2]["content"])["clean"] == tidy
-        assert self._events(conversation) == [edit.message(), self.REPLY]
+        card, replies = asked(classifier.saw_conversation)
+        assert card["text"] == tidy
+        assert replies == [self.REPLY]
+
+    @pytest.mark.asyncio
+    async def test_a_hand_edit_alone_names_no_correction_prompt(self):
+        """A refile of a note that has a person's edit and no reply asks the
+        model no correction, so its sidecar names no correction prompt."""
+        edit = TextEdit("lisa", "2026-10-21T09:00:00+00:00", (("max 200", "max 220"),))
+        mirror = FakeMirror(history=CardHistory(edits=(edit,)))
+        classifier = FakeClassifier(payload=dict(self.ANSWER), corrected=self.CORRECTED)
+        mirror._stored = {self.PATH: _old_note(
+            "Trip", self.WORDS, capture_id="$n:s", path=self.PATH, persons=["homer"], tags=["hotel"])}
+        await _pipeline(mirror=mirror, classifier=classifier).reprocess(
+            vault_path=self.PATH, user_hint="", sender_mxid="@marge:s", reply_text="")
+        assert classifier.saw_conversation is None
+        assert "conversation_template" not in mirror.captures[-1]["made"]
 
     @pytest.mark.asyncio
     async def test_a_reply_puts_a_hand_edited_quote_back_and_reads_the_edit_as_a_note(self):
@@ -316,9 +325,8 @@ class TestACorrectedNoteIsRefiledFromItsWords:
         assert [(s.role, s.person, s.words) for s in mirror.captures[-1]["sources"]] == [
             ("original", "marge", self.WORDS), ("note", "lisa", edited),
             ("reply", "marge", "it is Friday, not Thursday")]
-        conversation = classifier.saw_conversation
-        assert self.WORDS in conversation[1]["content"]
-        assert self._events(conversation) == [f"Lisa: {edited}", self.REPLY]
+        _, replies = asked(classifier.saw_conversation)
+        assert replies == [f"Lisa: {edited}", self.REPLY]
 
     @pytest.mark.asyncio
     async def test_the_fields_no_correction_names_stay_as_the_card_holds_them(self):
@@ -333,7 +341,7 @@ class TestACorrectedNoteIsRefiledFromItsWords:
         published, _ = await self._correct()
         assert published["tags"][0] == "itchy-scratchy-land"
         assert published["clean"] == self.CORRECTED
-        assert published["made"]["conversation_template"] == "c0e1c2d3"
+        assert published["made"]["conversation_template"]
         assert [(s.role, s.person, s.words) for s in published["sources"]] == [
             ("original", "marge", self.WORDS), ("reply", "marge", "it is Friday, not Thursday")]
 
@@ -387,15 +395,14 @@ class TestANoteIsRefiledFromItsSources:
     @pytest.mark.asyncio
     async def test_the_model_reads_the_words_and_the_replies_in_order(self):
         _, classifier = await self._correct()
-        conversation = classifier.saw_conversation
-        assert "homer calls the hotel thu" in conversation[1]["content"]
-        assert [m["content"] for m in conversation[3:-1]] == [
-            "Bart: and my swimsuit", "Marge: it is Friday"]
+        card, replies = asked(classifier.saw_conversation)
+        assert "Homer calls the hotel on Thursday." in card["text"]
+        assert replies == ["Bart: and my swimsuit", "Marge: it is Friday"]
 
     @pytest.mark.asyncio
     async def test_a_note_in_no_topic_is_not_asked_for_todos(self):
         """Given a note in Marge's own notes, which keep no list, when she
-        corrects it, then the conversation asks for no to-dos: only a
+        corrects it, then the model is asked for no to-dos: only a
         topic's list takes them."""
         mirror, classifier = FakeMirror(), FakeClassifier(payload={"title": "Trip", "tags": []})
         path = "marge/notes/2026/10/trip-3a338e.md"

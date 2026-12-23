@@ -51,9 +51,10 @@ from dataclasses import dataclass, field, replace
 from ..briefing import read_briefing
 from ..cards.events import Correction, Event, in_order, name_of
 from ..cards.history import CardHistory
+from ..cards.record import Change, change_between, changes_of, replies_read
 from ..cards.sources import (
     BRIEFING_CALLOUT, NOTE, ORIGINAL, REPLY, UNKNOWN, Source, briefing_after, corrections_of,
-    interpretation_of, read_sidecar, sums_up, with_quote_edits, words_of,
+    interpretation_of, now, read_sidecar, sums_up, with_quote_edits, words_of,
 )
 from ..frontmatter import FrontmatterError, parse
 from .capture import Capture, KeptTags, Origin, Refile
@@ -115,9 +116,11 @@ class Rebuild:
     A card of a group with a photo or a file shows a summary and facts of
     the whole group after its clean version. ``summary`` and ``facts`` are
     that briefing as the card holds it, and a correction keeps them.
+    ``recorded`` are the ids of the replies that a change of the record
+    already names: the model does not read their fields again.
     ``summary_template`` names the prompt that summed it up (the sidecar's
-    `made`), and the corrected card's sidecar keeps it as the mark that
-    the briefing follows the clean version.
+    `made`). The corrected card's sidecar keeps it as the mark that the
+    briefing follows the clean version.
 
     An answer without a new text keeps the last one.
 
@@ -134,6 +137,26 @@ class Rebuild:
     summary: str = ""
     facts: tuple[str, ...] = ()
     summary_template: str = ""
+    recorded: frozenset[str] = frozenset()
+
+    @property
+    def unread(self) -> list[Correction]:
+        """The replies no change of the record names yet, in time order. Only these go to the model."""
+        return [e for e in self.events if isinstance(e, Correction) and e.id not in self.recorded]
+
+    def change(self, card: dict, after: dict) -> Change | None:
+        """The one change of the record that the unread replies make, or None when none is unread.
+
+        `card` is the card as the correction read it, `after` its fields
+        after the model. The change is by the last unread reply's writer.
+        It names every unread reply, because the model read them all, also
+        when no field changed.
+        """
+        new = self.unread
+        if not new:
+            return None
+        return change_between(card, after, by=new[-1].person, at=now(), via="chat",
+                              said="\n".join(e.words for e in new), source=" ".join(e.id for e in new))
 
     def said(self) -> str:
         """Each event's message, one per line, as the model reads it."""
@@ -157,8 +180,9 @@ class Refiling:
     all the person's. ``clean`` says the card shows a clean version (no
     summary callout) and the note is filed as one again. A note with an
     upload and no words of the person's is not: it is summed up.
-    ``rebuild`` is what such a note's corrections and edits rebuild it
-    from, None when nobody corrected or edited it. ``filer`` is who filed
+    ``rebuild`` is what the note's corrections and edits rebuild it
+    from, None when nobody corrected or edited it. For a card that shows
+    a summary, its summary and facts are what the corrections change. ``filer`` is who filed
     the note, ``capture_id`` its first message's id. ``refused`` is why it
     cannot be refiled ("" when it can): `no_original`.
 
@@ -215,7 +239,7 @@ def originals(sources: Sequence[Source]) -> list[Source]:
     return [s for s in sources if s.role == ORIGINAL]
 
 
-def refiling_of(note: NoteRead, sources: Sequence[Source]) -> Refiling:
+def refiling_of(note: NoteRead, sources: Sequence[Source], *, reread: bool = False) -> Refiling:
     """What `note` is filed again from, with `sources` (`refile_sources`).
 
     Reads every original: its words (joined, in order) and its photos. The
@@ -227,6 +251,12 @@ def refiling_of(note: NoteRead, sources: Sequence[Source]) -> Refiling:
     first original's sender. A note without an original is refused
     (`no_original`): it has nothing to be rebuilt from.
 
+    A card that shows a summary is corrected in place: its summary is the
+    text the corrections change. Its photos are read again instead, with
+    the corrections as a hint, when the card has no summary (it was filed
+    while the model was down) or when ``reread`` asks for a refile under
+    today's rules (`stack memory reprocess`).
+
         refiling = refiling_of(note, sources)
         (refiling.clean, refiling.filer, refiling.capture_id)   # (True, 'marge', '$grill')
     """
@@ -236,17 +266,25 @@ def refiling_of(note: NoteRead, sources: Sequence[Source]) -> Refiling:
     sidecar = read_sidecar(note.sidecar)
     # A group's summary follows its clean version, also an empty one.
     summed_up = sums_up(sidecar)
+    recorded = replies_read(changes_of(sidecar))
     own = _own_words(sent)
     # A group with an upload and no words of the person's has nothing to tidy.
     tidied = words if own is None else own
     clean = bool(tidied.strip()) and (summed_up or not _shows_a_summary(note.text))
+    summary = "" if clean else interpretation_of(note.text)
     return Refiling(
         sources=tuple(sources), words=words, clean=clean, corrections=corrections_of(sources),
-        rebuild=_rebuild_of(first, sources, note.history, note.fields,
-                            interpretation_of(note.text, summed_up=summed_up),
-                            briefing_after(note.text, summed_up=summed_up),
-                            str((sidecar.get("made") or {}).get("summary_template") or ""))
-        if clean and first else None,
+        rebuild=(_rebuild_of(first, sources, note.history, note.fields,
+                             interpretation_of(note.text, summed_up=summed_up),
+                             briefing_after(note.text, summed_up=summed_up),
+                             str((sidecar.get("made") or {}).get("summary_template") or ""),
+                             recorded)
+                 if clean else
+                 # A card that shows a summary is corrected in place: the
+                 # summary is its text, and its photo is not read again.
+                 _rebuild_of(first, sources, None, note.fields, briefing=summary, recorded=recorded)
+                 if summary.strip() and not reread else None)
+        if first else None,
         images=tuple(s.media_link for s in sent if s.kind == "image" and s.media_link),
         filer=_filer(sidecar, first),
         capture_id=first.id if first else "",
@@ -274,15 +312,18 @@ async def refile(note: NoteRead, refiling: Refiling, policy: Policy, *, reader: 
                  writer: Writer, directory: Directory | None, by: str, content,
                  requested_by: str = "", own_tags: KeptTags | None = None,
                  channel: str = "chat") -> Filing:
-    """File the note again from `refiling`, as `policy` places it, on the versions `note` was read at.
+    """File the note again from `refiling`, placed by `policy`, on the versions read.
 
     ``reader`` is the caller's reading of the note (its model, shown
     ``content``: the words, or the title when there are none). ``by`` is
-    who made the correction (the commit is theirs), ``requested_by`` who
-    asked for this interpretation. The card keeps its place, its people
-    when the answer names nobody, and a person's field edits from the
-    history (`Refile.ops`). A write on a card or sidecar that changed
-    since `note` was read is refused: `not_changed`, reason `changed`.
+    who made the correction (the commit is theirs). ``requested_by`` is who
+    asked for this interpretation.
+
+    The card keeps its place. It keeps its people when the answer names
+    nobody. It keeps the changes its record holds (`Refile.changes`).
+
+    A write on a card or sidecar that changed since `note` was read is
+    refused: `not_changed`, reason `changed`.
 
         filing = await refile(note, refiling, Policy(room_topics=("camping",)),
                               reader=reading, writer=mirror, directory=vault,
@@ -295,7 +336,7 @@ async def refile(note: NoteRead, refiling: Refiling, policy: Policy, *, reader: 
     capture = Capture(kind="note", content=content, origin=origin, sources=list(refiling.sources),
                       captured_at=str(fields.get("date") or "") or None)
     again = Refile(note.path, by=by, own_tags=own_tags,
-                   ops=note.history.ops if note.history else (),
+                   changes=tuple(changes_of(read_sidecar(note.sidecar))),
                    requested_by=requested_by, people=tuple(_persons(fields)))
     return await file(capture, policy, reader=reader, writer=writer, directory=directory,
                       refile=again, base=note.version, sidecar_base=note.sidecar_version)
@@ -353,7 +394,7 @@ def _shows_a_summary(card_text: str) -> bool:
 
 def _rebuild_of(first: Source, sources: Sequence[Source], history: CardHistory | None,
                 card: dict, shown: str = "", briefing: str = "",
-                summary_template: str = "") -> Rebuild | None:
+                summary_template: str = "", recorded: frozenset[str] = frozenset()) -> Rebuild | None:
     """What a note with a clean version is rebuilt from.
 
     None when nobody corrected or edited the note. The note is then filed
@@ -370,7 +411,7 @@ def _rebuild_of(first: Source, sources: Sequence[Source], history: CardHistory |
     ``briefing`` the summary callout that follows it ("" for none), and
     ``summary_template`` the prompt that summed it up.
     """
-    said = [Correction(s.person, s.time, s.words) for s in sources
+    said = [Correction(s.person, s.time, s.words, s.id) for s in sources
             if s.role in (REPLY, NOTE) and s.words]
     prior, edits = (history.prior, history.edits) if history else ("", ())
     events = in_order([*said, *edits])
@@ -381,7 +422,7 @@ def _rebuild_of(first: Source, sources: Sequence[Source], history: CardHistory |
     current = "" if shown.lstrip().startswith(">") else shown.strip()
     summary, facts = read_briefing(briefing)
     return Rebuild(name_of(first.person), start, tuple(events), fields, current,
-                   summary, tuple(facts), summary_template)
+                   summary, tuple(facts), summary_template, recorded)
 
 
 def _filer(sidecar: dict, first: Source | None) -> str:

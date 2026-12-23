@@ -47,8 +47,7 @@ from memory_home.graph_pages import (ChatServer, open_diary, open_documents, ope
 from memory_home.looking import Looking
 from memory_home.pages import open_family, open_mine, open_preview, open_search, open_search_results
 from memory_home.static_files import asset
-from memory_ui.pages import Answer
-from memory_ui.reads import Reads
+from memory_ui import Answer, Reads, editing
 
 __all__ = ["routes"]
 
@@ -57,22 +56,25 @@ def routes(app: FastAPI, *, reads: Callable[[Request], Reads], language: Callabl
            never_set_up: Callable[[], Awaitable[bool]], answer: Callable[[Answer], Response],
            today: Callable[[], date], ai_plan: Callable[[], Awaitable[dict | None]],
            chat_server: ChatServer) -> None:
-    """Add the memory's pages to `app`. `reads` gives the memory's reads
-    for a request's audience (the audience from `devices.who`, never from
-    the request), `language` the page's language, `never_set_up` whether
-    the memory was never set up here, `answer` turns a page's answer
-    into the response, and `today` is the instance's day, which the
-    search's rows and a preview's facts are told from. `ai_plan` reads
-    `stack ai recommended show` for a topic's page, which names the AI
-    the stack uses beside ✦. `chat_server` reads the chat's server name, which an
-    empty diary's button into the Memories room needs."""
+    """Add the memory's pages to `app`, and the card door.
 
-    @app.get(f"{MEMORY_PREFIX}/static/{{name}}", include_in_schema=False)
-    async def memory_asset(name: str):
-        found = asset(name)
-        if found is None:
-            return JSONResponse({"detail": "Not Found"}, status_code=404)
-        return Response(found[1], media_type=found[0])
+    `reads` gives the memory's reads for a request's audience. The
+    audience comes from `devices.who`, never from the request.
+    `language` gives the page's language.
+
+    `never_set_up` says whether the memory was never set up here.
+    `answer` turns a page's answer into the response. `today` is the
+    instance's day. The search's rows and a preview's facts are told from
+    it. `ai_plan` reads `stack ai recommended show` for a topic's page.
+    `chat_server` reads the chat's server name, which an empty diary's
+    button needs.
+
+    The card door (`memory_ui/editing`) changes a card from its page
+    under `/card`. It shares these reads.
+    """
+
+    _add_static_files(app)
+    editing.routes(app, reads=reads)
 
     @app.get(MEMORY_PREFIX, include_in_schema=False)
     async def my_memory(request: Request):
@@ -138,6 +140,16 @@ def routes(app: FastAPI, *, reads: Callable[[Request], Reads], language: Callabl
         return answer(await open_documents("", reads(request), await _looking(request),
                                            language=language(request), never_set_up=never_set_up,
                                            part=_part(part)))
+
+
+def _add_static_files(app: FastAPI) -> None:
+    """Add `/memory/static/<name>`: the pages' own stylesheet and script."""
+    @app.get(f"{MEMORY_PREFIX}/static/{{name}}", include_in_schema=False)
+    async def memory_asset(name: str):
+        found = asset(name)
+        if found is None:
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        return Response(found[1], media_type=found[0])
 
 
 def _graph_route(open_page, *, reads, language, never_set_up, answer, extra):

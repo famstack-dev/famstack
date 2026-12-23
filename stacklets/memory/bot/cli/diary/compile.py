@@ -242,7 +242,7 @@ def _nothing_recorded(opts: Options, *, room_id: str, bucket: str) -> int:
         # The archivist posts from this report, and a run with no
         # report reads to it as a failed compile.
         print(json.dumps({"room_id": room_id, "cards": [], "new": 0,
-                          "kept_as_edited": []}))
+                          "removed": []}))
     return rc
 
 
@@ -308,11 +308,12 @@ def _entries(room: _Room, on_file: "dict[str, str]", *, window_s: float) -> list
 
 
 def _say_plan(plan, entries, on_file: "dict[str, str]", opts: Options, *, bucket: str) -> None:
-    """Say what the compile writes, removes and keeps, before it does."""
-    err(f"  cards: {len(plan.writes)} to write, {len(plan.deletes)} to remove, "
-         f"{len(plan.kept)} the family's and kept")
+    """Say what the compile writes and removes, before it does."""
+    err(f"  cards: {len(plan.writes)} to write, {len(plan.deletes)} to remove")
+    for path in plan.removed:
+        err(f"    entry gone from the room, card removed: {path}")
     for path in plan.kept:
-        err(f"    kept as the family left it: {path}")
+        err(f"    entry gone from the room, card kept because a person changed it: {path}")
     if older := made_under_older_prompts(entries, on_file, plan, bucket=bucket):
         err(f"  {older} card{'s were' if older != 1 else ' was'} made under older prompts; "
              "`stack memory diary --preview <n>` shows what the current ones make of the "

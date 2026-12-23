@@ -55,7 +55,7 @@ runs every health check of the stack (`stack list`) and takes seconds.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from html import escape
@@ -92,19 +92,25 @@ class Answer:
 
 
 async def open_card(ref: str, reads: Reads, *, now: datetime, language: str, paperless: str,
-                    never_set_up: NeverSetUp, framing: Framing, tones: dict[str, str], ai_plan: AiPlan | None = None) -> Answer:
-    """The page of the card `ref` names (`/card/<ref>`), in the frame
-    `framing` gives, which is asked only for a page, never for a redirect.
-    `ai_plan` reads the AI's route for ✦'s words (`ai_route.read`); none
-    names just an AI.
+                    never_set_up: NeverSetUp, framing: Framing, tones: dict[str, str], ai_plan: AiPlan | None = None,
+                    editor_of: Callable[[Mapping], str] = lambda card: "") -> Answer:
+    """The page of the card `ref` names (`/card/<ref>`).
 
-    This page is the one place that decides which card a card id names,
-    for `/card/<ref>` and for `/go/card/<card id>`, which comes straight
-    here. The memory says whether `ref` names a card
-    (`landing`): a former id or a file path goes on to the
-    card's id with 302. When no card has it, the memory's history says
-    whether one had it: who removed it and on which day, with 410, so a
-    link checker knows it is gone for good. Else a notice with 404. No
+    The frame `framing` gives is asked only for a page, never for a redirect.
+    `ai_plan` reads the AI's route for ✦'s words (`ai_route.read`). None
+    names just an AI. `editor_of` names the person whose device may change
+    the card on its page, or "" for none. The card door decides it.
+
+    This page is the one place that decides which card a card id names.
+    It does so for `/card/<ref>` and for `/go/card/<card id>`, which comes
+    straight here. The memory says whether `ref` names a card (`landing`).
+
+    A former id or a file path goes on to the card's id with 302. When no
+    card has it, the memory's history says whether one had it. The answer
+    then names who removed it and on which day, with 410. A link checker
+    thus knows it is gone for good. Else the answer is a notice with 404.
+
+    No
     answer is a notice that the memory does not answer (or the "not set
     up" page with 404). A card's page reads the people's names and the
     media store's records of the files it shows and the AI's route, all
@@ -134,9 +140,16 @@ async def open_card(ref: str, reads: Reads, *, now: datetime, language: str, pap
     names, frame, route, kept, *records = await asyncio.gather(
         reads.names(), framing(), ai_route.read(ai_plan), reads.kept(found.path) if found else _nothing(),
         *(reads.kept(p) for p in paths))
+    editor = editor_of(card)
     return Answer(200, card_page.page(card, names=names, now=now, language=language, frame=frame,
                                       kept=kept, paperless=paperless, media=dict(zip(paths, records)),
-                                      route=route, tones=tones))
+                                      route=route, tones=tones,
+                                      editor=_name_of(editor, names) if editor else ""))
+
+
+def _name_of(editor: str, names: Mapping[str, str]) -> str:
+    """The name a reader knows the editor by."""
+    return names.get(editor.lower()) or editor[:1].upper() + editor[1:]
 
 
 async def open_history(card_id: str, reads: Reads, *, now: datetime, language: str) -> Answer:

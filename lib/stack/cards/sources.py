@@ -17,8 +17,8 @@ each source came from and how the card was made. Quote n belongs to
               "prompt_template": "7c2e91a4", "requested_by": "marge"}}
 
 `made.conversation_template` joins `prompt_template` when a refile worked
-in corrections or edits. It is the hash of the card conversation that did
-this (ADR-018 §7). A card that an earlier version refiled can hold
+in corrections. It is the hash of the correction's prompts
+(`stack.filing.correction.split`). A card that an earlier version refiled can hold
 `made.correction_template` instead. `made.summary_template` names the
 prompt that summed up a group with a photo or a file. It also marks the
 note: its briefing follows the clean version (`sums_up`).
@@ -43,6 +43,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 
 from .lookup import SIDECAR_SUFFIX
+from .record import MACHINE_FIELDS, Change, record_text
 
 SOURCES_HEADING = "## Sources"
 # The links a note lists to read sit between its text and its sources
@@ -53,14 +54,6 @@ TO_READ_HEADING = "## To read"
 BRIEFING_CALLOUT = "> [!summary]"
 ORIGINAL, REPLY, NOTE = "original", "reply", "note"
 UNKNOWN = "unknown"
-
-# The fields that say where a record came from and how it was made. They
-# live in the sidecar, not in the frontmatter people read (ADR-018 §3).
-MACHINE_FIELDS = frozenset({
-    "capture_id", "paperless_id", "paperless_url", "entry_id", "event_ids", "timestamp",
-    "model", "resource", "media", "digest", "filed_by", "duration_ms", "mode",
-    "date_basis", "processing", "source",
-})
 
 _MEDIA_LINE = re.compile(r"^(?:!\[\[(/media/[^\]]+)\]\]|\[[^\]]*\]\((/media/[^)]+)\))$")
 _HEADING2 = re.compile(r"^##\s+\S")
@@ -264,12 +257,20 @@ def _interpretation(card_text: str, summed_up: bool) -> tuple[str, str]:
 
 # ── The sidecar ───────────────────────────────────────────────────────
 
-def sidecar_text(*, card_id: str, filed_by: str, sources: Sequence[Source], made: dict) -> str:
-    """The sidecar of a note, as written: two-space JSON, one trailing newline."""
-    return json.dumps({"card_id": card_id, "filed_by": filed_by,
-                       "sources": [s.record() for s in sources],
-                       "made": {k: v for k, v in made.items() if v}},
-                      ensure_ascii=False, indent=2) + "\n"
+def sidecar_text(*, card_id: str, filed_by: str, sources: Sequence[Source], made: dict,
+                 changes: Sequence[Change] = ()) -> str:
+    """The sidecar of a note, as written: two-space JSON, one trailing newline.
+
+    `changes` are the corrections people made to the card
+    (`stack.cards.record`). Without changes the key is left out. A record
+    nobody changed then reads as before.
+    """
+    record: dict[str, object] = {"card_id": card_id, "filed_by": filed_by,
+                                 "sources": [s.record() for s in sources],
+                                 "made": {k: v for k, v in made.items() if v}}
+    if changes:
+        record["changes"] = [c.record() for c in changes]
+    return record_text(record)
 
 
 def read_sidecar(text: str | None) -> dict:

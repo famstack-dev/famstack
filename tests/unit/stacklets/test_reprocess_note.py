@@ -24,6 +24,8 @@ from stacklets.docs.bot.cli import reprocess_note  # noqa: E402
 from stacklets.docs.bot.cli._chat import ChatThread  # noqa: E402
 from stack.cards.sources import ORIGINAL, REPLY, Source, render_sources, sidecar_text  # noqa: E402
 from stack.frontmatter import parse as parse_frontmatter  # noqa: E402
+from tests.correction_asked import asked  # noqa: E402
+from tests.model import whole_changes  # noqa: E402
 
 PATH = "family/itchy-scratchy-land/notes/2026/10/trip-3a338e.md"
 WORDS = "homer calls the hotel thu abt the late checkin, budget max 200"
@@ -61,13 +63,20 @@ class _Model:
         self.saw = kwargs
         return dict(self.answer)
 
-    async def correct_card(self, messages, *, text, todos=False):
+    async def correction_changes(self, messages):
         self.conversation = messages
-        return {"clean": self.answer.get("clean", ""), "prompt_template": "c0e1c2d3"}
+        return whole_changes({"content_fact_wrong": bool(self.answer.get("clean"))})
+
+    async def corrected_text(self, messages):
+        return {"text": self.answer.get("clean", "")}
 
     def events(self) -> list[str]:
-        """The events of the card conversation the model was shown, in order."""
-        return [m["content"] for m in self.conversation[3:-1]]
+        """The corrections the model was shown, in order."""
+        return asked(self.conversation)[1]
+
+    def card(self) -> dict:
+        """The card the model was shown with the corrections."""
+        return asked(self.conversation)[0]
 
 
 @pytest.fixture(autouse=True)
@@ -142,9 +151,9 @@ class TestANoteIsProposedAsItWouldBeFiledToday:
             "9a5bdc9", "3f9a1c2b7d4e", "homer")
 
     @pytest.mark.asyncio
-    async def test_a_corrected_note_says_the_conversation_made_it(self, monkeypatch, capsys):
+    async def test_a_corrected_note_says_the_correction_made_it(self, monkeypatch, capsys):
         _, answer, _ = await _propose(monkeypatch, capsys, _note(), ANSWER, msg="x", by="homer")
-        assert json.loads(answer["proposed_sidecar"])["made"]["conversation_template"] == "c0e1c2d3"
+        assert json.loads(answer["proposed_sidecar"])["made"]["conversation_template"]
 
     @pytest.mark.asyncio
     async def test_a_note_in_the_older_format_is_proposed_in_todays(self, monkeypatch, capsys):
@@ -170,19 +179,16 @@ class TestACorrectionIsReadAndKept:
     @pytest.mark.asyncio
     async def test_the_history_the_host_read_is_where_the_rebuild_starts(self, monkeypatch, capsys):
         """The host reads the card's history from its clone and sends the
-        clean version before the first event and a person's edits: a note a
-        person edited is asked as the card conversation, from that clean
-        version, then every event in time order."""
+        clean version before the first event and a person's edits. The card
+        shows the text with the edits in it, so the model is shown that
+        text, and only the replies as corrections."""
         edit = {"person": "lisa", "at": "2026-10-20T12:00:00+02:00",
                 "changes": [["Budget: at most 200.", "Budget: at most 220."]]}
         _, _, model = await _propose(monkeypatch, capsys, _note(replies=[("bart", "and my swimsuit")]),
                                      ANSWER, msg="it is Friday, not Thursday", by="marge",
                                      history={"prior": CLEAN, "edits": [edit]})
-        assert json.loads(model.conversation[2]["content"])["clean"] == CLEAN
-        assert model.events() == [
-            "Bart: and my swimsuit",
-            "Lisa edited the card: changed 'Budget: at most 200.' to 'Budget: at most 220.'",
-            "Marge: it is Friday, not Thursday"]
+        assert model.card()["text"] == "Homer will call the hotel."
+        assert model.events() == ["Bart: and my swimsuit", "Marge: it is Friday, not Thursday"]
 
     @pytest.mark.asyncio
     async def test_the_proposal_keeps_it_as_the_last_source(self, monkeypatch, capsys):
@@ -191,6 +197,34 @@ class TestACorrectionIsReadAndKept:
         assert answer["proposed"].rstrip().endswith("> it is Friday, not Thursday")
         last = json.loads(answer["proposed_sidecar"])["sources"][-1]
         assert (last["role"], last["person"], last["channel"]) == ("note", "marge", "cli")
+
+
+class TestAPhotoNoteIsReadAgain:
+    """A refile under today's rules reads a photo note's photo again, with
+    `--msg` as the hint. It does not correct the summary in place, as a
+    reply in the chat does."""
+
+    @pytest.mark.asyncio
+    async def test_the_photo_is_read_with_the_message(self, monkeypatch, capsys, tmp_path):
+        (tmp_path / "2026" / "10").mkdir(parents=True)
+        (tmp_path / "2026" / "10" / "p1.jpg").write_bytes(b"\xff\xd8\xff photo")
+        monkeypatch.setenv("MEDIA_ARCHIVE_DIR", str(tmp_path))
+        photo = Source(ORIGINAL, "marge", "2026-10-20T08:00:00+00:00", "chat", "image", "$n:simpson",
+                       quote="![[/media/2026/10/p1.jpg]]")
+        card = ("---\ntype: note\ncard_id: note-9c0f7c0256\ntitle: Drawing\ntags:\n"
+                "  - itchy-scratchy-land\n---\n\n# Drawing\n\n"
+                "> [!summary]\n> Bart drew the lighthouse.\n\n"
+                f"{render_sources([photo])}\n")
+        sidecar = sidecar_text(card_id="note-9c0f7c0256", filed_by="marge", sources=[photo],
+                               made={"at": "2026-10-20T08:00:05+00:00", "model": "old"})
+        answer = {"title": "Lisa's drawing", "tags": [], "summary": "Lisa drew the lighthouse."}
+
+        _, proposal, model = await _propose(monkeypatch, capsys, (card, sidecar), answer,
+                                            msg="Lisa drew it, not Bart", by="marge")
+
+        assert [i.data for i in model.saw["images"]] == [b"\xff\xd8\xff photo"]
+        assert "Lisa drew it, not Bart" in model.saw["user_hint"]
+        assert "Lisa drew the lighthouse." in proposal["proposed"]
 
 
 class TestTheModelReadsTheNotesSources:
@@ -211,7 +245,6 @@ class TestTheModelReadsTheNotesSources:
             [_event("$f", "@archivist-bot:simpson", "Filed: Trip"),
              _event("$r", "@bart:simpson", "and my swimsuit")]))
         _, answer, model = await _propose(monkeypatch, capsys, _note(), ANSWER)
-        assert WORDS in model.conversation[1]["content"], "sources are only appended; the chat replaces none"
         assert model.events() == ["Bart: and my swimsuit"]
         assert [s["id"] for s in json.loads(answer["proposed_sidecar"])["sources"]] == [
             "$n:simpson", "$r"]

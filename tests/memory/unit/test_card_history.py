@@ -28,8 +28,9 @@ from stacklets.memory.cards import CardStore  # noqa: E402
 from stacklets.memory.note_card import card_sources  # noqa: E402
 
 from stack.cards.events import TextEdit  # noqa: E402
-from stack.cards.fields import FieldOp, FieldValues, apply_ops  # noqa: E402
-from stack.cards.history import Version, history_of  # noqa: E402
+from stack.cards.fields import FieldOp, FieldValues, with_fields  # noqa: E402
+from stack.cards.history import Version, hand_field_ops, history_of  # noqa: E402
+from stack.cards.record import Change, apply  # noqa: E402
 from stack.cards.sources import sidecar_path  # noqa: E402
 from stack.frontmatter import parse  # noqa: E402
 
@@ -69,7 +70,9 @@ def test_a_persons_text_edit_is_a_message_and_their_tag_an_operation():
 
     assert history.edits == (TextEdit("marge", "2026-10-21T10:00:00+00:00",
                                       (("Bring 3 sleeping bags.", "Bring 4 sleeping bags."),)),)
-    assert history.ops == (FieldOp("marge", "2026-10-21T10:00:00+00:00", "add", "tags", "tent"),)
+    assert hand_field_ops([FILED, _version(1, edited, author="marge", subject="Update camping.md")],
+                          read_sources=card_sources) == \
+        [FieldOp("marge", "2026-10-21T10:00:00+00:00", "add", "tags", "tent")]
     assert history.prior == CLEAN
 
 
@@ -80,7 +83,7 @@ def test_a_correction_is_no_edit_and_the_rebuild_starts_before_it():
                                           subject="reply: Camping", sidecar=_sidecar(REPLY))],
                          read_sources=card_sources)
 
-    assert (history.edits, history.ops, history.prior) == ((), (), CLEAN)
+    assert (history.edits, history.prior) == ((), CLEAN)
 
 
 def test_a_bots_rebuild_and_a_migration_are_no_ones_edit():
@@ -89,7 +92,7 @@ def test_a_bots_rebuild_and_a_migration_are_no_ones_edit():
                           _version(2, rebuilt + "\n", author="memory-bot", subject="cards: kinds")],
                          read_sources=card_sources)
 
-    assert (history.edits, history.ops) == ((), ())
+    assert history.edits == ()
     assert history.prior == CLEAN.replace("We leave", "Leave"), "nothing happened: the card as it is"
 
 
@@ -119,11 +122,18 @@ def test_a_quote_the_machine_wrote_again_after_a_persons_edit_is_not_put_back():
         ("marge", "bring 4 sleeping bags, we leave at 4")]
 
 
+def _replayed(card: str, *changes: Change, values: FieldValues) -> tuple[str, list[str]]:
+    """The card with its recorded changes replayed, as a rebuild writes it."""
+    before = parse(card)
+    fields, left_out = apply(before, changes, values=values)
+    return with_fields(card, before, fields, path="homer/notes/c.md", bucket="family"), left_out
+
+
 def test_a_tag_a_person_removed_stays_removed_and_the_models_others_come_in():
     proposed = _card(CLEAN, tags=("camping", "tent", "outdoors"))
-    ops = [FieldOp("marge", "t", "remove", "tags", "camping")]
-    text, left_out = apply_ops(proposed, ops, values=FieldValues(schemas=SCHEMA_DIR),
-                               path="homer/notes/c.md", bucket="family")
+    change = Change(by="marge", at="t", via="page",
+                    ops=({"op": "remove", "field": "tags", "value": "camping"},))
+    text, left_out = _replayed(proposed, change, values=FieldValues(schemas=SCHEMA_DIR))
 
     assert parse(text)["tags"] == ["tent", "outdoors"]
     assert left_out == []
@@ -131,10 +141,11 @@ def test_a_tag_a_person_removed_stays_removed_and_the_models_others_come_in():
 
 def test_an_operation_that_no_longer_fits_is_left_out_and_named():
     """Marge named Bart; Bart is no declared person any more."""
-    ops = [FieldOp("marge", "t", "add", "persons", "bart"), FieldOp("marge", "t", "set", "title", "Trip")]
+    change = Change(by="marge", at="t", via="page",
+                    ops=({"op": "add", "field": "persons", "value": "bart"},
+                         {"op": "set", "field": "title", "value": "Trip"}))
     values = FieldValues(schemas=SCHEMA_DIR, person_ids=frozenset({"homer"}))
-    text, left_out = apply_ops(_card(CLEAN), ops, values=values,
-                               path="homer/notes/c.md", bucket="family")
+    text, left_out = _replayed(_card(CLEAN), change, values=values)
 
     assert "persons" not in parse(text)
     assert parse(text)["title"] == "Trip" and "\n# Trip\n" in text

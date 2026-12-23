@@ -236,8 +236,9 @@ A card's `kind` is one of its type's kinds (ADR-017 §6, `stack.cards.CARD_KINDS
 
 The renderer shows an archive's lines without a checkbox.
 
-A diary card is signed with a digest of its text (`stack.digest`). A migration that changes a card that the compile
-owns signs it again.
+A diary card holds no digest line. The compile rebuilds it from its messages and applies the changes of its record
+(ADR-027). `memory/0014` gave each card that a person changed one change with its fields, and took the `digest` line
+off every diary card. The older migrations still read the digest, because they run before 0014.
 
 ### What is a note's sidecar?
 
@@ -245,38 +246,43 @@ A note is its card and its sidecar (ADR-018, `stack.cards.sources`). The format 
 [memory-format.md](memory-format.md#a-notes-sources).
 
 **What the sidecar records.** The sidecar's `made.code_commit` is `STACK_COMMIT`. Its template hashes are
-`prompt_template` and `conversation_template` (`correction_template` on cards rebuilt before the card conversation).
+`prompt_template` and `conversation_template`, the hash of the correction's prompts (`correction_template` on older cards).
 A note of a group with a photo or a file also has `summary_template`, the prompt that summed up the whole group.
 Each hashes a prompt's skeleton, with a fixed
 placeholder for every value that varies per call. Thus a hash changes with a template's wording, never with the day or
 the note.
 
-**How a card is corrected.** A note with corrections or edits is rebuilt in one call, the card conversation
-(`stack.filing.correction.conversation`, ADR-018 §7). Corrections are replies or `--msg`. Edits are a person's edits of its clean version.
-A document's correction in the chat uses the same conversation. The conversation holds these messages:
+**How a card is corrected.** A card with corrections is corrected in three steps (`stack.filing.correction.split`).
+Corrections are replies or `--msg`. Every kind of card uses the same steps: a note, a photo, a bookmark and a document.
 
-1. what was sent: a note's words, or a document's text;
-2. the card as filed, as the model's own answer: its title, tags, persons and date, and a note's clean version;
-3. one message for each correction or edit, in time order;
-4. the request to answer only what the events change.
+1. **Extract.** The model gets the card's title, tags, persons, date and text, and the replies in time order. It
+   answers only what the replies change: people to add and remove, a new title, a new date, tags to add and remove,
+   and each wrong fact in the text as an old and a new value.
+2. **Apply.** Plain code applies the answer to the card's fields. A field that the answer does not name keeps its
+   value.
+3. **Rewrite.** The model writes the text again only when a reply says that a fact in it is wrong. It gets the text,
+   the replies and the changed values.
 
-The model answers only the keys that change. The code applies them with one guard for tags and people
-(`stack.filing.correction.changes`):
+The text is a note's clean version, or the summary of a photo, a bookmark or a document. A photo and a bookmark are
+corrected in place: the photo or the page is not read again. A question or a reply that confirms the card changes
+nothing. A person's edits of a note's clean version are part of the text that the card shows, and they ask no model.
+
+The code applies the answer with one guard for tags and people (`stack.filing.correction.changes`):
 
 | Field | After the correction |
 |---|---|
-| title, date | The model's answer. |
+| title | The new title that a reply asks for. Otherwise the card's title, with each changed value replaced ("Barts Zelt" becomes "Lisas Zelt"). |
+| date | The new date that a reply gives. Otherwise unchanged. |
 | tags | The model's additions. A tag goes only when the correction names it by one of its names. |
 | persons | The model's additions and explicit removals, when the correction names a person or its writer ("only me", "Bart too"). Otherwise unchanged. |
 
-`me`, `mine` and their German forms name the writer. A whole list of people in the answer only adds. A person that
-the person files do not hold is not added, and the reply names that person. An answer that is not a JSON object
-changes nothing. The reply then says that the answer could not be read.
+`me`, `mine` and their German forms name the writer. A person that the person files do not hold is not added, and
+the reply names that person. An answer that is not a JSON object changes nothing, and neither does an empty new
+text. The reply then says that the answer could not be read.
 
-A note's rebuilt text is asked whole every time. The model writes the note as if it was right the first time. The
-text is checked by the first filing's rule, without the values that an event replaced
-(`stack.filing.clean_words.kept_rebuilt`). An answer without a text keeps the text that the card shows, with the
-edits of people.
+A rewritten note text is checked by the first filing's rule, without the values that a correction replaced
+(`stack.filing.clean_words.kept_rebuilt`). A text that the check refuses keeps the text that the card shows, with
+the edits of people.
 
 A note in a topic with a list also gets the list in the request. The model then answers `action_items`: the to-dos
 that the events add. An item is kept only when a correction holds one of its words with four letters or more. The
@@ -503,29 +509,47 @@ The memory stacklet serves the endpoint on the cards API. Core passes it on at `
 |---|---|
 | `GET /cards/<card_id>` | The card as `{"card_id", "path", "fields", "body", "rendered"}`, with its version as the `ETag`. With `Accept: text/markdown`, the file itself. |
 | `PATCH /cards/<card_id>` | `application/merge-patch+json` (RFC 7396) on `{"fields": ...}`. A `null` removes a field. A list is sent whole. |
+| `POST /cards/<card_id>/items` | One change to one item of a list: `{"op": "tick" or "untick" or "rename", "index", "text", "to"}` or `{"op": "add", "text", "section"}`. `index` is the item's place in the list, counted from 0. |
+
+The items route needs the same three headers. `If-Match` is the version the page read. On that version, `index` names the item. On a newer version, the item at `index` is changed only when its words are still `text`. Otherwise the answer is 412, and nothing is written.
+
+The commit's subject comes from `stack.cards.list_edit.change_subject`, the same as for `stack memory list`. It names the person, the change and the list:
+
+| `op` | Subject |
+|---|---|
+| `tick` | `chore(lists): lisa ticked off Milk on Groceries` |
+| `untick` | `chore(lists): lisa reopened Milk on Groceries` |
+| `rename` | `chore(lists): lisa changed Apples to Apples, green on Groceries` |
+| `add` | `chore(lists): lisa added Butter to Groceries` |
+
+A change that changes nothing makes no commit. An `index` outside the list answers 422. A card that is not a list answers 409. An `add` of an item that is open already answers 409, and nothing is written.
+
+`stack memory list` names an item by its words instead (`stack.cards.list_pick`).
+
+The endpoint turns the patch into one change of the card's record (ADR-027). It writes the card and the sidecar in one commit.
 
 ### What does a change need?
 
-A change needs three headers:
+A change needs three headers. A `PATCH` body may also hold `"via": "page"`. The record then names the page as the surface of the change. Without it, the record names `command`.
 
 | Header | Value |
 |---|---|
-| `Authorization` | `Bearer <memory__CARDS_WRITE_TOKEN>`. Memory generates this secret. The curator checks it. The host CLI and the bot runner send it. |
+| `Authorization` | `Bearer <memory__CARDS_WRITE_TOKEN>`. Memory generates this secret. The curator checks it. The host CLI, the bot runner and core's tools server send it. In the tools server, only `memory_ui/editing/memory_write.py` reads it. |
 | `If-Match` | The `ETag` that the change was made on. The `ETag` is the file's git blob id, which Forgejo calls its `sha`. |
 | `Famstack-Actor` | A declared person with an account |
 
 ### What does the endpoint do?
 
 1. It reads the file as the curator's clone holds it.
-2. It applies the change.
-3. It checks the fields against the type's JSON Schema (`stacklets/memory/schemas/cards/`).
-4. It derives the meta block's `**About**` links from `persons`, and the title heading from `title`.
-5. It commits the card through the card store, with the person as author (see
+2. It reads the card's record, the sidecar beside the card.
+3. It turns the patch into one change: the operations that take the card's fields to the patched fields.
+4. It checks the fields that the change names against the type's JSON Schema (`stacklets/memory/schemas/cards/`). A problem in another field does not refuse the change.
+5. It applies the change with `stack.cards.record.apply` and writes it into the card with `stack.cards.fields.with_fields`. That derives the meta block's `**About**` links from `persons`, and the title heading from `title`.
+6. It commits the card and the record in one commit through the card store, with the person as author (see
    [the curator](#the-memory-has-one-writer-the-curator)).
 
-The commit's subject is `edit: <title>`. The body names each changed field with its new value. A rebuild reads the
-change back from the card's history, as it reads a hand edit (ADR-018 §7). A change that changes nothing makes no
-commit.
+The commit's subject is `edit: <title>`. The body names each changed field with its new value. A rebuild replays the
+change from the record. A change that changes nothing makes no commit and no record entry.
 
 A person changes fields, with `PATCH`, and nothing else. Only `stack memory reprocess --apply` writes a whole card. It
 writes the card and the sidecar in one commit. It writes through the curator's API, not through this endpoint.
@@ -537,6 +561,7 @@ writes the card and the sidecar in one commit. It writes through the curator's A
 | `200` | The card and its new `ETag` |
 | `401` | No write token |
 | `404` | No such card |
+| `409` | The card is a bookmark, a document or an email. Its record keeps no changes yet: "This card cannot be edited yet." Nothing is written. |
 | `412` | The card changed since `If-Match`. Nothing is written. |
 | `415` | Another media type |
 | `422` | `application/problem+json` (RFC 9457) with `errors`, one `{"pointer", "field", "message", "allowed"}` per field. The causes: a field outside its schema, a field that no schema names, a changed `readOnly` field, or an actor who is no member. |
@@ -760,17 +785,24 @@ The archivist keeps a note at the path that it filed it under.
   or a refile with `--msg`.
 - Every other person's commit gives the change to the clean version. The refile reads it as a message of the card
   conversation.
-- It also takes the change to the fields, as operations (`stack.cards.fields`).
+- A change to the fields is not read from the history. The card's record holds it (`stack.cards.record`). The migration that
+  recorded the hand edits of older cards reads them once (`stack.cards.history.hand_field_ops`).
 
 | Operation | Field | How it is found |
 |---|---|---|
 | `add`, `remove` | A list | By set difference. Thus the model's other suggestions still come in. |
 | `set`, `unset` | A value | The change itself |
 
-**Applying the operations.** The host sends the history to the bot runner with the request: `prior` (the clean version
-before the first correction or edit), `edits` and `ops`.
+**Recording a correction in chat.** A reply in the note's thread that changes fields is recorded as one change of the
+record. The change holds only the fields that the reply named. It also holds the reply's words (`said`) and its id
+(`source`). A later correction does not send a recorded reply to the model again for its fields, because a person may
+have changed those fields since. The update that recorded older cards' hand edits also recorded their earlier replies, as
+one change with no operations that names them.
 
-The bot runner applies the operations when it composes the
+**Applying the operations.** The host sends the history to the bot runner with the request: `prior` (the clean version
+before the first correction or edit) and `edits`.
+
+The bot runner replays the changes of the note's record when it composes the
 card (`GitMirror.capture_entry`). It applies them after the model, in order. It checks each operation against the card
 schemas (`schemas/cards/`), which it reads with the standard library. The check covers these things:
 

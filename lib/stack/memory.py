@@ -277,6 +277,15 @@ class MemoryAPI:
                                     "If-Match": version, "Famstack-Actor": by})
         return self._ok(answer)
 
+    def items(self, card_id: str, change: Mapping[str, object], *, version: str, by: str) -> dict:
+        """Tick, untick, rename or add one item of a list as `by`.
+
+        `change` is `{"op", "index", "text", "to", "section"}` (`stacklets/memory/list_edit.py`),
+        made on `version`. The answer is the list as it is now."""
+        answer = self._ask("POST", f"/cards/{quote(card_id, safe='')}/items", dict(change),
+                           headers={"If-Match": version, "Famstack-Actor": by})
+        return self._ok(answer)
+
     # ── Asking ──
 
     def _ask(self, method: str, path: str, body: object = None, *,

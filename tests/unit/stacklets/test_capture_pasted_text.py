@@ -78,7 +78,7 @@ def test_a_rebuild_through_the_correction_path_keeps_the_headings():
     rebuild = Rebuild("Marge", kept(PASTED, TIDIED)[0],
                       (Correction("marge", "2026-12-02T09:00:00+00:00", "Day 3 is Saturday, not a weekday"),))
     rebuilt = kept(PASTED, TIDIED)[0].replace("Place 3", "Saturday")
-    clean, why = _text_after({"clean": rebuilt}, rebuild, words=PASTED, prior=rebuild.prior,
+    clean, why = _text_after(rebuilt, rebuild, words=PASTED, prior=rebuild.prior,
                              said=rebuild.said())
     assert why == ""
     assert "### Trip plan" in clean and "#### Packing" in clean and "Saturday" in clean
@@ -86,7 +86,7 @@ def test_a_rebuild_through_the_correction_path_keeps_the_headings():
 
 def test_a_rebuild_with_a_heading_the_note_did_not_have_is_refused():
     rebuild = Rebuild("Marge", kept(PASTED, TIDIED)[0], (), current="")
-    clean, why = _text_after({"clean": "### Other\n\n" + TIDIED}, rebuild, words=PASTED,
+    clean, why = _text_after("### Other\n\n" + TIDIED, rebuild, words=PASTED,
                              prior=rebuild.prior, said="")
     assert clean == "" and "heading" in why
 

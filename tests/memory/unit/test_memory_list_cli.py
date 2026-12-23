@@ -445,6 +445,21 @@ class TestTickingOff:
                                    "Name the item more exactly.")
         assert store.text(groceries) == before
 
+    def test_one_name_in_two_sections_asks_which_as_the_page_does(self, run, store, groceries,
+                                                                    tmp_path):
+        """Two lines that read the same but sit in different sections are two
+        items. The command refuses with the choices the page offers."""
+        run("add", "einkaufsliste", "Milch", "--section", "Gemüse & Obst", "--as", "marge")
+        run("add", "einkaufsliste", "Eier", "--section", "Milchprodukte & Eier", "--as", "marge")
+        twice = store.text(groceries).replace("- [ ] Eier\n", "- [ ] Eier\n- [ ] Milch\n")
+        commit_as(clone_of(store.forgejo, tmp_path / "marge"), "marge", "lists: milk twice",
+                  {groceries: twice})
+        before = store.text(groceries)
+        result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
+        assert result["error"] == ("'Milch' matches several items: Milch (Gemüse & Obst); "
+                                   "Milch (Milchprodukte & Eier). Name the item more exactly.")
+        assert store.text(groceries) == before
+
     def test_an_untick_ignores_items_that_are_still_open(self, run, store, groceries):
         run("add", "einkaufsliste", "Milch 1,5%", "Milch fettarm", "--as", "marge")
         run("tick", "einkaufsliste", "Milch 1,5%", "--as", "homer")

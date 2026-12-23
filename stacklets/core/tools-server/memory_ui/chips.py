@@ -11,11 +11,12 @@ that counts (home). Pure: no I/O.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from html import escape
 
 from memory_ui.frame import ICONS, icon
 
-__all__ = ["type_icon", "avatar", "chip", "chip_row"]
+__all__ = ["type_icon", "avatar", "chip", "chip_row", "person_name"]
 
 # A type without an icon of its own name: a diary entry is drawn by its text, any other as a note.
 TYPE_ICONS = {"diary": "diary-text"}
@@ -57,3 +58,8 @@ def chip_row(label: str, chips: list[str]) -> str:
     if not chips:
         return ""
     return f'<div class="field"><p class="label">{escape(label)}</p><div class="chiprow">{"".join(chips)}</div></div>'
+
+
+def person_name(person: str, names: Mapping[str, str]) -> str:
+    """The name a chip shows for a person's id: their name from `names`, or the id with a capital."""
+    return names.get(person.lower()) or (person[:1].upper() + person[1:])

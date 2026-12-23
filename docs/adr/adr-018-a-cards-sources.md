@@ -8,6 +8,10 @@ ADR-015 §3 (trailers), §5 (how a regenerate keeps a person's change) and
 and §5 (a record's source ids), §6 (when a note is a record), §9 (who
 changes what), §11 (Obsidian, OKF) and §12 (media).
 
+ADR-027 replaces the reading of a person's field edits from the card's
+history (§4, §7) and the diary exception (§4, §8, Consequences). A card's
+record keeps its changes, and every rebuild replays them.
+
 ## Context
 - **Cards are rebuilt from Matrix, and Matrix is one channel of several.**
   `stack memory capture`, the mail bot, the agent and the card editor write
@@ -209,14 +213,19 @@ A voice diary entry's source, and a document's:
 - **People may edit a card by hand,** in Forgejo's editor or in a clone
   opened in Obsidian. The edit is that person's commit (ADR-015 §1, §2),
   and a rebuild reads it from the card's history (§7): a changed field is
-  applied again as an operation, a changed clean version goes into the
-  card conversation. The card editor writes the same kind of commit,
+  applied again as an operation, a changed clean version is the text
+  that the correction starts from (ADR-026). The card editor writes the same kind of commit,
   `edit: <title>` authored by the person. Neither carries a trailer: the
   diff is the change.
 - **No card is frozen, so every record can always be rebuilt.** The diary
   is the one exception until its cards move to sources (Order, step 3): a
   diary card a person corrected or edited is theirs, and the compile
   leaves it alone (ADR-017 §9). Then its `digest` goes.
+
+  *Replaced by ADR-027:* a rebuild no longer reads a field edit from the
+  card's history. A correction from a reply, the card page or a command is
+  a change in the card's record. Every rebuild replays it. The diary
+  has no exception and no `digest`.
 - **Sources are only appended.** The card write endpoint refuses a change
   to an existing quote or sidecar entry. Only a transcribe step replaces
   the text of its own source's quote.
@@ -286,7 +295,7 @@ prompt change, a new topic or a new person rewrites nothing; the card's
 
 A card nobody corrected or edited is interpreted from its sources alone,
 never from its interpretation. A card with corrections or a person's edits
-is rebuilt as a card conversation (§7), which starts from its previous
+is rebuilt from its corrections (§7, ADR-026), which start from its previous
 clean version: that is what keeps a person's edit.
 
 **The commit grammar.** Every bot builds its subject from this table
@@ -325,56 +334,33 @@ a reader takes the commit for.
 - **The table is closed.** A new prefix is a change to this table, made
   in the same commit as the writer that uses it.
 
-### 7. Corrections and a person's edits: the card conversation
+### 7. Corrections and a person's edits
+ADR-026 replaces the card conversation of this section: a correction
+names its field changes, plain code applies them, and the model rewrites
+the text only when a fact in it is wrong. The rest of the section stands.
+
+*Replaced by ADR-027:* a person's field edits are no longer read from the
+card's history. They are changes in the card's record, which every rebuild
+replays. A text a person edited is still the text that a correction starts
+from.
+
 A card's history is its event log, and the card is its projection. A
 person's edit is not stored a second time: it is read from git.
 
 | Event | Where it is read from | How a rebuild applies it |
 |---|---|---|
-| A correction (chat reply, `--msg`) | `## Sources` and the sidecar (a document: its thread in the chat) | a message in the card conversation |
-| A person's edit of the clean version | the card's history: the diff of its clean version before and after the person's commit | a message in the card conversation: "Marge edited the card: changed '…' to '…'" |
+| A correction (chat reply, `--msg`) | `## Sources` and the sidecar (a document: its thread in the chat) | a reply in step 1 of the correction (ADR-026) |
+| A person's edit of the clean version | the card's history: the diff of its clean version before and after the person's commit | the text that the correction starts from (ADR-026) |
 | A person's field edit (tags, persons, title, date) | the card's history: its frontmatter before and after the person's commit | an operation applied in code after the model: `add`/`remove` for a list, `set`/`unset` for a value |
 
 - **Whose commit counts** is decided by the one rule the dashboard and
   `stack memory history` use (§6, `stack.cards.commits.is_machine`): a
   person's change, not a bot's own rebuild, a migration or a plain
   reprocess.
-- **One conversation for every card kind.** A note and a document are
-  corrected the same way. There is no separate correction prompt. The
-  capture prompt is not asked again after a correction, because a whole
-  new filing replaces values that nobody named.
-- **The card conversation** has these messages, in this order:
-  1. The task: change only what an event names, and later events win.
-     For a note's text, add nothing and drop nothing.
-  2. What was sent: a note's words or a document's text.
-  3. The card as filed, as the model's own answer: title, tags, persons,
-     date and a note's clean version.
-  4. One message for each correction or edit, in time order.
-  5. The request for what the events change.
-
-  The model answers only the keys that change.
-- **One guard for the fields.** Most corrections are about the content,
-  for example a fact that a transcript got wrong. The fields therefore
-  get one guard only (`stack.filing.correction.changes`):
-
-  | Field | After a correction |
-  |---|---|
-  | title, date | The model's answer. |
-  | tags | The model's new tags come in. A tag goes only when a correction names it by one of its names. |
-  | persons | The model's additions and explicit removals, when a correction names a person or its writer ("only me", "Marge and Bart were there"). Otherwise the card's people. |
-
-  A correction about people is the usual way to fix a card with too many
-  people. A person goes only by an explicit remove, because the request
-  asks the people as additions and removals. A whole list in the answer
-  only adds. An added person must be in the person files. The reply
-  names an unknown person. An answer that is not a JSON object changes
-  nothing.
-- **A note's text is always answered whole.** A correction's words
-  replace the old words where the note makes the point. Something new
-  goes where it belongs. A text answered only when it changes can leave
-  out a point of the correction. The conversation keeps the shape of the
-  card's text. A list item that the first filing wrote as a sentence
-  therefore stays a sentence.
+- **One correction for every card kind** (ADR-026). A note and a
+  document are corrected the same way. The capture prompt is not asked
+  again after a correction, because a whole new filing replaces values
+  that nobody named.
 - **The text and the to-dos.** An answer without a text keeps the text
   that the card shows, with the edits of people. A note in a topic with a
   list gets the list in the request. The same call answers the new to-dos.
@@ -419,6 +405,9 @@ person's edit is not stored a second time: it is read from git.
   record: its compile files new messages into sources, and a reply in a
   card's thread is a `reply` source. The diary exception in
   `docs/agent/dev.md` goes with Order step 3.
+
+  *Replaced by ADR-027:* the diary exception is removed. A diary entry is
+  rebuilt from its messages, and its record is replayed over it.
 - **A bridge for notes filed before their sidecar.** Until the first
   release after 0.5, a refile of a note also reads its Matrix thread where
   the bot runner can: a reply the old card never held is appended as a
@@ -476,8 +465,9 @@ into the sidecar, without model calls:
 - A card reads as what it is about. Its origin is one file away.
 - A card can be rebuilt from git alone, except where a text form is only
   referenced or a binary must be transcribed again.
-- Every record can always be rebuilt; no card is frozen once the diary
-  has moved (Order, step 3).
+- Every record can always be rebuilt. No card is frozen once the diary
+  has moved (Order, step 3). *Replaced by ADR-027:* no card is frozen,
+  and the diary has no exception.
 - People keep editing cards where they read them, and a rebuild keeps
   what they changed.
 - Matrix history can be lost without losing the memory.

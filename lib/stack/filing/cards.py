@@ -43,8 +43,9 @@ from typing import NamedTuple
 
 from ..briefing import render_briefing
 from ..cards import card_identity
-from ..cards.fields import FieldOp, FieldValues, apply_ops
+from ..cards.fields import FieldValues, with_fields
 from ..cards.links import About
+from ..cards.record import Change, apply
 from ..cards.sources import Source, card_fields, render_sources, sidecar_text
 from ..cards.to_read import links_to_read, render_to_read
 from ..frontmatter import FrontmatterError
@@ -115,19 +116,22 @@ def capture_entry(
     clean: str | None = None,
     sources: "Sequence[Source]" = (),
     made: dict | None = None,
-    ops: "Sequence[FieldOp]" = (),
+    changes: "Sequence[Change]" = (),
 ) -> CaptureEntry:
     """The files a capture is written as at `target_path`, without writing them.
 
     ``existing`` is the file there now, whose card id the entry keeps
     (`identity_for`). ``classification`` is the reading the card shows
-    (title, persons, summary, facts, action items); ``tags`` are written
-    as the topics of the card's place. A note's entry carries its sidecar
-    too, with ``sources`` and ``made``, and a person's field edits ``ops``
-    applied again to its card, in order (ADR-018 §7); one that no longer
-    fits is left out and named in `CaptureEntry.left_out`. ``submitter``
-    is who filed it, as the curator names them; the card keeps its
-    localpart as `filed_by`.
+    (title, persons, summary, facts, action items). ``tags`` are written
+    as the topics of the card's place.
+
+    A note's entry carries its sidecar too. The sidecar holds ``sources``,
+    ``made`` and the record's ``changes``. The changes are replayed on its
+    card in order (ADR-027). A change that no longer fits is left out and
+    named in `CaptureEntry.left_out`.
+
+    ``submitter`` is who filed it, as the curator names them. The card
+    keeps its localpart as `filed_by`.
 
         entry = capture_entry(setting, target_path="marge/notes/2026/11/grill-0c401e.md",
                               existing=None, kind="note", source_uri=None, title_hint=None,
@@ -159,15 +163,17 @@ def capture_entry(
             action_items=classification.get("action_items") or [],
         )
         left_out: list[str] = []
-        if ops:
-            # What a field edit may name here: the topics of the card's place.
-            card, left_out = apply_ops(card, ops, path=target_path, bucket=setting.shared_bucket, values=FieldValues(
-                schemas=setting.schemas, person_ids=frozenset(p.id for p in people),
+        if changes:
+            before = frontmatter_parse(card)
+            # What a change may name here: the topics of the card's place.
+            after, left_out = apply(before, changes, values=FieldValues(
+                schemas=setting.schemas, person_ids=frozenset(p.id for p in setting.people),
                 ontology=vocabulary.ontology))
+            card = with_fields(card, before, after, path=target_path, bucket=setting.shared_bucket)
             fm = frontmatter_parse(card)
         return CaptureEntry(fm, card, about, sidecar_text(
             card_id=str(fm.get("card_id") or ""), filed_by=filer_of(submitter) or "",
-            sources=sources, made=made or {}), tuple(left_out))
+            sources=sources, made=made or {}, changes=changes), tuple(left_out))
     content = render_capture(
         frontmatter=fm, kind=kind, captured_at=captured_at, source_uri=source_uri,
         persons=persons, people=people, from_path=target_path,

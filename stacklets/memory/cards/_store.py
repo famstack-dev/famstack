@@ -158,12 +158,13 @@ class CardInvalid(Refused):
 class Check(Protocol):
     """What the store asks before it writes: the files put, `(path, text)`,
     a reader of the memory as it stands, the clone, and the paths the write
-    removes; the problems, or none. `formats` False is a migration's commit
-    (`card_check.CardCheck`). It runs under the store's lock, after the
+    removes; the problems, or none. `formats` False is a migration's commit,
+    `changed_only` True the card editor's (`card_check.CardCheck`). It runs under the store's lock, after the
     clone caught up with Forgejo, so it judges the memory the write lands on."""
 
     def __call__(self, puts: Sequence[tuple[str, str]], read: Callable[[str], "str | None"],
-                 repo: Path, *, formats: bool, removes: Sequence[str] = ()) -> list[dict]: ...
+                 repo: Path, *, formats: bool, removes: Sequence[str] = (),
+                 changed_only: bool = False) -> list[dict]: ...
 
 
 class CloneMissing(StoreError):
@@ -320,8 +321,11 @@ class CardStore:
     @_in_the_clone("write the change")
     def commit(self, changes: Sequence[Change], *, by: str, kind: str, title: str,
                body: str = "", trailers: dict[str, str] | None = None,
-               via: str = MEMORY_BOT) -> Written:
-        """Write `changes` as one commit by `by`, through the bot `via`, and push it."""
+               via: str = MEMORY_BOT, changed_only: bool = False) -> Written:
+        """Write `changes` as one commit by `by`, through the bot `via`, and push it.
+
+        `changed_only` True is the card editor's write: the check refuses only
+        what the write changes. The curator's API never passes it."""
         message = _message(kind, title, body, trailers or {})
         author, committer = self._author(by), _committer(via)
         changes = _checked_changes(changes)
@@ -341,7 +345,8 @@ class CardStore:
                     [(c.path, c.text) for c in todo if isinstance(c, Put)],
                     lambda path: self._git.text(path), self.repo,
                     formats=MIGRATION not in (trailers or {}),
-                    removes=[c.path for c in todo if isinstance(c, Remove)])):
+                    removes=[c.path for c in todo if isinstance(c, Remove)],
+                    changed_only=changed_only)):
                 raise CardInvalid(errors)
             sha = self._commit_files(todo, message, author, committer)
             if state == "diverged":

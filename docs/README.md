@@ -41,6 +41,8 @@
 - [ADR-013](adr/adr-013-stacklet-locations-and-stages.md) Stacklet locations and stages
 - [ADR-023](adr/adr-023-paired-devices-and-the-admin-key.md) Paired devices and the admin key
 - [ADR-025](adr/adr-025-the-agent-is-an-engine-behind-ports.md) The agent is an engine behind ports
+- [ADR-026](adr/adr-026-corrections-name-their-fields.md) Corrections name their fields
+- [ADR-027](adr/adr-027-a-card-keeps-its-changes.md) A card keeps its changes
 - [RFC-001](adr/rfc-001-dashboard-and-companion-apps.md) Dashboard and companion apps
 - [RFC-002](adr/rfc-002-installation-instances-and-updates.md) Installation, instances and updates
 - [RFC-003](adr/rfc-003-agentic-development-harness.md) An agentic development harness on macOS

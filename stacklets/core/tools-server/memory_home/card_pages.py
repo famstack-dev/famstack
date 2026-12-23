@@ -40,12 +40,14 @@ from datetime import datetime
 from fastapi import Request
 
 import devices
+import family_view
 from memory_home.frame import document
 from memory_home.looking import Looking, device_person
 from memory_home.menu import menu_of
 from memory_home.notices import NeverSetUp
 from memory_ui import pages
 from memory_ui.ai_route import AiPlan
+from memory_ui.editing import door
 from memory_ui.frame import Frame, Framing
 from memory_ui.pages import Answer
 from memory_ui.reads import Reads
@@ -71,7 +73,7 @@ async def open_card(ref: str, reads: Reads, looking: Looking, *, now: datetime, 
     return await pages.open_card(ref, reads, now=now, language=language, paperless=paperless,
                                  never_set_up=never_set_up, ai_plan=ai_plan,
                                  framing=_framing(reads, looking, language=language),
-                                 tones=looking.tones)
+                                 tones=looking.tones, editor_of=_editor_of(reads, looking))
 
 
 async def no_card(reads: Reads, looking: Looking, *, language: str, never_set_up: NeverSetUp) -> Answer:
@@ -96,3 +98,13 @@ def _framing(reads: Reads, looking: Looking, *, language: str) -> Framing:
                             description=description)
         return frame
     return framing
+
+
+def _editor_of(reads: Reads, looking: Looking):
+    """What names the person whose device may change a card on its page, "" for nobody.
+
+    The card door's rules decide it (`door.editor_for`, `door.takes_changes`),
+    the same rules that decide the change itself."""
+    admin = (family_view.admin_of(looking.family) or {}).get("id", "") if looking.kind == "mac" else ""
+    return lambda card: (door.editor_for(looking, admin, card, shared_bucket=reads.shared_bucket) or "") \
+        if door.takes_changes(card) else ""

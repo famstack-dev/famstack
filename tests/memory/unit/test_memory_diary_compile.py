@@ -649,12 +649,13 @@ def test_a_correction_shows_the_model_the_topics_by_their_label(
     assert corrected["tags"] == ["treehouse"] and "digest" not in corrected
 
 
-def test_after_migration_0010_a_rebuild_rewrites_no_card(memory, room, diary, monkeypatch):
-    """Given a card an older release tagged with the topic's label,
-    "Baumhaus", when migration memory/0010 has run and the admin rebuilds
-    the diary, then no card is written: the migrated card is the one the
-    compile writes today. Without the migration the rebuild rewrites it
-    only to change its tags."""
+def test_after_migrations_0010_and_0014_a_rebuild_rewrites_no_card(memory, room, diary, monkeypatch):
+    """Given a card an older release tagged with the topic's label, "Baumhaus".
+    When migrations memory/0010 and memory/0014 have run and the admin rebuilds the diary.
+    Then no card is written, because the migrated card is the one the compile writes today.
+
+    Without them the rebuild rewrites it only to change its tags and take off its digest."""
+    from stacklets.memory.record_changes import record_changes
     from stacklets.memory.lib import tag_diary_topics_by_id
     from stack.memory import MemoryAPI
 
@@ -667,6 +668,7 @@ def test_after_migration_0010_a_rebuild_rewrites_no_card(memory, room, diary, mo
 
     tag_diary_topics_by_id(MemoryAPI(memory.curator, token=TOKEN, where="the curator"),
                            memory.vault)
+    record_changes(MemoryAPI(memory.curator, token=TOKEN, where="the curator"), memory.vault)
     diary.runs("--rebuild", "--dry-run")
 
     assert "cards: 0 to write, 0 to remove" in diary.progress

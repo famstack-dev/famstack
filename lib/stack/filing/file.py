@@ -53,17 +53,17 @@ from loguru import logger
 from .. import clock
 from ..cards.lookup import renamed_topic
 from ..cards.sources import Source, now
-from .capture import Capture, Refile, original_of
+from .capture import Capture, Change, Refile, original_of
 from .identity import OnFile
 from .card_tags import tag_list, with_chosen_topics, with_room_topic
 from .cards import code_commit
-from .people import People
+from .people import People, Placed
 from .policy import Policy
 from .topic_list import topics_to_choose
 from .vocabulary import Vocabulary
 from .write import Filed, NotFiled
 
-__all__ = ["Filing", "Directory", "Reader", "Reading", "Writer", "file"]
+__all__ = ["Filing", "Directory", "Reader", "Reading", "Writer", "file", "corrected_people", "corrected_date"]
 
 
 # ── The ports ─────────────────────────────────────────────────────────
@@ -87,6 +87,12 @@ class Reading:
     the person files do not hold. They are not on the card, and the reply
     names them.
 
+    ``corrected`` says the answer is a correction's. Its people and date
+    are then the card's, exactly as they are. A correction changes only
+    the fields it names. ``change`` is what the correction changed, as the
+    record keeps it (`stack.cards.record.change_between`). It is None when
+    the correction changed no field.
+
         Reading({"title": "Grill charcoal", "tags": ["grill"]}, model="qwen3")
     """
 
@@ -99,6 +105,8 @@ class Reading:
     degraded: str = ""
     said: str = ""
     unknown: tuple[str, ...] = ()
+    corrected: bool = False
+    change: Change | None = None
 
 
 class Reader(Protocol):
@@ -228,7 +236,8 @@ async def file(capture: Capture, policy: Policy, *, reader: Reader, writer: Writ
         entity=entity,
         topics=topics_to_choose(shown, directory.language) if shown is not None and directory else None)
     classification = reading.classification
-    unplaced = _place_people(capture, classification, directory, refile, said=reading.said)
+    unplaced = _place_people(capture, classification, directory, refile, said=reading.said,
+                             corrected=reading.corrected)
     if reading.clean_rejected:
         logger.warning("[capture] clean version not filed, it {}: the card shows the words",
                        reading.clean_rejected)
@@ -244,7 +253,9 @@ async def file(capture: Capture, policy: Policy, *, reader: Reader, writer: Writ
     if refile and refile.own_tags is not None:
         classification["tags"] = refile.own_tags.restored(tag_list(classification))
     tags = tag_list(classification)
-    captured_at = capture.captured_at or clock.today().isoformat()
+    # A correction may name a new date. Otherwise the card's date is its capture day.
+    filed_on = capture.captured_at or clock.today().isoformat()
+    captured_at = corrected_date(classification, filed_on=filed_on) if reading.corrected else filed_on
 
     async def write(entity: str, tags: list[str]) -> Filed | NotFiled:
         return await _write(capture, policy, writer, refile, reading, classification,
@@ -297,8 +308,36 @@ def _vocabularies(capture: Capture, policy: Policy, directory: Directory | None,
     return directory.vocabulary(folder), directory.vocabulary(folder, read_in=policy.read_in)
 
 
+# A corrected reading is filed by these two rules. A benchmark of
+# corrections calls them too, because it must score the card that `file`
+# writes.
+
+
+def corrected_people(classification: dict, known: People) -> Placed:
+    """The people of a corrected reading, mapped to the ``known`` people.
+
+    They are only mapped to the names of the known people, because the
+    correction decided them. No word of
+    the card adds a person, and no person comes back by default.
+
+        corrected_people({"persons": ["homer", "Apu"]}, known)
+        # Placed(names=['Homer'], unplaced=['Apu'])
+    """
+    return known.place(classification.get("persons"))
+
+
+def corrected_date(classification: dict, *, filed_on: str) -> str:
+    """The date of a corrected card: the one the correction names, else
+    ``filed_on``, the card's capture day.
+
+        corrected_date({"date": None}, filed_on="2026-03-01")   # '2026-03-01'
+    """
+    return str(classification.get("date") or "") or filed_on
+
+
 def _place_people(capture: Capture, classification: dict, directory: Directory | None,
-                  refile: Refile | None = None, *, said: str = "") -> list[str]:
+                  refile: Refile | None = None, *, said: str = "",
+                  corrected: bool = False) -> list[str]:
     """Put who the card is about into ``classification["persons"]``, by
     the known people's ids; returns the names nobody goes by. A note's
     people include those its title, description and summary name, and
@@ -307,13 +346,22 @@ def _place_people(capture: Capture, classification: dict, directory: Directory |
     nobody is about its sender (`default_person`). A correction whose
     answer names nobody keeps the people the card is about
     (`Refile.people`): a reply that fixes a title does not drop them. An
-    email keeps its names as written, because its sender is the mail bot."""
+    email keeps its names as written, because its sender is the mail bot.
+
+    A `corrected` answer's people are only mapped to the known people's
+    names: the correction decided them, so no word of the card adds a
+    person, and no person comes back by default."""
     if capture.kind == "email":
         return []
+    known = directory.known_people() if directory else People()
+    if corrected:
+        placed = corrected_people(classification, known)
+        classification["persons"] = placed.names
+        return placed.unplaced
     if refile and refile.people and not classification.get("persons"):
         classification["persons"] = list(refile.people)
     sender = capture.origin.person.capitalize() if capture.default_person else ""
-    placed = (directory.known_people() if directory else People()).place_answer(
+    placed = known.place_answer(
         classification, note=capture.kind == "note", sender=sender, said=said,
         read=f"{capture.content.text}\n{capture.caption}")
     classification["persons"] = placed.names
@@ -368,7 +416,7 @@ async def _write(capture: Capture, policy: Policy, writer: Writer, refile: Refil
         submitter=origin.account, kept_media=capture.kept_media, caption=capture.caption,
         replies=capture.replies, clean=reading.clean,
         sources=_note_sources(capture), made=_made(capture, refile, reading),
-        ops=refile.ops if refile else (), changed_by=(refile.by or None) if refile else None,
+        changes=refile.changes_with(reading.change) if refile else (), changed_by=(refile.by or None) if refile else None,
         base=base, sidecar_base=sidecar_base)
 
 

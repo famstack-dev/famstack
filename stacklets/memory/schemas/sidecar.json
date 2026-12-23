@@ -29,6 +29,13 @@
     },
     "made": {
       "$ref": "#/$defs/made"
+    },
+    "changes": {
+      "description": "People's changes to the card, in order. A rebuild applies them after the model (ADR-027). Left out when there are none.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/change"
+      }
     }
   },
   "additionalProperties": false,
@@ -199,12 +206,91 @@
           "type": "string"
         },
         "conversation_template": {
-          "description": "The same hash for the card conversation (ADR-018 §7), when the card was rebuilt with corrections or edits.",
+          "description": "The same hash for the correction's prompts (ADR-026), when the card was rebuilt with corrections or edits.",
           "type": "string"
         },
         "requested_by": {
           "description": "The person id of who asked for this interpretation.",
           "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "change": {
+      "title": "change",
+      "description": "One person's change: who, when, where, and its field operations.",
+      "type": "object",
+      "required": [
+        "by",
+        "at",
+        "via",
+        "ops"
+      ],
+      "properties": {
+        "by": {
+          "description": "The person id of who made the change.",
+          "type": "string",
+          "minLength": 1
+        },
+        "at": {
+          "description": "an ISO 8601 time with its offset",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "via": {
+          "description": "Where the person made it.",
+          "enum": [
+            "page",
+            "chat",
+            "command",
+            "migration"
+          ]
+        },
+        "said": {
+          "description": "The words of a chat correction.",
+          "type": "string"
+        },
+        "source": {
+          "description": "The id of the reply source that carried the words.",
+          "type": "string"
+        },
+        "commit": {
+          "description": "The commit a migration took the change from.",
+          "type": "string"
+        },
+        "ops": {
+          "description": "The field operations, applied in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/op"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "op": {
+      "title": "field operation",
+      "description": "Add or remove a value of a list field, or set or unset a field, by value.",
+      "type": "object",
+      "required": [
+        "op",
+        "field"
+      ],
+      "properties": {
+        "op": {
+          "enum": [
+            "add",
+            "remove",
+            "set",
+            "unset"
+          ]
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "description": "The value added, removed or set; absent for unset."
         }
       },
       "additionalProperties": false

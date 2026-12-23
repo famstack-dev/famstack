@@ -26,6 +26,7 @@ READS:
   topic  -> exec `stack memory topic <topic>`
   list   -> exec `stack memory list show <list>` ; which lists exist -> `stack memory list show`
   a card -> exec `stack memory card <id|path>`; search prints its path
+  "how do I fix a note's|diary entry's title|people|tags" -> tap the pencil ✎ on its page, or reply under it in the chat
 
 SOURCES (answer used a memory card, searched or read):
   end answer with: Sources: [<page title>](<link line from search output, verbatim>)

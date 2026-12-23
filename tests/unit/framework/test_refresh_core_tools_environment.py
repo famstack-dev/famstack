@@ -37,11 +37,8 @@ LIB = REPO / "lib"
 # the server never calls. Listed, they would recreate the setup page's
 # server on a change that means nothing to it.
 NOT_USED = {
-    # `MemoryAPI.from_container`, the bot runner's writer. The server
-    # forwards the client's token and adds none (tools-server/cards_page.py).
-    "CARDS_WRITE_TOKEN",
     # Read at import by `stack.ai.models` for `resolve_model`, which only
-    # the bots call; `stack/__init__` imports it.
+    # the bots call. `stack/__init__` imports it.
     "AI_DEFAULT_MODEL",
     "AI_MODELS_JSON",
 }

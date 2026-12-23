@@ -27,11 +27,17 @@ import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
-from stacklets.memory.bot.diary.card import Card, card_path, edited_by_hand, render
+from stacklets.memory.bot.diary.card import Card, card_path, render as _plain
 from stacklets.memory.lib import BOT_USERNAME, name_diary_people_by_id  # noqa: E402
+from stack.digest import signed  # noqa: E402
 from stack.frontmatter import parse  # noqa: E402
 from tests.memory.unit.instance import RunningMemory, clone_of, git, running_memory  # noqa: E402
 from tests.memory.unit.diary_cards import diary_card_of
+
+
+def render(card: Card) -> str:
+    """The card as the compile signed it before a card held its changes, the shape the older migrations read."""
+    return signed(_plain(card))
 
 
 def _person(title: str, pid: str, *aliases: str) -> str:
@@ -73,7 +79,7 @@ VAULT = {
     _path(STRANGER): render(STRANGER),
     _path(ONLY_PEOPLE_TAGS): render(ONLY_PEOPLE_TAGS),
     _path(EDITED): EDITED_TEXT,
-    _path(CORRECTED): render(CORRECTED, family_owned=True),
+    _path(CORRECTED): _plain(CORRECTED),
     _path(TODAY): render(TODAY),
 }
 
@@ -107,7 +113,6 @@ class TestDiaryPeopleByIdOnce:
         text = memory.page(_path(ABOUT_BOTH))
         assert text == render(replace(
             ABOUT_BOTH, persons=["bart", "abraham"], tags=["Education"]))
-        assert not edited_by_hand(text)
 
     def test_a_card_whose_only_tags_named_people_has_no_tags(self, found, memory):
         assert memory.page(_path(ONLY_PEOPLE_TAGS)) == render(
@@ -116,7 +121,6 @@ class TestDiaryPeopleByIdOnce:
     def test_a_name_nobody_goes_by_stays_and_is_reported(self, found, memory):
         text = memory.page(_path(STRANGER))
         assert parse(text)["persons"] == ["bart", "Mr. Burns"] and "tags" not in parse(text)
-        assert not edited_by_hand(text)
         assert f"{_path(STRANGER)}: no declared person goes by 'Mr. Burns'" in found.left
 
     def test_a_card_a_person_changed_is_left_alone_and_reported(self, found, memory):

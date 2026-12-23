@@ -119,6 +119,9 @@ the vault commit that changed it names who did. The diary is therefore
 the one chat filing not rebuilt by replaying its thread (see
 `docs/agent/dev.md`, "Reprocessing replays the source").
 
+*Replaced by ADR-027:* a corrected diary card is rebuilt from its
+messages, and the changes in its record are replayed over it.
+
 ## Update 2026-10-09: compiled projections are the agent's fast path
 
 The rule above keeps the agent off projections so that a stale page

@@ -49,9 +49,23 @@ The AI can hear a name wrong or get a fact wrong. To correct a memory:
 
 The archivist puts 👀 on your reply and posts the corrected card in the thread. Then 👀 changes to ✅. You can correct these fields: the title, the date, the people it is about, the person it was for, the summary and the facts. The recorded words stay as they were.
 
-famstack saves your correction in the family's archive under your name. From then on, the card is yours. The nightly run does not change it back. To correct it again, reply in the same thread.
+famstack saves your correction in the family's archive under your name. From then on, the card is yours. The nightly run does not change it back. It also keeps the card when someone deletes the memory's messages from the room. To correct it again, reply in the same thread.
 
-> A future version of famstack lets you correct a card directly on its page, without the chat.
+### How to correct a memory on its page
+
+You can also change the title, the people and the tags of a memory on its page. You need a phone that is paired as you, or the Mac's own browser.
+
+1. Open the memory's page.
+2. Tap the pencil ✎ next to the date in the top right corner.
+3. Tap the title and type. Press Enter, or tap somewhere else, to keep it. Press Escape to put the old title back.
+4. Tap the "×" on a person or a tag to remove it. Tap "+" to add one, type the name, and press Enter.
+5. Tap **Done** when you are finished.
+
+Each change is saved at once, and "Saved · Undo" shows under it. Tap **Undo** to put back your last change. The memory's history then says "Marge changed it".
+
+If someone else changed the memory after you opened its page, "Someone changed this card meanwhile." shows and nothing is saved. Tap **Reload** to see the memory as it is now, then make your change again.
+
+The pencil shows only on a card that you may change: a card of the whole family, or one of your own. The kitchen tablet and other shared devices show no pencil.
 
 ## The family diary
 
@@ -84,6 +98,7 @@ Your own AI writes down and reads the memories. Nothing leaves your home.
 | Caption for your photos | Write a line right after your photos, not as a reply | The line becomes part of the memory. |
 | Add to an earlier memory | Reply directly to your memory message | The diary keeps your reply with that memory. |
 | Fix a name, date or fact | Reply to the archivist's card in the thread | The archivist updates the card and keeps your correction. |
+| Fix the title, people or tags | Tap the pencil on the memory's page | Each change is saved at once, with "Saved · Undo". |
 | No date in the message | Send without saying a date | famstack uses the day of the photo, or the day you sent it. |
 
 ## What you need

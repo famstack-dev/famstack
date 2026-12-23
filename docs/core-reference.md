@@ -15,7 +15,7 @@ pages:
 | Path | Page | Who can open it |
 |---|---|---|
 | `/` | A redirect to `/dashboard` for a browser. Other callers get the API discovery. A browser on the Mac that the home address does not know (`localhost:42000`) goes to `http://127.0.0.1:42002/dashboard` instead. | The home network and the Mac |
-| `/card/<card_id>` | One card, read only | Every paired device |
+| `/card/<card_id>` | One card. A note, a diary entry or a list can be changed (see below). | Every paired device |
 | `/memory` and `/memory/*` | The memory's pages, read only | Every paired device |
 | `/dashboard` | The dashboard | The home network, for reading. The first run is on the Mac's address only. |
 | `/dashboard/person/<id>` | One person's profile | Every paired device and the Mac. What it shows depends on who looks (see below). |
@@ -68,7 +68,39 @@ the owner, from the name of the folder, and shows no field of the card. It answe
 The pages render on the server. A browser reads only their media at `/card/api/media/<path>` and their fonts at
 `/card/api/fonts/<file>`. Every other route under `/card/api` answers 404.
 
-No route under `/card` takes a write, from any device. A change to a card goes through `127.0.0.1:42002` on this Mac
+Two routes under `/card` take a change, from a paired device or the Mac. No other route under `/card` does.
+
+| Route | What it changes | Body |
+|---|---|---|
+| `PATCH /card/<card_id>` | The title, the people (`persons`) and the tags of a note or a diary entry | `{"fields": {"tags": ["paint"]}}` |
+| `POST /card/<card_id>/items` | One item of a list | `{"op": "tick", "index": 1, "text": "Milk"}` |
+
+The request must carry `If-Match` with the card's `etag`. It must also come from a page of this server:
+`Sec-Fetch-Site: same-origin`, or an `Origin` with this server's host and port when the browser sends no
+`Sec-Fetch-Site`. A browser on plain HTTP sends no `Sec-Fetch-*` header, because the page is not a secure context.
+Without one of the two the answer is 403.
+
+The memory refuses a change of fields on a version that is not the newest with 412. It refuses
+a change of an item with 412 only when the item at that place no longer has those words.
+
+Core decides who the editor is from the paired device, never from a header:
+
+| Request from | Editor | May change |
+|---|---|---|
+| A device paired as a person | That person | The shared folder and the person's own folder |
+| The Mac's address | The family's admin | The shared folder and the admin's own folder |
+| A household device | Nobody | Nothing. The answer is 403. |
+
+A household device and a browser the gate does not know get 403 before core checks the body or reads the card.
+Therefore they learn nothing about a body or about which cards exist.
+
+Core reads the card for the device before it writes. A card the device cannot read answers 404, with the body of a
+card that does not exist. Core then writes with the `card_id` of that read, with the memory's write token
+(`CARDS_WRITE_TOKEN`, only `memory_ui/editing/memory_write.py` reads it) and the editor as `Famstack-Actor`. Any
+`Famstack-Actor` header of the browser is ignored. A bookmark or a document answers 409: "This card cannot be edited
+yet."
+
+The host's commands change a card through `127.0.0.1:42002/cards/api` as before
 (see [A card changes through one endpoint](memory-reference.md#how-does-a-card-change)).
 
 ### What do the memory's pages show?

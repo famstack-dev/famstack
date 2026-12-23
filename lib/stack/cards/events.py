@@ -8,8 +8,9 @@ projection. Two kinds of event change what a note's clean version says:
 - a person's edit of the clean version, read from the card's history in
   git (`stack.cards.history`), never stored a second time.
 
-A rebuild gives them to the model in time order, one message each, after
-the clean version they apply to (`stack.filing.correction.conversation`):
+A rebuild gives the corrections to the model in time order, one line
+each (`stack.filing.correction.split`). The edits are in the text that
+the card shows:
 
     Correction("homer", "2026-10-20T09:00:00+00:00", "we leave at 5, not 4").message()
     # 'Homer: we leave at 5, not 4'
@@ -46,11 +47,15 @@ def name_of(person: str) -> str:
 
 @dataclass(frozen=True)
 class Correction:
-    """A reply or a note that corrects the note, by `person` at `at`."""
+    """A reply or a note that corrects the note, by `person` at `at`.
+
+    `id` is the id of the reply's source, which a change of the record names.
+    """
 
     person: str
     at: str
     words: str
+    id: str = ""
     # Whether the event edits the clean version's text; `text_of` reads it.
     edits_the_text: ClassVar[bool] = False
 

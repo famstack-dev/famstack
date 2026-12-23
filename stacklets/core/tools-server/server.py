@@ -648,16 +648,19 @@ async def _pass_on(method: str, url: str, request: Request, *, body: bytes = b""
 
 
 # ── The card pages (`/card`, on the network) ─────────────────────────────
-# Every card's page, rendered here from the memory's cards API
-# (`memory_ui`), their stylesheet and script, and a card's history and a
-# note's full text, which the page asks for when "History" or "Full text"
-# is opened. A browser's own reads of the memory, its media and fonts, go
-# through `/card/api`, above; no route under `/card` takes a write, and
-# `/card` itself is no page. Each page answers from `memory_ui`
-# (`memory_ui/pages.py`), in the memory's frame (`memory_home.card_pages`):
-# the routes pass the reads for the request's audience, the language, the
-# time and whether the memory was ever set up, and send the answer. A card the device's person may not read is a
-# missing card on every one of them.
+# Every card's page is rendered here from the memory's cards API
+# (`memory_ui`). Its stylesheet and script are rendered there too.
+# A card's history and a note's full text load when the page opens them.
+# A browser reads only media and fonts, through `/card/api`, above.
+#
+# Only the card door writes under `/card`. It is `memory_ui/editing`,
+# added by `memory_home.routes`. `/card` itself is no page.
+#
+# Each page answers from `memory_ui/pages.py`, in the memory's frame
+# (`memory_home.card_pages`).
+# The routes pass the reads for the request's audience. They also pass
+# the language, the time and whether the memory was ever set up.
+# A card the device's person may not read is a missing card on every page.
 
 @app.get(f"{CARD_PREFIX}/static/{{name}}", include_in_schema=False)
 async def card_asset(name: str):

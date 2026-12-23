@@ -61,7 +61,6 @@ from stack.ai.client import (
 from stack.ai.language import language_code, language_name
 from stack.ai.transcripts import fingerprint
 
-from stack.filing.correction.conversation import conversation_template
 
 # The recall prompt lives with the vault it searches. See
 # `memory.lib`'s query-rewrite section for why it moved there.
@@ -840,25 +839,22 @@ class Classifier:
             answer["prompt_template"] = capture_prompt_template(**prompt_args)
         return answer
 
-    async def correct_card(self, messages: list[dict[str, str]], *, text: bool,
-                           todos: bool = False) -> dict:
-        """What a correction changes on a card, asked as the card conversation
-        (`stack.filing.correction.conversation`, ADR-018 §7).
+    async def correction_changes(self, messages: list[dict[str, str]]) -> dict:
+        """What a correction names, step 1 of `stack.filing.correction.split`.
 
-        ``text`` is true for a card with a text, such as a note. ``todos`` is
-        true when the conversation also asks for the to-dos of a topic's list.
-        These two pick the skeleton whose hash the answer records.
-
-        The answer is the model's object as it wrote it. This method does not
-        check it, because `stack.filing.correction.changes` and
-        `stack.filing.clean_words.kept_rebuilt` do. The answer also holds
-        ``prompt_template``: the hash of the skeleton for the card's sidecar.
-        The answer is ``{}`` when the model answered no JSON object. A failed
-        transport raises, as in `classify_capture`.
-
-            answer = await classifier.correct_card(build_conversation(...), text=False)
-            answer   # {'title': 'Camper van fuel, March', 'prompt_template': '...'}
+        The answer is the model's object as it wrote it, or ``{}`` when the
+        model answered no JSON object. `extract.read_changes` reads it. A
+        failed transport raises, as in `classify_capture`.
         """
+        return await self._json_answer(messages, "correction changes")
+
+    async def corrected_text(self, messages: list[dict[str, str]]) -> dict:
+        """A card's text with a wrong fact fixed, step 3 of
+        `stack.filing.correction.split`: ``{"text": ...}``, or ``{}``."""
+        return await self._json_answer(messages, "corrected text")
+
+    async def _json_answer(self, messages: list[dict[str, str]], what: str) -> dict:
+        """The model's JSON object for `messages`, ``{}`` for anything else."""
         response = await self._llm.converse(
             "classifier", messages, json_mode=True, temperature=0.0,
             max_tokens=CAPTURE_MAX_TOKENS,
@@ -866,11 +862,9 @@ class Classifier:
         try:
             answer = json.loads(response or "")
         except json.JSONDecodeError:
-            logger.warning("[pipeline] correct: LLM returned invalid JSON: {}", (response or "")[:200])
+            logger.warning("[pipeline] {}: LLM returned invalid JSON: {}", what, (response or "")[:200])
             return {}
-        if not isinstance(answer, dict):
-            return {}
-        return {**answer, "prompt_template": conversation_template(text=text, todos=todos)}
+        return answer if isinstance(answer, dict) else {}
 
     async def reformat(
         self, ocr_text: str, *, max_chars: int = DEFAULT_CLASSIFY_MAX_CHARS,

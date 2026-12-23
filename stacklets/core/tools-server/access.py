@@ -85,10 +85,12 @@ CARDS_PREFIX = "/cards"
 # device key for the Mac's name reaches it (a cookie holds for every port
 # of its host). Behind the same gate as the home address.
 WIKI_PORT = 8070
-# The card pages, one per card of the family memory, read only: no route
-# under it takes a write (`memory_ui`). The prefix names the kind, as the
-# chat link `/go/card/<card id>` does, and leaves "memory" free for the
-# memory's own pages.
+# The card pages, one per card of the family memory. Two routes under it
+# take a change: `PATCH /card/<id>` and `POST /card/<id>/items`. Both go
+# through the card door (`memory_ui/editing`). No other route takes a change.
+#
+# The prefix names the kind, as the chat link `/go/card/<card id>` does.
+# It leaves "memory" free for the memory's own pages.
 CARD_PREFIX = "/card"
 # The memory's pages, read only (`memory_home`): "My memory" for the person
 # on the paired device, the family's page, and the pages they link to.
@@ -123,8 +125,10 @@ def serves(listener_port: int | None, path: str, link_prefix: str = "go") -> boo
         return True
     # The dashboard's reads, the card pages and the memory's pages are
     # answered here for a paired device (the gate in `devices`).
-    # The dashboard's changes are not. Each declares `mac_only`. The home
-    # address only shows. The card and memory pages take no write.
+    # The dashboard's changes are not, because each declares `mac_only`.
+    # The memory's pages take no write. The card pages take two changes.
+    # The card door decides their editor from the device.
+    #
     # The root sends a browser on to the dashboard (`server.discover`).
     return (path == "/" or path.startswith(f"/{link_prefix}/") or _under(path, DASHBOARD_PREFIX)
             or path == SETUP_PATH or _under(path, CARD_PREFIX) or _under(path, MEMORY_PREFIX))

@@ -27,7 +27,7 @@ import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
-from stacklets.memory.bot.diary.card import Card, card_path, edited_by_hand, render
+from stacklets.memory.bot.diary.card import Card, card_path, render as _plain
 from stacklets.memory.lib import BOT_USERNAME, give_card_kinds  # noqa: E402
 from stack.cards import kind_problem  # noqa: E402
 from stack.digest import signed  # noqa: E402
@@ -35,6 +35,11 @@ from stack.frontmatter import parse  # noqa: E402
 from stack.lists import read_list  # noqa: E402
 from tests.memory.unit.instance import RunningMemory, git, running_memory  # noqa: E402
 from tests.memory.unit.diary_cards import diary_card_of
+
+
+def render(card: Card) -> str:
+    """The card as the compile signed it before a card held its changes, the shape the older migrations read."""
+    return signed(_plain(card))
 
 TODOS = "family/lists/archive/einkaufsliste/2026-09.md"
 DATES = "family/lists/archive/termine/2026-09.md"
@@ -59,7 +64,7 @@ def _diary_path(medium: str) -> str:
 
 def _written_before_kinds(card: Card) -> str:
     """The card as the compile signed it while it still wrote `medium`."""
-    today = render(card, family_owned=True)
+    today = _plain(card)
     return signed(today.replace(f"\nkind: {card.kind}\n", f"\nmedium: {card.kind}\n"))
 
 
@@ -131,12 +136,10 @@ class TestKindsOnce:
         """Signed again, so the next compile finds nothing to rewrite."""
         text = memory.page(_diary_path(medium))
         assert text == render(_diary_card(medium, MEDIA.index(medium)))
-        assert not edited_by_hand(text)
 
     def test_a_diary_card_a_person_changed_stays_theirs(self, found, memory):
         text = memory.page(EDITED)
         assert text == EDITED_TEXT.replace("\nmedium: voice\n", "\nkind: voice\n")
-        assert edited_by_hand(text)
 
     def test_a_kind_that_only_repeats_a_type_without_kinds_goes(self, found, memory):
         assert memory.page(KRUSTY) == VAULT[KRUSTY].replace("kind: correspondent\n", "")

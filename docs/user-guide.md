@@ -54,6 +54,7 @@ Read the full walkthrough of rooms, visibility rules and bots in [How famstack w
 - **Voice memos:** send a voice message in any capture or topic room and famstack writes down the words on your Mac ([Voice memos](use/notes.md#voice-memos)).
 - **Ask a single topic room:** ask `Archivist, ...` inside a `Topic: ...` room to search only that topic ([Ask the topic](use/notes.md#ask-the-topic)).
 - **Correct or add to a card:** reply in the thread under the archivist's answer to fix a name, date or tag ([Correct a card](use/how-it-works.md#how-do-i-correct-or-add-to-a-card)).
+- **Edit a card on its page:** tap the pencil to fix a title or a tag ([Edit on the page](use/memories.md#how-to-correct-a-memory-on-its-page)).
 - **Automatic phone photo backup:** connect the Immich app once so every phone backs up new photos to your Mac ([Photos](use/photos.md)).
 - **To-dos and dates from letters:** deadlines and appointments in letters land on your lists and calendar automatically ([Lists from letters](use/lists.md#do-letters-put-to-dos-on-lists)).
 - **Nightly backups:** with the backup stacklet, famstack copies the photos, the documents, the chat and the family memory to an external drive every night. Ask the admin to turn it on ([Backups](admin-guide.md#backups)).

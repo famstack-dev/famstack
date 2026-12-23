@@ -67,7 +67,7 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
-from stack.cards.fields import FieldOp
+from stack.cards.record import Change
 from stack.cards.history import CardHistory, Version, history_of
 from stack.cards.links import About, correspondent_card, topic_card
 from stack.cards.topic_names import name_of_topic
@@ -923,7 +923,7 @@ class GitMirror:
         clean: str | None = None,
         sources: "Sequence[Source]" = (),
         made: dict | None = None,
-        ops: "Sequence[FieldOp]" = (),
+        changes: "Sequence[Change]" = (),
     ) -> CaptureEntry:
         """The files a capture is written as at `target_path`, without writing them.
 
@@ -937,7 +937,7 @@ class GitMirror:
             source_uri=source_uri, title_hint=title_hint, classification=classification,
             captured_at=captured_at, model=model, tags=tags, capture_id=capture_id,
             submitter=submitter, kept_media=kept_media, caption=caption, replies=replies,
-            clean=clean, sources=sources, made=made, ops=ops,
+            clean=clean, sources=sources, made=made, changes=changes,
         )
 
     async def capture_on_file(self, *, entity: str, capture_id: str, by: str) -> OnFile | None:
@@ -966,7 +966,7 @@ class GitMirror:
         clean: str | None = None,
         sources: "Sequence[Source]" = (),
         made: dict | None = None,
-        ops: "Sequence[FieldOp]" = (),
+        changes: "Sequence[Change]" = (),
         changed_by: str | None = None,
         base: str | None = None,
         sidecar_base: str | None = None,
@@ -994,7 +994,7 @@ class GitMirror:
             body_text=body_text, classification=classification, captured_at=captured_at,
             model=model, tags=tags, existing_path=existing_path, capture_id=capture_id,
             submitter=submitter, kept_media=kept_media, caption=caption, replies=replies,
-            clean=clean, sources=sources, made=made, ops=ops, changed_by=changed_by,
+            clean=clean, sources=sources, made=made, changes=changes, changed_by=changed_by,
             base=base, sidecar_base=sidecar_base,
         )
 

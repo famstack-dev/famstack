@@ -1,41 +1,51 @@
 """`reprocess-note`: what a filed note would be refiled as, written nowhere.
 
 The model half of `stack memory reprocess`. The host command finds the
-card, checks its history and keeps the proposal; this half runs where the
-model is, refiles the note through the archivist's own pipeline, and
+card, checks its history and keeps the proposal. This half runs where the
+model is. It refiles the note through the archivist's own pipeline. It
 hands back the file it would write instead of writing it:
 
     echo '{"path": "...", "text": "...", "sidecar": "...", "msg": "", "by": "",
-           "prior": "...", "edits": [...], "ops": [...],
+           "prior": "...", "edits": [...],
            "quotes_as_sent": {...}, "quote_edits": [...]}' | python cli_entrypoint.py reprocess-note
     {"proposed": "---\\ntype: note\\n...", "proposed_sidecar": "{...}", "title": "...",
      "clean_rejected": "", "sources": [{"role": "original", "person": "marge", ...}, ...]}
     {"refused": "the note keeps no words of its own to refile it from", "sources": [...]}
 
 `text` and `sidecar` are the card and its sidecar as the host read them
-from Forgejo; the proposal is made from them. The refile reads the note's
-sources, never its summary (ADR-018): the ones the card keeps, the
-replies in the thread of each of its messages the card does not hold
-yet, read from the chat as the archivist, and `msg`, a correction by
-`by`, appended as a `note` source (`stack.filing.refile.refile_sources`). `prior`, `edits` and `ops` are what the card's history
-says (`stack.cards.history`, read by the host from the memory's git
-history): the clean version before the first correction or edit, each
-edit a person made to it, and each field edit. A note a person edited is
-rebuilt as a card conversation from that clean version, and the field
-edits are applied again to the card (ADR-018 §7); `left_out` names the
-ones that no longer fit. Without them (a request with no `prior`) the
-history is not read here: the bot runner leaves that to the host.
-`quotes_as_sent` and `quote_edits` are a person's hand edits of a quote,
-which are their correction (ADR-018 §4): the quote is put back to the
-words as sent, keyed by source id, and each edit is appended as their
-`note` source (a sidecar entry with its quote) before the replies the
-chat adds. `by` is who asked for the refile either way, and the sidecar's
+from Forgejo. The proposal is made from them.
+
+The refile reads the note's sources, never its summary (ADR-018). The
+sources are the ones the card keeps. They also include the replies in the
+thread of each of its messages. Only replies the card does not hold yet
+count. They are read from the chat as the archivist. A `msg`, a
+correction by `by`, is appended as a `note` source
+(`stack.filing.refile.refile_sources`).
+
+`prior` and `edits` are what the card's history says
+(`stack.cards.history`, read by the host from the memory's git history).
+The first is the clean version before the first correction or edit. The
+second is each edit a person made to it.
+
+A note a person edited is corrected from that clean version (ADR-026).
+The field changes come from the sidecar's record (ADR-027), not from the
+history. They are applied again after the model. `left_out` names the
+ones that no longer fit. Without `prior` the history is not read here,
+because the bot runner leaves that to the host.
+
+`quotes_as_sent` and `quote_edits` are a person's hand edits of a quote.
+They are their correction (ADR-018 §4). The quote is put back to the
+words as sent, keyed by source id. Each edit is appended as their `note`
+source (a sidecar entry with its quote) before the replies the chat
+adds.
+
+`by` is who asked for the refile either way. The sidecar's
 `made.requested_by` names them. `sources` is that list, each with its
-quote, so what is shown is what the model read.
+quote. What is shown is therefore what the model read.
 
 Nothing here writes: the vault is reached through a mirror that only
-composes the files, with the topics of the card's place. Exit 0
-with one JSON object on stdout for a proposal or a refusal, 1 when no
+composes the files, with the topics of the card's place. Exit 0 with one
+JSON object on stdout for a proposal or a refusal. Exit 1 when no
 proposal could be made (no model answer, no mirror settings).
 """
 
@@ -52,7 +62,6 @@ from ._chat import read_note_thread, source_of
 from ._mirror import build_mirror_like_bot, read_bot_toml_settings
 from ._shared import err
 from stack.cards.events import edit_from_json
-from stack.cards.fields import op_from_json
 from stack.cards.history import CardHistory
 from stack.cards.sources import (
     NOTE, ORIGINAL, REPLY, UNKNOWN, Source, SourcesMismatch, new_id, now, read_sidecar,
@@ -95,38 +104,44 @@ class _AnsweredClassifier:
     The pipeline files a capture without a model answer, under its old
     title and no tags, because a capture is still worth keeping then. A
     refile without one would replace a good card with that, so the
-    preview says so instead of proposing it.
+    preview says so instead of proposing it. A refile of hand edits
+    alone asks the model nothing, and its card is still a proposal:
+    ``answered`` is then True.
     """
 
     def __init__(self, classifier: Classifier):
         self._classifier = classifier
-        self.answered = False
+        self.answered = True
 
     async def classify_capture(self, **kwargs) -> dict:
         answer = await self._classifier.classify_capture(**kwargs)
         self.answered = bool(answer)
         return answer
 
-    async def correct_card(self, messages, *, text: bool, todos: bool = False) -> dict:
-        """The model's answer to the card conversation.
+    async def correction_changes(self, messages) -> dict:
+        """What a correction names (step 1 of the split correction).
 
-        A corrected note gets only this answer. It therefore shows whether the
-        model answered.
+        A corrected note gets this answer first. It therefore shows whether
+        the model answered.
         """
-        answer = await self._classifier.correct_card(messages, text=text, todos=todos)
+        answer = await self._classifier.correction_changes(messages)
         self.answered = bool(answer)
         return answer
 
+    async def corrected_text(self, messages) -> dict:
+        """The text with a wrong fact fixed; asked only after step 1 answered."""
+        answer = await self._classifier.corrected_text(messages)
+        self.answered = self.answered and bool(answer)
+        return answer
 
 def _history(request: dict) -> CardHistory | None:
-    """The card's history as the host read it (`prior`, `edits`, `ops`,
+    """The card's history as the host read it (`prior`, `edits`,
     `quotes_as_sent`, `quote_edits`); None for a request without one."""
     if request.get("prior") is None:
         return None
     return CardHistory(
         prior=str(request["prior"]),
         edits=tuple(edit_from_json(e) for e in request.get("edits") or [] if isinstance(e, dict)),
-        ops=tuple(op_from_json(o) for o in request.get("ops") or [] if isinstance(o, dict)),
         quotes_as_sent=tuple((str(i), str(q))
                              for i, q in (request.get("quotes_as_sent") or {}).items()),
         quote_edits=tuple(source_from(s, str(s.get("quote") or ""))
@@ -202,6 +217,8 @@ async def run(paperless: PaperlessAPI, classifier: Classifier, argv: list[str]) 
         # The host's `--apply` writes only the card and puts nothing on a topic's
         # list. The model is therefore not asked for to-dos.
         todos=False,
+        # A refile under today's rules reads a note's photos again.
+        reread=True,
     )
     if not model.answered or preview.entry is None:
         err(f"No proposal for {path}: the model gave no answer ({outcome.status}).")

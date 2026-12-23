@@ -21,7 +21,7 @@ import json
 
 from stack.message_groups import group_messages
 
-from ...diary.card import card_path, edited_by_hand
+from ...diary.card import card_path
 from ...diary.plan import cards_on_file
 from ...diary.plan import plan as plan_files
 from .cards import cards_for, standing_cards
@@ -78,9 +78,10 @@ async def preview_cards(entries, llm, extractions_cache, *, on_file: "dict[str, 
 def preview_report(cards, on_file: "dict[str, str]", compile_keeps: "set[str]", *,
                     room_id: str, bucket: str, ontology, language: str) -> dict:
     """Each card as it is on file (`before`, None for a new entry) and as
-    the current prompts make it (`after`), with what a rebuild does to it
-    (`state`: `new`, `changed`, `unchanged`, or `kept` for a card a person
-    changed) and whether the next compile writes it (`next_compile`):
+    the current prompts make it (`after`).
+
+    `state` is what a rebuild does to the card: `new`, `changed` or
+    `unchanged`. `next_compile` says whether the next compile writes it:
     a compile rewrites a card only when its entry changed. Topics show as
     the household reads them (`topic_labels`)."""
     plan = plan_files(on_file, cards, bucket=bucket, complete=False, rebuild=True)
@@ -88,11 +89,9 @@ def preview_report(cards, on_file: "dict[str, str]", compile_keeps: "set[str]", 
     out = []
     for card in cards:
         path = card_path(card, bucket=bucket)
-        old_path, before = by_entry.get(card.entry_id, ("", None))
+        _, before = by_entry.get(card.entry_id, ("", None))
         if path in plan.writes:
             state, after = ("changed" if before else "new"), cards_in(plan.writes)[path]
-        elif before is not None and edited_by_hand(on_file[old_path]):
-            state, after = "kept", before
         else:
             state, after = "unchanged", before or card
         out.append({"entry_id": card.entry_id, "path": path, "state": state,

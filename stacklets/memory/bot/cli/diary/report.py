@@ -40,20 +40,24 @@ def diary_report(cards, plan, tree, failed, *, bucket: str, room_id: str,
             posted: "set[str]", ended_by: "dict[str, str] | None" = None) -> dict:
     """What this run filed, for whoever posts the cards to the family.
 
-    Every card of the run: `new`, `changed` or `unchanged`, and whether
-    it was posted (`posted`): a card counts as posted when the thread of
-    any of its messages, or of the "--" that ended it, holds a card notice
-    (`posted` holds those threads' roots). So a card filed by a run nobody
-    announced still gets posted, and a card filed before, whose notice is
-    on its first message, is not posted again. `root` is where a notice
-    goes: the message that ended the entry's group (`ended_by`, by entry
-    id), else the card's last own message. A card the family owns is
-    reported as they left it. Cards whose write failed are left out:
-    announcing them would promise something the vault does not hold.
+    The report lists every card of the run. Each is `new`, `changed` or
+    `unchanged`. It also says whether the card was posted (`posted`).
+
+    A card counts as posted when the thread of any of its messages holds a
+    card notice. The thread of the "--" that ended the entry counts too.
+    `posted` holds those threads' roots. A card filed by a run nobody
+    announced still gets posted. A card filed before is not posted again
+    when its notice is on its first message.
+
+    `root` is where a notice goes: the message that ended the entry's
+    group (`ended_by`, by entry id), else the card's last own message.
+    Cards whose write failed are left out, because announcing them would
+    promise something the vault does not hold. `removed` names each card
+    the compile removed because its entry is gone from the room.
     """
     ended_by = ended_by or {}
-    on_file = {card.entry_id: card
-               for card in cards_in({p: t for p, (_, t) in tree.items()}).values()}
+    on_file_by_path = cards_in({p: t for p, (_, t) in tree.items()})
+    on_file = {card.entry_id: card for card in on_file_by_path.values()}
     out = []
     for card in cards:
         path = card_path(card, bucket=bucket)
@@ -73,4 +77,11 @@ def diary_report(cards, plan, tree, failed, *, bucket: str, room_id: str,
                     "posted": any(i in posted for i in (root, *card.event_ids) if i)})
     return {"room_id": room_id, "cards": out,
             "new": sum(1 for c in out if c["state"] == "new"),
-            "kept_as_edited": list(plan.kept)}
+            "removed": _named(plan.removed, on_file_by_path),
+            "kept": _named(plan.kept, on_file_by_path)}
+
+
+def _named(paths: list[str], on_file_by_path: dict) -> list[dict]:
+    """The cards at `paths`, each as `{entry_id, path, title}`."""
+    return [{"entry_id": on_file_by_path[p].entry_id, "path": p, "title": on_file_by_path[p].title}
+            for p in paths if p in on_file_by_path]

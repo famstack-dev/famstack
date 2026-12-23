@@ -31,8 +31,8 @@ PREVIEW, THEN APPLY
     their words in its body.
 
 A PERSON'S EDITS ARE KEPT
-    A note somebody edited by hand is rebuilt as a card conversation
-    (ADR-018 §7): the clean version it had before the first correction or
+    A note somebody edited by hand is corrected again (ADR-018 §7,
+    ADR-026): the clean version it had before the first correction or
     edit, then each of them in time order, read from the sources and from
     the card's history as the curator reads it (`stack.cards.history`). A note with
     corrections alone is rewritten from its words by the correction prompt. A person's edit of the fields (a tag added, a title
@@ -235,8 +235,8 @@ def _propose(path: str, text: str, sidecar: str, *, msg: str, by: str,
     """The proposed card and sidecar, from the model half in the bot runner.
 
     The history is read here, from the local clone, which follows a move
-    of the card; the clean version the card conversation starts from, a
-    person's edits of it, their field edits and their edits of a quote go
+    of the card; the clean version a correction starts from, a
+    person's edits of it and their edits of a quote go
     with the request: `quotes_as_sent` maps a source id to the quote to
     put back, `quote_edits` are the `note` sources to append, each a
     sidecar entry with its quote.
@@ -244,7 +244,6 @@ def _propose(path: str, text: str, sidecar: str, *, msg: str, by: str,
     request = json.dumps({"path": path, "text": text, "sidecar": sidecar, "msg": msg, "by": by,
                           "prior": history.prior,
                           "edits": [e.to_json() for e in history.edits],
-                          "ops": [o.to_json() for o in history.ops],
                           "quotes_as_sent": dict(history.quotes_as_sent),
                           "quote_edits": [s.shown() for s in history.quote_edits]})
     try:

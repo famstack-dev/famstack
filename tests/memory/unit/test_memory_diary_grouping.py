@@ -182,11 +182,9 @@ def report(bot_command, model) -> dict:
     return json.loads(out.getvalue())
 
 
-def filed_one_card_per_message(memory: RunningMemory, events: list[dict], *,
-                               corrected: str = "") -> None:
+def filed_one_card_per_message(memory: RunningMemory, events: list[dict]) -> None:
     """The room's messages as the diary filed them before message groups:
-    one card per message, dated the day sent, written by the compile. The
-    card of `corrected` is the family's, as a correction leaves it."""
+    one card per message, dated the day sent, written by the compile."""
     writes: dict[str, str] = {}
     for message in resolve(events):
         entry = Entry(
@@ -196,8 +194,7 @@ def filed_one_card_per_message(memory: RunningMemory, events: list[dict], *,
         card = to_card(entry, Extraction(title="Filed before"), media={})
         card = replace(card, card_id=new_card_id(
             DIARY_TYPE, card_path(card, bucket=BUCKET)))
-        writes.update(card_files(card, bucket=BUCKET,
-                                       family_owned=message.event_id == corrected))
+        writes.update(card_files(card, bucket=BUCKET))
     memory.edited_in_forgejo(writes, by="stackadmin", subject="the cards filed before")
 
 
@@ -557,17 +554,17 @@ def test_a_room_with_nothing_new_writes_no_card_also_on_rebuild(memory, diary, s
 
 
 @pytest.mark.parametrize("args", [(), ("--rebuild",)])
-def test_every_message_stays_on_exactly_one_card_next_to_a_corrected_one(
+def test_every_message_stays_on_exactly_one_card_of_a_filed_before_diary(
         memory, room, diary, sends, args):
-    """Given the Halloween evening filed before as one card per message, the
-    Halloween line's card corrected by the family, when the admin compiles
-    the diary, also with `--rebuild`, then every message is on exactly one
-    card and each card keeps its one message.
+    """Given the Halloween evening filed before as one card per message.
+    When the admin compiles the diary, also with `--rebuild`.
+    Then every message is on exactly one card.
+    And each card keeps its one message.
 
-    A rebuild that regrouped around a corrected card would lose a card's
+    A rebuild that regrouped around the cards on file would lose a card's
     photos or show them twice."""
     sent = the_halloween_evening(sends)
-    filed_one_card_per_message(memory, room.events, corrected=sent[3])
+    filed_one_card_per_message(memory, room.events)
 
     diary.runs(*args)
 

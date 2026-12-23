@@ -4,26 +4,27 @@
                              "--text", "that was Lisa, not Bart"])
 
 The archivist hands a reply in a card's thread here. The correction is
-applied once, to the card as it is in the memory, and committed by the
-person who made it. From then on the card is the family's and the
-compile leaves it alone.
+applied once, to the card as it is in the memory. The person who made it
+commits it. The change to the card's fields is kept in its record with
+the words said. A later rebuild applies it again.
 """
 
 from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from stack.ai import transcripts
 from stack.ai.client import LLMError
+from stack.cards.record import change_between, replies_read
 from stack.cards.sources import now, sidecar_path
 from stack.filing.topic_list import prompt_section
 from stack.memory import CuratorDown, MemoryAPI, Refused, put, remove
 from stack.people import Person as DeclaredPerson
 
 from ... import diary_store
-from ...diary.card import card_path
+from ...diary.card import card_path, fields_of
 from ...diary.card import correct as corrected
 from ...diary.card import files as card_files
 from ...diary.extraction import Extraction, extraction_from
@@ -42,9 +43,9 @@ from .summary import SUMMARY_PROMPT
 #
 # A family member replies in a card's thread: "that was Lisa, not Bart".
 # The archivist hands the words here. The correction is applied once, to
-# the card as it is in the vault, and committed by the person who made
-# it, their words in the commit. From then on the card is the family's
-# and the compile leaves it alone.
+# the card as it is in the vault. The person who made it commits it, with
+# their words in the commit. What it changed in the card's fields is a
+# change in the card's record with those words.
 
 _CORRECT_TOKENS = 900
 
@@ -132,7 +133,7 @@ async def correct(llm, argv: list[str]) -> int:
         return 1
     tree, old_path, card = found
     room_id = remembered_room()
-    if asked.event_id in card.event_ids:
+    if asked.event_id in card.event_ids or asked.event_id in replies_read(card.changes):
         err(f"  {asked.event_id} is already applied to {old_path}")
         print(json.dumps({**card_json(card, path=old_path, room_id=room_id),
                           "changed": False}, ensure_ascii=False))
@@ -141,8 +142,11 @@ async def correct(llm, argv: list[str]) -> int:
     extraction = await _read_correction(llm, card, asked, bucket=bucket)
     if extraction is None:
         return 1
-    fixed = corrected(card, extraction, event_id=asked.event_id, by=asked.by,
-                      words=asked.words, time=now())
+    fixed = corrected(card, extraction)
+    # One change names the reply also when it changed no field: its id marks the reply as read.
+    change = change_between(fields_of(card), fields_of(fixed), by=asked.by, at=now(), via="chat",
+                            said=asked.words, source=asked.event_id)
+    fixed = replace(fixed, changes=(*card.changes, change))
     records = _commit_correction(memory, tree, old_path, fixed, asked, bucket=bucket)
     if records is None:
         return 1
@@ -227,7 +231,7 @@ def _commit_correction(memory, tree, old_path: str, fixed, asked: _Asked, *,
     its day changed. Returns the diary records after the commit; None, and
     said why, when the curator refused it."""
     new_path = card_path(fixed, bucket=bucket)
-    written = card_files(fixed, bucket=bucket, family_owned=True)
+    written = card_files(fixed, bucket=bucket)
     old_files = [p for p in (old_path, sidecar_path(old_path)) if p in tree]
     changes = ([remove(p, base=tree[p][0]) for p in old_files if p not in written]
                + [put(p, text, base=tree[p][0] if p in tree else "")

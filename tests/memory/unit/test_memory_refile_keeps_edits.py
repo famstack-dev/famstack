@@ -3,10 +3,11 @@
 ADR-018 §7. A note's history is its event log. A refile interprets the
 note again from its sources, and must not write over what people did to
 it since it was filed: a correction (`--msg`, a reply), an edit of its
-clean version, an edit of its fields. A note with corrections or a
-person's edits is rebuilt as a card conversation, the clean version
-before the first of them and each event in time order; a person's field
-edits are applied again after the model.
+clean version, an edit of its fields. A note with corrections is
+rebuilt from the card as it shows now, edits included: the model names
+what the corrections change, and plain code applies it. A person's edits
+are no correction: they reach the model only as the card's text, and a
+person's field edits are applied again after the model.
 
 Marge and Homer run the commands as `./stack` does, on memory's test
 instance (`running_memory`), and Homer replies in the chat, which the
@@ -26,7 +27,6 @@ command in an interpreter of its own, about a second each.
 from __future__ import annotations
 
 import asyncio
-import json
 from datetime import datetime, timezone
 
 import pytest
@@ -244,38 +244,29 @@ def test_a_tag_marge_added_stays_when_lisa_corrects_the_note_in_the_chat(
 
 # ── Corrections and a person's text edits ────────────────────────────────
 
-def test_a_correction_then_marges_edit_of_another_point_are_given_to_the_model_in_order(
+def test_a_correction_then_marges_edit_of_another_point_keep_both(
         memory, archivist, homer, marge, model):
     """Given Homer's note, Homer's correction `we leave at 5, not 4`, and
     then Marge's edit of the clean version by hand (4 sleeping bags, not
-    3), when the note is refiled, then the model is asked with the card
-    conversation: the task, Homer's words, the clean version as it was
-    before the correction as the model's own answer, the correction, then
-    Marge's edit, then the request; and the card shows what it answered.
+    3), when the note is refiled, then the card keeps her edit and Homer's
+    correction, and the model is not asked again.
 
     Why: a refile reads the note from its sources, and a person's edit is
-    no source. Given as one more event after the correction, it is kept;
-    rebuilt from the sources alone, it was lost. The note is refiled, not
-    refused because somebody changed it by hand."""
+    no source. Shown as the card's text, it is kept;
+    rebuilt from the sources alone, it was lost. Homer's reply is recorded
+    as read, so no later refile sends it to the model again (ADR-027). The
+    note is refiled, not refused because somebody changed it by hand."""
     note = _filed(archivist, tags=["camping"])
     model.answers({"clean": AT_5})
     homer.refiles(note.card_id, correction="we leave at 5, not 4")
     _edits_the_text(memory, note.path, "- Bring 3 sleeping bags.",
                     "- Bring 4 sleeping bags.", by="marge")
-    rebuilt = AT_5.replace("3 sleeping", "4 sleeping")
-    model.answers({"clean": rebuilt})
 
     refiled = marge.refiles(note.card_id)
 
     assert refiled.get("ok"), refiled
-    asked = model.requests[1]
-    assert [m["role"] for m in asked] == ["system", "user", "assistant", "user", "user", "user"]
-    assert WORDS in asked[1]["content"] and "Homer" in asked[1]["content"]
-    assert json.loads(asked[2]["content"])["clean"] == CLEAN
-    assert [m["content"] for m in asked[3:5]] == [
-        "Homer: we leave at 5, not 4",
-        "Marge edited the card: changed 'Bring 3 sleeping bags.' to 'Bring 4 sleeping bags.'"]
-    assert rebuilt in _shown(memory.page(note.path))
+    assert len(model.requests) == 2, "only the filing and Homer's correction ask the model"
+    assert AT_5.replace("3 sleeping", "4 sleeping") in _shown(memory.page(note.path))
 
 
 def test_a_note_nobody_corrected_or_edited_is_asked_once_as_today(memory, archivist, marge, model):

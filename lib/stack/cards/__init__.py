@@ -498,6 +498,16 @@ def compiled_versions(fields: Mapping[str, object]) -> dict[str, str]:
     return found
 
 
+def blob_id(data: bytes) -> str:
+    """The full git blob id of `data`: what `git hash-object` prints, and
+    what a change names as the version it was made on (`If-Match`).
+
+    >>> blob_id(b"")
+    'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'
+    """
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()  # noqa: S324 (git's own id)
+
+
 def card_version(data: bytes) -> str:
     """A card's version: the git blob id of its bytes, shortened.
 
@@ -507,8 +517,7 @@ def card_version(data: bytes) -> str:
     >>> card_version(b"")
     'e69de29bb2'
     """
-    blob = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()  # noqa: S324 (git's own id)
-    return blob[:_VERSION_DIGITS]
+    return blob_id(data)[:_VERSION_DIGITS]
 
 
 def _slug(name: str) -> str:

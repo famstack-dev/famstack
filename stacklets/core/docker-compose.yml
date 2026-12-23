@@ -91,6 +91,7 @@ services:
     # or a listed key it does not read, fails
     # tests/unit/framework/test_refresh_core_tools_environment.py.
     environment:
+      - CARDS_WRITE_TOKEN=${CARDS_WRITE_TOKEN:-}
       - IMMICH_URL=${IMMICH_URL:-}
       - LINK_BASE_URL=${LINK_BASE_URL:-}
       - LINK_PREFIX=${LINK_PREFIX:-}
