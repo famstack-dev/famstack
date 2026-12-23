@@ -33,10 +33,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from stack.agent.commands import BUILT_IN
 from stack.schedule import parse_when, split_command
 from stacklets.messages.cli.send import parse_request
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+
+# The words of the agent's built-in commands, as the API matches them.
+DOMAIN_ALLOW = [list(words) for words, _usage in BUILT_IN]
 AGENT = REPO_ROOT / "stacklets" / "agent"
 SKILLS = AGENT / "workspace" / "skills"
 SKILL = SKILLS / "reminders" / "SKILL.md"
@@ -117,7 +121,7 @@ def test_each_example_line_passes_the_api(api, group):
     """Given an example of the skill, when the agent runs each of its lines,
     then the core API lets it through, as it would on the rig."""
     for line in group:
-        args, refusal = api.agent_command(line, api.DOMAIN_ALLOW, "key")
+        args, refusal = api.agent_command(line, DOMAIN_ALLOW, "key")
         assert refusal is None, f"{line}\n{refusal}"
 
 
@@ -171,7 +175,7 @@ def test_speech_off_a_reminder_is_the_message_only(api, tmp_path):
     assert len(groups) == len(examples())
     for group in groups:
         for line in group:
-            assert api.agent_command(line, api.DOMAIN_ALLOW, "key")[1] is None, line
+            assert api.agent_command(line, DOMAIN_ALLOW, "key")[1] is None, line
         for args in adds(group).values():
             options, command = split_command(args[5:])
             assert command[:2] == ["messages", "send"]

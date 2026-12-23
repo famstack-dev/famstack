@@ -92,24 +92,26 @@ def allowed_for_the_runtime(ctx) -> Path:
 # ── the other runtime is told what it may run ──────────────────────────────
 
 def test_another_runtime_reads_the_granted_commands_with_their_help(instance):
-    """The runtime puts them in its `stack` tool. It reads them next to the
-    account's login state, the one data dir the bot runner gives it."""
+    """The runtime puts them in its `stack` tool, after the built-in ones.
+    It reads them next to the account's login state. That is the one data
+    dir the bot runner gives it."""
     ctx = instance('runtime = "kettle"\nallow = ["kettle"]')
 
     start_agent(ctx)
 
-    granted = json.loads(allowed_for_the_runtime(ctx).read_text())
-    assert granted == [["stack kettle status", "Show whether the kettle is on"]]
+    granted = json.loads(allowed_for_the_runtime(ctx).read_text())[-1]
+    assert granted["usage"] == "stack kettle status"
+    assert granted["help"] == "Show whether the kettle is on"
 
 
-def test_with_nothing_allowed_the_runtime_gets_no_list(instance):
+def test_a_withdrawn_grant_leaves_the_runtimes_list(instance):
     ctx = instance('runtime = "kettle"\nallow = ["kettle"]')
     start_agent(ctx)
 
     ctx = instance('runtime = "kettle"\nallow = []')
     start_agent(ctx)
 
-    assert not allowed_for_the_runtime(ctx).exists()
+    assert "kettle" not in allowed_for_the_runtime(ctx).read_text()
 
 
 # ── a runtime the bot runner could not run ─────────────────────────────────

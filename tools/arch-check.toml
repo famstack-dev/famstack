@@ -12,6 +12,7 @@
 units = [
     "__init__",
     "__main__",
+    "agent",
     "agent_access",
     "agent_audience",
     "agent_confirm",

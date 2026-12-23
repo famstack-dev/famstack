@@ -1,24 +1,24 @@
 """What the agent's vault tools promise: the commands they run actually work.
 
 `test_agent_runtime_shims.py` proves the tools are registered with nanobot.
-That is necessary and it is not enough. Both tools shipped registered and
-non-functional, and every unit test stayed green, because nothing checked
-the one thing that matters at runtime: the command line each tool builds
-has to survive two gates it never sees.
+That is necessary and it is not enough. Both tools once shipped registered
+and did not work. Every unit test stayed green, because nothing checked the
+one thing that matters at runtime. The command line each tool builds has to
+pass two gates it never sees.
 
-  1. `stacklets/core/famstack-api.py` DOMAIN_ALLOW. The agent is an LLM, so
-     it reaches the CLI through a curated allowlist. `memory person` was
-     missing from it, so every call came back
+  1. The agent's command table (`stack.agent.commands`), DOMAIN_ALLOW here.
+     The agent reaches the CLI through a curated allowlist, because it is an
+     LLM. `memory person` was missing from it. Every call came back
      "error: 'memory person' is not allowed".
 
   2. The memory CLI's own argument parser. `memory_search` passed
-     `--backend mem0`, a flag that has never existed, so every search
-     returned a usage error and the agent looped retrying it.
+     `--backend mem0`, a flag that has never existed. Every search returned
+     a usage error, and the agent retried it in a loop.
 
-Both gates live in other components, which is exactly why a stubbed
-nanobot could not see either. So these tests drive the real tools, capture
-the real argv, and hand it to the real allowlist matcher and the real
-argparse parsers. Nothing here restates what the tools do; it asks the
+Both gates live in other components, which is why a stubbed nanobot could
+not see either. These tests therefore drive the real tools and capture the
+real argv. They give it to the real allowlist matcher and the real argparse
+parsers. Nothing here restates what the tools do. The tests ask the
 components that judge them.
 """
 
@@ -34,9 +34,13 @@ from pathlib import Path
 
 import pytest
 
+from stack.agent.commands import BUILT_IN
 from tests.memory.unit.instance import running_memory
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+
+# The words of the agent's built-in commands, as the API matches them.
+DOMAIN_ALLOW = [list(words) for words, _usage in BUILT_IN]
 MEMORY_DIR = REPO_ROOT / "stacklets" / "memory"
 
 TOOL_MODULES = ("memory_tool", "person_tool", "history_tool", "list_tool", "calendar_tool",
@@ -158,11 +162,11 @@ def test_the_command_a_tool_runs_is_allowed_by_the_api(api, vault_tools,
 
     assert argv[0] == "stack", "tools invoke the CLI through the client shim"
     args = argv[1:]
-    permitted = any(args[:len(p)] == p for p in api.DOMAIN_ALLOW)
+    permitted = any(args[:len(p)] == p for p in DOMAIN_ALLOW)
 
     assert permitted, (
         f"{tool_name} runs 'stack {' '.join(args[:2])}', which DOMAIN_ALLOW "
-        f"rejects. Allowed: {[' '.join(p) for p in api.DOMAIN_ALLOW]}"
+        f"rejects. Allowed: {[' '.join(p) for p in DOMAIN_ALLOW]}"
     )
 
 
@@ -175,14 +179,14 @@ def test_the_allowlist_stays_read_only(api):
     """
     forbidden = {"up", "down", "restart", "destroy", "setup", "sync",
                  "pull", "wiki", "ontology"}
-    for path in api.DOMAIN_ALLOW:
+    for path in DOMAIN_ALLOW:
         assert not forbidden & set(path), f"{path} reaches a mutating command"
 
 
 def test_the_agent_cannot_add_a_person(api):
     """Who the family is stays the family's to declare, not the model's to decide."""
     args = ["memory", "person", "add", "Maggie Simpson", "--as", "marge"]
-    assert not any(args[:len(p)] == p for p in api.DOMAIN_ALLOW)
+    assert not any(args[:len(p)] == p for p in DOMAIN_ALLOW)
 
 
 
@@ -248,7 +252,7 @@ def test_the_agent_can_speak_aloud_without_being_allowed_it(api):
     """Saying something aloud is one of the agent's own abilities, like a
     lookup: it works on an instance whose stack.toml allows nothing."""
     args = ["ai", "say", "Dinner is ready"]
-    assert any(args[:len(p)] == p for p in api.DOMAIN_ALLOW)
+    assert any(args[:len(p)] == p for p in DOMAIN_ALLOW)
 
 
 @pytest.mark.parametrize("command", ["switch", "download", "models"])
@@ -256,7 +260,7 @@ def test_speaking_does_not_open_the_rest_of_the_ai_stacklet(api, command):
     """`ai switch` rewrites the AI setup and `ai download` fills the disk;
     speaking must not hand the model either."""
     args = ["ai", command]
-    assert not any(args[:len(p)] == p for p in api.DOMAIN_ALLOW)
+    assert not any(args[:len(p)] == p for p in DOMAIN_ALLOW)
 
 # ── gate 2: the memory CLI's real parser ─────────────────────────────
 
@@ -810,7 +814,7 @@ class TestArgvSurvivesTheWire:
         rebuilt = shlex.split(shim.wire_line(argv[1:]))
 
         assert rebuilt == argv[1:]
-        assert any(rebuilt[:len(p)] == p for p in api.DOMAIN_ALLOW)
+        assert any(rebuilt[:len(p)] == p for p in DOMAIN_ALLOW)
 
 
 class TestFailureIsVisibleToTheCaller:

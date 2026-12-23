@@ -1809,8 +1809,10 @@ runtime = "nanobot"                   # the default
 ### What the agent may run
 
 The agent (the `agent` stacklet) runs `stack` commands through the core
-API, never the CLI itself. The API runs a fixed set of `memory` commands
-and `ai say`, plus the stacklet commands the admin lists in `stack.toml`:
+API, never the CLI itself. One table says what the agent may run
+(`stack.agent.commands`). It has a fixed set of `memory` commands,
+`ai say` and `core schedule`, plus the stacklet commands the admin lists
+in `stack.toml`:
 
 ```toml
 [agent]
@@ -1854,15 +1856,32 @@ allow = ["kettle"]                    # every command of the kettle stacklet
   its command, except `--help`, because the CLI ignores an option it does
   not know and the checks above read a command by its position.
 
-`stack up agent` writes the allowed commands into the agent's workspace
-as an always-loaded skill, one line per command with its `HELP`, so the
-agent can call one without asking for `--help` first. **`HELP` is
-prompt text then**, so it names the arguments:
-`HELP = "Boil the water: boil <minutes>"`. With nothing allowed there
-is no such skill, and the agent's prompt is the same as without the
-feature. For a runtime other than nanobot (`[agent] runtime`) it writes the
-same lines as JSON pairs to `<data_dir>/agent/bot/allowed-commands.json`,
-next to the account's login state.
+`stack up agent` writes the commands the agent is offered to
+`<data_dir>/agent/bot/allowed-commands.json`, next to the account's login
+state. The file is a JSON list with one object for each command. The
+built-in commands come first, in the order of the table. The allowed
+commands follow, in the order of `allow`:
+
+```json
+[{"usage": "stack memory find <words> [--type <type>] [--since YYYY-MM-DD]",
+  "help": "Find the family memory's cards by words, newest weighing most",
+  "doc": "<the docstring of memory's cli/find.py>"}]
+```
+
+- `help` is the command's `HELP` line and `doc` its docstring. Write
+  `HELP` with its arguments (`HELP = "Boil the water: boil <minutes>"`),
+  because **`HELP` is prompt text**.
+- Some commands are allowed and not offered: the ones only nanobot's own
+  skills name, and `ai say` while `{ai_speech_off}` is true.
+- `docs show` is neither offered nor allowed, because Paperless has one
+  account for the stack.
+- The start writes the file whole, through a temporary file and a rename.
+  An unchanged stack gives the same bytes, because the agent's prompt cache
+  needs a prompt that does not change.
+
+nanobot also gets the allowed commands as an always-loaded skill in the
+agent's workspace. The skill has one line for each command, with its `HELP`.
+With nothing allowed there is no such skill.
 
 ### Scheduled and waiting commands
 

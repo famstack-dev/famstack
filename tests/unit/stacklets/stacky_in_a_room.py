@@ -169,16 +169,17 @@ class Stacky:
 def host_api(memory, api, shim, allow):
     """The host API's side of the shim's wire, as a handler for `serving`.
 
-    `allow` is what the API allows: its `DOMAIN_ALLOW` plus the admin's
-    `[agent] allow`, read for every line, as `_domain_allow` reads it.
+    `allow` is what the API allows: the rows of the agent's command table
+    for the memory's instance, as `_domain_allow` reads them.
 
-    It does what `handle_plaintext` does for the agent: the API's own
-    `agent_command` turns the line into the command or a refusal, then the
-    command runs and the answer is the text, with a status line on failure.
+    It does what `handle_plaintext` does for the agent. The API's own
+    `agent_command` turns the line into the command or a refusal. Then the
+    command runs. The answer is its text, with a status line on failure.
+
     It runs the command on the test's memory, not through the host's
-    `./stack` (which would reach whatever runs on this Mac). One command at a
-    time: the API runs each in a process of its own, while this one captures
-    the test process's output, which two commands at once would share.
+    `./stack` (which would reach whatever runs on this Mac). It runs one
+    command at a time. The API runs each in a process of its own. This
+    handler captures the test process's output, which two commands would share.
     """
     one_at_a_time = threading.Lock()
 
@@ -220,7 +221,7 @@ def stacky_serving(memory, api, shim, runtime, bin_dir: Path, monkeypatch) -> It
     `stacky.allow` is the API's allowlist, which a test extends as the admin would."""
     bin_dir.mkdir()
     (bin_dir / "stack").symlink_to(REPO_ROOT / "stacklets" / "agent" / "client" / "stack")
-    allow = list(api.DOMAIN_ALLOW)
+    allow = [list(row.words) for row in api.commands_for_agent(memory.stack)]
     with serving(host_api(memory, api, shim, allow)) as port:
         stacky = Stacky(runtime, bin_dir, port, monkeypatch)
         # The admin's `[agent] allow`: a test adds an entry, as the admin would.
