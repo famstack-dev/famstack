@@ -15,9 +15,9 @@ is for the agent and every answer is spoken on the Mac.
                    session_dir="/data/agent/bot")
     await bot.start()
 
-This module is the entry point famstack's bot runner loads. It starts the
-agent and delegates the events, the ports and the plugins to focused
-collaborators:
+The agent container's program (`bot.main`) builds it from the environment.
+This module starts the agent and delegates the events, the ports and the
+plugins to focused collaborators:
 
 | Collaborator | Module | What it does |
 |---|---|---|
@@ -29,9 +29,8 @@ collaborators:
 | `TypingPlugin`, `StatusLineNotice` | `bot.room_plugins` | updates Matrix typing indicators and editable status notices |
 | `build_runtime` | `bot.wiring` | constructs the OpenAI clients, ports, settings and `Agent` |
 | `BotPaths` | `bot.layout` | where the profile, the vault, the secrets and the records are |
-| `log_to_loguru` | `bot.log_bridge` | puts the engine's log lines into the bot runner's log |
+| `log_to_loguru` | `bot.log_bridge` | puts the engine's log lines into the container's log |
 | `OfferedCommands` | `bot.command_list` | reads the offered commands from the list `stack up agent` writes |
-| `AgentSecrets` | `bot.agent_secrets` | reads the agent stacklet token and signs room audiences |
 | `voice_message_fields` | `bot.voice_message` | reads Ogg Opus duration and Matrix voice message fields |
 | `read` | `bot.read_feedback` | parses Matrix reaction, edit, redaction and reply events into `Feedback` |
 """
@@ -44,28 +43,28 @@ from typing import ClassVar
 from stack.bot import MicroBot
 from typing_extensions import override
 
-from .layout import PROFILE, SECRETS, STACKLET, paths_for, profile_settings, vault_dir
+from .layout import PROFILE, paths_for, profile_settings, vault_dir
 from .log_bridge import log_to_loguru
 from .matrix_channel import MatrixChannel, record_sent
 from .matrix_events import MatrixEvents, slugs
 from .wiring import build_runtime
 
-__all__ = ["PROFILE", "SECRETS", "STACKLET", "VAULT", "AgentBot"]
+__all__ = ["PROFILE", "VAULT", "AgentBot"]
 
-# Read when the bot runner loads this module, once for the container.
+# Read when the module loads, once for the container.
 VAULT = vault_dir()
 # How often quiet conversations are compacted and warmed (`Agent.tidy`).
 TIDY_SECONDS = 60
-# Margin left below the runner's handler timeout so delivery and recording finish.
+# Margin left below the handler timeout so delivery and recording finish.
 DELIVERY_SECONDS = 120
 
 
 class AgentBot(MicroBot):
     """Stacky's Matrix account: hands every message for the agent to `familiar.Agent`.
 
-    famstack's bot runner starts it with the account login and the declaring
-    bot.toml's `[settings]`, which override the profile's `settings.toml`.
-    Each room sets its own `voice` mode with `!config`.
+    `bot.main` starts it with the account login. Settings passed as keyword
+    arguments override the profile's `settings.toml`. Each room sets its
+    own `voice` mode with `!config`.
 
         bot = AgentBot(homeserver="http://stack-matrix:8008", user_id="@stacky-bot:simpson",
                        password=secret, session_dir="/data/agent/bot", plugins=["aloud"])
@@ -91,12 +90,13 @@ class AgentBot(MicroBot):
         log_to_loguru()
         config = {**profile_settings(), **config}
         super().__init__(*args, **config)
-        self.records = self._session_dir.parents[1] / STACKLET / PROFILE
+        # The records are inside the agent's data folder, because a snapshot
+        # must hold them and `stack destroy agent` must remove them.
+        self.records = self._session_dir.parent / PROFILE
         self.records.mkdir(parents=True, exist_ok=True)
         self.channel = MatrixChannel(self)
         self.events = MatrixEvents(self)
-        paths = paths_for(self.records, session_dir=self._session_dir, vault=VAULT,
-                          secrets=SECRETS)
+        paths = paths_for(self.records, session_dir=self._session_dir, vault=VAULT)
         runtime = build_runtime(
             self, config=config, plugin_names=_plugin_names(config), paths=paths,
             turn_seconds=self.HANDLER_TIMEOUT_SECONDS - DELIVERY_SECONDS,
@@ -110,9 +110,15 @@ class AgentBot(MicroBot):
         self.agent = runtime.agent
 
     async def start(self) -> None:
-        """Calibrate and warm recent rooms in the background while Matrix starts."""
+        """Calibrate and warm recent rooms in the background while Matrix starts.
+
+        The background task ends when the bot returns: when the login
+        fails, or when `stop()` ends the sync loop. An error in the start
+        ends the container's program, and the task with it.
+        """
         self._calibration = asyncio.create_task(self._prepare())
         await super().start()
+        self._calibration.cancel()
 
     async def on_room_joined(self, room_id: str) -> None:
         """Greet a newly joined room once (`Agent.greet`)."""

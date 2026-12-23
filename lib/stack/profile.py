@@ -51,8 +51,8 @@ import os
 import subprocess
 from dataclasses import dataclass
 
-__all__ = ["Profile", "PROFILES", "CHAT_MODELS", "SPEECH_KEY", "speech_is_off", "profile_of",
-           "profile_for", "memory_gb"]
+__all__ = ["Profile", "PROFILES", "CHAT_MODELS", "SPEECH_KEY", "speech_is_off", "speech_is_silent",
+           "profile_of", "profile_for", "memory_gb"]
 
 # The switch for all speech, `[ai] speech` in `stack.toml`: the Whisper
 # server for voice messages and the house voice. `false` turns both off; a
@@ -80,6 +80,21 @@ def speech_is_off(config: dict) -> bool:
     if os.environ.get("STACK_AI_NO_VOICE") == "1":
         return True
     return (config.get("ai") or {}).get(SPEECH_KEY, True) is False
+
+
+def speech_is_silent(config: dict) -> bool:
+    """Whether nothing in the stack speaks: speech is off (`speech_is_off`),
+    or there is no AI (`stack.stack.ai_off`). The agent's command list
+    leaves out `ai say` with it.
+
+        >>> speech_is_silent({"ai": {"provider": "none"}})
+        True
+        >>> speech_is_silent({"ai": {"speech": False}})
+        True
+    """
+    # Imported here, because `stack.stack` imports this module at load time.
+    from .stack import ai_off
+    return ai_off(config) or speech_is_off(config)
 
 
 @dataclass(frozen=True)

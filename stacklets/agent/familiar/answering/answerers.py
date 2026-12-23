@@ -124,7 +124,7 @@ class CourtesyAnswerer:
                 not (said := self.courtesy.reply(turn.message, turn.language)):
             return None
         conversation.append({"role": "assistant", "content": said},
-                            details={"provider": "famstack", "model": "courtesy"})
+                            details={"provider": conversation.namespace, "model": "courtesy"})
         result = TurnResult(answer="", told=[said], notes={"courtesy": self.courtesy.last})
         # The reply is in the thank-you's language, which a bare "danke!" does not
         # tell the detector: without this the house's English voice reads "Gern

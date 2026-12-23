@@ -13,8 +13,8 @@ is new:
 | tidy | every minute | compacts a conversation that went quiet over its budget, and warms it again | `familiar.cache.warmup` |
 
     cache = PromptCache(model, Prompt(tools=tools.schemas, system=rules), records,
-                        context=memory, busy=conversations.busy,
-                        budget=16_000, limit=24_000, quiet=900)
+                        context=memory, busy=conversations.busy, namespace="famstack",
+                        tool="stack", budget=16_000, limit=24_000, quiet=900)
     asyncio.create_task(cache.start())        # calibrate, then warm the recent conversations
     readiness = cache.ready(conversation)     # before a turn: what the engine has of it
     readiness.uncached(conversation)          # 41: only the new message is read fresh
@@ -72,16 +72,19 @@ class PromptCache:
     rules. `records` is the bot's records folder: the calibration is kept
     in `calibration.json`, the conversations are in `conversations/`.
     `busy` holds the keys of the conversations with a turn running, which
-    no warm-up or compaction touches. `wait_seconds` is how long `start`
+    no warm-up or compaction touches. `namespace` and `tool` are the
+    adapter's names (`Settings`), which the warm-up opens and compacts the
+    conversations with. `wait_seconds` is how long `start`
     waits for a context source that is down. `commit` names the code that
     answers, for the version.
 
         PromptCache(model, Prompt(tools=tools.schemas, system=rules), Path("/data/familiar/stacky"),
-                    context=memory, busy=set(), budget=16_000, limit=24_000, quiet=900)
+                    context=memory, busy=set(), namespace="famstack", tool="stack",
+                    budget=16_000, limit=24_000, quiet=900)
     """
 
     def __init__(self, model: Model, base: Prompt, records: Path, *, context: ContextSource,
-                 busy: set[str], budget: int, limit: int, quiet: float,
+                 busy: set[str], namespace: str, tool: str, budget: int, limit: int, quiet: float,
                  wait_seconds: float = 30.0, commit: str | None = None):
         self.model, self.base, self.context = model, base, context
         self.wait_seconds, self.commit = wait_seconds, commit
@@ -93,7 +96,8 @@ class PromptCache:
         self._probing = Probing(model)
         self._stored = Path(records) / "calibration.json"
         self.warmer = Warmer(model, lambda: self.prompt, Path(records) / "conversations",
-                             budget=budget, limit=limit, quiet=quiet, busy=busy)
+                             namespace=namespace, tool=tool, budget=budget, limit=limit,
+                             quiet=quiet, busy=busy)
 
     async def start(self) -> None:
         """Calibrate the shared prompt, then warm the recent conversations.

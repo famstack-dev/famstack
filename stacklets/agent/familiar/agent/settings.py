@@ -6,7 +6,8 @@ A channel (the Matrix bot) reads its own configuration and fills one
 budgets and switches. What talks to the outside comes through the ports.
 
     settings = Settings(records=Path("/data/familiar/stacky"), profile=Path("profiles/stacky"),
-                        name="Stacky", language="en", plugins=("personality", "aloud"))
+                        name="Stacky", tool="stack", namespace="famstack", language="en",
+                        plugins=("personality", "aloud"))
 """
 
 from __future__ import annotations
@@ -32,6 +33,12 @@ class Settings:
     for a message too short to tell its own. `timezone` dates each message
     for the model.
 
+    `tool` is the name of the agent's one command tool, which runs the
+    command lines (`stack` in famstack). `namespace` is the adapter's name
+    (`famstack`): the records keep the conversations and the runtime's own
+    entries under it. The adapter gives both, because the engine names
+    neither.
+
     `commands` are the command lines the agent may run, each with its help
     line. `plugins` names the plugins for every room ("personality",
     "aloud"). `command_docs` explain how each command is used, for the
@@ -50,12 +57,15 @@ class Settings:
     (`familiar.household.reminders`).
 
         Settings(records=Path("/data/familiar/stacky"), profile=Path("profiles/stacky"),
-                 name="Stacky", plugins=("aloud",), language="de", timezone="Europe/Berlin")
+                 name="Stacky", tool="stack", namespace="famstack", plugins=("aloud",),
+                 language="de", timezone="Europe/Berlin")
     """
 
     records: Path
     profile: Path
     name: str
+    tool: str
+    namespace: str
     language: str = "en"
     timezone: str = ""
     plugins: tuple[str, ...] = ()

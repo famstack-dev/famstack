@@ -32,7 +32,7 @@ What the names are for:
 | `Plugin` | the interface for code that hears the events of a turn |
 | `OpenAIModel`, `as_data_url` | the `Model` port over an OpenAI-compatible server, and a photo as the data URL it takes |
 | `CommandTable`, `StatusLines`, `StatusLine` | the commands' status lines, for a channel that shows what a turn is doing |
-| `Lists`, `Feedback` | the family's lists by name, and a person's feedback on an answer |
+| `Feedback` | a person's feedback on an answer |
 
 Why one front door: familiar is one bounded context with its own language.
 An adapter that reaches into a module couples itself to how the module
@@ -47,7 +47,6 @@ The API reference (`docs/api/`) has one page per module.
 from __future__ import annotations
 
 from .agent import Agent, Settings, build_agent
-from .household import Lists
 from .kernel import (
     Change,
     Channel,
@@ -76,5 +75,5 @@ __all__ = [  # noqa: RUF022 - grouped as the table above
     "Plugin",
     "OpenAIModel", "as_data_url",
     "CommandTable", "StatusLines", "StatusLine",
-    "Lists", "Feedback",
+    "Feedback",
 ]

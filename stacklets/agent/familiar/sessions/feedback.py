@@ -8,7 +8,7 @@ writes a `famstack.feedback` entry into that conversation.
 
     said = Feedback("reaction", judges="$answer", by="lisa", event="$thumb",
                     ts=1793313000.0, key="👍")
-    note_feedback(records / "conversations", "!kitchen:simpson", said)
+    note_feedback(records / "conversations", "!kitchen:simpson", said, "famstack")
 
 Each kind names one user action on an earlier event:
 
@@ -60,20 +60,21 @@ class Feedback:
         return data
 
 
-def note_feedback(conversations: Path, room: str, said: Feedback | None) -> None:
+def note_feedback(conversations: Path, room: str, said: Feedback | None, namespace: str) -> None:
     """Put `said` on record next to the turn it judges, once.
 
     `conversations` is the bot's conversations folder. A reply counts only
     when it replies to the bot. The other kinds count on either side of a
     turn. An event that no turn holds is left alone, and so is None.
+    `namespace` is the adapter's name (`Settings.namespace`).
 
         note_feedback(records / "conversations", "!kitchen:simpson",
-                      Feedback(kind="reaction", judges="$answer", event="$thumbs", ...))
+                      Feedback(kind="reaction", judges="$answer", event="$thumbs", ...), "famstack")
     """
-    found = find_turn(conversations, room, said.judges) if said else None
+    found = find_turn(conversations, room, said.judges, namespace) if said else None
     if said is None or found is None or said.event in found.noted:
         return
     if said.kind == "reply" and not found.by_agent:
         return
-    Conversation.open(conversations, found.key).note("famstack.feedback",
-                                                     said.entry(found.entry))
+    Conversation.open(conversations, found.key, namespace).note(f"{namespace}.feedback",
+                                                                said.entry(found.entry))

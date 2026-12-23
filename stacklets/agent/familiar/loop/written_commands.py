@@ -24,7 +24,7 @@ from dataclasses import replace
 
 from ..model import Reply, ToolCall
 from ..sessions import Conversation
-from ..toolbox import Tools, words_of
+from ..toolbox import Tools
 
 __all__ = ["as_meant"]
 
@@ -44,13 +44,13 @@ def as_meant(reply: Reply, tools: Tools, conversation: Conversation) -> Reply:
     if written is None:
         return reply
     echoed = _ran_before(conversation, tools)
-    command = "\n".join(ln for ln in written.splitlines() if tuple(words_of(ln)) not in echoed)
+    command = "\n".join(ln for ln in written.splitlines() if tuple(tools.table.words_of(ln)) not in echoed)
     if not command:
         _log.info("the reply echoed lines that ran already, not run again: %r", written)
         return replace(reply, text="", message={"role": "assistant", "content": ""})
     _log.info("the reply was a command line, run as a call: %r", command)
     arguments = {"command": command}
-    call = ToolCall(id=f"call_{uuid.uuid4().hex[:12]}", name="stack",
+    call = ToolCall(id=f"call_{uuid.uuid4().hex[:12]}", name=tools.tool,
                     raw_arguments=json.dumps(arguments, ensure_ascii=False), arguments=arguments)
     message = {"role": "assistant", "content": "", "tool_calls": [
         {"id": call.id, "type": "function",
@@ -68,9 +68,9 @@ def _ran_before(conversation: Conversation, tools: Tools) -> set[tuple[str, ...]
             in_turn = False
         for line in reversed(_called(message, tools)):
             if in_turn:
-                echoed.add(tuple(words_of(line)))
-            elif tools.changes("stack", {"command": line}):
-                return echoed | {tuple(words_of(line))}
+                echoed.add(tuple(tools.table.words_of(line)))
+            elif tools.changes(tools.tool, {"command": line}):
+                return echoed | {tuple(tools.table.words_of(line))}
     return echoed
 
 

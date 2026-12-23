@@ -21,9 +21,10 @@ from types import SimpleNamespace
 from brief import brief_for
 from loguru import logger
 
-from ..familiar import Lists, Message
+from ..familiar import Message
 
 from .cards_api import CardsAPI, shared_context
+from .list_files import Lists
 from .room_greeting import greeting_for
 
 __all__ = ["MemoryContext"]

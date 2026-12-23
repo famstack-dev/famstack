@@ -99,6 +99,8 @@ async def _record_requests(tmp_path: Path) -> dict:
         records=tmp_path,
         profile=STACKY,
         name="Stacky",
+        tool="stack",
+        namespace="famstack",
         language="de",
         timezone="Europe/Berlin",
         plugins=("personality", "aloud"),

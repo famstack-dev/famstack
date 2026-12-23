@@ -22,7 +22,7 @@ def _turn(talk: Conversation, n: int, *, photo: bool = False) -> None:
 
 
 def _room(tmp_path, *, photo_turn: int | None) -> Conversation:
-    talk = Conversation.open(tmp_path, "!kitchen:simpson")
+    talk = Conversation.open(tmp_path, "!kitchen:simpson", "famstack")
     for n in range(8):
         _turn(talk, n, photo=n == photo_turn)
     return talk
@@ -32,7 +32,7 @@ class TestCompactingAPhoto:
     def test_a_photo_turn_is_folded_into_the_digest(self, tmp_path):
         talk = _room(tmp_path, photo_turn=1)
 
-        assert talk.compact(budget_tokens=100, keep_turns=4) is True
+        assert talk.compact(tool="stack", budget_tokens=100, keep_turns=4) is True
 
         digest_text = talk.messages[0]["content"]
         assert digest_text.startswith(DIGEST_HEAD)
@@ -41,29 +41,29 @@ class TestCompactingAPhoto:
     def test_the_last_turns_stay_word_for_word(self, tmp_path):
         talk = _room(tmp_path, photo_turn=1)
 
-        talk.compact(budget_tokens=100, keep_turns=4)
+        talk.compact(tool="stack", budget_tokens=100, keep_turns=4)
 
         kept = [m["content"] for m in talk.messages[1:] if m["role"] == "user"]
         assert kept == [f"Marge: Query {n}" for n in range(4, 8)]
 
     def test_a_photo_in_the_kept_turns_does_not_stop_the_next_compaction(self, tmp_path):
         talk = _room(tmp_path, photo_turn=6)
-        assert talk.compact(budget_tokens=100, keep_turns=4) is True
+        assert talk.compact(tool="stack", budget_tokens=100, keep_turns=4) is True
         for n in range(8, 12):
             _turn(talk, n)
 
-        assert talk.compact(budget_tokens=100, keep_turns=4) is True
+        assert talk.compact(tool="stack", budget_tokens=100, keep_turns=4) is True
         assert talk.messages[0]["content"].startswith(DIGEST_HEAD)
 
     def test_a_conversation_without_a_photo_is_compacted_as_before(self, tmp_path):
         talk = _room(tmp_path, photo_turn=None)
 
-        assert talk.compact(budget_tokens=100, keep_turns=4) is True
+        assert talk.compact(tool="stack", budget_tokens=100, keep_turns=4) is True
         assert "[photo]" not in talk.messages[0]["content"]
 
     def test_a_conversation_under_budget_is_not_touched(self, tmp_path):
         talk = _room(tmp_path, photo_turn=1)
         before = list(talk.messages)
 
-        assert talk.compact(budget_tokens=10**6, keep_turns=4) is False
+        assert talk.compact(tool="stack", budget_tokens=10**6, keep_turns=4) is False
         assert talk.messages == before

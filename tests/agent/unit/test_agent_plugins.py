@@ -45,13 +45,13 @@ def test_the_login_is_named_after_the_account_whatever_the_agent_is_called(tmp_p
     assert _as_famstack_runs_it(tmp_path, "merlin-bot").name == "merlin-bot"
 
 
-def test_the_runtime_keeps_its_records_apart_from_the_accounts_login(tmp_path):
-    """The account belongs to the agent stacklet. A switch back to
-    nanobot leaves what familiar recorded in place. A new name for the agent
-    does the same."""
+def test_the_agent_keeps_its_records_in_its_own_data_folder(tmp_path):
+    """The records sit next to the account's login, inside the agent's
+    data folder. A snapshot of the agent holds them. `stack destroy agent`
+    removes them. A new name for the agent keeps them."""
     bot = _as_famstack_runs_it(tmp_path)
 
-    assert bot.records == tmp_path / "data" / "familiar" / "stacky"
+    assert bot.records == tmp_path / "data" / "agent" / "stacky"
     assert bot.agent.conversations.folder.parent == bot.records
 
 

@@ -11,7 +11,7 @@ The chat still gets the text, marked as spoken by the bot. Every other
 room is left alone. There, `aloud` speaks an answer when someone asks to
 hear it (`familiar.presence.aloud`).
 
-    voice = VoiceMode(say=speak, lines=StatusLines.discover([stacklets], own))
+    voice = VoiceMode(say=speak, lines=StatusLines.discover([stacklets], own, tool="stack"))
     plugins = Plugins([voice])
     await run_turn(model, tools, prompt, talk, turn, plugins=plugins)
 
@@ -296,7 +296,7 @@ class VoiceMode(Plugin):
         """A tool call's status line, as said: no quotation marks, no trailing dots."""
         arguments = call.arguments or {}
         if self._line_of and (line := self._line_of(call.name, arguments)):
-            name, arguments = "stack", {"command": line}
+            name, arguments = self._lines.table.tool, {"command": line}
         else:
             name = call.name
         return _spoken(self._lines.line(name, arguments, language,

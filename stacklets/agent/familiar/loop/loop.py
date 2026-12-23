@@ -230,7 +230,7 @@ async def _end(result: TurnResult, text: str, why: str, changes: Changes | None,
     the runtime's message, and the answer is made as for a reply. No model
     confirms the changes that worked, so the runtime tells them."""
     conversation.append({"role": "assistant", "content": text},
-                        details={"provider": "famstack", "model": why})
+                        details={"provider": conversation.namespace, "model": why})
     await _answer(result, text, changes, plugins, turn, by_model=False)
     return result
 
@@ -276,7 +276,7 @@ def _as_read(reply: Reply, tools: Tools) -> Reply:
     calls = []
     for call in reply.tool_calls:
         line = tools.line(call.name, call.arguments or {})
-        calls.append(replace(call, name="stack", arguments={"command": line}) if line else call)
+        calls.append(replace(call, name=tools.tool, arguments={"command": line}) if line else call)
     return replace(reply, tool_calls=tuple(calls))
 
 

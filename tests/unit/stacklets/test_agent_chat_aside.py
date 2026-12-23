@@ -173,12 +173,3 @@ def test_a_history_that_cannot_be_moved_stops_the_start_and_is_named(tmp_path):
     assert done.returncode == 1
     assert "history.jsonl" in done.stderr
     assert (memory / "history.jsonl").read_text() == HISTORY
-
-
-def test_the_agent_runs_the_step_before_nanobot_under_set_e():
-    """The step only protects the chats if it runs, and stops the start when it fails."""
-    entrypoint = (_AGENT / "entrypoint.sh").read_text()
-
-    assert "\nset -e\n" in entrypoint
-    step = entrypoint.index('chat_aside.py "$NB" /app/workspace-seed')
-    assert step < entrypoint.index("exec nanobot gateway")

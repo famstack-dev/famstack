@@ -6,7 +6,8 @@ makes every part from them and returns an `Agent` ready to `start`. A test
 builds an Agent the same way, with fake ports and a scripted model.
 
     settings = Settings(records=Path("/data/familiar/stacky"), profile=Path("profiles/stacky"),
-                        name="Stacky", language="en", plugins=("personality", "aloud"),
+                        name="Stacky", tool="stack", namespace="famstack", language="en",
+                        plugins=("personality", "aloud"),
                         commands=(("stack memory list show|add ...", "Show and change the lists"),))
     agent = build_agent(settings, Ports(model=model, commands=StackAPI(token=token), context=cards,
                                         channel=matrix, speaker=speaker),
@@ -63,8 +64,8 @@ def build_agent(settings: Settings, ports: Ports, *, plugins: Sequence[Plugin] =
         await agent.answer(Message(room="!dm:simpson", sender="@marge:simpson", text="hi",
                                    audience=("marge",)))
     """
-    records, conversations = Records(settings.records), Conversations(
-        settings.records / "conversations")
+    records = Records(settings.records, settings.namespace)
+    conversations = Conversations(settings.records / "conversations", settings.namespace)
     turns = turns_for(settings, ports)
     def titles() -> dict[str, str]:
         return turns.list_titles

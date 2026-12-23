@@ -24,8 +24,8 @@ message. A conversation that went quiet over its budget is compacted
 first and then warmed. That happens at start and while familiar runs
 (`tidy`), because then its next turn neither compacts nor reads the digest.
 
-    warmer = Warmer(model, lambda: bot.prompt, records / "conversations",
-                    budget=16_000, limit=24_000, quiet=15 * 60, busy=turns_in_flight)
+    warmer = Warmer(model, lambda: bot.prompt, records / "conversations", namespace="famstack",
+                    tool="stack", budget=16_000, limit=24_000, quiet=15 * 60, busy=turns_in_flight)
     await warmer.at_start()          # after calibration: ["!kitchen:simpson"]
     await warmer.tidy()              # every minute: the quiet ones it compacted and warmed
 
@@ -102,7 +102,7 @@ async def warm(model, prompt: Prompt, talk: Conversation) -> bool:
     True when the engine read it. A failure is logged and changes nothing
     else: the turn reads fresh.
 
-        await warm(model, prompt, Conversation.open(folder, "!kitchen:simpson"))   # True
+        await warm(model, prompt, Conversation.open(folder, "!kitchen:simpson", "famstack"))   # True
     """
     if not talk.messages:
         return False
@@ -146,16 +146,19 @@ class Warmer:
 
     `prompt_of` gives the shared prompt now (calibration replaces it).
     `busy` holds the keys of the conversations with a turn in flight.
+    `namespace` and `tool` are the adapter's names (`Settings`): the
+    conversations open with the first, and their digest names the second.
 
-        warmer = Warmer(model, lambda: prompt, folder, budget=16_000, limit=24_000,
-                        quiet=900, busy=set())
+        warmer = Warmer(model, lambda: prompt, folder, namespace="famstack", tool="stack",
+                        budget=16_000, limit=24_000, quiet=900, busy=set())
     """
 
     def __init__(self, model, prompt_of: Callable[[], Prompt], folder: Path, *,
-                 budget: int, quiet: float, limit: int | None = None,
+                 namespace: str, tool: str, budget: int, quiet: float, limit: int | None = None,
                  busy: set[str] | None = None,
                  within: float = RECENT_SECONDS, most: int = WARM_ROOMS):
         self.model, self._prompt_of, self.folder = model, prompt_of, Path(folder)
+        self.namespace, self.tool = namespace, tool
         self.budget, self.limit, self.quiet = budget, limit, quiet
         self.busy = busy if busy is not None else set()
         self.within, self.most = within, most
@@ -184,11 +187,12 @@ class Warmer:
         itself. One that came before calibration replaced the prompt did not:
         on the test machine such a turn left its room cold.
         """
-        warmed, recent = [], Conversation.recent(self.folder, within=self.within, limit=self.most)
+        warmed, recent = [], Conversation.recent(self.folder, self.namespace, within=self.within,
+                                                 limit=self.most)
         for key in recent:
             if key in self.busy:
                 continue
-            talk = Conversation.open(self.folder, key)
+            talk = Conversation.open(self.folder, key, self.namespace)
             if talk.prompt_seen == self._prompt_of().fingerprint:
                 continue
             self._compact_if_due(key, talk)
@@ -201,11 +205,12 @@ class Warmer:
     async def tidy(self) -> list[str]:
         """Compact and warm each recent conversation that went quiet over its budget."""
         warmed = []
-        for key in Conversation.recent(self.folder, within=self.within, limit=self.most):
+        for key in Conversation.recent(self.folder, self.namespace, within=self.within,
+                                       limit=self.most):
             written = self._path(key).stat().st_mtime
             if key in self.busy or self._checked.get(key) == written:
                 continue
-            talk = Conversation.open(self.folder, key)
+            talk = Conversation.open(self.folder, key, self.namespace)
             if self._compact_if_due(key, talk):
                 if key not in self.busy and await self._warm(key, talk):
                     warmed.append(key)
@@ -230,7 +235,7 @@ class Warmer:
             return False
         size = talk.tokens()
         try:
-            compacted = talk.compact(budget_tokens=self.budget)
+            compacted = talk.compact(budget_tokens=self.budget, tool=self.tool)
         except Exception as e:  # noqa: BLE001  (the history as it was still answers)
             _log.warning("compacting %s failed: %s", key, e)
             return False

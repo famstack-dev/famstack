@@ -26,8 +26,8 @@ SAID = "Milk 2% is ticked off."
 class _Milk(Stack):
     """Refuses the bare name "Milk" only; every other name works."""
 
-    async def run(self, argv, *, audience=()):
-        self.lines.append(" ".join(argv))
+    async def run(self, argv, *, person="", audience=()):
+        self.sent(argv, person)
         return AMBIGUOUS if "Milk" in argv else ("ticked", 0)
 
 
@@ -71,8 +71,8 @@ class TestAnAmbiguousNameEndsTheTurnWithTheQuestion:
 
     async def test_next_to_another_failure_the_question_is_still_asked(self, voice):
         class _Mixed(Stack):
-            async def run(self, argv, *, audience=()):
-                self.lines.append(" ".join(argv))
+            async def run(self, argv, *, person="", audience=()):
+                self.sent(argv, person)
                 return AMBIGUOUS if "Milk" in argv else ("✗ the store is down", 1)
 
         outcome, _, _ = await _turn(

@@ -67,18 +67,18 @@ FORGET = ("forget", "clear")
 Runner = Callable[[str, Turn], Awaitable[str]]
 
 
-def tools_runner(tools: Tools, tool: str = "stack") -> Runner:
-    """A runner that calls one of the agent's tools with the command line.
+def tools_runner(tools: Tools) -> Runner:
+    """A runner that calls the agent's command tool (`Tools.tool`) with the command line.
 
-    The tool decides what the line may do: the `stack` tool keeps the
-    admin's allow list and adds the person (`--as`).
+    The tool decides what the line may do: it keeps the admin's allow list
+    and runs the line as the person.
 
         run = tools_runner(tools)
         await run("memory list show groceries", turn)
         # "Groceries (...): 2 open, 0 done\\n- [ ] Milk\\n- [ ] Eggs"
     """
     async def run(line: str, turn: Turn) -> str:
-        return await tools.run(tool, {"command": line}, turn)
+        return await tools.run(tools.tool, {"command": line}, turn)
     return run
 
 
@@ -93,7 +93,7 @@ def help_for(tools: Tools, also: Sequence[tuple[str, str]] = ()) -> str:
         # "Commands, typed after !:\\n```\\nmemory list show|add ...\\nmemory find <words>\\n```"
     """
     description = tools.schemas[0]["function"]["description"]
-    lines = [ln.strip().removeprefix("stack ") for ln in description.splitlines()[1:]
+    lines = [ln.strip().removeprefix(f"{tools.tool} ") for ln in description.splitlines()[1:]
              if ln.startswith("  ")]
     lines += [f"{usage}  {help_}" for usage, help_ in also]
     lines.append(f"{FORGET[0]}   start this room's conversation afresh")
@@ -147,7 +147,7 @@ class DirectCommands:
         result = (await self.runner(line, turn)).strip() or "(no output)"
         # The person's message, "!<command>", is already in the conversation.
         conversation.append({"role": "user", "content": f"<output of !{line}>\n{result}\n</output>"},
-                            injected="famstack.direct")
+                            injected=f"{conversation.namespace}.direct")
         reply = f"```\n{result}\n```"
         return TurnResult(answer=reply)
 

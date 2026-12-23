@@ -10,7 +10,7 @@ for the model: nothing in them goes into a prompt.
 | the prefill log | `prefill.json`, the last 50 turns | what the first model call read fresh, estimated and measured (`familiar.sessions.prefill`) |
 | feedback | a `famstack.feedback` entry next to the turn it judges | a reaction, an edit, a deletion or a reply to the bot (`familiar.sessions.feedback`) |
 
-    records = Records(Path("/data/familiar/stacky"))
+    records = Records(Path("/data/familiar/stacky"), "famstack")
     records.keep(turn, conversation, result, sent=["$answer"])
     records.feedback("!kitchen:simpson", Feedback(kind="reaction", judges="$answer", ...))
 
@@ -58,14 +58,16 @@ class Records:
     """The turn records, the prefill log and the feedback of one bot, in `folder`.
 
     `folder` is the bot's records folder. Its conversations are in
-    `folder / "conversations"`.
+    `folder / "conversations"`. `namespace` is the adapter's name, in the
+    type of each entry the records add (`famstack.turn`).
 
-        records = Records(Path("/data/familiar/stacky"))
+        records = Records(Path("/data/familiar/stacky"), "famstack")
         records.keep(turn, conversation, result, sent=["$answer"])
     """
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, namespace: str):
         self.folder = Path(folder)
+        self.namespace = namespace
         self.conversations = self.folder / "conversations"
         self.prefill = PrefillLog(self.folder / "prefill.json")
 
@@ -96,7 +98,7 @@ class Records:
         if result.changes:  # what each change did, as told
             line["changes"] = result.changes
         _log.info("turn %s", line)
-        conversation.note("famstack.turn", line)
+        conversation.note(f"{self.namespace}.turn", line)
         with (self.folder / "turns.jsonl").open("a") as f:
             f.write(json.dumps(line) + "\n")
         if result.usage:
@@ -113,7 +115,7 @@ class Records:
             records.feedback("!kitchen:simpson", Feedback(kind="reaction", judges="$answer",
                                                           event="$thumbs", ...))
         """
-        note_feedback(self.conversations, room, said)
+        note_feedback(self.conversations, room, said, self.namespace)
 
 
 def _key(turn: Turn) -> str:

@@ -179,10 +179,6 @@ AI_MODELS_JSON   = "{ai_models_json}"
 AGENT_NAME   = "{agent_name}"
 AGENT_BOT_ID = "{agent_handle}"
 AGENT_ROOM   = "{agent_room}"
-# The module that answers as the agent's account (${AGENT_MODULE}):
-# "<id>/agent" when `[agent] runtime` names a stacklet, empty while
-# nanobot answers from its own container (the runner only provisions).
-AGENT_MODULE = "{agent_module}"
 
 # Mail — the mail bot's accounts, rendered from stack.toml [mail] into one
 # JSON env var (host/user/folder/room per account). IMAP passwords are

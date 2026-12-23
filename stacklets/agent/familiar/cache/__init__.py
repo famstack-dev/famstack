@@ -9,7 +9,8 @@ again.
     from familiar.cache import PromptCache
 
     cache = PromptCache(model, base_prompt, records_dir, context=context,
-                        busy=conversations.busy, budget=16_000, limit=24_000, quiet=900)
+                        busy=conversations.busy, namespace="famstack", tool="stack",
+                        budget=16_000, limit=24_000, quiet=900)
     await cache.start()
     readiness = cache.ready(conversation)
 

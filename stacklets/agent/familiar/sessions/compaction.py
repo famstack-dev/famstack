@@ -8,7 +8,7 @@ answered. It also keeps the id and version of each card a turn used
 (`list-groceries@9f8e7d6`), because then any card can be read again.
 What the tools returned is dropped.
 
-    digest(messages)
+    digest(messages, "stack")
     # [Earlier in this room, in short. Open any card again with `stack memory card <id>`; ...]
     # - Marge asked: What's on the shopping list?
     #   I answered: Milk and eggs.
@@ -46,14 +46,16 @@ def tokens_of(message: dict) -> float:
     return len(json.dumps(message, ensure_ascii=False)) / CHARS_PER_TOKEN + IMAGE_TOKENS * len(photos)
 
 
-def digest(messages: list[dict]) -> str:
+def digest(messages: list[dict], tool: str) -> str:
     """The earlier turns as lines: asked, answered, cards used.
 
+    The head says how to read a card again with `tool`, the command tool.
+
         digest([{"role": "user", "content": "Marge: Hello"},
-                {"role": "assistant", "content": "Hello Marge."}])
+                {"role": "assistant", "content": "Hello Marge."}], "stack")
         # "[Earlier in this room, ...]\\n- Marge asked: Hello\\n  I answered: Hello Marge."
     """
-    lines = [DIGEST_HEAD + " Open any card again with `stack memory card <id>`; "
+    lines = [DIGEST_HEAD + f" Open any card again with `{tool} memory card <id>`; "
              "a version after @ that differs from the card's now means it changed.]"]
     turn: list[str] = []
     cards: list[str] = []

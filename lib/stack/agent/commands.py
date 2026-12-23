@@ -35,8 +35,7 @@ from pathlib import Path
 
 from ..agent_audience import reads_of
 from ..plugins import plugin_help, stacklet_commands
-from ..profile import speech_is_off
-from ..stack import ai_off
+from ..profile import speech_is_silent
 
 __all__ = ["AgentCommand", "BUILT_IN", "commands_for_agent", "judge_allow", "write_command_list"]
 
@@ -114,8 +113,7 @@ def commands_for_agent(stack) -> list[AgentCommand]:
     on every call, as the API needs.
     """
     commands = stacklet_commands(stack)
-    # The same two rules as `{ai_speech_off}`: speech is off, or no AI.
-    silent = ai_off(stack.config) or speech_is_off(stack.config)
+    silent = speech_is_silent(stack.config)
     candidates = [(words, "" if silent and words == SPEECH else usage) for words, usage in BUILT_IN]
     candidates += [(words, "" if len(words) == 1 else " ".join(("stack", *words)))
                    for words in _granted_commands(judge_allow(stack)[0], commands)]

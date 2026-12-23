@@ -1,7 +1,7 @@
 """The agent's bot, loaded as famstack's bot runner loads it, for the adapter's tests.
 
-`Bot` loads `bot/agent.py` with a secret store that holds the agent's
-token. It gives the bot a Matrix client that knows Homer's direct chat and
+`Bot` loads `bot/agent.py` with the agent's token in the environment, as
+compose gives it to the agent's container. It gives the bot a Matrix client that knows Homer's direct chat and
 the family room. A test then types or speaks as a family member, and the
 bot handles the event as it handles one from Synapse.
 
@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import itertools
 import json
+
+import pytest
 
 from nio import AsyncClient, Event, MatrixRoom
 from .paths import MODEL
@@ -40,18 +42,16 @@ class Bot:
 
     def __init__(self, module, homeserver: Homeserver, tmp_path, *, session_dir=None,
                  **settings):
-        # The instance's secret store, as the runner mounts it, with the agent's token.
-        self.secrets = tmp_path / "setup-state" / "secrets.toml"
-        self.secrets.parent.mkdir(parents=True, exist_ok=True)
-        self.secrets.write_text(f'core__STACK_API_TOKEN = "cores-token"\n'
-                                f'agent__STACK_API_TOKEN = "{StackServer.TOKEN}"\n')
-        module.SECRETS = self.secrets
-        # `settings` as the runner passes the declaring bot.toml's [settings].
+        # `settings` override the profile's settings.
         # The login folder, which holds the list file `stack up agent` wrote.
         session_dir = session_dir or tmp_path / "data" / "agent" / "bot"
         self.bot = module.AgentBot(homeserver=homeserver.url, user_id=AGENT, password="test",
                                    session_dir=str(session_dir), **settings)
-        self.bot.display_name = "Stacky"  # bot.toml's name, as the runner sets it
+        # The program sets the display name from `[agent] name`.
+        self.bot.display_name = "Stacky"
+        # The agent's token, as compose puts it into the container's environment.
+        self._env = pytest.MonkeyPatch()
+        self._env.setenv("STACK_API_TOKEN", StackServer.TOKEN)
         client = AsyncClient(homeserver.url, AGENT)
         client.access_token, client.user_id = "token", AGENT
         for room_id, people in ((DIRECT, (HOMER,)), (FAMILY, (HOMER, MARGE))):
@@ -91,4 +91,5 @@ class Bot:
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
     async def close(self):
+        self._env.undo()
         await self.bot._aclose()  # the Matrix client and the HTTP session

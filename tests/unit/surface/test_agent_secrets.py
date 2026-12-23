@@ -1,18 +1,21 @@
 """The agent's container holds its own two secrets and none of the others.
 
-The agent has a shell and a file tool, so it can read every file in its
-container. The stack's secret store (`.stack/secrets.toml`) holds every
-person's password, the admin's, the databases' and the host API's tokens.
-So nothing under `.stack` is mounted into the agent. Its chat password
+A program in the agent's container can read every file mounted into it.
+The agent works on what chat messages ask. The stack's secret store
+(`.stack/secrets.toml`) holds the passwords of the people and the admin.
+It also holds the tokens of the databases and the host API. Nothing under
+`.stack` is mounted into the agent, because of that. Its chat password
 reaches it through its environment, as its host API token does.
 
-Driven through the real entry point, `stack.cli.main` with `stack up agent`
-in `sys.argv`, from a checkout in `tmp_path` that holds a copy of the agent
-stacklet the repo ships. The copy keeps the `.env` the start writes out of
-the repo, where the rig's containers would read it. Docker is the
-`docker_with_projects` stand-in: a build and a start succeed.
-The test reads the compose file as compose reads it, with the `.env` the
-start wrote, and checks what the container would get.
+The test drives the real entry point: `stack.cli.main` with
+`stack up agent` in `sys.argv`. It runs in a checkout in `tmp_path` with a
+copy of the agent stacklet the repo ships. The copy keeps the `.env` the
+start writes out of the repo, where the rig's containers would read it.
+Docker is the `docker_with_projects` stand-in: a build and a start
+succeed.
+
+The test reads the compose file with the `.env` the start
+wrote, as compose reads it. Then it checks what the container would get.
 """
 
 from __future__ import annotations
@@ -33,7 +36,7 @@ from .conftest import STACKLETS, a_closed_port
 
 SERVICE = "stack-agent"
 
-# The variable the agent's entrypoint and its sign-in read the password from.
+# The variable the agent's program logs in with.
 PASSWORD_VARIABLE = "AGENT_MATRIX_PASSWORD"
 
 # The key the agent's install writes and the bot runner creates the account with.
@@ -48,12 +51,13 @@ def docker_that_starts_anything(docker_with_projects):
 
 @pytest.fixture
 def checkout(tmp_path, monkeypatch, docker_that_starts_anything):
-    """A checkout with messages set up and the agent stacklet the repo
-    ships, on a large Mac, with an AI server address nothing answers on."""
+    """A checkout on a large Mac, with messages set up and the agent
+    stacklet the repo ships. Its AI server address answers nothing, and
+    it names a default model."""
     (tmp_path / "stack.toml").write_text(
         f'[core]\ndata_dir = "{tmp_path / "data"}"\ntimezone = "Europe/Berlin"\n'
         f'profile = "large"\n'
-        f'[ai]\nopenai_url = "http://localhost:{a_closed_port()}/v1"\n'
+        f'[ai]\nopenai_url = "http://localhost:{a_closed_port()}/v1"\ndefault = "qwen3-8b"\n'
         f'[messages]\nserver_name = "springfield.example"\n')
     (tmp_path / ".stack").mkdir()
     (tmp_path / ".stack" / "secrets.toml").write_text('global__ADMIN_PASSWORD = "donuts"\n')

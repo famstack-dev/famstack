@@ -7,7 +7,7 @@ confirmations.
 
     from familiar.toolbox import CommandTable, Reporter, Skills, Tools
 
-    table = CommandTable.discover(command_roots, status_dir)
+    table = CommandTable.discover(command_roots, status_dir, tool="stack")
     tools = Tools(runner, commands=commands, skills=skills, table=table)
     result = await tools.call("stack", {"command": "memory list show groceries"}, turn)
 
@@ -19,7 +19,7 @@ packages import only the names listed in `__all__`.
 from __future__ import annotations
 
 from .changes import REASON_CHARS, Changes, Reporter
-from .commands import ANY, OWN_STATUS, Command, CommandTable, command_argv, command_line, words_of
+from .commands import ANY, OWN_STATUS, Command, CommandTable, command_argv
 from .skills import Skill, Skills, read_skill
 from .tools import RESULT_CHARS, UNCONVERTED, Local, Result, Tools, TypedTool
 
@@ -40,7 +40,5 @@ __all__ = [
     "Tools",
     "TypedTool",
     "command_argv",
-    "command_line",
     "read_skill",
-    "words_of",
 ]

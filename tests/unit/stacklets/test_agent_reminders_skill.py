@@ -211,22 +211,6 @@ def test_speech_on_the_skill_stays_as_shipped(tmp_path):
     assert started(tmp_path, "") == SKILL.read_text()
 
 
-@pytest.mark.parametrize(("ai", "off"), [("speech = false", "true"), ("speech = true", ""), ("", ""),
-                                         ('provider = "none"', "true")])
-def test_the_agent_gets_the_speech_setting(tmp_path, ai, off):
-    """Given `[ai] speech` in stack.toml, then the agent's container gets
-    AGENT_SPEECH_OFF "true" only for `false`, or with no AI at all; a
-    missing key is speech on."""
-    from stack import Stack
-
-    (tmp_path / "stack.toml").write_text(
-        f'[core]\ndata_dir = "{tmp_path / "data"}"\n\n[ai]\n{ai}\n')
-    (tmp_path / ".stack").mkdir()
-    env = Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path).env("agent")
-
-    assert env["AGENT_SPEECH_OFF"] == off
-
-
 # ── a reminder is no date ──────────────────────────────────────────────────
 
 def test_the_calendar_hands_a_reminder_to_the_reminders_skill():

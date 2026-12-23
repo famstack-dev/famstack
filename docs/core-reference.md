@@ -722,9 +722,6 @@ name  = "Stacky"                # the agent's name in chat
 allow = []                      # stacklet commands the agent may run,
                                 # "<id>" or "<id> <command>". See
                                 # "What the agent may run".
-runtime = "nanobot"             # who answers as the agent: nanobot, or a
-                                # stacklet with a bot/agent.py. See
-                                # "Who answers as the agent".
 
 [backup]
 # One block per destination. Engine name selects the implementation.
@@ -734,7 +731,8 @@ disk     = "backup-vault"
 schedule = "0 2 * * *"
 ```
 
-The agent's keys are described in [What the agent may run](stack-reference.md#what-the-agent-may-run) and
+The agent's keys are described in [What the agent may run](stack-reference.md#what-the-agent-may-run).
+The agent answers from its own container, and no key chooses a runtime. See
 [Who answers as the agent](stack-reference.md#who-answers-as-the-agent).
 
 **Backup targets.** `[backup.targets.<name>]` defines one destination. `<name>` is the user's label for that

@@ -136,7 +136,8 @@ class Runner:
         # The people each line went out for.
         self.audiences: list[tuple[str, ...]] = []
 
-    async def run(self, argv: list[str], *, audience: Sequence[str] = ()) -> tuple[str, int]:
+    async def run(self, argv: list[str], *, person: str = "",
+                  audience: Sequence[str] = ()) -> tuple[str, int]:
         line = " ".join(argv)
         self.lines.append(line)
         self.audiences.append(tuple(audience))
@@ -235,7 +236,7 @@ def _agent(tmp_path, model, *, runner=None, speaker=None, context=None, channel=
     ports = Ports(model=model, commands=runner or Runner(), speaker=speaker,
                   context=context or Context("Ann (ann), Bob (bob) and Cara (cara) use this server."),
                   channel=channel or Channel(), detect_language=written_in)
-    fields = {"name": "Stacky", "commands": COMMANDS, "command_docs": DOCS, **settings}
+    fields = {"name": "Stacky", "tool": "stack", "namespace": "famstack", "commands": COMMANDS, "command_docs": DOCS, **settings}
     return build_agent(Settings(records=tmp_path, profile=STACKY, **fields), ports, plugins=extra)
 
 
@@ -245,7 +246,7 @@ def _from_ann(text: str, *, room: str = DM, audience=("ann",), **fields) -> Mess
 
 def _said_in(tmp_path, key: str) -> list[str]:
     """What people said in the conversation, as the model sees it."""
-    talk = Conversation.open(tmp_path / "conversations", key)
+    talk = Conversation.open(tmp_path / "conversations", key, "famstack")
     return [m["content"] for m in talk.messages if m["role"] == "user"]
 
 
@@ -623,7 +624,7 @@ async def test_f2_the_late_calibration_warms_the_recent_conversations_again(tmp_
     await agent.tidy()
 
     assert len([p for p in model.probes if len(p) > 2]) == warmed_at_start + 1
-    talk = Conversation.open(tmp_path / "conversations", KITCHEN)
+    talk = Conversation.open(tmp_path / "conversations", KITCHEN, "famstack")
     assert agent.cache.ready(talk).uncached(talk) == 0
 
 
@@ -866,7 +867,7 @@ async def test_a_reminder_whose_fields_cannot_be_read_is_not_claimed(tmp_path, f
 class _RefusesEight(Runner):
     """The scheduler, refusing a reminder at 08:00: the time has passed."""
 
-    async def run(self, argv, *, audience=()):
+    async def run(self, argv, *, person="", audience=()):
         self.lines.append(" ".join(argv))
         if argv[:3] == ["core", "schedule", "add"] and "at 2026-11-03 08:00" in argv:
             return "2026-11-03 08:00 has passed already.", 1

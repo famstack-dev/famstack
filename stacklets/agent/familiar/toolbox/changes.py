@@ -98,7 +98,7 @@ class Reporter:
 
     `names` gives the family's lists as slug -> title, read once per turn.
 
-        reporter = Reporter(CommandTable.discover([]), names=lambda: {"groceries": "Shopping"})
+        reporter = Reporter(CommandTable.discover([], tool="stack"), names=lambda: {"groceries": "Shopping"})
         changes = reporter.turn("en")
     """
 

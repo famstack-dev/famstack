@@ -2,12 +2,14 @@
 
 `StackAPI` implements `familiar.CommandRunner` over famstack's host API TCP
 socket. Each request sends the agent token and command argv. It also sends a
-signed audience header when room members are present. Failed commands end with
-a `stack-exit: N` marker line that `split_exit_code` peels off.
+signed audience header when room members are present. A change is recorded
+as the person who asked: the runner adds the command's own option for that
+(`--as marge`, `--by marge`). Failed commands end with a `stack-exit: N`
+marker line that `split_exit_code` peels off.
 
-    api = StackAPI(token=secrets.token, sign=secrets.signed_audience)
-    output, code = await api.run(["memory", "list", "show", "groceries"],
-                                 audience=("marge", "bart"))
+    api = StackAPI(token=container_token, sign=signed_with_container_key, table=table)
+    output, code = await api.run(["memory", "list", "add", "groceries", "Milk"],
+                                 person="marge", audience=("marge", "bart"))
 
 This module exists because host API transport, token checks and audience
 signing are separate from tool dispatch in `familiar.toolbox.tools`.
@@ -17,12 +19,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import shlex
 import socket
+import time
 from collections.abc import Callable, Sequence
 
+from stack.agent_audience import AUDIENCE_KEY, sign
+
+from ..familiar import CommandTable
+
 __all__ = ["AUDIENCE_WORD", "EXIT_MARKER", "NO_TOKEN", "NO_TOKEN_EXIT",
-           "StackAPI", "split_exit_code"]
+           "StackAPI", "container_token", "signed_with_container_key", "split_exit_code"]
 
 EXIT_MARKER = "stack-exit:"
 # The word before the signed people on the API's line, after the token.
@@ -34,29 +42,54 @@ NO_TOKEN_EXIT = 126
 _log = logging.getLogger("agent.tools")
 
 
+# ── The agent's two secrets, from its container's environment ───────────
+
+def container_token() -> str | None:
+    """The agent's token for the host API, `STACK_API_TOKEN`, or None without one."""
+    return os.environ.get("STACK_API_TOKEN") or None
+
+
+def signed_with_container_key(people: Sequence[str]) -> str:
+    """The names of `people`, signed for the next two minutes (`stack.agent_audience.sign`).
+
+    Returns "" without an audience key. The key stays in this process,
+    and only the signature goes on the line to the host API.
+    """
+    key = os.environ.get(AUDIENCE_KEY)
+    return sign(people, key, now=time.time()) if key else ""
+
+
 class StackAPI:
     """The core API's plaintext surface, the agent's only way into the stack.
 
-    The token is read before each command because `stack up agent` can write
-    a new token while the agent runs. Without a token, no command goes out
+    The token is read before each command, from wherever `token` says.
+    Without a token, no command goes out
     and each call returns `(NO_TOKEN, NO_TOKEN_EXIT)`. Audience names are
     signed fresh per command because signatures expire after two minutes.
+    The command table says which option names who asked for a command
+    ("--as", "--by", `Command.actor`). A read records no one. Without a
+    table, no command names anyone.
 
-        api = StackAPI(token=secrets.token, sign=secrets.signed_audience)
+        api = StackAPI(token=container_token, sign=signed_with_container_key, table=table)
         await api.run(["memory", "list", "show", "groceries"], audience=("marge", "bart"))
         # ("Groceries (family/lists/groceries.md): 14 open, 0 done\\n- [ ] toilet paper ...", 0)
     """
 
     def __init__(self, host: str = "host.docker.internal", port: int = 42001,
                  timeout: float = 125.0, *, token: str | Callable[[], str | None] | None = None,
-                 sign: Callable[[Sequence[str]], str] | None = None):
+                 sign: Callable[[Sequence[str]], str] | None = None,
+                 table: CommandTable | None = None):
         self.host, self.port, self.timeout = host, port, timeout
         self._token = token if callable(token) else (lambda: token)
         self._sign = sign or (lambda people: "")
+        self._table = table
         self._missing = self._unsigned = False
 
-    async def run(self, argv: list[str], *, audience: Sequence[str] = ()) -> tuple[str, int]:
-        """Run one command for `audience` and return `(output, exit_code)`."""
+    async def run(self, argv: list[str], *, person: str = "",
+                  audience: Sequence[str] = ()) -> tuple[str, int]:
+        """Run one command as `person`, for `audience`, and return `(output, exit_code)`."""
+        option = self._table.parse(shlex.join(argv)).actor if person and self._table else ""
+        argv = [*argv, option, person] if option else argv
         token = self._token()
         if not token:
             if not self._missing:

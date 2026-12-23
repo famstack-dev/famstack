@@ -19,9 +19,11 @@ from pathlib import Path
 
 from typing_extensions import override
 
-from ..familiar import CommandTable, Lists, Plugin, StatusLine, StatusLines
+from ..familiar import CommandTable, Plugin, StatusLine, StatusLines
 
+from .bot_settings import TOOL
 from .layout import BotPaths
+from .list_files import Lists
 from .matrix_channel import record_sent
 
 __all__ = ["RoomNotice", "StatusLineNotice", "TypingPlugin", "own_plugins"]
@@ -76,7 +78,7 @@ class StatusLineNotice(Plugin):
     def for_stacklets(cls, bot, roots: list[Path], own_status: Path,
                       vault: Path) -> StatusLineNotice:
         """Discover command status lines under `roots` and `own_status`."""
-        return cls(bot, StatusLines(CommandTable.discover(roots, own_status)), vault)
+        return cls(bot, StatusLines(CommandTable.discover(roots, own_status, tool=TOOL)), vault)
 
     @override
     async def tool_execution_start(self, reply, turn) -> None:

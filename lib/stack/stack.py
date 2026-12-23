@@ -166,17 +166,6 @@ def agent_handle(config: dict) -> str:
     return agent_name(config).strip().lower().replace(" ", "-") + "-bot"
 
 
-# nanobot answers as the agent from the agent stacklet's own container.
-AGENT_RUNTIME_DEFAULT = "nanobot"
-
-
-def agent_runtime(config: dict) -> str:
-    """Who answers as the agent's account, `[agent] runtime` in stack.toml:
-    "nanobot", or the id of a stacklet that ships a `bot/agent.py`."""
-    runtime = config.get("agent", {}).get("runtime")
-    return AGENT_RUNTIME_DEFAULT if runtime is None else str(runtime).strip()
-
-
 class StackletNotHealthyError(RuntimeError):
     """wait_for_healthy timed out waiting for the declared [health] probe."""
 
@@ -477,14 +466,10 @@ class Stack:
             "shared_bucket":         self._cfg("core", "shared_bucket", "family"),
             # "true" while the stack runs without an AI (`AI_OFF`), else "".
             "ai_off":                "true" if off else "",
-            # "true" while nothing speaks: `[ai] speech = false` or no AI
-            # (`stack.profile.speech_is_off`), else "". The agent drops the
-            # spoken twin of a reminder with it.
-            "ai_speech_off":         "true" if off or speech_is_off(self.config) else "",
-            # AI service URLs — host-side for CLI, docker-side for containers.
+            # AI service URLs: host-side for the CLI, docker-side for containers.
             # An unusable URL reaches containers unchanged, never empty
-            # (stack.host_address), so a hand-edited [ai] stops no command
-            # and no client falls back to another server. Without an AI
+            # (stack.host_address). A hand-edited [ai] then stops no command,
+            # because no client falls back to another server. Without an AI
             # every one of them is empty, and so are the upstreams.
             "ai_openai_url":         ai_openai_url,
             "ai_openai_url_docker":  for_containers(ai_openai_url),
@@ -585,12 +570,6 @@ class Stack:
         template_vars["agent_name"] = agent_name(self.config)
         template_vars["agent_handle"] = handle
         template_vars["agent_room"] = handle.removesuffix("-bot")
-        # Who answers as the agent's account: nanobot, in the agent
-        # stacklet's own container, or a stacklet whose `bot/agent.py` the
-        # bot runner runs instead (`[agent] runtime = "<stacklet id>"`).
-        runtime = agent_runtime(self.config)
-        template_vars["agent_runtime"] = runtime
-        template_vars["agent_module"] = "" if runtime == AGENT_RUNTIME_DEFAULT else f"{runtime}/agent"
         # Drop automated/marketing mail before it reaches the brain (default on).
         template_vars["mail_filter_noise"] = str(
             mail_cfg.get("filter_noise", True)

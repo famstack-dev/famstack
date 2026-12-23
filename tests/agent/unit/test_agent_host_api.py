@@ -6,11 +6,11 @@ plaintext surface. It goes first on the line, as the agent stacklet's
 shim sends it (`stacklets/agent/client/stack`, `with_token`):
 `token <value> memory list show groceries`.
 
-familiar runs in core's bot runner. The runner's `STACK_API_TOKEN` is
-core's, and it opens only the JSON surface. Because of that, the bot
-reads the agent's token from the secret store the runner mounts. When
-there is no token, the agent writes one line in its log and runs no
-command. Without that, every command would fail with the API's refusal.
+familiar runs in the agent stacklet's own container. Compose gives it the
+agent's token and audience key in its environment, and the bot reads
+them there. When there is no token, the agent writes one line in its log
+and runs no command. Without that, every command would fail with the
+API's refusal.
 
 The API reads who is in the room only from the line's `audience <signed>`
 after the token (`lib/stack/agent_audience.py`). That is the room's
@@ -32,11 +32,10 @@ import time
 
 import pytest
 from .paths import FAMILIAR  # noqa: F401  (first: puts famstack and familiar on sys.path)
-from .test_agent_own_runtime import StackServer
+from .test_agent_own_runtime import TABLE, StackServer
 
 from stack.agent_audience import sign, signed_audience
 
-from stacklets.agent.bot.agent_secrets import AgentSecrets
 from stacklets.agent.bot.stack_api import NO_TOKEN, StackAPI
 from stacklets.agent.familiar.kernel import Turn
 from stacklets.agent.familiar.toolbox import Tools
@@ -76,11 +75,11 @@ def host_api():
 
 def _tools(api: StackAPI) -> Tools:
     return Tools(api, commands=[("stack memory list show|add <list> <items>", "the lists")],
-                 skills=Skills.discover([]))
+                 skills=Skills.discover([]), table=TABLE)
 
 
 async def test_a_command_goes_out_with_the_agents_token_first_on_the_line(host_api):
-    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, token=TOKEN))
+    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, table=TABLE, token=TOKEN))
     turn = Turn(person="marge", room="!kitchen:simpson", language="de")
 
     result = await tools.call("stack", {"command": 'memory list add groceries "toilet paper"'}, turn)
@@ -89,6 +88,18 @@ async def test_a_command_goes_out_with_the_agents_token_first_on_the_line(host_a
     assert host_api.lines == [
         f"token {TOKEN} memory list add groceries 'toilet paper' --as marge\n"]
 
+
+
+async def test_the_client_names_who_asked_with_the_commands_own_option(host_api):
+    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, table=TABLE, token=TOKEN))
+    turn = Turn(person="marge", room="!kitchen:simpson", language="en")
+
+    await tools.call("stack", {"command": 'memory capture "Bart does not like peanuts"\n'
+                                          "memory find peanuts"}, turn)
+
+    assert host_api.lines == [
+        f"token {TOKEN} memory capture 'Bart does not like peanuts' --by marge\n",
+        f"token {TOKEN} memory find peanuts\n"]
 
 # ── The room's people, signed for each command ───────────────────────────
 
@@ -111,7 +122,7 @@ def _audience_on(line: str) -> tuple[str, list[str]]:
 
 
 async def test_a_list_command_goes_out_with_the_rooms_people_signed(host_api):
-    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, token=TOKEN, sign=_signer()))
+    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, table=TABLE, token=TOKEN, sign=_signer()))
     turn = Turn(person="marge", room="!dm-marge:simpson", audience=("marge",), language="en")
 
     result = await tools.call("stack", {"command": "memory list add groceries 'oat milk'"}, turn)
@@ -124,7 +135,7 @@ async def test_a_list_command_goes_out_with_the_rooms_people_signed(host_api):
 
 
 async def test_a_read_in_a_room_of_two_is_signed_for_both_and_names_no_audience(host_api):
-    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, token=TOKEN, sign=_signer()))
+    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, table=TABLE, token=TOKEN, sign=_signer()))
     turn = Turn(person="marge", room="!kitchen:simpson", audience=("marge", "bart"), language="en")
 
     await tools.call("stack", {"command": "memory find report card"}, turn)
@@ -136,7 +147,7 @@ async def test_a_read_in_a_room_of_two_is_signed_for_both_and_names_no_audience(
 
 async def test_each_command_is_signed_when_it_runs(host_api):
     calls: list = []
-    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, token=TOKEN,
+    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, table=TABLE, token=TOKEN,
                             sign=_signer(calls)))
     turn = Turn(person="marge", room="!kitchen:simpson", audience=("marge", "bart"), language="en")
 
@@ -150,7 +161,7 @@ async def test_each_command_is_signed_when_it_runs(host_api):
 @pytest.mark.parametrize("audience", [(), ("",)], ids=["no room", "nobody known"])
 async def test_outside_a_room_no_one_is_signed(host_api, audience):
     calls: list = []
-    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, token=TOKEN,
+    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, table=TABLE, token=TOKEN,
                             sign=_signer(calls)))
     turn = Turn(person="", room="", audience=audience, language="en")
 
@@ -174,7 +185,7 @@ def tools_log(caplog):
 
 
 async def test_without_an_audience_key_the_agent_says_so_once_and_signs_no_one(host_api, tools_log):
-    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, token=TOKEN, sign=lambda p: ""))
+    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, table=TABLE, token=TOKEN, sign=lambda p: ""))
     turn = Turn(person="marge", room="!kitchen:simpson", audience=("marge",), language="en")
 
     with tools_log.at_level(logging.WARNING, logger="agent.tools"):
@@ -188,7 +199,7 @@ async def test_without_an_audience_key_the_agent_says_so_once_and_signs_no_one(h
 
 
 async def test_without_a_token_the_agent_says_so_once_and_sends_nothing(host_api, tools_log):
-    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, token=None))
+    tools = _tools(StackAPI(host="127.0.0.1", port=host_api.port, table=TABLE, token=None))
     turn = Turn(person="homer", room="!kitchen:simpson", language="en")
 
     with tools_log.at_level(logging.WARNING, logger="agent.tools"):
@@ -207,7 +218,7 @@ async def test_without_a_token_the_agent_says_so_once_and_sends_nothing(host_api
 
 async def test_a_token_made_after_start_is_sent_from_the_next_command(host_api):
     token: list[str] = []
-    api = StackAPI(host="127.0.0.1", port=host_api.port, token=lambda: token[0] if token else None)
+    api = StackAPI(host="127.0.0.1", port=host_api.port, table=TABLE, token=lambda: token[0] if token else None)
 
     before = await api.run(["memory", "list", "show", "groceries"])
     token.append(TOKEN)  # `stack up agent` makes it
@@ -220,7 +231,7 @@ async def test_a_token_made_after_start_is_sent_from_the_next_command(host_api):
 
 async def test_the_log_says_it_again_when_the_token_goes_missing_again(host_api, tools_log):
     token = [None]
-    api = StackAPI(host="127.0.0.1", port=host_api.port, token=lambda: token[0])
+    api = StackAPI(host="127.0.0.1", port=host_api.port, table=TABLE, token=lambda: token[0])
 
     with tools_log.at_level(logging.WARNING, logger="agent.tools"):
         for value in (None, None, TOKEN, None, None):
@@ -230,11 +241,9 @@ async def test_the_log_says_it_again_when_the_token_goes_missing_again(host_api,
     assert len([r for r in tools_log.records if r.name == "agent.tools"]) == 2
 
 
-# ── The bot, as the bot runner starts it ──────────────────────────────────
+# ── The bot, as its container starts it ───────────────────────────────────
 
-async def test_the_bot_sends_the_agent_stacklets_token_not_cores(bot, host_api, monkeypatch):
-    # The bot runner's environment is core's: its STACK_API_TOKEN opens only the JSON surface.
-    monkeypatch.setenv("STACK_API_TOKEN", "cores-token")
+async def test_the_bot_sends_the_token_its_container_gets(bot, host_api):
     bot.bot.api.host, bot.bot.api.port = "127.0.0.1", host_api.port
 
     await bot.bot.api.run(["memory", "list", "show", "groceries"])
@@ -242,27 +251,13 @@ async def test_the_bot_sends_the_agent_stacklets_token_not_cores(bot, host_api, 
     assert host_api.lines == [f"token {StackServer.TOKEN} memory list show groceries\n"]
 
 
-async def test_the_bot_sends_a_token_stack_up_agent_made_after_it_started(bot, host_api):
-    bot.secrets.write_text('core__STACK_API_TOKEN = "cores-token"\n')
-    bot.bot.api.host, bot.bot.api.port = "127.0.0.1", host_api.port
-    refused = await bot.bot.api.run(["memory", "list", "show", "groceries"])
-
-    bot.secrets.write_text('core__STACK_API_TOKEN = "cores-token"\n'
-                           'agent__STACK_API_TOKEN = "made-later"\n')
-    await bot.bot.api.run(["memory", "list", "show", "groceries"])
-
-    assert refused == (NO_TOKEN, 126)
-    assert host_api.lines == ["token made-later memory list show groceries\n"]
-
-
-async def test_the_bot_signs_with_the_agent_stacklets_audience_key(bot, host_api):
-    # `stack up agent` writes the key into the secret store, which the bot reads for each command.
-    bot.secrets.write_text(f'agent__STACK_API_TOKEN = "{TOKEN}"\n')
+async def test_the_bot_signs_with_the_audience_key_its_container_gets(bot, host_api,
+                                                                    monkeypatch):
+    monkeypatch.setenv("STACK_API_TOKEN", TOKEN)
     bot.bot.api.host, bot.bot.api.port = "127.0.0.1", host_api.port
     await bot.bot.api.run(["memory", "list", "show", "groceries"], audience=("marge",))
 
-    bot.secrets.write_text(f'agent__STACK_API_TOKEN = "{TOKEN}"\n'
-                           f'agent__STACK_AUDIENCE_KEY = "{KEY}"\n')
+    monkeypatch.setenv("STACK_AUDIENCE_KEY", KEY)
     await bot.bot.api.run(["memory", "list", "show", "groceries"], audience=("marge",))
 
     unsigned, signed = host_api.lines
@@ -270,10 +265,14 @@ async def test_the_bot_signs_with_the_agent_stacklets_audience_key(bot, host_api
     assert _audience_on(signed) == ("marge", ["memory", "list", "show", "groceries"])
 
 
-def test_the_bot_has_no_token_before_the_agent_stacklet_was_set_up(tmp_path, monkeypatch):
-    monkeypatch.setenv("STACK_API_TOKEN", "cores-token")
-    secrets = tmp_path / "secrets.toml"
-    secrets.write_text('core__STACK_API_TOKEN = "cores-token"\n')
-    assert AgentSecrets(secrets).token() is None
-    assert AgentSecrets(tmp_path / "missing.toml").token() is None
-    assert AgentSecrets(secrets).signed_audience(["marge"]) == ""
+async def test_the_bot_runs_no_command_without_a_token(bot, host_api, monkeypatch):
+    """Given a container started before `stack up agent` made the token,
+    then no command goes out. The next `stack up agent` recreates the
+    container with the token in its environment."""
+    monkeypatch.delenv("STACK_API_TOKEN")
+    bot.bot.api.host, bot.bot.api.port = "127.0.0.1", host_api.port
+
+    refused = await bot.bot.api.run(["memory", "list", "show", "groceries"])
+
+    assert refused == (NO_TOKEN, 126)
+    assert host_api.lines == []

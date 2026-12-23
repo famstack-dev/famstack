@@ -23,7 +23,7 @@ from stacklets.agent.familiar.toolbox import Tools, command_argv  # noqa: E402
 from stacklets.agent.familiar.toolbox.commands import CommandTable  # noqa: E402
 from stacklets.agent.familiar.toolbox.skills import Skills  # noqa: E402
 
-TABLE = CommandTable.discover([], FAMILIAR / "status")
+TABLE = CommandTable.discover([], FAMILIAR / "status", tool="stack")
 NAMES = {"groceries": "Shopping"}
 
 
@@ -69,33 +69,35 @@ class TestALineIsReadOnce:
             assert not TABLE.parse(line).read, line
 
 
-class TestTheRuntimeAddsWhoAsked:
-    def test_from_the_table(self):
-        assert command_argv(TABLE.parse("memory list tick groceries Milk"), person="homer") == \
-            ["memory", "list", "tick", "groceries", "Milk", "--as", "homer"]
+ACTORS = TABLE.actor_options()
+
+
+class TestTheLineLeavesWhoAskedToTheRunner:
+    """Who asked goes to the `CommandRunner` as `person`. The line never names them."""
+
+    def test_the_line_is_the_command_as_written(self):
+        assert command_argv(TABLE.parse("memory list tick groceries Milk"), person="homer",
+                            actors=ACTORS) == ["memory", "list", "tick", "groceries", "Milk"]
         assert command_argv(TABLE.parse('memory capture "Bart does not like peanuts"'),
-                            person="marge") == \
-            ["memory", "capture", "Bart does not like peanuts", "--by", "marge"]
-        # Who listens goes on the line signed (`StackAPI`), never as `--audience`.
-        assert command_argv(TABLE.parse("memory find report card"), person="lisa") == \
-            ["memory", "find", "report", "card"]
-        assert command_argv(TABLE.parse("memory list show groceries"), person="lisa") == \
-            ["memory", "list", "show", "groceries"]
+                            person="marge", actors=ACTORS) == \
+            ["memory", "capture", "Bart does not like peanuts"]
+        assert command_argv(TABLE.parse("memory find report card"), person="lisa",
+                            actors=ACTORS) == ["memory", "find", "report", "card"]
 
     def test_naming_the_person_asking_is_dropped(self):
         assert command_argv(TABLE.parse("memory list tick groceries Milk --as homer"),
-                            person="homer") == \
-            ["memory", "list", "tick", "groceries", "Milk", "--as", "homer"]
+                            person="homer", actors=ACTORS) == \
+            ["memory", "list", "tick", "groceries", "Milk"]
         assert command_argv(TABLE.parse("memory list tick groceries Milk --as=Homer"),
-                            person="homer") == \
-            ["memory", "list", "tick", "groceries", "Milk", "--as", "homer"]
+                            person="homer", actors=ACTORS) == \
+            ["memory", "list", "tick", "groceries", "Milk"]
 
     def test_naming_someone_else_is_refused(self):
         for line in ("memory list tick groceries Milk --as marge",
                      "memory list tick groceries Milk --as=marge",
                      "memory list tick groceries Milk --as"):
             try:
-                command_argv(TABLE.parse(line), person="homer")
+                command_argv(TABLE.parse(line), person="homer", actors=ACTORS)
             except ValueError as e:
                 assert "--as" in str(e), line
             else:
@@ -103,7 +105,8 @@ class TestTheRuntimeAddsWhoAsked:
 
     def test_an_option_the_table_refuses(self):
         try:
-            command_argv(TABLE.parse("memory list delete hardware --y"), person="homer")
+            command_argv(TABLE.parse("memory list delete hardware --y"), person="homer",
+                         actors=ACTORS)
         except ValueError as e:
             assert "deleted only by its family" in str(e)
         else:
@@ -121,7 +124,7 @@ def test_a_stacklet_that_ships_its_status_line_keeps_familiars_sentences(tmp_pat
     (tmp_path / "memory" / "cli" / "status.toml").write_text(
         '["list add"]\nen = "Writing it into {list}"\n', encoding="utf-8")
 
-    command = CommandTable.discover([tmp_path], FAMILIAR / "status").parse(
+    command = CommandTable.discover([tmp_path], FAMILIAR / "status", tool="stack").parse(
         "memory list add groceries Coffee", NAMES)
 
     assert command.status_line("en") == "Writing it into Shopping"

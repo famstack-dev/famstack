@@ -29,7 +29,7 @@ turn is heard twice.
     await aloud.command[2]("", living_room_turn)   # IN_A_VOICE_ROOM: voice mode speaks it
 
     aloud = Aloud(say=speaker.say, detect_language=written_in)
-    tools = Tools(api, commands, local={"aloud": aloud.command}, skills=skills)
+    tools = Tools(api, commands, local={"aloud": aloud.command}, skills=skills, table=table)
     plugins = Plugins([aloud])
 """
 

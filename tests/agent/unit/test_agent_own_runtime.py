@@ -45,11 +45,13 @@ from stacklets.agent.familiar.kernel import LANGUAGES, Turn  # noqa: E402
 from stacklets.agent.familiar.loop import CAP_ANSWER, run_turn  # noqa: E402
 from stacklets.agent.familiar.model import Model, images  # noqa: E402
 from stacklets.agent.familiar.sessions import Conversation, Prompt  # noqa: E402
-from stacklets.agent.familiar.toolbox import Tools  # noqa: E402
+from stacklets.agent.familiar.toolbox import CommandTable, Tools  # noqa: E402
 from stacklets.agent.familiar.toolbox.skills import Skills  # noqa: E402
 
 COMMANDS = [("stack memory list show [<list>]", "Show and change the family's lists"),
             ("stack memory search <words>", "Full-text search over the memory")]
+# The command table the bot gives the engine and its stack client.
+TABLE = CommandTable.discover([], FAMILIAR / "status", tool="stack")
 
 
 # ── Outsiders: the model server and the stack API ─────────────────────────
@@ -180,7 +182,7 @@ class StackServer:
 
     def client(self) -> StackAPI:
         """familiar's client of this API, with the agent's token and audience key."""
-        return StackAPI(host="127.0.0.1", port=self.port, token=self.TOKEN,
+        return StackAPI(host="127.0.0.1", port=self.port, token=self.TOKEN, table=TABLE,
                         sign=lambda people: sign(people, self.AUDIENCE_KEY, now=time.time()))
 
     def close(self):
@@ -215,7 +217,7 @@ class Agent:
         self.model_server = model_server
         skills = Skills.discover([skills_dir])
         self.tools = Tools(stack_api.client(),
-                           commands=COMMANDS, skills=skills)
+                           commands=COMMANDS, skills=skills, table=TABLE)
         self.prompt = Prompt(tools=self.tools.schemas,
                              system="Rules for every turn.\n\nSkills:\n" + skills.catalog())
         self.model = Model(AsyncOpenAI(base_url=model_server.url, api_key="none"),
@@ -227,7 +229,7 @@ class Agent:
     async def hears(self, person: str, text: str, *, room: str = "!family:home",
                     audience: tuple[str, ...] = (), photos: tuple[str, ...] = (),
                     language: str = ""):
-        talk = Conversation.open(self.conversations, room)
+        talk = Conversation.open(self.conversations, room, "famstack")
         talk.say(person.capitalize(), text, context=[f"Sent Saturday. Speaking with {person}."],
                  images=photos)
         turn = Turn(person=person, room=room, audience=audience, language=language)
@@ -305,7 +307,7 @@ class TestTheEngineServesEachRequestFromItsCache:
         agent = Agent(model_server, stack_api, vault, skills_dir, tmp_path / "c")
         model_server.calls(("stack", {"command": "memory list show groceries"})) \
             .answers("Milk and eggs.")
-        talk = Conversation.open(agent.conversations, "!family:home")
+        talk = Conversation.open(agent.conversations, "!family:home", "famstack")
         talk.say("Homer", "What is on the shopping list?")
 
         await run_turn(agent.model, agent.tools, agent.prompt, talk,
@@ -778,7 +780,7 @@ class TestTheBotCanAnswerCommandsItself:
 
         agent = Agent(model_server, stack_api, vault, skills_dir, tmp_path / "conversations")
         agent.tools = Tools(stack_api.client(), commands=COMMANDS,
-                            skills=Skills([]), local={"voice": ('voice "<text>"',
+                            skills=Skills([]), table=TABLE, local={"voice": ('voice "<text>"',
                                                                 "Send it as a voice message", voice)})
         agent.prompt = Prompt(tools=agent.tools.schemas, system="Rules.")
         model_server.calls(("stack", {"command": 'voice "Dinner is ready."'})).answers("Ok.")
@@ -804,7 +806,7 @@ class TestTheBotCanAnswerCommandsItself:
 
         agent = Agent(model_server, stack_api, vault, skills_dir, tmp_path / "conversations")
         agent.tools = Tools(stack_api.client(), commands=COMMANDS,
-                            skills=Skills([]), local={"voice": ('voice "<text>"',
+                            skills=Skills([]), table=TABLE, local={"voice": ('voice "<text>"',
                                                                 "Send it as a voice message", voice)})
         agent.prompt = Prompt(tools=agent.tools.schemas, system="Rules.")
         model_server.calls(("stack", {"voice": "Tonight is poker night."}),
@@ -865,7 +867,7 @@ class TestACallWrittenAsNamedArgumentsRunsTheLineItNames:
     @pytest.fixture
     def offered(self, agent, stack_api):
         agent.tools = Tools(stack_api.client(), commands=OFFERED,
-                            skills=Skills([]))
+                            skills=Skills([]), table=TABLE)
         agent.prompt = Prompt(tools=agent.tools.schemas, system="Rules.")
         return agent
 
@@ -1047,7 +1049,7 @@ class TestEveryTurnIsRecordedInPisSessionFormat:
 
         injected = [e for e in _entries(tmp_path / "conversations") if e["type"] == "custom_message"]
         assert [e["customType"] for e in injected] == ["famstack.direct"]
-        again = Conversation.open(tmp_path / "conversations", "!family:home")
+        again = Conversation.open(tmp_path / "conversations", "!family:home", "famstack")
         assert again.messages[-1]["content"].startswith("<output of !memory list show market>")
 
     async def test_the_model_gets_its_own_words_back_after_a_restart(self, agent, model_server,
@@ -1058,7 +1060,7 @@ class TestEveryTurnIsRecordedInPisSessionFormat:
         await agent.hears("homer", "Tent?")
         sent = model_server.requests[-1]["messages"]
 
-        again = Conversation.open(tmp_path / "conversations", "!family:home")
+        again = Conversation.open(tmp_path / "conversations", "!family:home", "famstack")
 
         assert agent.prompt.request(again) == sent + [again.messages[-1]]
 
@@ -1068,7 +1070,7 @@ class TestEveryTurnIsRecordedInPisSessionFormat:
         old = [{"role": "user", "content": "Marge: Hello"}, {"role": "assistant", "content": "Hello!"}]
         (folder / "family_home.jsonl").write_text("".join(json.dumps(m) + "\n" for m in old))
 
-        talk = Conversation.open(folder, "!family:home")
+        talk = Conversation.open(folder, "!family:home", "famstack")
 
         assert talk.messages == old
         assert _entries(folder)[0]["type"] == "session"
@@ -1113,7 +1115,7 @@ class TestTheRoomHearsWhatTheAgentIsDoing:
 
         model_server.calls(("stack", {"command": "memory list show groceries"})) \
             .answers("Milk.")
-        talk = Conversation.open(agent.conversations, "!family:home")
+        talk = Conversation.open(agent.conversations, "!family:home", "famstack")
         talk.say("Marge", "What is on the groceries list?")
 
         await run_turn(agent.model, agent.tools, agent.prompt, talk,
@@ -1134,7 +1136,7 @@ class TestTheRoomHearsWhatTheAgentIsDoing:
                 return False
 
         model_server.answers("Milk and eggs.")
-        talk = Conversation.open(agent.conversations, "!family:home")
+        talk = Conversation.open(agent.conversations, "!family:home", "famstack")
         talk.say("Marge", "What is missing?")
 
         outcome = await run_turn(agent.model, agent.tools, agent.prompt, talk,
@@ -1158,7 +1160,7 @@ class TestTheRoomHearsWhatTheAgentIsDoing:
         model_server.calls(("stack", {"command": "memory list add groceries Donuts"}))
         model_server._script[-1][0]["content"] = "Donuts are on the list."
         model_server.answers("Done.")
-        talk = Conversation.open(agent.conversations, "!family:home")
+        talk = Conversation.open(agent.conversations, "!family:home", "famstack")
         talk.say("Marge", "Put donuts on the list.")
 
         await run_turn(agent.model, agent.tools, agent.prompt, talk,
@@ -1172,7 +1174,7 @@ class TestTheRoomHearsWhatTheAgentIsDoing:
         """The engine has ended a streamed reply in the middle of a tool call.
         No tool has run by then. Thus the turn asks once more, plainly."""
         model_server.breaks_off().answers("Milk and eggs.")
-        talk = Conversation.open(agent.conversations, "!family:home")
+        talk = Conversation.open(agent.conversations, "!family:home", "famstack")
         talk.say("Marge", "What is missing?")
 
         outcome = await run_turn(agent.model, agent.tools, agent.prompt, talk,
@@ -1197,7 +1199,7 @@ class TestTheRoomHearsWhatTheAgentIsDoing:
                 return True
 
         model_server.answers("The list has nine things: milk, bread, apples and so on.")
-        talk = Conversation.open(agent.conversations, "!family:home")
+        talk = Conversation.open(agent.conversations, "!family:home", "famstack")
         talk.say("Marge", "What is on the groceries list?")
 
         outcome = await run_turn(agent.model, agent.tools, agent.prompt, talk,
@@ -1215,7 +1217,7 @@ class TestTheRoomHearsWhatTheAgentIsDoing:
                 raise RuntimeError("boom")
 
         model_server.answers("Hello.")
-        talk = Conversation.open(agent.conversations, "!family:home")
+        talk = Conversation.open(agent.conversations, "!family:home", "famstack")
         talk.say("Marge", "Hello")
 
         outcome = await run_turn(agent.model, agent.tools, agent.prompt, talk,
@@ -1244,7 +1246,7 @@ class TestALongConversationIsKeptShort:
     for word."""
 
     def _long(self, conversations, turns=8):
-        talk = Conversation.open(conversations, "!family:home")
+        talk = Conversation.open(conversations, "!family:home", "famstack")
         for n in range(turns):
             talk.say("Marge", f"Question {n}: what is on list {n}?")
             talk.append({"role": "assistant", "content": "", "tool_calls": [
@@ -1260,13 +1262,13 @@ class TestALongConversationIsKeptShort:
         talk = self._long(tmp_path / "c", turns=2)
         before = list(talk.messages)
 
-        assert talk.compact(budget_tokens=100_000) is False
+        assert talk.compact(tool="stack", budget_tokens=100_000) is False
         assert talk.messages == before
 
     def test_earlier_turns_become_a_digest_and_the_last_stay_verbatim(self, tmp_path):
         talk = self._long(tmp_path / "c")
 
-        assert talk.compact(budget_tokens=2_000, keep_turns=2) is True
+        assert talk.compact(tool="stack", budget_tokens=2_000, keep_turns=2) is True
 
         digest = talk.messages[0]["content"]
         assert "Question 0" in digest and "Answer 0." in digest
@@ -1278,7 +1280,7 @@ class TestALongConversationIsKeptShort:
     def test_the_whole_conversation_stays_in_the_rooms_file(self, tmp_path):
         """Compaction shortens what the model sees, never the record."""
         talk = self._long(tmp_path / "c")
-        talk.compact(budget_tokens=2_000, keep_turns=2)
+        talk.compact(tool="stack", budget_tokens=2_000, keep_turns=2)
 
         entries = _entries(tmp_path / "c")
         assert any("Question 0" in json.dumps(e) for e in entries if e["type"] == "message")
@@ -1287,9 +1289,9 @@ class TestALongConversationIsKeptShort:
 
     def test_after_compaction_the_room_continues_from_the_short_version(self, tmp_path):
         talk = self._long(tmp_path / "c")
-        talk.compact(budget_tokens=2_000, keep_turns=2)
+        talk.compact(tool="stack", budget_tokens=2_000, keep_turns=2)
 
-        again = Conversation.open(tmp_path / "c", "!family:home")
+        again = Conversation.open(tmp_path / "c", "!family:home", "famstack")
 
         assert again.messages == talk.messages
 
@@ -1298,7 +1300,7 @@ class TestALongConversationIsKeptShort:
 
 def _reminding(agent, stack_api, *, speak: bool = True):
     api = stack_api.client()
-    agent.tools = Tools(api, commands=COMMANDS, skills=Skills([]),
+    agent.tools = Tools(api, commands=COMMANDS, skills=Skills([]), table=TABLE,
                         local={"remind": ("", "", reminders.remind(api, speak=speak))},
                         typed=[reminders.remind_tool(api, speak=speak)])
     agent.prompt = Prompt(tools=agent.tools.schemas, system="Rules.")
@@ -1462,18 +1464,18 @@ class TestAPhotoIsSeenWithItsWords:
 
     def test_a_photo_is_kept_in_pis_format_and_read_back(self, tmp_path):
         photo = images.as_data_url(_photo(800, 600))
-        talk = Conversation.open(tmp_path, "!kitchen:home")
+        talk = Conversation.open(tmp_path, "!kitchen:home", "famstack")
         talk.say("Marge", "Stacky, what is on this list?", images=(photo,))
 
         [said] = [e["message"] for e in _entries(tmp_path) if e["type"] == "message"]
         assert said["content"][0]["type"] == "image"
         assert said["content"][0]["mimeType"] == "image/jpeg"
-        assert Conversation.open(tmp_path, "!kitchen:home").messages == talk.messages
+        assert Conversation.open(tmp_path, "!kitchen:home", "famstack").messages == talk.messages
 
     def test_a_photo_counts_as_a_picture_not_as_its_bytes(self, tmp_path):
         """Counted by its base64, one photo would be tens of thousands of
         tokens and the room's history would be compacted at once."""
-        talk = Conversation.open(tmp_path, "!kitchen:home")
+        talk = Conversation.open(tmp_path, "!kitchen:home", "famstack")
         talk.say("Marge", "Stacky, what is on this list?", images=(images.as_data_url(_photo()),))
         assert talk.tokens() < 3000
 
