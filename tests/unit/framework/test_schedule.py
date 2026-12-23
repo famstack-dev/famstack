@@ -103,8 +103,18 @@ class TestWhatRunsAfterATimeHasPassed:
         assert decision.run_for == datetime(2026, 10, 19, 7, 0, tzinfo=BERLIN)
         assert len(decision.missed) == 2  # Saturday and Sunday
 
-    def test_a_one_off_is_finished_once_its_time_passed(self):
+    def test_a_one_off_runs_until_its_grace_has_passed_then_is_finished(self):
         entry = _entry("at 2026-10-18 22:10")
 
-        assert not decide(entry, None, NOW, BERLIN).finished
-        assert decide(entry, None, NOW + timedelta(minutes=11), BERLIN).finished
+        before = decide(entry, None, NOW, BERLIN)
+        due = decide(entry, None, NOW + timedelta(minutes=11), BERLIN)
+        retry = decide(entry, None, NOW + timedelta(minutes=24), BERLIN)
+        late = decide(entry, None, NOW + timedelta(minutes=26), BERLIN)
+
+        assert (before.run_for, before.finished) == (None, False)
+        # Nothing to remember while it runs: a failed send is due again on the next check.
+        assert (due.run_for, due.last, due.finished) == (
+            datetime(2026, 10, 18, 22, 10, tzinfo=BERLIN), None, False)
+        assert retry.run_for is not None and not retry.finished
+        assert (late.run_for, late.finished) == (None, True)
+        assert late.missed == [datetime(2026, 10, 18, 22, 10, tzinfo=BERLIN)]
