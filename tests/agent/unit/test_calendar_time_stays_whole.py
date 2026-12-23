@@ -8,6 +8,7 @@ the command go over real HTTP and a real socket.
 
 from __future__ import annotations
 
+import json
 import shlex
 
 import pytest
@@ -40,6 +41,7 @@ async def test_a_split_entry_reaches_the_calendar_as_one(agent, model_server, st
 
 
 @pytest.mark.parametrize(("tool", "arguments"), [
+    pytest.param("stack", {"args": json.dumps([*CALENDAR, *ENTRY.split(), *DAY])}, id="the list as a text"),
     pytest.param("stack", {"command": shlex.join([*CALENDAR, *ENTRY.split(), *DAY])}, id="a command line"),
     pytest.param("stack memory list add", {"args": ["calendar", *ENTRY.split(), *DAY]},
                  id="the command as the tool's name"),
