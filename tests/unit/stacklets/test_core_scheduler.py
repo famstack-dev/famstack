@@ -36,6 +36,10 @@ def run(args, stacklet, config):
         f.write(" ".join(args) + "|" + os.environ.get("STACK_SCHEDULE_NAME", "") + "\\n")
     if "fail" in args:
         return {"error": "asked to fail"}
+    first_try = Path(os.environ["NOTES"] + ".tried")
+    if "failonce" in args and not first_try.exists():
+        first_try.touch()
+        return {"error": "asked to fail the first time"}
     return {"ok": True, "noted": " ".join(args)}
 '''
 
@@ -145,6 +149,103 @@ class TestTheServiceRunsWhatIsDue:
 
         assert _notes(instance) == ["once|note"]
         assert _schedule(instance).entries() == {}
+
+
+class TestAOneOffIsKeptUntilItsSendWorks:
+    """A reminder due while the chat server restarts is sent on a later
+    check, not lost. A one-off stays until a run ends with exit 0 or its
+    grace has passed."""
+
+    def test_a_failed_send_runs_again_on_the_next_check(self, instance):
+        _add(instance, "at 2026-10-19 07:00", "notes write failonce")
+        scheduler = _scheduler(instance)
+
+        _check(instance, scheduler, "2026-10-19T07:00:10")
+        kept = _schedule(instance).entries()
+        _check(instance, scheduler, "2026-10-19T07:00:40")
+
+        assert set(kept) == {"note"}
+        assert _notes(instance) == ["failonce|note", "failonce|note"]
+        assert [r["status"] for r in _schedule(instance).runs()] == ["failed", "ok"]
+        assert _schedule(instance).entries() == {}
+
+    def test_a_retry_survives_a_restart(self, instance):
+        _add(instance, "at 2026-10-19 07:00", "notes write failonce")
+        _check(instance, _scheduler(instance), "2026-10-19T07:00:10")
+
+        _check(instance, _scheduler(instance), "2026-10-19T07:01:00")  # a new process
+
+        assert [r["status"] for r in _schedule(instance).runs()] == ["failed", "ok"]
+        assert _schedule(instance).entries() == {}
+
+    def test_a_send_that_keeps_failing_is_missed_after_its_grace(self, instance):
+        _add(instance, "at 2026-10-19 07:00", "notes write fail")
+        scheduler = _scheduler(instance)
+
+        for at in ("07:00:10", "07:07:00", "07:14:00"):
+            _check(instance, scheduler, f"2026-10-19T{at}")
+        kept = _schedule(instance).entries()
+        _check(instance, scheduler, "2026-10-19T07:15:30")
+
+        assert set(kept) == {"note"}
+        assert [r["status"] for r in _schedule(instance).runs()] == [
+            "failed", "failed", "failed", "missed"]
+        assert _schedule(instance).entries() == {}
+
+    def test_a_retry_never_overlaps_a_run_still_going(self, instance):
+        _add(instance, "at 2026-10-19 07:00", "notes write slow")
+        scheduler = _scheduler(instance)
+        scheduler.check(datetime(2026, 10, 19, 7, 0, 5, tzinfo=UTC))
+
+        scheduler.check(datetime(2026, 10, 19, 7, 0, 35, tzinfo=UTC))  # still running
+        scheduler.wait()
+
+        assert _notes(instance) == ["slow|note"]
+        assert [r["status"] for r in _schedule(instance).runs()] == ["ok"]
+        assert _schedule(instance).entries() == {}
+
+    def test_an_entry_changed_during_its_run_is_kept(self, instance):
+        _add(instance, "at 2026-10-19 07:00", "notes write slow")
+        scheduler = _scheduler(instance)
+        scheduler.check(datetime(2026, 10, 19, 7, 0, 5, tzinfo=UTC))
+
+        _add(instance, "at 2026-10-20 07:00", "notes write slow")  # the CLI replaces it
+        scheduler.wait()
+
+        assert _schedule(instance).entries()["note"].when == "at 2026-10-20 07:00"
+
+    def test_a_one_off_removed_during_a_check_is_not_sent_again(self, instance):
+        # A check read the entries. Then the run before ended with exit 0 and
+        # removed the one-off. The check must not start it a second time.
+        _add(instance, "at 2026-10-19 07:00", "notes write once")
+        scheduler = _scheduler(instance)
+        entry = _schedule(instance).entries()["note"]
+        _check(instance, scheduler, "2026-10-19T07:00:10")
+
+        scheduler._start(entry, datetime(2026, 10, 19, 7, 0, tzinfo=UTC))
+        scheduler.wait()
+
+        assert _notes(instance) == ["once|note"]
+        assert [r["status"] for r in _schedule(instance).runs()] == ["ok"]
+
+    def test_a_hand_edited_one_off_is_still_one_off(self, instance):
+        _add(instance, "AT\t2026-10-19 07:00", "notes write once")
+
+        _check(instance, _scheduler(instance), "2026-10-19T07:00:10")
+        _check(instance, _scheduler(instance), "2026-10-19T07:00:40")
+
+        assert _notes(instance) == ["once|note"]
+        assert _schedule(instance).entries() == {}
+
+    def test_a_failed_daily_entry_waits_for_its_next_due_time(self, instance):
+        _add(instance, "daily 07:00", "notes write fail")
+        scheduler = _scheduler(instance)
+
+        _check(instance, scheduler, "2026-10-19T07:00:10")
+        _check(instance, scheduler, "2026-10-19T07:00:40")
+
+        assert [r["status"] for r in _schedule(instance).runs()] == ["failed"]
+        assert set(_schedule(instance).entries()) == {"note"}
 
 
 class TestTheCommandLine:

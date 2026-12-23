@@ -11,14 +11,18 @@ Household time is `[core] timezone`, wall clock: `daily 07:00` stays at
 seven across a change to or from summer time.
 
 The scheduler service (`stacklets/core/scheduler.py`) decides what is due
-and runs it; the CLI (`stack core schedule`) edits the entries. Both use
+and runs it. The CLI (`stack core schedule`) edits the entries. Both use
 this module. Standard library only: both run on the host.
 
-What happened is kept beside the entries, so a restart neither repeats a
-run nor forgets one. A due time that passed while the scheduler was down
-or the Mac asleep runs once if it is within the entry's grace, otherwise
-it is recorded as missed; of several passed due times only the latest can
-run, so a weekend asleep sends Monday's briefing once.
+What happened is kept beside the entries. A restart neither repeats a run
+nor forgets one, because of it. A due time that passed while the scheduler
+was down or the Mac asleep runs once within the entry's grace. After the
+grace it is recorded as missed. Of several passed due times only the
+latest can run: a weekend asleep sends Monday's briefing once.
+
+A one-off whose run fails runs again on the next check. It stops when a
+run ends with exit 0 or its grace has passed. A reminder due while the
+chat server restarts still arrives.
 """
 
 from __future__ import annotations
@@ -135,6 +139,13 @@ class Entry:
     def what(self) -> str:
         return self.title or self.run
 
+    @property
+    def once(self) -> bool:
+        """A one-off: stored as `at <moment>`, also when added with `in`.
+        Split into words as `parse_when` does, because both must agree on a
+        hand edit."""
+        return self.when.lower().split()[:1] == ["at"]
+
     def matches(self, *, by: str = "", for_: str = "") -> bool:
         """Whether it was created by `by` and is for `for_`; an empty one matches all."""
         return ((not by or by.lower() == self.by.lower())
@@ -155,8 +166,14 @@ class Decision:
 
 
 def decide(entry: Entry, last_due: datetime | None, now: datetime, tz: ZoneInfo) -> Decision:
-    """Which of the entry's due times since `last_due` (or since it was added)
-    run now, which were missed, and whether a one-off is done."""
+    """What a check does with the entry's due times since `last_due`, or
+    since it was added. The Decision names the time that runs now, the
+    times that were missed and whether a one-off is done.
+
+    A one-off is done only when it can no longer run: its grace has passed.
+    The scheduler removes one that runs now when that run ends with exit 0.
+    Otherwise it runs again on the next check.
+    """
     when = entry.parsed(tz)
     anchor = last_due or datetime.fromisoformat(entry.added)
     passed: list[datetime] = []
@@ -164,16 +181,18 @@ def decide(entry: Entry, last_due: datetime | None, now: datetime, tz: ZoneInfo)
     while due is not None and due <= now and len(passed) < _MAX_DUE_TIMES:
         passed.append(due)
         due = when.next_after(due, tz)
-    decision = Decision(finished=when.once and (bool(passed) or due is None))
+    decision = Decision(finished=when.once and due is None and not passed)
     if not passed:
         return decision
-    decision.last = passed[-1]
     # In UTC: two times in one zone subtract by wall clock, an hour off across summer time.
     late = now.astimezone(timezone.utc) - passed[-1].astimezone(timezone.utc)
     if late.total_seconds() <= entry.grace:
         decision.run_for, decision.missed = passed[-1], passed[:-1]
     else:
-        decision.missed = passed
+        decision.missed, decision.finished = passed, when.once
+    # A one-off's due time is not remembered. It is due again on every check
+    # in its grace, until a run of it ends with exit 0 and removes it.
+    decision.last = None if when.once else passed[-1]
     return decision
 
 

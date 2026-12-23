@@ -1,16 +1,20 @@
 """The stack's scheduler: runs stack commands when their entries say.
 
 Runs on the host inside core's API process (`famstack-api.py`), which
-launchd keeps alive: the one host service that runs the stack CLI, on
-request and on time. Every `TICK` seconds it reads the entries and
-`stack.toml` fresh, runs what is due, records what happened
-(`stack.schedule`), and notes the check in a heartbeat that `stack doctor`
-reads. Entries are edited with `stack core schedule`.
+launchd keeps alive. That process is the one host service that runs the
+stack CLI, on request and on time. Every `TICK` seconds the scheduler
+reads the entries and `stack.toml` fresh and runs what is due. It records
+what happened (`stack.schedule`) and notes the check in a heartbeat that
+`stack doctor` reads. Entries are edited with `stack core schedule`.
 
-A run is the stack CLI in text mode, in its own thread, with the entry's
-time limit. An entry never overlaps itself: still running at its next due
-time, that due time is skipped. What a run does is the command's business;
-the scheduler keeps the first lines of its output in the run log.
+A run is the stack CLI in text mode. Each run has its own thread and the
+entry's time limit. An entry never overlaps itself: still running at its
+next due time, that due time is skipped. A one-off leaves the schedule when
+its run ends with exit 0. After a failed run or a timeout it stays for the
+next check, until its grace has passed.
+
+What a run does is the command's business. The scheduler keeps the first
+lines of its output in the run log.
 """
 
 from __future__ import annotations
@@ -35,6 +39,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 STACK_BIN = REPO_ROOT / "stack"
 # Seconds between checks: a run starts at most this late.
 TICK = 30
+# Run results that keep a one-off on the schedule for the next check.
+RETRIED = ("failed", "timeout")
 
 
 class Scheduler:
@@ -58,6 +64,8 @@ class Scheduler:
         entries = self.schedule.entries()
         finished = []
         for name, entry in entries.items():
+            if self._retrying(entry):
+                continue
             try:
                 decision = decide(entry, last_due.get(name), now, tz)
             except ValueError as e:
@@ -72,11 +80,7 @@ class Scheduler:
             if decision.finished:
                 finished.append(name)
         self.schedule.save_last_due(last_due)
-        if finished:
-            # Read again: the CLI may have changed an entry while this ran.
-            current = self.schedule.entries()
-            self.schedule.save({n: e for n, e in current.items()
-                                if n not in finished or e.when != entries[n].when})
+        self._remove([entries[n] for n in finished])
 
     def wait(self) -> None:
         """Until the runs started so far are done (for tests and shutdown)."""
@@ -92,36 +96,72 @@ class Scheduler:
     def _start(self, entry: Entry, due: datetime) -> None:
         with self._lock:
             busy = entry.name in self._running
-            self._running.add(entry.name)
+            gone = entry.once and not busy and self._removed(entry)
+            if not busy and not gone:
+                self._running.add(entry.name)
+        if gone or (busy and entry.once):
+            return
         if busy:
             self._record(entry, due, "skipped", output="the run before is still going")
             return
-        thread = threading.Thread(target=self._run, args=(entry, due), daemon=True,
+        thread = threading.Thread(target=self._attempt, args=(entry, due), daemon=True,
                                   name=f"schedule-{entry.name}")
         self._threads = [t for t in self._threads if t.is_alive()] + [thread]
         thread.start()
 
-    def _run(self, entry: Entry, due: datetime) -> dict:
-        started = datetime.now(due.tzinfo)
+    def _retrying(self, entry: Entry) -> bool:
+        """Whether `entry` is a one-off with a run still going. Its due time
+        is not remembered, so every check would find it due again; it waits
+        for the run to end instead of logging a skip on every tick."""
+        with self._lock:
+            running = entry.name in self._running
+        return running and entry.once
+
+    def _attempt(self, entry: Entry, due: datetime) -> None:
+        """Run `entry` for the service. A one-off leaves the schedule unless
+        the run failed or timed out: then the next check tries again."""
         try:
-            words = shlex.split(entry.run)
-            if why := refusal(words, stacklet_commands(self._stack())):
-                return self._record(entry, due, "refused", started=started, output=why)
-            env = {**os.environ, "STACK_SCHEDULE_NAME": entry.name,
-                   "STACK_SCHEDULE_FOR": entry.person, "STACK_DIR": str(self.instance_dir)}
-            try:
-                done = subprocess.run([str(self.stack_bin), *words], cwd=str(self.instance_dir),
-                                      env=env, capture_output=True, text=True,
-                                      timeout=entry.timeout)
-            except subprocess.TimeoutExpired:
-                return self._record(entry, due, "timeout", started=started,
-                                    output=f"stopped after {entry.timeout} s")
-            output = (done.stdout or done.stderr or "").strip()
-            return self._record(entry, due, "ok" if done.returncode == 0 else "failed",
-                                started=started, exit=done.returncode, output=output)
+            record = self._run(entry, due)
+            if entry.once and record["status"] not in RETRIED:
+                self._remove([entry])
         finally:
+            # Only now: a check between the run's end and the removal would send it again.
             with self._lock:
                 self._running.discard(entry.name)
+
+    def _removed(self, entry: Entry) -> bool:
+        """Whether a one-off left the schedule since the check read it: its
+        run before ended with exit 0 in between, so it was sent already."""
+        current = self.schedule.entries().get(entry.name)
+        return current is None or current.when != entry.when
+
+    def _remove(self, done: list[Entry]) -> None:
+        """Take finished one-offs off the schedule. Read again first: the CLI
+        may have changed an entry meanwhile, and a changed one stays."""
+        if not done:
+            return
+        with self._lock:
+            current = self.schedule.entries()
+            self.schedule.save({n: e for n, e in current.items()
+                                if not any(n == d.name and e.when == d.when for d in done)})
+
+    def _run(self, entry: Entry, due: datetime) -> dict:
+        started = datetime.now(due.tzinfo)
+        words = shlex.split(entry.run)
+        if why := refusal(words, stacklet_commands(self._stack())):
+            return self._record(entry, due, "refused", started=started, output=why)
+        env = {**os.environ, "STACK_SCHEDULE_NAME": entry.name,
+               "STACK_SCHEDULE_FOR": entry.person, "STACK_DIR": str(self.instance_dir)}
+        try:
+            done = subprocess.run([str(self.stack_bin), *words], cwd=str(self.instance_dir),
+                                  env=env, capture_output=True, text=True,
+                                  timeout=entry.timeout)
+        except subprocess.TimeoutExpired:
+            return self._record(entry, due, "timeout", started=started,
+                                output=f"stopped after {entry.timeout} s")
+        output = (done.stdout or done.stderr or "").strip()
+        return self._record(entry, due, "ok" if done.returncode == 0 else "failed",
+                            started=started, exit=done.returncode, output=output)
 
     def _record(self, entry: Entry, due: datetime, status: str, *, started=None, exit=None,
                 output: str = "") -> dict:
