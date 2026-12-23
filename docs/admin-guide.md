@@ -1714,6 +1714,8 @@ After the first setup, the Server Room starts and stops it as usual.
 
 `./stack core schedule` runs a stacklet command at a time, in your timezone. The schedule survives restarts. Suppose a time passed while the Mac was off or asleep. The command then runs once if the grace period (15 minutes by default) has not ended. If the grace period has also passed, the command does not run and the schedule logs it as missed.
 
+A one-time entry (`at` or `in`) that fails runs again on the next check. The scheduler checks every 30 seconds, until the run works or the grace period ends. A reminder that is due while the chat server restarts still arrives.
+
 ```bash
 ./stack core schedule add dates "daily 07:00" -- memory list show dates
 ./stack core schedule add tea "in 10m" -- ai say "The tea is ready"
