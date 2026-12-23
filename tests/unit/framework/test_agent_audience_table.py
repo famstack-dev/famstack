@@ -1,14 +1,15 @@
 """One table says how every memory and docs command of the agent reads.
 
-The host API's allowlist (`DOMAIN_ALLOW` in `stacklets/core/famstack-api.py`)
-says what the agent may run. `stack.agent_audience` says how each memory and
+The agent's command table (`stack.agent.commands`) says what the agent may
+run. The host API asks it. `stack.agent_audience` says how each memory and
 docs command reads: for the room's people (`AUDIENCE_COMMANDS`), or nothing
-private (`NO_PRIVATE_READS`). A memory or docs command in neither runs in the
-admin's view, which reads every person's own notes, so the API refuses it.
+private (`NO_PRIVATE_READS`). The API refuses a memory or docs command in
+neither list, because it would run in the admin's view. That view reads
+every person's own notes.
 
-These tests keep the two lists one table: an allowed memory or docs command
-the table does not name fails here before it reaches a room, and every
-`stack` line the agent's shipped skills tell it to run still passes the API.
+These tests keep the two lists one table. An allowed memory or docs command
+that the audience table does not name fails here before it reaches a room.
+Every `stack` line the agent's shipped skills name must still pass the API.
 """
 
 from __future__ import annotations
@@ -23,8 +24,12 @@ from pathlib import Path
 import pytest
 
 from stack.agent_audience import AUDIENCE_COMMANDS, NO_PRIVATE_READS, sign
+from stack.agent.commands import BUILT_IN
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+
+# The words of the agent's built-in commands, as the API matches them.
+DOMAIN_ALLOW = [list(words) for words, _usage in BUILT_IN]
 WORKSPACE = REPO_ROOT / "stacklets" / "agent" / "workspace"
 KEY = "audience-table-key-4b1d"
 
@@ -44,7 +49,7 @@ def test_every_allowed_memory_or_docs_command_is_in_the_table(api):
     """Given the API's allowlist, then its memory and docs commands are
     exactly the commands the table names: a new one that reads around the
     room's people fails here, and so does a table entry nothing allows."""
-    allowed = sorted(entry for entry in api.DOMAIN_ALLOW if entry[0] in ("memory", "docs"))
+    allowed = sorted(entry for entry in DOMAIN_ALLOW if entry[0] in ("memory", "docs"))
 
     assert allowed == sorted(AUDIENCE_COMMANDS + NO_PRIVATE_READS)
 
@@ -66,7 +71,7 @@ def test_every_line_the_shipped_skills_name_passes_the_api(api, line):
     chat, then the API runs it rather than refusing it."""
     people = sign(["bart"], KEY, now=time.time())
 
-    args, refusal = api.agent_command(f"audience {people} {line}", api.DOMAIN_ALLOW, KEY)
+    args, refusal = api.agent_command(f"audience {people} {line}", DOMAIN_ALLOW, KEY)
 
     assert refusal is None, refusal
     assert args[:2] == shlex.split(line)[:2]

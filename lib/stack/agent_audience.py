@@ -1,11 +1,14 @@
 """agent_audience: the agent reads the memory only for the people in its room.
 
 The agent answers in a person's own chat and in rooms with several people.
-A person's own notes are written for them alone (`stack.cards.audience`),
-so a memory read is run for the people who will see the answer: the room's
-people, the audience, given to the read as `--audience`. This module is the
-one home of how each memory and docs command the agent may run reads, of how
-the runtime signs the audience, and of the refusals around it.
+A person's own notes are written for them alone (`stack.cards.audience`).
+Therefore a memory read runs for the people who will see the answer. These
+are the room's people, the audience, given to the read as `--audience`.
+This module is the one home of three rules:
+
+- how each memory and docs command of the agent reads,
+- how the runtime signs the audience,
+- which reads are refused.
 
     the runtime, for a command        sign(["marge", "bart"], key, now=t)
                                       "bart,marge:1763900120:9f2c..."  (STACK_AUDIENCE)
@@ -15,42 +18,53 @@ the runtime signs the audience, and of the refusals around it.
     with_audience(args, audience)     ["memory", "find", "--audience", "bart,marge", "gift"]
 
 The table. Every `memory` and `docs` command the agent runs is in one of two
-lists, and a command in neither is refused, whatever allows it (the API's
-`DOMAIN_ALLOW`, the admin's `[agent] allow`):
+lists. A command in neither list is refused, whatever allows it. Neither the
+agent's command table (`stack.agent.commands`) nor `[agent] allow` can open it.
 
     AUDIENCE_COMMANDS   read for the audience       memory find, card, list, write, ...
     NO_PRIVATE_READS    read no person's own card   memory lookup, correspondents, capture
     neither             refused                     memory ask, docs show, ...
 
-`memory ask` answers from the whole memory and `docs show` from Paperless,
-which has one account for the stack: both would read every person's own
-notes, in any room. A document's text is in its card (`memory card <id>`),
-which reads for the audience.
+`memory ask` answers from the whole memory. `docs show` answers from
+Paperless, which has one account for the stack. Both would read every
+person's own notes, in any room. A document's text is in its card
+(`memory card <id>`), which reads for the audience.
 
-Where it fits: the agent's runtime knows the room's members. For each
-command of a turn, a tool's or exec's, it signs them with the agent's
-audience key and puts the result on the command (`STACK_AUDIENCE`,
-`room_people.audience_env`). The agent's `stack` shim sends it after its
-token as `audience <signed>`. The host API (`famstack-api.py`,
-`agent_command`) takes it off the line, checks it with the same key, asks
-this module, and runs the command with `--audience`. The runtime imports
-this file too (compose mounts it into the agent's container), so both ends
-sign and check with one definition. The admin's own `./stack` on the Mac
-never passes through the API, so it keeps the admin's view, which reads
-every card.
+Where it fits:
 
-SAFETY: no audience is the admin's view. So a read that takes an audience
-and has no validly signed one is refused, never run without one: outside a
-turn, in a room whose members nobody could tell, with a value the shell set
-itself, a signature with other people in it, or one that is over. The key is
-a secret of the agent stacklet. The runtime holds it, and the exec tool's
-environment never does (nanobot builds that from an allowlist), so the
-model's shell cannot sign people of its own choice. An `--audience` in the
-agent's own line is refused too.
+1. The agent's runtime knows the room's members. For each command of a
+   turn, it signs them with the agent's audience key. A tool's command and
+   an exec command are the same here.
+2. The runtime puts the result on the command (`STACK_AUDIENCE`,
+   `room_people.audience_env`). The agent's `stack` shim sends it after its
+   token as `audience <signed>`.
+3. The host API (`famstack-api.py`, `agent_command`) takes it off the line
+   and checks it with the same key. Then it asks this module, and runs the
+   command with `--audience`.
+
+The runtime imports this file too, because compose mounts it into the
+agent's container. Both ends thus sign and check with one definition. The
+admin's own `./stack` on the Mac never passes through the API. It keeps the
+admin's view, which reads every card.
+
+SAFETY: no audience is the admin's view. A read that takes an audience and
+has no validly signed one is therefore refused, never run without one. This
+holds in each of these cases:
+
+- outside a turn,
+- in a room whose members nobody could tell,
+- with a value the shell set itself,
+- with a signature for other people,
+- with a signature that is over.
+
+The key is a secret of the agent stacklet. The runtime holds it. The exec
+tool's environment never does, because nanobot builds that environment from
+an allowlist. The model's shell thus cannot sign people of its own choice.
+An `--audience` in the agent's own line is refused too.
 
 The agent's exec shell runs only plain `stack` lines (`allow_patterns` in
-the agent's config), so it cannot read the key from the runtime's
-environment, keep a command's signature, or run this file to sign.
+the agent's config). It cannot read the key from the runtime's environment.
+It cannot keep a command's signature or run this file to sign.
 """
 
 from __future__ import annotations
@@ -60,6 +74,7 @@ import hmac
 from collections.abc import Iterable
 
 __all__ = ["AUDIENCE_COMMANDS", "NO_PRIVATE_READS", "AUDIENCE_KEY", "SIGNED_FOR_SECONDS",
+           "AUDIENCE", "NO_PRIVATE_CARD", "NO_MEMORY", "reads_of",
            "audience_of", "sign", "signed_audience", "take_signed_audience", "audience_takes",
            "outside_the_table", "audience_refusal", "with_audience"]
 
@@ -93,6 +108,11 @@ NO_PRIVATE_READS = [
 # The stacklets whose commands read the family's memory or documents. Each
 # of their commands the agent runs is in one of the two lists above.
 MEMORY_STACKLETS = {"memory", "docs"}
+
+# How a command reads the memory, as `reads_of` names it. `AUDIENCE` reads
+# for the room's people. `NO_PRIVATE_CARD` reads no person's own card.
+# `NO_MEMORY` is every command outside the memory and docs stacklets.
+AUDIENCE, NO_PRIVATE_CARD, NO_MEMORY = "audience", "no private card", "no memory"
 
 # The agent stacklet's secret the people are signed with, and the variable
 # the runtime reads it from.
@@ -178,23 +198,41 @@ def audience_takes(args: list[str]) -> bool:
     return any(args[:len(command)] == command for command in AUDIENCE_COMMANDS)
 
 
+def reads_of(args: list[str]) -> str | None:
+    """How the command `args` reads the memory, or None when the table refuses it.
+
+    The agent's command table (`stack.agent.commands`) asks this for each of
+    its rows. The kind of read has its one home here, because the agent's
+    container imports this file alone.
+
+        reads_of(["memory", "find", "gift"])     # AUDIENCE
+        reads_of(["memory", "lookup", "school"]) # NO_PRIVATE_CARD
+        reads_of(["kettle", "status"])           # NO_MEMORY
+        reads_of(["memory", "ask", "gift"])      # None
+    """
+    if not args or args[0] not in MEMORY_STACKLETS:
+        return NO_MEMORY
+    if audience_takes(args):
+        return AUDIENCE
+    if any(args[:len(command)] == command for command in NO_PRIVATE_READS):
+        return NO_PRIVATE_CARD
+    return None
+
+
 def outside_the_table(args: list[str]) -> bool:
     """Whether `args` is a memory or docs command that neither list names.
 
-    The API refuses such a command in every room, and the agent's generated
-    command list (`stack.agent_access`) leaves it out.
+    The API refuses such a command in every room, and the agent's command
+    table (`stack.agent.commands`) offers it in no row.
 
         outside_the_table(["memory", "ask", "gift"])     # True
         outside_the_table(["memory", "find", "gift"])    # False
         outside_the_table(["kettle", "status"])          # False
 
-    SAFETY: such a command would run in the admin's view, which reads every
-    person's own notes, so it is refused rather than run without an audience.
+    SAFETY: it is refused rather than run without an audience, because it
+    would run in the admin's view. That view reads every person's own notes.
     """
-    if not args or args[0] not in MEMORY_STACKLETS:
-        return False
-    return not audience_takes(args) and not any(
-        args[:len(command)] == command for command in NO_PRIVATE_READS)
+    return reads_of(args) is None
 
 
 def audience_refusal(args: list[str], audience: str) -> str | None:

@@ -1,31 +1,32 @@
-"""Tell the agent what it may run, check who answers as it, and that it
-has an AI server.
+"""Prepare the agent's start: its command list, its runtime, its AI server.
 
-First the command list: the stacklet commands `[agent] allow` grants,
-written into the agent's workspace as an always-loaded skill for
-nanobot, and next to the account's login state for another runtime. It
-goes first because the AI checks below may return early, and the list
-must not depend on whether the AI server answers.
+First the command list. It names every command the agent is offered
+(`stack.agent.commands`), with usage, help and documentation. It goes
+next to the account's login state. nanobot also gets the
+stacklet commands `[agent] allow` grants as an always-loaded skill in
+its workspace. The list goes first because the AI checks below may
+return early, and it must not depend on whether the AI server answers.
 
 Then the runtime, `[agent] runtime`. nanobot answers from this
-stacklet's container. Any other value names a stacklet whose
-`bot/agent.py` the bot runner runs as the agent's account while the
-container waits, so a stacklet the bot runner cannot run would leave the
-agent silent: the start stops instead and says what to set.
+stacklet's container. Any other value names a stacklet with a
+`bot/agent.py`. The bot runner runs it as the agent's account while the
+container waits. A stacklet the bot runner cannot run would leave the
+agent silent. The start therefore stops and says what to set.
 
 The agent talks to whatever `[ai] openai_url` points at: the local AI
-stacklet, another machine on the network, or a hosted provider. So the
-local stacklet is not a requirement, but an address is. Without one the
+stacklet, another machine on the network, or a hosted provider. The local
+stacklet is not a requirement, but an address is. Without one the
 container would start and fail every message.
 
 An address that does not answer is only a warning. The server may still
-be booting, or be a machine that sleeps; neither should keep the agent
+be booting, or be a machine that sleeps. Neither should keep the agent
 down once it comes back.
 """
 
 from pathlib import Path
 
-from stack.agent_access import write_command_list, write_command_skill
+from stack.agent_access import write_command_skill
+from stack.agent.commands import write_command_list
 from stack.ai.probe import probe
 from stack.prompt import warn
 from stack.stack import AGENT_RUNTIME_DEFAULT
@@ -46,7 +47,7 @@ def _has_model(model: str, available: list[str]) -> bool:
 
 def _write_command_list(ctx):
     data = Path(ctx.env["AGENT_DATA_DIR"])
-    # Another runtime reads it in the bot runner's login dir for the account.
+    # The agent reads it in the bot runner's login dir for the account.
     write_command_list(ctx.stack, data / "bot" / "allowed-commands.json")
     for entry in write_command_skill(ctx.stack, data / "workspace"):
         warn(f"[agent] allow: '{entry}' names no stacklet command, so the "

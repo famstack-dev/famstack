@@ -56,7 +56,7 @@ import threading
 import time
 from pathlib import Path
 
-from stack.agent_access import allowed_commands
+from stack.agent.commands import commands_for_agent
 from stack.agent_audience import (AUDIENCE_KEY, audience_refusal,
                                   signed_audience, take_signed_audience, with_audience)
 from stack.agent_confirm import delete_refusal, take_confirmation
@@ -98,46 +98,10 @@ STACKLET_READS = {"chat_users": ["messages", "users"], "firewall": ["core", "fir
                   "ai_key": ["ai", "key", "show"]}
 NEEDS_STACKLET = {"up", "down", "restart", "env", "logs", "configure"}
 
-# The plaintext surface (the agent): a curated set of read/domain commands matched
-# by leading tokens. The agent is an LLM, so it must NOT reach the lifecycle
-# commands above -- those stay on the JSON path used only by trusted core tools.
-DOMAIN_ALLOW = [
-    ["memory", "search"],
-    # The family memory as linked cards: find by words, open one by its id,
-    # follow its links. Read-only, straight off the brain and the vault's log.
-    ["memory", "find"],
-    ["memory", "card"],
-    ["memory", "links"],
-    # Reading a person only: `person add` writes the family's own
-    # declarations, which stay with the family.
-    ["memory", "person", "show"],
-    ["memory", "topic"],
-    ["memory", "lookup"],
-    ["memory", "correspondents"],
-    # The agent's only way to put something *into* the vault. It runs the
-    # archivist's own pipeline, so what the agent files is classified,
-    # attributed and mirrored exactly like a note pasted into a room.
-    ["memory", "capture"],
-    # ... and the way it changes one. A page is handed over whole and the
-    # reply names what the edit did, so a rewrite that drops items says so.
-    ["memory", "write"],
-    # The family's lists: which exist, what is open on one, and one item
-    # changed by name. The store matches the item and keeps the rest of
-    # the file intact, so a tick cannot lose other state.
-    ["memory", "list"],
-    # What changed, when, and who did it. The vault is a git repo and has
-    # always known this; nothing read it back until now.
-    ["memory", "history"],
-    # No `docs show`: Paperless has one account for the stack, so it would
-    # read any person's document in any room. A document's text is in its
-    # card, which `memory card` reads for the room (`stack.agent_audience`).
-    # Speaking aloud on the server Mac. It plays sound and stores nothing;
-    # `ai switch` and `ai download` change the instance and stay out.
-    ["ai", "say"],
-    # Reminders and timers: a message the agent sends later, at a time the
-    # family's scheduler keeps (`schedule_refusal` says how far it reaches).
-    ["core", "schedule"],
-]
+# The plaintext surface (the agent) runs only the lines a row of the agent's
+# command table names by its leading words (`stack.agent.commands`). The
+# lifecycle commands above stay on the JSON path of the trusted core tools,
+# because the agent is an LLM.
 
 
 # The account the agent may send as on a `messages` command. Without `--as`
@@ -247,10 +211,11 @@ def _unmigrated_after_waiting():
 
 
 def _domain_allow():
-    """DOMAIN_ALLOW plus the stacklet commands the admin listed in
-    `[agent] allow`. Only stacklet commands qualify, so no entry can add a
-    lifecycle command (see stack/agent_access.py)."""
-    return DOMAIN_ALLOW + allowed_commands(_instance_stack())
+    """The leading words of every row of the agent's command table, the
+    admin's `[agent] allow` included, read fresh for every request. Only
+    stacklet commands can be granted, so no entry can add a lifecycle
+    command (`stack.agent.commands.judge_allow`)."""
+    return [list(row.words) for row in commands_for_agent(_instance_stack())]
 
 
 def handle_request(data):
@@ -860,10 +825,10 @@ def _names_a_host_path(args):
 def handle_plaintext(line):
     """Run one allowlisted `stack` command in the CLI's text mode.
 
-    The token-lean counterpart to `handle_request`: the agent sends a plaintext
-    command line and gets the CLI's normal text output back (no `--json`), so its
-    context stays small. Confined to `DOMAIN_ALLOW` and the stacklet commands
-    the admin allowed in stack.toml -- never lifecycle ops.
+    The token-lean counterpart to `handle_request`. The agent sends a plaintext
+    command line and gets the CLI's normal text output back (no `--json`),
+    because its context must stay small. Confined to the agent's command table, the stacklet
+    commands the admin allowed in stack.toml included -- never lifecycle ops.
 
     Every path that is not a command that ran and succeeded reports a non-zero
     status, refusals included. A refusal the caller cannot distinguish from an
@@ -890,16 +855,17 @@ def handle_plaintext(line):
 
 def agent_command(line, domain_allow, audience_key, now=None):
     """The argv the agent's `line` runs, or the refusal it gets: `(args, None)`
-    or `(None, reply)`. Decides only; runs nothing.
+    or `(None, reply)`. It decides and runs nothing.
 
     The line may start with the people in the agent's room, signed by its
-    runtime with `audience_key` (`audience bart,marge:<expiry>:<mac> memory
-    find gift`, `stack.agent_audience`): a memory read is then run with
-    `--audience bart,marge`, and refused without a valid signature. `now`
+    runtime with `audience_key` (`stack.agent_audience`). An example is
+    `audience bart,marge:<expiry>:<mac> memory find gift`. A memory read
+    then runs with `--audience bart,marge`, and without a valid signature
+    it is refused. `now`
     is the time the signature is checked at, the clock's when None.
 
         agent_command(f"audience {sign(['marge'], key, now=t)} memory find gift",
-                      DOMAIN_ALLOW, key)
+                      [["memory", "find"]], key)
         # (["memory", "find", "--audience", "marge", "gift"], None)
     """
     try:

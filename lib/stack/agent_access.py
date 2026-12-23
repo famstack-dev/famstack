@@ -10,61 +10,32 @@ in stack.toml:
     allow = ["kettle status"]           # only this one
 
 An entry is honoured only when its first word is a discovered stacklet
-that has CLI commands and its second word, if any, is one of them. Further
-words narrow the match, as the API matches leading words. So no entry can
-name a framework command (`up`, `destroy`, `config`): those are not
-stacklet commands. A stacklet whose id collides with one cannot shadow it
-either, because the CLI refuses to build its parser at all then.
+with CLI commands. Its second word, if any, must be one of them. Further
+words narrow the match, as the API matches leading words. No entry can
+name a framework command (`up`, `destroy`, `config`), because those are
+not stacklet commands. A stacklet whose id collides with one cannot shadow
+it either, because the CLI refuses to build its parser at all then.
 
-Two readers, one rule. The API asks `allowed_commands` on every request,
-so a change to stack.toml applies without a restart. The agent hook calls
-`write_command_skill` on `stack up agent`, which tells the agent what it
-may run, each command with its own `HELP` line, and returns the entries it
-refused so the hook can warn about them. For a runtime other than nanobot
-(`[agent] runtime`) it writes the same lines as JSON with
-`write_command_list`.
+The rule lives in `stack.agent.commands` (`judge_allow`), which also
+writes the agent's list file. This module keeps only nanobot's copy of
+the granted commands. On `stack up agent`, `write_command_skill` writes
+them as an always-loaded skill. Each command has its own `HELP` line. It
+returns the entries it refused, and the hook warns about them.
 """
 
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 
 from .agent_audience import outside_the_table
+from .agent.commands import judge_allow
 from .plugins import plugin_help, stacklet_commands
 
 # An always-loaded nanobot skill, so the agent sees the commands without
 # spending a turn on `--help`. Sorts before `zz-cache-pad`, which has to
 # stay last in the prompt.
 SKILL_NAME = "stack-commands"
-
-
-def configured_entries(stack) -> list[str]:
-    """`[agent] allow` as written. A bare string is a one-entry list."""
-    raw = stack.config.get("agent", {}).get("allow", [])
-    if isinstance(raw, str):
-        raw = [raw]
-    return [str(entry) for entry in raw]
-
-
-def _judge(stack) -> tuple[list[list[str]], list[str], dict]:
-    """Split the configured entries into granted word lists and refused entries."""
-    commands = stacklet_commands(stack)
-    granted, refused = [], []
-    for entry in configured_entries(stack):
-        words = entry.split()
-        stacklet = commands.get(words[0]) if words else None
-        if stacklet and (len(words) == 1 or words[1] in stacklet):
-            granted.append(words)
-        else:
-            refused.append(entry)
-    return granted, refused, commands
-
-
-def allowed_commands(stack) -> list[list[str]]:
-    """The leading words of every command line the admin allowed."""
-    return _judge(stack)[0]
 
 
 # ── The skill the agent reads ────────────────────────────────────────────
@@ -111,8 +82,8 @@ def write_command_skill(stack, workspace_dir: Path) -> list[str]:
     included, so the agent's prompt is the same as on an instance that
     never used `[agent] allow`.
     """
-    granted, refused, commands = _judge(stack)
-    lines = _command_lines(granted, commands)
+    granted, refused = judge_allow(stack)
+    lines = _command_lines(granted, stacklet_commands(stack))
     skill_dir = Path(workspace_dir) / "skills" / SKILL_NAME
     if not lines:
         shutil.rmtree(skill_dir, ignore_errors=True)
@@ -120,24 +91,3 @@ def write_command_skill(stack, workspace_dir: Path) -> list[str]:
     skill_dir.mkdir(parents=True, exist_ok=True)
     (skill_dir / "SKILL.md").write_text(_render_skill(lines))
     return refused
-
-
-# ── The list another runtime reads ───────────────────────────────────────
-
-def write_command_list(stack, path: Path) -> None:
-    """Write the allowed commands for a runtime other than nanobot.
-
-    The same commands and HELP lines as the skill above, as JSON pairs
-    (`[["stack kettle status", "Show whether the kettle is on"], ...]`),
-    for the runtime that answers as the agent when `[agent] runtime`
-    names one (`stack.stack.agent_runtime`). With nothing allowed there
-    is no file, as there is no skill.
-    """
-    granted, _, commands = _judge(stack)
-    lines = _command_lines(granted, commands)
-    path = Path(path)
-    if not lines:
-        path.unlink(missing_ok=True)
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps([list(line) for line in lines], ensure_ascii=False))
