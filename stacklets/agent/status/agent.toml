@@ -5,6 +5,9 @@
 
 ["aloud"]
 read = true
+# The agent refuses `ai say` and points to `aloud`: once that works, the
+# answer is heard, and the refusal is not told.
+repairs = "ai say"
 en = "One moment"
 de = "Einen Moment"
 

@@ -36,6 +36,10 @@ The rules (familiar's `AGENTS.md`, principle 1):
   stays on record marked repaired. An unrepaired failure is the answer,
   with the command's reason. The model's text is then neither spoken nor
   sent (`familiar.loop`).
+- A read can do what a refused change was meant to do. Its entry names
+  that change (`repairs`). `aloud` names `ai say`, which the agent
+  refuses with a pointer to `aloud`. When `aloud` then works, the refusal
+  is repaired. Without it the refusal is told, because nothing was heard.
 - The stack can refuse a change because several items fit its name
   ("matches several items"). Such a refusal is a question, never a retry.
   The turn ends at once. The runtime asks which item is meant and names
@@ -149,6 +153,8 @@ class Changes:
         """
         command = self.table.parse(line, self.names)
         if command.read and not loose:
+            if ok and command.repairs:
+                self._repair([f for f in self.failed if f.identity[0] == command.repairs])
             return None
         if loose:
             change = Change(line, False, self.table.parse("").sentence(False, self.language),
@@ -161,11 +167,14 @@ class Changes:
             return self._fail(self._question(change, output))
         self._round.append(False)
         # A success repairs the failures of the same command on the same items.
-        fixed = [f for f in self.failed if change.repairs(f)]
-        self.repaired += fixed
-        self.failed = [f for f in self.failed if f not in fixed]
+        self._repair([f for f in self.failed if change.repairs(f)])
         self.worked.append(change)
         return change
+
+    def _repair(self, fixed: list[Change]) -> None:
+        """Move the failures in `fixed` to the repaired ones, which are not told."""
+        self.repaired += fixed
+        self.failed = [f for f in self.failed if f not in fixed]
 
     def round(self) -> None:
         """Start a round of calls: one model reply's commands."""
