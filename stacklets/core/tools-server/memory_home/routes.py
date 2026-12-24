@@ -13,6 +13,7 @@ The web server adds them once, with what every page needs from it:
     GET /memory/documents[/<kind>]    the documents by kind
     GET /memory/kind/<type>           every card of one kind (`note`, `diary`)
     GET /memory/kind/<type>/<id>      the cards of one kind a person's page counts (its type chip)
+    GET /memory/tag/<tag>             every card with one tag (`jazz`)
         ?part=2                       a part of the long list of cards of each page above
     GET /memory/diary                 the family diary's newest month with an entry
     GET /memory/diary/<year>/<month>  one month of it (`/memory/diary/2026/11`)
@@ -22,14 +23,14 @@ The web server adds them once, with what every page needs from it:
     GET /memory/preview/<card id>     a card link's preview, as JSON (`pages.open_preview`)
     GET /memory/static/<name>         the pages' own stylesheet and script
 
-The pages are on the home address for paired devices and on the Mac's
-address, as the card pages are; the device gate (`devices.gate`) runs
-before any of them. Each route asks who looks, passes the reads for that
-device's audience, and sends the page's answer.
+The pages are on the home address for paired devices and on the Mac's address,
+as the card pages are. The device gate (`devices.gate`) runs before any of
+them. Each route asks who looks and passes the reads for that device's
+audience. Then it sends the page's answer.
 
-The routes live here and not in `server.py` because they are the memory
-pages' own edge: `server.py` only adds them, as it adds the pairing
-routes (`devices.routes`), so it does not grow with every memory page.
+The routes live here and not in `server.py`, because they are the memory pages'
+own edge. `server.py` only adds them, as it adds the pairing routes
+(`devices.routes`). It does not grow with every memory page.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ from fastapi.responses import JSONResponse, Response
 import devices
 from access import MEMORY_PREFIX
 from memory_home.graph_pages import (ChatServer, open_diary, open_documents, open_kind, open_person, open_sender, open_senders,
-                                     open_topic)
+                                     open_tag, open_topic)
 from memory_home.looking import Looking
 from memory_home.pages import open_family, open_mine, open_preview, open_search, open_search_results
 from memory_home.static_files import asset
@@ -86,12 +87,13 @@ def routes(app: FastAPI, *, reads: Callable[[Request], Reads], language: Callabl
         return answer(await open_family(reads(request), await _looking(request),
                                         language=language(request), never_set_up=never_set_up))
 
-    # The graph pages: each names what it is about in its address and
-    # opens it for the device looking, at the part of its long list of
-    # cards the query names (`?part=2`).
+    # Each graph page names what it is about in its address. The query names
+    # the part of its long list of cards (`?part=2`). The route of a tag takes
+    # the whole rest of the address, because a tag may hold a slash
+    # (`trips/lake`).
     graph_pages = (("person/{ref}", open_person, {}), ("topic/{ref}", open_topic, {"ai_plan": ai_plan}),
                    ("sender/{ref}", open_sender, {}), ("documents/{ref}", open_documents, {}),
-                   ("kind/{ref}", open_kind, {}))
+                   ("kind/{ref}", open_kind, {}), ("tag/{ref:path}", open_tag, {}))
     for address, open_page, extra in graph_pages:
         route = _graph_route(open_page, reads=reads, language=language, never_set_up=never_set_up,
                              answer=answer, extra=extra)

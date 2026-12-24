@@ -136,7 +136,7 @@ class CardsAPI:
     fonts: Path | None = None
     media: Path | None = None
     shared_bucket: str = "family"
-    # The instance's, for the one label a rendered card shows.
+    # The instance's, for the labels of tags on a card and on a tag's page.
     language: str = "en"
     _graphs: dict = field(default_factory=dict, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
@@ -171,7 +171,7 @@ class CardsAPI:
             try:
                 return _json(overview(graph, unquote(rest), audience=audience, today=clock.today(),
                                       part=_part(query.get("part")),
-                                      boxes=BoxStore.open))
+                                      boxes=BoxStore.open, language=self.language))
             except NoSuchPage as e:
                 return 404, "application/json", json.dumps({"error": str(e)}).encode()
         if route == "people":

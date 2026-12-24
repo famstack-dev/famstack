@@ -1,7 +1,7 @@
 """The people and tags of a card's page, and the pencil that makes them editable.
 
 Every card page shows its people and its tags as chips. A person's chip opens
-their page, and a tag's chip opens its topic or a search for it. A reader
+their page, and a tag's chip opens its topic or the tag's own page. A reader
 sees these rows only.
 
 When the card door lets the device change the card (`door.editor_for`), the page
@@ -33,7 +33,7 @@ from collections.abc import Mapping
 from html import escape
 
 import person_tone
-from memory_ui.addresses import asset_address, memory_page, memory_search
+from memory_ui.addresses import asset_address, memory_page
 from memory_ui.chips import avatar, chip, chip_row, person_name, type_icon
 
 __all__ = ["rows", "pencil", "data", "script"]
@@ -103,14 +103,14 @@ def _tags(card: Mapping) -> list[tuple[str, str, str]]:
 
     A topic's id shows as the topic's name. A tag the memory names a topic
     for (`tag_topics`) opens the topic's page. Any other tag opens the
-    memory's search for its label, which is what the reader sees on the chip.
+    page of the cards with that tag, by the tag as the card stores it.
     `Person:` tags repeat `persons` and are left out (ADR-017 §4).
     """
     labels = card.get("tag_labels") or {}
     topics = card.get("tag_topics") or {}
     shown = [t for t in _strings((card.get("meta") or {}).get("tags")) if not t.lower().startswith("person:")]
-    return [(t, label, memory_page("topic", topic) if (topic := topics.get(t)) else memory_search(label))
-            for t in shown for label in [str(labels.get(t, t))]]
+    return [(t, str(labels.get(t, t)), memory_page("topic", topic) if (topic := topics.get(t)) else memory_page("tag", t))
+            for t in shown]
 
 
 def _strings(value: object) -> list[str]:

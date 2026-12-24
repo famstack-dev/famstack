@@ -144,11 +144,11 @@ def test_people_and_tags_show_as_chips(tools):
 
     # The avatar's initial leads a person's chip.
     assert page.texts("chip") == ["HHomer", "#Medical", "#car-insurance"]
-    # Each chip leads on into the memory: a person's page, the search for a
-    # tag that names no topic card (test_memory_links has the cases).
+    # A person's chip opens their page. A tag that names no topic card opens
+    # the tag's page (test_memory_links has the cases).
     assert page.links("chip") == [("HHomer", "/memory/person/homer"),
-                                  ("#Medical", "/memory/search?q=Medical"),
-                                  ("#car-insurance", "/memory/search?q=car-insurance")]
+                                  ("#Medical", "/memory/tag/medical"),
+                                  ("#car-insurance", "/memory/tag/car-insurance")]
 
 
 def test_a_card_draws_its_people_and_topics_as_the_chips_of_home(tools):
@@ -157,7 +157,7 @@ def test_a_card_draws_its_people_and_topics_as_the_chips_of_home(tools):
     # A person is an avatar (its tone: test_person_tone_everywhere); each
     # topic keeps the topic icon.
     assert page.body.count('class="avatar"') == 1
-    assert page.body.count('class="chip" href="/memory/search?q=') == 2
+    assert page.body.count('class="chip" href="/memory/tag/') == 2
     assert page.body.count('<span class="ti" data-type="topic">') == 2
 
 

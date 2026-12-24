@@ -131,7 +131,7 @@ Refuse these without explicit, scoped human approval.
 
 Do not rebind a port silently on a collision. Surface it. The fix is to stop the offender or switch to domain mode.
 
-**The home address (port 42000)** serves the `/go/*` links, the dashboard and the card pages (`/card/<card id>`). It serves these memory pages: `/memory` (the person's own page), `/memory/family`, `/memory/diary`, `/memory/diary/<year>/<month>`, `/memory/person/<id>`, `/memory/topic/<card id>`, `/memory/sender/<card id>`, `/memory/documents`, `/memory/kind/<type>[/<id>]`, `/memory/senders`, `/memory/search?q=` and `/memory/preview/<card id>`. A person sets their own password on their device. It writes only to allow a browser by its code, to say "Not me" and to remove one's own device. Tool endpoints stay internal to the `stack` network, and the setup says "This happens on the Mac".
+**The home address (port 42000)** serves the `/go/*` links, the dashboard and the card pages (`/card/<card id>`). It serves these memory pages: `/memory` (the person's own page), `/memory/family`, `/memory/diary`, `/memory/diary/<year>/<month>`, `/memory/person/<id>`, `/memory/topic/<card id>`, `/memory/sender/<card id>`, `/memory/documents`, `/memory/kind/<type>[/<id>]`, `/memory/tag/<tag>`, `/memory/senders`, `/memory/search?q=` and `/memory/preview/<card id>`. A person sets their own password on their device. It writes only to allow a browser by its code, to say "Not me" and to remove one's own device. Tool endpoints stay internal to the `stack` network, and the setup says "This happens on the Mac".
 
 ## Troubleshooting decision table
 

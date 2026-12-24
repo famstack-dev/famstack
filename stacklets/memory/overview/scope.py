@@ -1,4 +1,4 @@
-"""Which cards a page of the memory is about: a person's, a topic's, a sender's.
+"""Which cards a page of the memory is about: a person's, a topic's, a sender's, a tag's.
 
     person = person_of(graph, "bart")          # Person("bart", "person-bart", "Bart Simpson")
     mine = [c for c in entries(graph) if is_about(c, person)]
@@ -6,15 +6,15 @@
     cards = in_topic(entries(graph), camping)
 
 Every function here reads a graph that already holds only what the audience
-may read (`graph.load_graph(audience=...)`). What they decide is relevance,
-never privacy: a card is about a person when it names them or sits in their
-own folder. Who filed a card does not count, because a parent files the
-children's papers, and those are the children's.
+may read (`graph.load_graph(audience=...)`). They decide relevance, never
+privacy. A card is about a person when it names them or sits in their own
+folder. Who filed a card does not count, because the papers a parent
+files for the children are the children's.
 
-A page's lines are its *entries*: the cards that are things the family filed
-or keeps (notes, documents, bookmarks, diary entries, lists). Person, topic
-and sender cards are what a page links to, and a list's archive months are
-part of their list, so none of them is an entry.
+A page's lines are its *entries*: the cards the family filed or keeps. They
+are notes, documents, bookmarks, emails, diary entries and lists. Person,
+topic and sender cards are no entries, because they are what a page links to.
+A list's archive months are none either, because they are part of their list.
 """
 
 from __future__ import annotations
@@ -22,11 +22,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from stack.cards import ARCHIVE, INDEX
+from stack.cards.links import without_person_tags
+from stack.tags import tag_for, tag_label
 
-from ..graph import Card, Graph, person_slug
+from ..graph import Card, Graph, person_slug, tags_of
 
 __all__ = ["KINDS", "Person", "bucket_of", "document_kind", "entries", "in_topic", "is_about", "own_date", "own_folder",
-           "person_of", "sender_name", "sender_of", "sent_by", "topic_of"]
+           "person_of", "sender_name", "sender_of", "sent_by", "tag_of", "topic_of", "with_tag"]
 
 # Cards a page links to rather than lists as a line.
 _NOT_ENTRIES = frozenset({"person", "topic", "correspondent", ARCHIVE, INDEX})
@@ -107,6 +109,26 @@ def in_topic(cards: list[Card], topic: Card) -> list[Card]:
     """The cards of `cards` that belong to `topic`: filed in its folder, or
     naming it by a tag or `topics` (the graph links both)."""
     return [c for c in cards if topic.id in c.links_out]
+
+
+def tag_of(graph: Graph, ref: str, language: str) -> dict:
+    """The tag `ref` names: its id, as a writer writes it, and its label in `language`.
+
+        tag_of(graph, "Medical", "de")   # {"id": "medical", "title": "Gesundheit"}
+        tag_of(graph, "jazz", "de")      # {"id": "jazz", "title": "jazz"}
+
+    A tag that `tag_for` cannot read (`2026`) is its own id.
+    """
+    tag = tag_for(ref, graph.ontology) or ref
+    return {"id": tag, "title": tag_label(tag, graph.ontology, language)}
+
+
+def with_tag(graph: Graph, cards: list[Card], tag_id: str) -> list[Card]:
+    """The cards of `cards` with the tag `tag_id`, however each card writes
+    it: `Gesundheit` and `medical` are one tag. No card has a `Person:` tag
+    here, because `persons` says who a card is about (ADR-017 §4)."""
+    return [c for c in cards
+            if tag_id in (tag_for(t, graph.ontology) or t for t in without_person_tags(tags_of(c)))]
 
 
 def sender_of(graph: Graph, ref: str) -> Card | None:

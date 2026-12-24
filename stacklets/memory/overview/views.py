@@ -4,29 +4,33 @@
     overview(graph, "topic/topic-camping", audience=..., today=...)
     overview(graph, "nonsense", ...)       # raises NoSuchPage
 
-A view is the address of a page: its kind (`me`, `family`, `person`,
-`topic`, `sender`, `documents`, `kind`, `senders`, `everything`) and, for
-some, what it is about (`person/bart`, `kind/note`, `kind/note/bart`: the
-notes Bart's page counts). Each kind is one function here that picks the page's
-cards and calls the sections its page shows (`sections.py`), the links and
-counts (`tally.py`). The table of views and their sections is in the
-package's docstring, which is the contract the pages read.
+A view is the address of a page. It starts with the page's kind: `me`,
+`family`, `person`, `topic`, `sender`, `documents`, `kind`, `tag`, `senders`,
+`everything` or `diary`. Some kinds also say what the page is about:
+`person/bart`, `kind/note`, or `kind/note/bart` for the notes Bart's page
+counts.
 
-A page that cannot be shown raises `NoSuchPage`, whatever the reason: no
-such person, or one the audience may not read, which the graph does not
-hold either. The two look the same, so a 404 says nothing about what
-another person keeps.
+Each kind is one function here. It picks the page's cards and calls the
+sections its page shows (`sections.py`), the links and counts (`tally.py`).
+The table of views and their sections is in the package's docstring, which is
+the contract the pages read.
 
-**A long list comes in parts.** The pages with a long list of cards
-(`person/<id>`, `topic/<id>`, `sender/<id>`, `kind/<type>`,
-`documents[/<kind>]`) answer it 40 cards at a time, newest first: `part`
-picks which (1 is the newest), and the list adds `part` and `parts` to
-its `count` and `items`. The page's other sections stay whole on every
-part. Each part is cut from the same filtered graph as the page, so a
-part holds nothing the page could not. A part before the first or after
-the last, and a part of a page that shows a few of many things (`me`,
-`family`), is no page: each part has one address, and no address shows
-the same cards twice.
+A page that cannot be shown raises `NoSuchPage`, whatever the reason. The
+graph does not hold a person the audience may not read, as it does not hold
+one who does not exist. The two look the same, because a 404 must say nothing
+about what another person keeps.
+
+**A long list comes in parts.** These pages answer their long list 40 cards at
+a time, newest first: `person/<id>`, `topic/<id>`, `sender/<id>`,
+`kind/<type>`, `tag/<tag>` and `documents[/<kind>]`. `part` picks which part (1
+is the newest). The list adds `part` and `parts` to its `count` and `items`.
+The page's other sections stay whole on every part.
+
+Each part is cut from the same filtered graph as the page. A part thus holds
+nothing the page could not. A part before the first or after the last is no
+page. Neither is a part of a page that shows a few of many things (`me`,
+`family`). Each part has one address, and no address shows the same cards
+twice.
 
     overview(graph, "kind/note", audience=..., today=..., part=2)
     # {"cards": {"count": 45, "items": [the 5 oldest], "part": 2, "parts": 2}, ...}
@@ -43,7 +47,7 @@ from ..graph import Card, Graph
 from .items import item, listed
 from .diary_view import diary_view
 from .scope import (KINDS, Person, document_kind, entries, in_topic, is_about, own_folder, person_of,
-                    sender_of, sent_by, topic_of)
+                    sender_of, sent_by, tag_of, topic_of, with_tag)
 from .sections import (ListCard, changed, documents, lists_of, open_lists, people, senders, topics,
                        up_next)
 from .tally import counts, links
@@ -63,27 +67,32 @@ class NoSuchPage(LookupError):
 
 
 def overview(graph: Graph, view: str, *, audience: frozenset[str] | None, today: date,
-             part: int = 1, boxes: Callable[[], BoxStore] | None = None) -> dict:
+             part: int = 1, boxes: Callable[[], BoxStore] | None = None, language: str = "en") -> dict:
     """The sections of the page `view` names, from the cards of `graph`.
 
-    `graph` holds only what `audience` may read (`load_graph(audience=...)`);
+    `graph` holds only what `audience` may read (`load_graph(audience=...)`).
     `audience` says who "me" is and must then be one person. `today` is the
-    household's day, from which "up next" looks ahead and "what changed"
-    looks back. Returns `{"view": view, "today": "2026-10-01", "total": 12,
-    <sections>}`
-    as the package's docstring describes; raises `NoSuchPage` for a view
-    that is no page, or names something the graph does not hold. `part`
-    picks the part of a page of one list; any part but 1 of another page,
-    and a part past the list, raises `NoSuchPage` too. `boxes` opens the
-    store of the AI's kept texts, which only the diary's month reads.
+    household's day. "Up next" looks ahead from it, and "what changed" looks
+    back. `language` is the household's, for the title of a tag's page.
+    `boxes` opens the store of the AI's kept texts, which only the diary's
+    month reads.
+
+    Returns the sections as the package's docstring describes them:
+    `{"view": view, "today": "2026-10-01", "total": 12, <sections>}`.
+
+    Raises `NoSuchPage` for a view that is no page, or that names something
+    the graph does not hold. `part` picks the part of a page of one list. Any
+    part but 1 of another page raises `NoSuchPage` too, as a part past the
+    list does.
 
     Example: `overview(graph, "person/bart", ...)` for Marge answers Bart's
-    person, up next, lists, topics, what changed, documents, cards, links
-    and counts.
+    page as she may see it.
     """
     kind, _, about = view.strip("/").partition("/")
     if kind in _LISTS:
         sections = _LISTS[kind](graph, about, audience, today, part)
+    elif kind == "tag":
+        sections = _tag(graph, about, part, language)
     elif part != 1 or kind not in _VIEWS:
         raise NoSuchPage(f"no page {view!r} part {part}")
     elif kind == "diary":
@@ -232,6 +241,18 @@ def _kind(graph: Graph, about: str, audience: frozenset[str] | None, today: date
     if not cards:
         raise NoSuchPage(f"no cards of the kind {card_type!r}")
     return {"cards": _part(cards, part), "links": links(graph, cards), "counts": counts(cards)}
+
+
+def _tag(graph: Graph, about: str, part: int, language: str) -> dict:
+    """The page of one tag (`tag/jazz`): the cards that have it, newest
+    first, part `part` of them, with its label in `language`. A tag no card
+    of the audience has is no page, and neither is a `Person:` tag."""
+    tag = tag_of(graph, about, language)
+    cards = with_tag(graph, entries(graph), tag["id"])
+    if not cards:
+        raise NoSuchPage(f"no cards with the tag {about!r}")
+    return {"tag": tag,
+            "cards": _part(cards, part), "links": links(graph, cards), "counts": counts(cards)}
 
 
 def _about_person(graph: Graph, ref: str, audience: frozenset[str] | None,

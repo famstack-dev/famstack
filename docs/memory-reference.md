@@ -628,6 +628,7 @@ no model call (`stacklets/memory/overview/`). These are the views:
 - `topic/<card_id>`, `sender/<card_id>`;
 - `documents`, `documents/<kind>`, `kind/<type>`, `kind/<type>/<person>` (the cards of that type that the person's
   page counts), `senders`;
+- `tag/<tag>` (the cards with that tag, for example `tag/medical`);
 - `everything` (the menu's counts);
 - `diary`, `diary/<year>-<month>` (one month of the family diary, for example `diary/2026-11`).
 
@@ -651,6 +652,8 @@ not read. A list gives its title and how many items are open, not its items.
 | `person/<id>` | Also the person's topics and the cards about the person |
 | A person, topic or sender that the audience may not read, or that does not exist | `404` |
 | A document kind with no document that the audience may read | `404` |
+| `tag/<tag>` | The cards with the tag, and `tag`: its id and its label in the household's language. A label (`Gesundheit`) and its topic id (`medical`) are one tag. |
+| A tag with no card that the audience may read, or a `Person:` tag | `404` |
 | `diary` | The newest month with an entry. An empty diary answers no entries and no months. |
 | `diary/<month>` | The month's `entries` in full, oldest day first, a day's entries in the order sent. A month with no entry answers its name and no entries. A name that is no month is `404`. |
 

@@ -1,7 +1,7 @@
-"""The memory's graph pages: one person, one topic, one sender, the documents, one kind, the diary, the senders.
+"""The memory's graph pages: a page for each thing that the memory's cards name.
 
-Each page is the memory's overview of what its address names, for the
-device's audience, drawn by its page module:
+Each page is the memory's overview of what its address names. The overview is
+for the device's audience, and the page's module draws it:
 
     /memory/person/<id>          open_person    person_page.sheet
     /memory/topic/<card id>      open_topic     topic_page.sheet
@@ -9,6 +9,7 @@ device's audience, drawn by its page module:
     /memory/documents[/<kind>]   open_documents documents_page.sheet
     /memory/kind/<type>          open_kind      kind_page.sheet
     /memory/kind/<type>/<id>     open_kind      the same, narrowed to one person's cards
+    /memory/tag/<tag>            open_tag       kind_page.tag_sheet
     /memory/diary[/<y>/<m>]      open_diary     diary.sheet, one month of the family diary
     ...?part=2                   the part of the page's long list of cards
     /memory/senders              open_senders   senders_page.sheet
@@ -17,18 +18,21 @@ device's audience, drawn by its page module:
                               never_set_up=never_set_up)
     answer.status, answer.html
 
-Every graph page reads its own view and the menu (`menu.menu_of`): the
-person's topics from their "My memory", which also gives a topic's page
-how many of its cards are about the person looking, and every kind of
-card with its count. A 404 from the
-memory is the "not found" page (`notices.not_found`), the same for a page
-that does not exist and one the device may not read, and for a part
-outside the list. A topic has its own: the same refusal for a hidden topic
-and a missing one, and "no more entries" for a part past the end of one the
-device reads. `/memory/kind/document` sends the browser on to the
-documents page, which shows the documents by kind.
+Every graph page reads its own view and the menu (`menu.menu_of`). The menu
+has every kind of card with its count, and the person's topics from their "My
+memory". Those topics also tell a topic's page how many of its cards are about
+the person looking.
 
-The I/O edge of these pages; the pages themselves are pure.
+A 404 from the memory is the "not found" page (`notices.not_found`). It is the
+same for a page that does not exist and one the device may not read. A part
+outside the list gets it too. A topic has pages of its own for this. It refuses a hidden
+topic as it refuses a missing one. A part past the end of a topic the device
+reads says "no more entries".
+
+`/memory/kind/document` sends the browser on to the documents page, which shows
+the documents by kind.
+
+This module is the I/O edge of these pages. The pages themselves are pure.
 """
 
 from __future__ import annotations
@@ -57,7 +61,7 @@ from memory_ui.reads import Reads
 # The chat's server name, as the host knows it ("" when it does not answer).
 ChatServer = Callable[[], Awaitable[str]]
 
-__all__ = ["open_person", "open_topic", "open_sender", "open_documents", "open_kind", "open_diary", "open_senders"]
+__all__ = ["open_person", "open_topic", "open_sender", "open_documents", "open_kind", "open_tag", "open_diary", "open_senders"]
 
 # A graph page's drawing: the overview's answer, the context and the
 # person's own topics in, (the tab's title, the sheet) out.
@@ -134,6 +138,15 @@ async def open_kind(card_type: str, reads: Reads, looking: Looking, *, language:
     return await _open(view, addresses.kind(card_type, person=person),
                        lambda answer, context, mine: kind_page.sheet(answer, context, card_type=card_type,
                                                                      person=person),
+                       reads, looking, language=language, never_set_up=never_set_up, part=part)
+
+
+async def open_tag(tag: str, reads: Reads, looking: Looking, *, language: str,
+                   never_set_up: NeverSetUp, part: int = 1) -> Answer:
+    """`/memory/tag/<tag>`: every card with one tag that the device may
+    read, part `part` of them. A tag it has no card of is "not found"."""
+    return await _open(f"tag/{tag}", addresses.tag(tag),
+                       lambda answer, context, mine: kind_page.tag_sheet(answer, context),
                        reads, looking, language=language, never_set_up=never_set_up, part=part)
 
 

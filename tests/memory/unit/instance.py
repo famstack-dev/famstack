@@ -184,17 +184,19 @@ def stop(server) -> None:
 def curator_serving(store, token: str, *,
                     on_write: Callable[[str], bool] | None = None,
                     sync: Callable | None = None,
-                    media: Path | None = None) -> Iterator[str]:
-    """The curator's HTTP API over `store`, as the curator serves it (the
-    cards, the card editor, the card store's routes), on a free port; its
-    address while the block runs. `sync` is what `POST /sync` runs, the
-    store's own unless the curator's is given; `media` the media store it
-    serves files from."""
+                    media: Path | None = None, language: str = "en") -> Iterator[str]:
+    """The curator's HTTP API over `store` on a free port, as the curator
+    serves it. It has the cards, the card editor and the card store's routes.
+    Yields its address.
+
+    `sync` is what `POST /sync` runs, the store's own by default. `media` is
+    the media store it serves files from. `language` is the household's, for
+    the labels of tags."""
     from stacklets.memory.card_edit import CardEditor
     from stacklets.memory.cards import StoreAPI
     from stacklets.memory.cards_api import CardsAPI, serve
 
-    server = serve(CardsAPI(vault=store.repo, media=media), host="127.0.0.1", port=0,
+    server = serve(CardsAPI(vault=store.repo, media=media, language=language), host="127.0.0.1", port=0,
                    editor=CardEditor(store=store, token=token),
                    store_api=StoreAPI(store, token=token, on_write=on_write, sync=sync))
     try:

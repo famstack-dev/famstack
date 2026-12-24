@@ -46,7 +46,7 @@ makes it safe HTML.
 
 Its people, its tags and a document's sender lead on into the memory's
 pages. A person opens their page, and a sender opens theirs. A tag opens
-its topic's page or the search for it. The frame's side leads back to the
+its topic's page or the page of the cards with that tag. The frame's side leads back to the
 memory.
 
 Which page a name or a tag opens is the memory's answer, never worked out

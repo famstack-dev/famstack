@@ -1,33 +1,41 @@
 """Every card link in the chat opens the card's page in the memory.
 
-A link posted into the family's chat never changes, so it lands where the
-family reads the card: its page, `/card/<card id>`. `/go/card/<card id>`
-goes straight there, and the page decides which card the id names: a
-former id goes on to the current card, a removed card answers 410 with a
-page that says who removed it and when, at either address, and an id no
-card ever had is a 404. `/go/capture/<id>`, `/go/diary/<entry id>` and
-`/go/docs/<n>` (a document's card by its Paperless number; Paperless when
-no card has it) land on the card's address in one redirect. A list link
-names one list. Without the memory, a card link and a card's page say
-that the memory is not set up yet. `/go/<card id>` without `card/` is a
-404: no released version wrote it. A shared topic's link keeps landing in the
-wiki. A person's link and a person's own topic land on the memory pages,
-because the wiki shows only what the family shares; a device that may not
-read the topic gets a 404.
+A link posted into the family's chat never changes. It lands where the family
+reads the card: its page, `/card/<card id>`. `/go/card/<card id>` goes straight
+there, and the page decides which card the id names:
 
-A card's page leads on into the memory's pages: a person's chip opens the
-person's page when the device may read it, a topic's tag the topic's page,
-any other tag the memory's search with the tag filled in, a document's
-sender the sender's page, and the side bar's "Memory" opens `/memory`.
+- A former id goes on to the current card.
+- A removed card answers 410 at either address. The page says who removed it
+  and when.
+- An id no card ever had is a 404.
 
-Driven through the tools server's FastAPI app (the Browser DSL), as a
-phone on the home network opens a link. The memory is memory's test
-instance: a real curator over a bare repository holding the Simpsons'
-cards. The resolver reads the curator's clone where it reads the wiki's
-copy on an instance (`/brain`) and the memory's repository (`/vault`):
-the same tree, the same history. The host API that says which stacklets
-are set up is the dashboard's stand-in (`tests/dashboard_host.py`),
-answering as `tests/unit/surface/setup_stand_in.py` wires it.
+`/go/capture/<id>` and `/go/diary/<entry id>` land on the card's address in one
+redirect. `/go/docs/<n>` does the same for a document's card by its Paperless
+number, and opens Paperless when no card has it. A list link names one list.
+`/go/<card id>` without `card/` is a 404, because no released version wrote it.
+Without the memory, a card link and a card's page say that the memory is not
+set up yet.
+
+A shared topic's link keeps landing in the wiki. A person's link and a person's
+own topic land on the memory pages, because the wiki shows only what the family
+shares. A device that may not read the topic gets a 404.
+
+A card's page leads on into the memory's pages:
+
+- A person's chip opens the person's page when the device may read it.
+- A topic's tag opens the topic's page.
+- Any other tag opens the page of the cards with that tag.
+- A document's sender opens the sender's page.
+- The side bar's "Memory" opens `/memory`.
+
+Driven through the tools server's FastAPI app (the Browser DSL), as a phone on
+the home network opens a link. The memory is memory's test instance: a real
+curator over a bare repository holding the Simpsons' cards. The resolver reads
+the curator's clone as `/brain` and `/vault`, which an instance mounts for the
+wiki's copy and the memory's repository. Both are the same tree with the same
+history here. The host API that says which stacklets are set up is the
+dashboard's stand-in (`tests/dashboard_host.py`). It answers as
+`tests/unit/surface/setup_stand_in.py` wires it.
 """
 
 from __future__ import annotations
@@ -449,14 +457,14 @@ def test_the_person_whose_page_the_device_may_read_gets_the_link(tools):
     assert person.texts("title") == ["Abe Simpson"]
 
 
-def test_a_topic_tag_opens_the_topics_page_and_another_tag_the_search(tools):
+def test_a_topic_tag_opens_the_topics_page_and_another_tag_its_own_page(tools):
     """Given a card tagged with its topic and with a word no topic has, then
-    the topic's tag opens the topic's page and the other tag opens the
-    memory's search with the tag filled in."""
+    the topic's tag opens the topic's page. The other tag opens the page of
+    the cards with that tag (`test_memory_tag_page.py`)."""
     links = dict(opens(tools, f"/card/{SAXOPHONE}", person="marge").links("chip"))
 
     assert links["#Itchy Scratchy Land"] == "/memory/topic/topic-itchy-scratchy-land"
-    assert links["#jazz"] == "/memory/search?q=jazz"
+    assert links["#jazz"] == "/memory/tag/jazz"
 
 
 def test_a_person_named_by_an_alias_opens_their_page(tools):
@@ -471,25 +479,12 @@ def test_a_person_named_by_an_alias_opens_their_page(tools):
 
 def test_an_ontology_tag_does_not_open_a_folder_topic_of_its_name(tools):
     """Given a note in the folder topic "medical" tagged with the ontology's
-    topic `medical`, then the tag's chip opens the search: the note belongs
-    to the folder's topic by its folder, and the ontology's tag names no
-    folder, as the memory links it."""
+    topic `medical`, then the tag's chip opens the tag's page. The note belongs
+    to the folder's topic by its folder. The ontology's tag names no folder,
+    as the memory links it."""
     chips = dict(opens(tools, f"/card/{FLU_SHOT}", person="marge").links("chip"))
 
-    assert chips["#Medical"] == "/memory/search?q=Medical"
-
-
-def test_a_tags_chip_opens_the_search_with_the_tag_filled_in(tools):
-    """Given the tag "jazz", when Marge follows its chip, then the memory's
-    search opens with "jazz" in its field and finds the card."""
-    browser = Browser(tools, listener=PUBLIC_PORT, host="192.168.1.20:42000", person="marge")
-    chips = dict(browser.opens(f"/card/{SAXOPHONE}").links("chip"))
-
-    search = browser.opens(chips["#jazz"])
-
-    assert search.status == 200, search
-    assert search.attribute("input", "value") == "jazz"
-    assert f"/card/{SAXOPHONE}" in {href for _, href in search.links("results")}
+    assert chips["#Medical"] == "/memory/tag/medical"
 
 
 def test_a_documents_sender_opens_the_senders_page(tools):
