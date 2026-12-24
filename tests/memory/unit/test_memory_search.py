@@ -920,21 +920,16 @@ def _search_cli():
     return load(memory, memory / "cli" / "search.py")
 
 
-class TestSearchReadsTheBrain:
-    """A configured search reads the brain, the compiled view of the vault.
+class TestSearchReadsTheVault:
+    """A configured search reads the vault, where every card is.
 
-    Generated pages exist only there: the diary is compiled from the
-    diary room, and nothing in the source vault holds its text. Search
-    read the source vault, so a question answered on a diary page came
-    back with an UNO manual and school emails, and the agent fell back
-    to grep. The brain is also the tree the agent reads as `vault/`, so
-    a printed path is one it can open.
+    The brain holds the pages of the wiki. A hit there is a text that no
+    card says, or a second copy of one.
     """
 
     def _data_dir(self, tmp_path):
-        source = tmp_path / "memory" / "vault"
-        brain = tmp_path / "memory" / "brain"
-        _write(source / "family/notes/garten.md", """
+        vault = tmp_path / "memory" / "vault"
+        _write(vault / "family/notes/garten.md", """
             ---
             title: Garten
             date: 2026-09-17
@@ -942,66 +937,54 @@ class TestSearchReadsTheBrain:
 
             Bart war heute im Garten.
         """)
-        _write(brain / "family/notes/garten.md", """
+        _write(vault / "family/diary/2026/06/seepferdchen.md", """
             ---
-            title: Garten
-            date: 2026-09-17
-            ---
-
-            Bart war heute im Garten.
-        """)
-        _write(brain / "family/diary/2026/06.md", """
-            ---
-            title: Juni
-            generated: true
+            title: Seepferdchen
+            type: diary
+            date: 2026-06-12
             ---
 
             Bart hat heute sein Seepferdchen geschafft.
         """)
+        _write(tmp_path / "memory/brain/family/diary/2026/06.md", """
+            ---
+            title: Juni
+            view: diary-month
+            ---
+
+            Bart hat heute sein Seepferdchen im Hallenbad geschafft.
+        """)
         return tmp_path
 
-    def test_a_page_that_exists_only_in_the_brain_is_found(self, tmp_path, capsys):
-        data_dir = self._data_dir(tmp_path)
+    def _paths(self, data_dir, capsys, *args) -> list[str]:
+        _search_cli().run([*args, "--paths"], None, {"data_dir": str(data_dir)})
+        return capsys.readouterr().out.split()
 
-        _search_cli().run(["Seepferdchen", "--paths", "--no-refresh"], None,
-                          {"data_dir": str(data_dir)})
+    def test_a_diary_entry_is_found_as_its_card(self, tmp_path, capsys):
+        found = self._paths(self._data_dir(tmp_path), capsys, "Seepferdchen")
 
-        assert capsys.readouterr().out.split() == ["family/diary/2026/06.md"]
+        assert found == ["family/diary/2026/06/seepferdchen.md"]
 
-    def test_a_page_in_both_trees_is_listed_once(self, tmp_path, capsys):
-        data_dir = self._data_dir(tmp_path)
-
-        _search_cli().run(["Garten", "--paths", "--no-refresh"], None,
-                          {"data_dir": str(data_dir)})
-
-        assert capsys.readouterr().out.split() == ["family/notes/garten.md"]
-
-    def test_an_explicit_vault_still_wins(self, tmp_path, capsys):
-        data_dir = self._data_dir(tmp_path)
-        source = data_dir / "memory" / "vault"
-
+    def test_a_text_only_the_wiki_has_is_not_found(self, tmp_path):
         with pytest.raises(SystemExit) as exit_:
-            _search_cli().run(["Seepferdchen", "--paths", "--vault", str(source)], None,
-                              {"data_dir": str(data_dir)})
+            _search_cli().run(["Hallenbad", "--paths"], None,
+                              {"data_dir": str(self._data_dir(tmp_path))})
 
-        assert exit_.value.code == 1, "the source vault has no diary page"
+        assert exit_.value.code == 1
 
-    def test_before_the_first_curator_run_the_source_vault_is_searched(
-            self, tmp_path, capsys):
-        """A fresh install has no brain yet. Search still answers."""
-        _write(tmp_path / "memory/vault/family/notes/garten.md", """
+    def test_an_explicit_vault_wins(self, tmp_path, capsys):
+        _write(tmp_path / "other/family/notes/hallenbad.md", """
             ---
-            title: Garten
-            date: 2026-09-17
+            title: Hallenbad
             ---
 
-            Bart war heute im Garten.
+            Offen bis acht.
         """)
 
-        _search_cli().run(["Garten", "--paths", "--no-refresh"], None,
-                          {"data_dir": str(tmp_path)})
+        found = self._paths(self._data_dir(tmp_path), capsys, "Hallenbad",
+                            "--vault", str(tmp_path / "other"))
 
-        assert capsys.readouterr().out.split() == ["family/notes/garten.md"]
+        assert found == ["family/notes/hallenbad.md"]
 
 
 # ─── Hand-edited frontmatter ─────────────────────────────────────────────

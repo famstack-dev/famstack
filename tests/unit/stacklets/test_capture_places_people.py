@@ -196,19 +196,6 @@ def test_an_email_keeps_the_names_as_the_model_gave_them(archivist, memory, hous
 
 # ── Spellings and households ─────────────────────────────────────────────
 
-def test_a_spelling_only_on_a_wiki_person_page_is_that_person(archivist, memory, household, monkeypatch):
-    """Given the wiki's page of Homer lists "Homie", a spelling his person
-    file does not have, when the model names "Homie", then the card is
-    about Homer, as a diary entry naming "Homie" is."""
-    page = memory.brain / "homer" / "about.md"
-    page.parent.mkdir(parents=True, exist_ok=True)
-    page.write_text("---\nkind: person\ncanonical: Homer\nsynonyms:\n  - Homie\n---\n\n# Homer\n")
-    monkeypatch.setenv("BRAIN_REPO_DIR", str(memory.brain))
-    household.says(persons=["Homie"])
-
-    assert files(archivist, memory)["persons"] == ["homer"]
-
-
 @pytest.fixture
 def unpeopled(tmp_path, household, monkeypatch):
     """A household that declared no person yet, whose accounts are Homer,

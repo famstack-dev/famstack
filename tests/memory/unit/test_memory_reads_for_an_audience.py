@@ -2,12 +2,15 @@
 
 The agent runs each memory read for the people in its room (`--audience`,
 added by the host API). A person's own folder (`marge/...`) is written for
-that person alone (`stack.cards.audience.readable`). So in a room with
-anyone else in it, these commands show nothing from it: no change to it in
-`history` (a commit's subject names the card), no list in it, and no topic
-page in it, also not by name in a refusal; no list verb names its items,
-and `write` refuses a page in it without reading it back. Without `--audience` the
-commands read everything, as the admin does on the Mac.
+that person alone (`stack.cards.audience.readable`). In a room with
+anyone else in it, these commands show nothing from it:
+
+- `history` shows no change to it, because a commit's subject names the card.
+- `list` shows no list in it, and no list verb names its items.
+- `topic` shows no topic in it, also not by name in a refusal.
+- `write` refuses a page in it without reading it back.
+
+Without `--audience` the commands read everything, as the admin does on the Mac.
 
 Each command runs as `./stack memory <cmd>` loads it, against memory's test
 instance (`running_memory`) holding Marge's own list and a shared one.
@@ -34,22 +37,19 @@ def _list(title: str, item: str) -> str:
     return f"---\ntype: list\ncard_id: list-{title.lower()}\ntitle: {title}\n---\n\n- [ ] {item}\n"
 
 
-SEED = {"marge/lists/geschenke.md": _list("Geschenke", "Bowling ball for Homer"),
-        "family/lists/einkauf.md": _list("Einkauf", "Milk")}
+def _topic(title: str, text: str) -> str:
+    return f"---\ntype: topic\ntitle: {title}\n---\n\n{text}\n"
 
-# A topic page in Marge's own folder and one in the shared folder, as the
-# curator writes the brain projection.
-TOPIC_PAGES = {"marge/surprise-party/about.md": "# Surprise party\n\nAt Moe's on Friday.\n",
-               "family/camping/about.md": "# Camping\n\nThe tent is in the garage.\n"}
+
+SEED = {"marge/lists/geschenke.md": _list("Geschenke", "Bowling ball for Homer"),
+        "family/lists/einkauf.md": _list("Einkauf", "Milk"),
+        "marge/surprise-party/topic.md": _topic("Surprise party", "At Moe's on Friday."),
+        "family/camping/topic.md": _topic("Camping", "The tent is in the garage.")}
 
 
 @pytest.fixture
 def store(tmp_path):
     with running_memory(tmp_path, SEED) as memory:
-        brain = Path(memory.config["data_dir"]) / "memory" / "brain"
-        for rel, text in TOPIC_PAGES.items():
-            (brain / rel).parent.mkdir(parents=True, exist_ok=True)
-            (brain / rel).write_text(text, encoding="utf-8")
         memory.edited_in_forgejo({"marge/lists/geschenke.md": _list("Geschenke", "Bowling pins")},
                                  by="marge", subject="Geschenke: pins for the bowling night")
         yield memory
@@ -190,8 +190,9 @@ def test_in_barts_chat_marges_topic_is_not_read(run):
 
 @pytest.mark.parametrize("through", ["../marge/surprise-party", "family/../marge/surprise-party"])
 def test_in_barts_chat_a_path_out_of_the_shared_folder_reads_no_topic_of_marges(run, through):
-    """Given a topic named as a path that leaves another folder, then nothing
-    of Marge's page is shown, and it answers as a topic that does not exist."""
+    """Given a topic named as a path that leaves another folder, then it answers as an unknown topic.
+
+    Nothing of Marge's topic is shown."""
     shown = run("topic", through, *IN_BARTS_CHAT)
     missing = run("topic", through.replace("marge", "nobody"), *IN_BARTS_CHAT)
 

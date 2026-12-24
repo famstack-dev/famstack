@@ -291,7 +291,7 @@ def card_link(link_prefix: str):
 
 
 def font_url(base: str, name: str) -> str | None:
-    """The cards API's URL of one of the wiki's fonts, or None for anything else."""
+    """The cards API's URL of one of the memory's fonts, or None for anything else."""
     return f"{base}/fonts/{name}" if _FONT.match(name) else None
 
 

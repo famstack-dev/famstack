@@ -119,6 +119,18 @@ def test_the_sender_opens_its_page_in_the_memory(tools):
         ("Duff Insurance", "/memory/sender/correspondent-duff-insurance")]
 
 
+def test_a_card_the_wiki_wrote_a_page_from_has_no_link_to_the_wiki(tools, memory):
+    """Given a wiki page about Bart, the admin on the Mac sees Bart's card and no link to that page."""
+    wiki_page = memory.vault.parent / "brain" / "bart" / "about.md"
+    wiki_page.parent.mkdir(parents=True, exist_ok=True)
+    wiki_page.write_text("---\nview: person\ntitle: Bart\nabout: person-bart\n---\n\n# Bart\n", encoding="utf-8")
+
+    page = this_mac(tools).opens("/card/person-bart")
+
+    assert page.texts("title") == ["Bart Simpson"]
+    assert "Read it in the wiki" not in page.body and "/go/person/bart" not in page.body
+
+
 def test_history_is_closed_and_carries_no_versions(tools):
     """History loads only when it is opened: the page itself names where
     to ask, and holds nothing but the loading line."""

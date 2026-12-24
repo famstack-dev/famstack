@@ -32,7 +32,7 @@ class MemoryPersonTool(Tool):
     @property
     def description(self) -> str:
         return (
-            "Read a household member's exact profile from the vault. Use this first "
+            "Read a household member's card and the cards about them. Use this first "
             "for questions about the sender, identity, profile, or 'what do you know about me'."
         )
 

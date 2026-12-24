@@ -137,15 +137,12 @@ WIKI_CALLS_LOG = "/data/memory/curator/wiki-calls.jsonl"
 # stack.toml [core] shared_bucket.
 SHARED_BUCKET = "{shared_bucket}"
 
-# Persistent links — the resolver in the tools server turns stable
-# `<home>/go/docs/<id>`, `<home>/go/topic/<name>`, and `<home>/go/person/<name>`
-# links into redirects to wherever the resource lives now, so links posted into
-# Matrix never rot. Entities are explicit nouns, so no roster is needed — it
-# just needs the *public* (browser-reachable) wiki base; the public Paperless
-# URL is already PAPERLESS_PUBLIC_URL above. LINK_PREFIX is the one knob —
-# change it to move the whole link namespace.
-MEMORY_PUBLIC_URL = "{memory_url}"
-LINK_PREFIX       = "go"
+# Persistent links: the resolver in the tools server turns stable
+# `<home>/go/docs/<id>`, `<home>/go/topic/<name>` and `<home>/go/person/<name>`
+# links into redirects to wherever the page lives now. Links in old chat
+# messages therefore keep working. The public Paperless address is
+# PAPERLESS_PUBLIC_URL above. LINK_PREFIX moves the whole link namespace.
+LINK_PREFIX = "go"
 # The emitter side of the same namespace: the base a bot prepends to build a
 # link it posts into chat (the archivist's "added to the todo list" reply
 # points at `{LINK_BASE_URL}/topic/<scope>/todo`). `{home_url}` is core's bare

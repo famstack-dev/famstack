@@ -81,7 +81,6 @@ def tools(memory, monkeypatch):
 
     monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
     monkeypatch.setenv("TIMEZONE", "UTC")
-    monkeypatch.setattr(server, "BRAIN_DIR", memory.vault)
     monkeypatch.setattr(server, "VAULT_DIR", memory.vault)
     return server.app
 

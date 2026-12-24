@@ -2,10 +2,10 @@
 
 Whisper decodes a voice note against the family's names, and the diary
 cards list the people a note is about from the same list. A name missing
-here is misheard ("Maggie" as "Eggie") and left off the card. So the list
-starts from the person files (`family/people/`), or from everyone in
-users.toml (FAMILY_NAMES) until they exist, and the wiki's person pages
-add the spellings documents used.
+here is misheard ("Maggie" as "Eggie") and left off the card. The list
+therefore comes from the person files (`family/people/`). Until they
+exist, it is everyone in users.toml (FAMILY_NAMES). A page of the wiki
+adds nobody.
 """
 
 from __future__ import annotations
@@ -18,26 +18,13 @@ from stacklets.memory.bot.diary.extraction import extraction_from
 from stack.people.names import card_people, merge_names
 
 
-def _page(name: str, synonyms=()) -> dict:
-    return {"type": "person", "canonical": name, "synonyms": list(synonyms)}
-
-
 class TestTheHouseholdTheDiaryKnows:
 
-    def test_everyone_in_users_toml_before_any_filing_names_them(self):
-        assert merge_names("Homer,Marge,Bart,Lisa", []) == ["Homer", "Marge", "Bart", "Lisa"]
+    def test_everyone_in_users_toml_once(self):
+        assert merge_names("Homer,Marge, Bart,homer") == ["Homer", "Marge", "Bart"]
 
-    def test_person_pages_add_nicknames_without_repeating_a_name(self):
-        assert merge_names("Homer,Marge", [_page("Marge", ["Margie"])]) == ["Homer", "Marge", "Margie"]
-
-    def test_a_person_page_for_someone_without_an_account_counts(self):
-        assert merge_names("Homer", [_page("Maggie")]) == ["Homer", "Maggie"]
-
-    def test_pages_that_are_not_people_add_nothing(self):
-        assert merge_names("Homer", [{"type": "topic", "canonical": "Camping"}]) == ["Homer"]
-
-    def test_no_names_and_no_pages_is_an_empty_household(self):
-        assert merge_names("", []) == []
+    def test_no_names_is_an_empty_household(self):
+        assert merge_names("") == []
 
 
 class TestThePeopleACardCanBeAbout:
@@ -95,9 +82,9 @@ class TestThePersonFilesDecideWhoTheDiaryKnows:
         monkeypatch.setenv("FAMILY_NAMES", "Homer Simpson,Marge Simpson")
         return _diary_household()
 
-    def test_before_the_files_the_accounts_and_pages_as_before(self, tmp_path, monkeypatch):
+    def test_before_the_files_the_accounts_alone(self, tmp_path, monkeypatch):
         cli = self._instance(tmp_path, monkeypatch, None)
-        assert cli.known_names() == ["Homer Simpson", "Marge Simpson", "Margaret"]
+        assert cli.known_names() == ["Homer Simpson", "Marge Simpson"]
 
     def test_with_files_every_person_and_every_name_they_go_by(self, tmp_path, monkeypatch):
         cli = self._instance(tmp_path, monkeypatch, {"homer": HOMER, "maggie": MAGGIE})
@@ -125,38 +112,3 @@ class TestThePersonFilesDecideWhoTheDiaryKnows:
         read = extraction_from({"persons": ["Margaret", "Homer"]}, topics=topics,
                                           people=people, declared=declared, model="")
         assert read.persons == ["maggie", "homer"] and read.unknown == []
-
-
-class TestTheWikiPagesTheDiaryReads:
-    """Before person files exist, the wiki's person pages add the names.
-
-    The diary reads their headers with the parser every other reader
-    uses. A page whose header does not parse adds nothing, rather than
-    a name guessed from half of it, and the file is named on stderr.
-    """
-
-    @staticmethod
-    def _instance(tmp_path, monkeypatch, pages: dict[str, str]):
-        vault, brain = tmp_path / "vault", tmp_path / "brain"
-        (vault / "family").mkdir(parents=True)
-        for slug, text in pages.items():
-            (brain / slug).mkdir(parents=True)
-            (brain / slug / "about.md").write_text(text)
-        monkeypatch.setenv("MEMORY_VAULT_DIR", str(vault))
-        monkeypatch.setenv("BRAIN_REPO_DIR", str(brain))
-        monkeypatch.setenv("SHARED_BUCKET", "family")
-        monkeypatch.setenv("FAMILY_NAMES", "Homer Simpson")
-        return _diary_household()
-
-    def test_a_one_line_list_of_synonyms_adds_each_name(self, tmp_path, monkeypatch):
-        cli = self._instance(tmp_path, monkeypatch, {"moe": (
-            "---\ntype: person\ngenerated: true\ntitle: Moe Szyslak\n"
-            "canonical: Moe Szyslak\nsynonyms: [Moe, Mo]\n---\n")})
-        assert cli.known_names() == ["Homer Simpson", "Moe Szyslak", "Moe", "Mo"]
-
-    def test_a_page_whose_header_does_not_parse_is_skipped_and_named(
-            self, tmp_path, monkeypatch, capsys):
-        cli = self._instance(tmp_path, monkeypatch, {"barney": (
-            "---\ntype: person\ngenerated: true\ncanonical: Barney #2\n---\n")})
-        assert cli.known_names() == ["Homer Simpson"]
-        assert "barney/about.md: frontmatter does not parse" in capsys.readouterr().err

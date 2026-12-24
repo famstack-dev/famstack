@@ -55,7 +55,7 @@ Bart rode to the end of Evergreen Terrace without stabilisers.
 """
 
 LINKS = dict(
-    docs_base="http://docs.example", wiki_base="http://wiki.example",
+    docs_base="http://docs.example",
     shared_bucket="family",
 )
 
@@ -201,9 +201,7 @@ class TestResolvingACardLink:
         assert build_redirect("docs", ["247"], **LINKS) == (
             "http://docs.example/documents/247/details"
         )
-        assert build_redirect("topic", ["camping"], **LINKS) == (
-            "http://wiki.example/family/camping/about"
-        )
+        assert build_redirect("topic", ["camping"], **LINKS) == "/memory"
         # A person's part is read on the memory pages, which have no to-do
         # page of a person's own: the leaf lands on the person's page.
         assert build_redirect("person", ["homer", "todo"], **LINKS) == "/memory/person/homer"

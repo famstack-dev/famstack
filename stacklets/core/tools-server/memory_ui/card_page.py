@@ -14,7 +14,6 @@ in the wiki's look, from the top:
     │ ▶ 1:12  "Grandma is here! ..."                   │  a diary entry's sections
     │ › FULL TEXT                                      │  a note from a file
     │ PEOPLE  (Homer)     TAGS  (#medical) (#car-ins.) │  chips
-    │ Read it in the wiki ↗                            │  when compiled
     │ › HISTORY                                        │  closed, lazy
     │ › DETAILS                                        │  closed
     └──────────────────────────────────────────────────┘
@@ -145,7 +144,7 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
         _correction(card, sections, language),
         _full_text(card, found, w),
         controls.rows(card, names=names, tones=tones, w=w, editing=editing),
-        _diary_line(card, w) if card.get("type") == "diary" else _wiki(card, w),
+        _diary_line(card, w) if card.get("type") == "diary" else "",
         _history(card, w),
         _details(card, found, w, names=names, now=now, language=language),
         "</article>"])
@@ -276,7 +275,7 @@ def _full_text(card: Mapping, found: FileNote | None, w: dict) -> str:
             f'<p class="loading" role="status">{escape(w["loading_text"])}</p></details>')
 
 
-# ── The text, people, tags and the wiki ────────────────────────────────────
+# ── The text, people and tags ──────────────────────────────────────────────
 
 def _body(card: Mapping, body: str, names: Mapping[str, str], now: datetime,
           language: str, editor: str = "") -> str:
@@ -313,15 +312,6 @@ def _diary_line(card: Mapping, w: dict) -> str:
     name = f'{w["months"][month.month - 1]} {month.year}'
     return (f'<p class="diary-line"><a class="internal" href="{escape(diary_month(day[:7], str(card.get("id") or "")))}">'
             f'{escape(w["in_diary"].format(month=name))}</a></p>')
-
-
-def _wiki(card: Mapping, w: dict) -> str:
-    """"Read it in the wiki", when the wiki compiled a page from this card."""
-    go = next((str(v.get("go")) for v in card.get("views") or [] if v.get("go")), "")
-    if not go:
-        return ""
-    return (f'<p class="wiki"><a class="external" href="{escape(go)}" target="_blank" rel="noopener">'
-            f'{escape(w["wiki"])}<span class="ext" aria-hidden="true">↗</span></a></p>')
 
 
 # ── History and details, closed ────────────────────────────────────────────

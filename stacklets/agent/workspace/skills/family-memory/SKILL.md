@@ -22,7 +22,6 @@ LOOKUP:
 
 READS:
   person -> memory_person(<name>)
-  person|home page = summary up to a day old; a newer card wins when they disagree
   topic  -> exec `stack memory topic <topic>`
   list   -> exec `stack memory list show <list>` ; which lists exist -> `stack memory list show`
   a card -> exec `stack memory card <id|path>`; search prints its path

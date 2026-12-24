@@ -278,10 +278,9 @@ class TestOpeningACard:
 
         assert "by marge" in capsys.readouterr().out
 
-    def test_a_persons_card_is_their_file_and_names_the_page_compiled_about_them(self, memory,
-                                                                                 capsys):
-        """The page the wiki compiles on Lisa is what a question about her
-        reads first; it is reached from her card, as a view, not opened as one."""
+    def test_a_persons_card_is_their_file_and_the_wikis_page_on_them_is_none(self, memory, capsys):
+        """The wiki's page on Lisa is no card: hers does not name it, and it
+        does not open as one."""
         memory.compile("lisa/about.md", "---\nview: person\ntitle: Lisa Simpson\nabout: person-lisa\nderived_from:\n  - person-lisa\n"
                        "---\nLisa, 8, plays the saxophone and wants to be president.\n")
 
@@ -289,7 +288,7 @@ class TestOpeningACard:
         card = capsys.readouterr().out
 
         assert card.splitlines()[1] == "file: family/people/lisa.md"
-        assert "view: lisa/about.md (person, compiled by the wiki)" in card
+        assert "lisa/about.md" not in card and "president" not in card
         with pytest.raises(SystemExit):
             _run(card_cli, memory, "lisa/about.md")
 
@@ -381,8 +380,6 @@ class TestWhoIsListening:
                      _note("Marge000000001", "Barts Aquarell", RECENT,
                            body="Bart malt nass in nass. Siehe [Lisa](../../family/people/lisa.md)."),
                      by="marge", message="feat(notes): marge filed Barts Aquarell")
-        memory.compile("lisa/about.md", "---\nview: person\ntitle: Lisa Simpson\nabout: person-lisa\nderived_from:\n  - person-lisa\n"
-                       "---\nLisa, 8, the family's saxophonist.\n")
         return memory
 
     def test_in_a_room_with_others_a_persons_own_note_is_not_found(self, private, capsys):
@@ -418,16 +415,6 @@ class TestWhoIsListening:
         _run(find_cli, private, "camping", "--audience", "bart,homer")
 
         assert "topic/camping" in capsys.readouterr().out
-
-    def test_the_page_compiled_in_a_persons_bucket_is_left_out_for_others(self, private, capsys):
-        """Lisa's compiled page lives in her bucket; others read her card without it."""
-        _run(card_cli, private, "person/lisa", "--audience", "bart,homer")
-        others = capsys.readouterr().out
-        _run(card_cli, private, "person/lisa", "--audience", "lisa")
-        hers = capsys.readouterr().out
-
-        assert "Lisa plays the saxophone" in others and "lisa/about.md" not in others
-        assert "view: lisa/about.md" in hers
 
     def test_the_admin_without_an_audience_sees_everything(self, private, capsys):
         _run(find_cli, private, "aquarell")

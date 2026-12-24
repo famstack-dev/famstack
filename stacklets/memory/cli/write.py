@@ -389,11 +389,11 @@ def _file_note(repo_path: str, words: str, bucket: str, actor: str, config) -> d
     url = public(go_card({"card_id": card_id}), f"{home_url}/go" if home_url else "")
     link = f"\n  {url}" if url else ""
     told = f"filed a new note: {title}"
-    # The pipeline named the file, so the caller hears where it went rather
-    # than reading the path it asked for. The curator carries the
-    # archivist's commit on to the wiki and the brain `stack memory` reads, on its own.
+    # The caller hears where the note went, because the pipeline named the file
+    # and not the caller. `stack memory` reads the new card at once. The wiki
+    # shows it when the curator has mirrored it.
     print(f"Filed a new note: {title} (by {actor})\n  {path} ({card_id or 'no card id'})"
-          f"{link}\n  The wiki and `stack memory` reads catch up shortly.")
+          f"{link}\n  The wiki catches up shortly.")
     return {
         "ok": True, "committed": True, "path": path, "card_id": card_id, "by": actor,
         "summary": told, "mirrored": False, "destructive": False, "removed": [],

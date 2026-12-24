@@ -100,7 +100,7 @@ def _from_the_command(memory: Memory) -> dict:
 
 
 def _from_the_page(memory: Memory) -> dict:
-    status, _, body = CardsAPI(vault=memory.vault, brain=memory.brain).answer("/report", {})
+    status, _, body = CardsAPI(vault=memory.vault).answer("/report", {})
     assert status == 200
     return json.loads(body)
 

@@ -1,11 +1,11 @@
-"""stack memory prompt [--lang=de] — show the vocabulary the models are fed.
+"""stack memory prompt [--lang=de]: show the vocabulary the models are fed.
 
-Prints every vocabulary block a model receives from the vault, read
-fresh, each under a heading naming the prompts that use it: the topics
-and document types from `ontology.toml`, the family members from their
-person pages, and the known correspondents. Useful for reviewing what
-the archivist and the diary see (does the model get the synonyms?) and
-for previewing what shifts when the ontology or a person page changes.
+Prints every vocabulary block that a model receives from the vault, read fresh.
+Each has a heading that names the prompts that use it.
+The topics and the document types come from `ontology.toml`.
+The family members come from their person files, and the correspondents from their cards.
+Use it to review what the archivist and the diary see, for example whether the model gets the synonyms.
+Use it also to preview what a change to the ontology or to a person file does.
 
 The language is the household's (`[core] language`) unless `--lang`
 names another. Nothing is written.
@@ -21,7 +21,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..lib import (
-    brain_path_for,
     correspondents_prompt_section,
     get_ontology,
     load_correspondents_from_vault,
@@ -62,40 +61,28 @@ def run(args, stacklet, config):
     bucket = shared_bucket(config)
 
     ontology = get_ontology(vault).classifier_prompt_section(lang)
-    # Person pages are generated projections and live in the brain.
-    data_dir = (config or {}).get("data_dir")
-    brain = brain_path_for(Path(data_dir)) if data_dir else None
-    # The person files are what the classifier and the diary are given
-    # once they exist; the person pages are the fallback before. A file
-    # the readers skip is listed under the block, since this is where an
-    # admin looks when a name is not recognised.
+    # A file that the readers skip is listed under the block, because an
+    # admin looks here when a name is not recognised.
     problems: list[str] = []
     people = load_people(vault, bucket, report=problems.append)
     if people is not None:
         persons = people_prompt_section(people)
         persons_used_by = "document classifier, captures, diary cards and transcription"
     else:
-        persons = persons_prompt_section(
-            load_persons_from_vault(brain, bucket) if brain and brain.exists() else [])
-        persons_used_by = ("diary cards (the document classifier looks in the vault "
-                           "and finds none)")
+        persons = persons_prompt_section(load_persons_from_vault(vault, bucket) if vault else [])
+        persons_used_by = "document classifier"
     if problems:
         persons += "\n\nSkipped, fix these files:\n" + "\n".join(f"  - {p}" for p in problems)
-    # So are correspondent pages.
     correspondents = correspondents_prompt_section(
-        load_correspondents_from_vault(brain, bucket) if brain and brain.exists() else [])
+        load_correspondents_from_vault(vault, bucket) if vault else [])
 
     print("\n".join([
         _block("Topics and document types",
                "document classifier, search query rewrite, diary cards",
                ontology, "(the ontology is empty)"),
-        # The document classifier reads correspondents from the vault,
-        # where generated pages no longer are, so today it receives
-        # none. The label says so until it reads the brain.
         _block("Family members", persons_used_by,
-               persons, "(no person files and no person pages yet)"),
-        _block("Correspondents",
-               "nothing yet (the document classifier looks in the vault and finds none)",
-               correspondents, "(no correspondent pages yet)"),
+               persons, "(no person files yet)"),
+        _block("Correspondents", "document classifier",
+               correspondents, "(no correspondent cards yet)"),
     ]))
     return {"ok": True, "lang": lang, "length": len(ontology)}

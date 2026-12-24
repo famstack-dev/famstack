@@ -32,11 +32,11 @@ from werkzeug import Response
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 from stacklets.memory.bot import curator  # noqa: E402
+from stack.cards import card_version, compiled_versions, view_names  # noqa: E402
 from stack.cards.sources import sidecar_path  # noqa: E402
 from stacklets.memory.bot.diary.card import card_path, render, render_sidecar
 from stacklets.memory.bot.cli import wiki  # noqa: E402
 from stacklets.memory.cards_api import CardsAPI, serve  # noqa: E402
-from stacklets.memory.graph import load_graph  # noqa: E402
 from stacklets.memory.lib import CURATOR_PUSH_URL, ensure_push_webhook  # noqa: E402
 from stack.forgejo import ForgejoClient  # noqa: E402
 from stack.lists import new_list  # noqa: E402
@@ -77,6 +77,7 @@ SIDECARS: dict[str, str] = {}
 
 
 TENT_DAY = date(2026, 10, 4)
+TENT_ID = "diary-0a0a0a0a0a"
 TENT, TENT_TEXT = _diary("0a0a0a0a0a", TENT_DAY, "The tent tore at Itchy & Scratchy Land",
                          "Homer sat on the tent.", persons=["Homer"], tags=["camping"])
 SKATE, SKATE_TEXT = _diary("0b0b0b0b0b", date(2026, 9, 12), "Bart's new skateboard",
@@ -231,6 +232,15 @@ def _above_documents(view: str) -> str:
 def _resolved(page: str, link: str) -> str:
     """The vault file a relative `link` on `page` points at."""
     return posixpath.normpath(posixpath.join(posixpath.dirname(page), link))
+
+
+def _views_of(family: Family, card_id: str) -> dict[str, bool]:
+    """The views that name the card, each with whether it was compiled from
+    another version of the card than the vault holds."""
+    now = next(card_version(path.read_bytes()) for path in family.vault.rglob("*.md")
+               if f"card_id: {card_id}\n" in path.read_text(encoding="utf-8"))
+    return {path: compiled_versions(_fields(text)).get(card_id) != now
+            for path, text in family.views().items() if card_id in view_names(_fields(text))}
 
 
 def _edit_tent(family: Family, body: str) -> tuple[str, str]:
@@ -655,9 +665,7 @@ class TestAPushedCard:
             assert "Homer patched the tent." in views[october]
             assert "The month of the tent." in views[october]
             assert "Homer and the tent, retold." in views["family/camping/about.md"]
-            behind = [v.path for v in load_graph(family.vault, views=family.brain)
-                      .card("diary-0a0a0a0a0a").views if v.behind]
-            assert behind == []
+            assert not any(_views_of(family, TENT_ID).values())
 
             asked = len(model.calls)
             await recompile.settle(first[1], family.head, now=2.0)  # the quiet window opens
@@ -668,25 +676,21 @@ class TestAPushedCard:
         asyncio.run(scenario())
 
 
-# ── What a reader of the card sees ────────────────────────────────────────
+# ── What a view says of its cards ─────────────────────────────────────────
 
-class TestTheCardSaysWhenAViewIsBehind:
+class TestAViewSaysWhichVersionOfACardItHas:
 
-    def _views_of_tent(self, family):
-        return {v.path: v.behind for v in load_graph(family.vault, views=family.brain)
-                .card("diary-0a0a0a0a0a").views}
-
-    def test_a_card_comes_with_every_view_that_names_it(self, family):
-        assert set(self._views_of_tent(family)) == {
+    def test_every_view_with_the_card_names_it(self, family):
+        assert set(_views_of(family, TENT_ID)) == {
             "homer/about.md", "family/camping/about.md", "index.md",
             "family/diary/about.md", "family/diary/2026/about.md", "family/diary/2026/10.md"}
 
     def test_a_view_compiled_before_the_card_changed_is_behind_it_until_compiled_again(self, family):
         selection = asyncio.run(family.select(*_edit_tent(family, "Homer fell on the tent.")))
 
-        assert all(self._views_of_tent(family).values())
+        assert all(_views_of(family, TENT_ID).values())
         asyncio.run(family.compile(selection, fast=True))
-        assert not any(self._views_of_tent(family).values())
+        assert not any(_views_of(family, TENT_ID).values())
 
 
 # ── Learning of a push ────────────────────────────────────────────────────

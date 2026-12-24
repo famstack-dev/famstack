@@ -47,8 +47,7 @@ def _load_card_cli():
 
 card_cli = _load_card_cli()
 
-WIKI = "http://wiki.example"
-LINKS = dict(docs_base="http://docs.example", wiki_base=WIKI, shared_bucket="family")
+LINKS = dict(docs_base="http://docs.example", shared_bucket="family")
 
 CAPTURE_ID = "$Efjml6ySCYyWM6xsNwRCSSEund-u2CIywGpgC8u6tvY"
 NOTE_PATH = "family/camping/notes/2026/08/campsite-3a338e.md"
@@ -165,7 +164,7 @@ class TestACardOpensByItsId:
         had one: on its file's page, which goes on to its id."""
         assert _old_link(memory, "capture", CAPTURE_ID) == f"/card/{NOTE_PATH}"
         assert _old_link(memory, "docs", "247") == "http://docs.example/documents/247/details"
-        assert _old_link(memory, "topic", "camping") == f"{WIKI}/family/camping/about"
+        assert _old_link(memory, "topic", "camping") == "/memory"
 
     def test_a_card_that_moved_is_still_found(self, memory):
         moved = "family/camping/notes/2026/09/campsite-3a338e.md"

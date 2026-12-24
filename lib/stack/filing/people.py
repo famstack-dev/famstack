@@ -1,6 +1,6 @@
 """The people that a capture's card names: each name that the model gave, placed against the known people.
 
-    people = People.of(vault, pages=brain, account_names="Alex,Sam,Jo")
+    people = People.of(vault, account_names="Alex,Sam,Jo")
     placed = people.place(["Alex", "Mr. Gray"], said="Jo came along.", sender="Sam")
     placed.names        # ['Alex', 'Jo']: what the card is about
     placed.unplaced     # ['Mr. Gray']: nobody goes by it
@@ -28,7 +28,6 @@ A card names them without an id.
 The names come from the same files that the diary reads (`stack.people.names`):
 
 - the person files with their aliases,
-- the person pages of the wiki with the spellings that documents used (`<id>/about.md` in the copy of the wiki),
 - `FAMILY_NAMES`, before any person file exists.
 
 The model can leave a known person out of its list although its title, description or summary names them.
@@ -66,7 +65,7 @@ from pathlib import Path
 from typing import Optional
 
 from ..people import Person, load_people
-from ..people.names import card_people, declared_as_persons, load_persons_from_vault, merge_names, named_in
+from ..people.names import card_people, declared_as_persons, merge_names, named_in
 from ..vault import DEFAULT_SHARED_BUCKET
 
 __all__ = ["People", "Placed"]
@@ -98,26 +97,22 @@ class People:
     names: Mapping[str, str] = field(default_factory=dict)
 
     @classmethod
-    def of(cls, vault: Optional[Path], *, pages: Optional[Path] = None, account_names: str = "",
+    def of(cls, vault: Optional[Path], *, account_names: str = "",
            shared_bucket: str = DEFAULT_SHARED_BUCKET) -> "People":
         """The people of the memory in `vault`.
 
         With person files (`<vault>/<shared_bucket>/people/<id>.md`), each declared person is known by every name they go by.
-        The spellings of their wiki page in `pages` are added.
-        `pages` is the copy of the memory for the wiki (`BRAIN_REPO_DIR`), where `<id>/about.md` is generated.
-        Without person files, the people are the names in `account_names` (comma-separated, `FAMILY_NAMES`)
-        and the person pages of the wiki.
+        Without person files, the people are the names in `account_names` (comma-separated, `FAMILY_NAMES`).
         With no vault (`None`), the function reads no person file.
         The function leaves out a file that does not read, as every reader of these files does.
 
-            People.of(vault, pages=brain).place(["Mr. Doe"]).names            # ['Alex']
+            People.of(vault).place(["Mr. Doe"]).names            # ['Alex']
             People.of(None, account_names="Alex,Jo").place(["jo"]).names      # ['Jo']
         """
-        seen = load_persons_from_vault(pages, shared_bucket) if pages is not None else []
         declared = load_people(vault, shared_bucket) if vault is not None else None
         if declared is None:
-            return cls(card_people(seen, merge_names(account_names, [])))
-        return cls(card_people(declared_as_persons(declared, seen), _names_of(declared)))
+            return cls(card_people([], merge_names(account_names)))
+        return cls(card_people(declared_as_persons(declared), _names_of(declared)))
 
     def place(self, given: Iterable[str] | str | None, *, said: str = "",
               sender: str = "", read: str = "") -> Placed:

@@ -10,6 +10,7 @@ made them.
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -27,9 +28,6 @@ def memory(tmp_path):
     m = Memory(tmp_path)
     m.write("family/people/lisa.md", "---\ntype: person\ntitle: Lisa Simpson\n---\n"
             "Lisa plays the saxophone.\n", by="marge", message="chore(people): marge described Lisa")
-    m.compile("lisa/about.md", "---\nview: person\ntitle: Lisa Simpson\nabout: person-lisa\n"
-              "derived_from:\n  - person-lisa\ncompiled_from:\n  - person-lisa@0000000000\n---\n"
-              "<!-- begin: generated -->\nLisa, 8, wants to be president.\n<!-- end: generated -->\n")
     m.write("family/camping/about.md", "---\ntype: topic\ntitle: Camping\nslug: camping\n---\n"
             "The family's camping trips.\n\n![[/media/2026/10/Abc123Def456XYZ.m4a]]\n", by="homer", message="feat(topics): homer added camping")
     m.write("family/camping/zelt.md",
@@ -59,7 +57,7 @@ def api(memory, tmp_path):
     (media / "2026" / "10" / "Marge000000001.png").write_bytes(PHOTO)
     (media / "2026" / "10" / "Abc123Def456XYZ.m4a").write_bytes(RECORDING)
     (tmp_path / "memory" / "secrets.toml").write_text("password = 'not for the page'\n")
-    server = serve(CardsAPI(vault=memory.vault, brain=memory.brain, fonts=fonts, media=media),
+    server = serve(CardsAPI(vault=memory.vault, fonts=fonts, media=media),
                    host="127.0.0.1", port=0)
     yield f"http://127.0.0.1:{server.server_address[1]}"
     server.shutdown()
@@ -130,7 +128,7 @@ class TestOpeningACard:
                          "channel": "chat", "kind": "text", "id": "$m1"}],
             "made": {"at": "2026-10-21T08:00:05+00:00", "code_commit": "9a5bdc9"}}),
             by="marge", message="capture: Milk")
-        status, _, body = CardsAPI(vault=m.vault, brain=m.brain).answer("/card/note-1a2b3c4d5e", {})
+        status, _, body = CardsAPI(vault=m.vault).answer("/card/note-1a2b3c4d5e", {})
         card = json.loads(body)
         assert status == 200
         assert card["sources"] == [{"role": "original", "person": "marge",
@@ -173,27 +171,16 @@ class TestOpeningACard:
     def test_an_unknown_card_is_not_found(self, api):
         assert _get(api, "/card/capture/nothere")[0] == 404
 
-    def test_a_person_comes_with_the_view_compiled_about_them(self, api, memory):
-        """The person is their file; the wiki's page on them is reached from
-        it, marked as a view, with the link that opens it in the wiki. The
-        view was compiled from another version of her card than the one on
-        file, so it says it is behind her card."""
-        memory.write("family/people/lisa.md", "---\ntype: person\ntitle: Lisa Simpson\n"
-                     "card_id: person-lisa\n---\nLisa plays the saxophone.\n",
-                     by="marge", message="chore(people): marge gave Lisa her id")
-        _, card = _get(api, "/card/person-lisa")
+    def test_a_card_is_told_without_any_page_of_the_wiki(self, api, memory):
+        """The brain holds the wiki's page on Lisa. Her card neither names it
+        nor finds its words, and the page does not open as a card."""
+        memory.compile("lisa/about.md", "---\nview: person\nabout: person-lisa\n---\n"
+                       "Lisa, 8, wants to be president.\n")
 
-        assert card["path"] == "family/people/lisa.md"
-        [view] = card["views"]
-        assert view["view"] == "person" and view["path"] == "lisa/about.md"
-        assert view["text"] == "Lisa, 8, wants to be president."
-        assert view["go"] == "/go/person/lisa"
-        assert view["behind"] is True
-
-    def test_a_view_is_no_card(self, api):
+        _, card = _get(api, "/card/person/lisa")
+        assert "views" not in card and "president" not in json.dumps(card)
         assert _get(api, "/card/lisa/about.md")[0] == 404
-        _, found = _get(api, "/find?q=president")
-        assert found["cards"] == []
+        assert _get(api, "/find?q=president")[1]["cards"] == []
 
 
 class TestANameFromBeforeCardIdsIsTheCardItsIdSpells:
@@ -394,3 +381,12 @@ class TestTheMediaACardEmbeds:
 def test_the_famstack_faces_are_served_and_nothing_else(api):
     assert _get(api, "/fonts/inter.woff2") == (200, b"wOF2 not really")
     assert _get(api, "/fonts/../../etc/passwd")[0] == 404
+
+
+def test_every_face_the_pages_ask_for_is_in_the_memorys_font_folder():
+    """The image copies `stacklets/memory/fonts`, and core's stylesheet names
+    each face by its file. A face missing there falls back in silence."""
+    css = (_REPO / "stacklets/core/tools-server/memory_ui/static/memory.css").read_text(encoding="utf-8")
+    asked = set(re.findall(r"([\w-]+\.woff2)", css))
+
+    assert asked and asked <= {f.name for f in (_REPO / "stacklets/memory/fonts").iterdir()}

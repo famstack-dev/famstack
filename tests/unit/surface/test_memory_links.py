@@ -16,9 +16,10 @@ number, and opens Paperless when no card has it. A list link names one list.
 Without the memory, a card link and a card's page say that the memory is not
 set up yet.
 
-A shared topic's link keeps landing in the wiki. A person's link and a person's
-own topic land on the memory pages, because the wiki shows only what the family
-shares. A device that may not read the topic gets a 404.
+A topic's link and a person's link land on the memory pages. An id that a topic
+had before a rename opens the topic. A shared topic without a card opens the
+memory's first page. A person's own topic is a 404 for a device that may not
+read it, by its id and by an id it had before.
 
 A card's page leads on into the memory's pages:
 
@@ -31,9 +32,7 @@ A card's page leads on into the memory's pages:
 Driven through the tools server's FastAPI app (the Browser DSL), as a phone on
 the home network opens a link. The memory is memory's test instance: a real
 curator over a bare repository holding the Simpsons' cards. The resolver reads
-the curator's clone as `/brain` and `/vault`, which an instance mounts for the
-wiki's copy and the memory's repository. Both are the same tree with the same
-history here. The host API that says which stacklets are set up is the
+the curator's clone, which an instance mounts as `/vault`. The host API that says which stacklets are set up is the
 dashboard's stand-in (`tests/dashboard_host.py`). It answers as
 `tests/unit/surface/setup_stand_in.py` wires it.
 """
@@ -117,8 +116,12 @@ CARDS = {
         f"---\ntype: note\ncard_id: {POT_ROAST}\ntitle: Pot roast on Sunday\n"
         "persons:\n  - Mom\n---\n\nMom makes the pot roast.\n"),
     # Marge's own topic: only her phone and the Mac read it.
+    # It was called `bowling-ball` before.
     "marge/geschenke/topic.md": ("---\ntype: topic\ncard_id: topic-geschenke\ntitle: Geschenke\n"
-                                 "---\n\n# Geschenke\n"),
+                                 "former_topic_ids:\n  - bowling-ball\n---\n\n# Geschenke\n"),
+    # The family's garden topic, called `beds` before.
+    "family/garden/topic.md": ("---\ntype: topic\ncard_id: topic-garden\ntitle: Garden\n"
+                               "former_topic_ids:\n  - beds\n---\n\n# Garden\n"),
     # A folder topic named like the ontology's topic `medical`, and a note
     # in it tagged `medical`: the ontology's tag, which names no folder.
     "family/medical/topic.md": "---\ntype: topic\ncard_id: topic-medical\ntitle: Doctors\n---\n\n# Doctors\n",
@@ -149,7 +152,6 @@ def tools(memory, monkeypatch):
 
     monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
     monkeypatch.setenv("TIMEZONE", "UTC")
-    monkeypatch.setattr(server, "BRAIN_DIR", memory.vault)
     monkeypatch.setattr(server, "VAULT_DIR", memory.vault)
     return server.app
 
@@ -165,7 +167,6 @@ def without_memory(docker_with_no_containers, tmp_path, monkeypatch):
 
     host = DashboardHost.in_state("chat", root=tmp_path / "instance")
     monkeypatch.setattr(client, "call", lambda request, timeout: host.answer(request)[0])
-    monkeypatch.setattr(server, "BRAIN_DIR", tmp_path / "brain")
     monkeypatch.setattr(server, "VAULT_DIR", tmp_path / "vault")
     return server.app
 
@@ -205,8 +206,7 @@ def test_a_card_link_opens_the_cards_page(tools):
 
 
 def test_a_person_lands_on_their_card_page(tools):
-    """A person's link lands on their card page, which links their page in
-    the wiki."""
+    """A person's link by their card's id lands on their card page."""
     assert lands(tools, f"/go/card/{HOMER}") == f"/card/{HOMER}"
 
 
@@ -384,20 +384,35 @@ def test_without_the_memory_a_document_link_opens_in_paperless(without_memory, m
     assert lands(without_memory, "/go/docs/72") == "http://192.168.1.20:42020/documents/72/details"
 
 
-# ── What stays ────────────────────────────────────────────────────────────
+# ── A shared topic opens in the memory ────────────────────────────────────
 
-def test_a_shared_folder_without_a_topic_card_opens_the_wiki(tools, monkeypatch):
-    """Resting state: a shared folder with no topic card has no memory page, so its link opens the wiki."""
-    monkeypatch.setenv("MEMORY_PUBLIC_URL", "http://192.168.1.20:42070")
-    assert lands(tools, "/go/topic/camping") == "http://192.168.1.20:42070/family/camping/about"
-    assert lands(tools, "/go/topic/family/camping") == "http://192.168.1.20:42070/family/camping/about"
+def test_a_shared_folder_without_a_topic_card_opens_the_memory(tools):
+    """A shared folder with no topic card has no page of its own."""
+    assert lands(tools, "/go/topic/camping") == "/memory"
+    assert lands(tools, "/go/topic/family/camping") == "/memory"
+    assert lands(tools, "/go/topic/camping/todo") == "/memory"
+
+
+def test_the_id_a_topic_had_before_a_rename_opens_the_topic(tools):
+    assert lands(tools, "/go/topic/garden") == "/memory/topic/topic-garden"
+    assert lands(tools, "/go/topic/beds") == "/memory/topic/topic-garden"
+
+
+@pytest.mark.parametrize("slug", ["geschenke", "bowling-ball"])
+def test_someone_elses_topic_answers_as_an_unknown_one(tools, slug):
+    """Given Marge's own topic, linked by its id or by the id it had before.
+
+    When Homer's phone taps the link, the answer is the one for no topic at all."""
+    hers = taps(tools, f"/go/topic/marge/{slug}", person="homer")
+    unknown = taps(tools, "/go/topic/marge/nothing-here", person="homer")
+
+    assert (hers.status, hers.text) == (404, unknown.text.replace("nothing-here", slug))
+    assert lands_as(tools, f"/go/topic/marge/{slug}", "marge") == "/memory/topic/topic-geschenke"
 
 
 # ── A person's own part opens in the memory ───────────────────────────────
 #
-# The wiki is one site for every paired device, so it shows only what the
-# family shares. A person's page and their own topics are on the memory
-# pages, which check who asks.
+# The memory pages check who asks.
 
 def test_a_person_link_lands_on_their_memory_page(tools):
     assert lands(tools, "/go/person/homer") == "/memory/person/homer"
@@ -405,8 +420,7 @@ def test_a_person_link_lands_on_their_memory_page(tools):
 
 
 def test_a_persons_own_topic_link_lands_on_its_memory_page(tools):
-    """Given Marge's own topic, when her phone taps its link, then the topic's
-    memory page opens; it is not sent to the wiki."""
+    """When Marge's phone taps the link of her own topic, the topic's memory page opens."""
     assert lands_as(tools, "/go/topic/marge/geschenke", "marge") == "/memory/topic/topic-geschenke"
 
 

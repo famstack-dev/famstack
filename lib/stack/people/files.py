@@ -184,8 +184,7 @@ def find_people(
 ) -> list[Person] | None:
     """The people from the first of `roots` that declares any.
 
-    A process often sees two copies of the vault: the working copy the
-    family's edits land in, and the brain the curator mirrors it to.
+    The compile of the wiki sees two copies: the vault, and the wiki's working copy.
     Callers list the fresher one first. Empty and None roots are skipped.
     """
     for root in roots:

@@ -73,9 +73,6 @@
     "lib/stack/links.py",
     "stacklets/memory/lib.py",
 ]
-"stacklets/memory/cli/topic.py" = [
-    "stacklets/memory/lib.py",
-]
 "stacklets/memory/cli/write.py" = [
     "lib/stack/cards",
     "lib/stack/links.py",

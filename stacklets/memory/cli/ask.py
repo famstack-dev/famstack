@@ -1,33 +1,28 @@
-"""stack memory ask <question> — a question answered from the family brain.
-
-The same shape as `stack web ask`: a plain question, a short answer,
-its sources. One model call: the search uses the question's own words
-(question words and fillers dropped), and the model answers from the
-top hits. No tool loop deciding what to read next.
-
-No model rewrites the question first. The `--nl` rewrite adds
-category words from the family's ontology, and rare words weigh most in
-the ranking, so a document that only shares those categories can beat
-the page that answers. The question's own words avoid that.
+"""stack memory ask <question>: a question answered from the family memory.
 
     stack memory ask "Wann hat Bart sein Seepferdchen geschafft?"
 
       Am 12. Juni 2026 [1].
 
       Sources
-      [1] April
-          family/diary/2026/04.md
-
-The sources print whether or not the model was reached, so the family
-can read the pages themselves. A timing line on stderr says where the
-time went, which is what this command is for: comparing a fixed
-route with the agent's loop.
+      [1] Seepferdchen
+          family/diary/2026/06/seepferdchen.md
 
     stack memory ask "..." --json         for an agent
     stack memory ask "..." --sources 3    fewer hits for the model
 
-Search reads the brain (see `stack memory search`). Both model calls
-run in the bot-runner, because the host CLI is stdlib-only.
+The command has the same shape as `stack web ask`: a question, a short answer and its sources.
+It searches the vault as `stack memory search` does, with the question's own words.
+Question words and fillers are dropped.
+The model then answers from the best hits, in one call.
+
+No model rewrites the question first.
+The `--nl` rewrite adds category words from the family's ontology, and rare words weigh most in the ranking.
+A document that only shares those categories could then rank above the card that answers.
+
+The sources are printed also when the model cannot be reached, because the family can read the cards.
+A line on stderr says how long the search and the answer took.
+The model call runs in the bot runner, because the host uses only the standard library.
 """
 
 from __future__ import annotations
@@ -40,7 +35,6 @@ import time
 
 from ..lib import search_memory
 from ._common import dispatch_capture
-from ._curator import pull_now
 from .search import resolve_vault
 
 HELP = "Ask a question and get an answer with sources"
@@ -78,7 +72,7 @@ def question_words(question: str) -> list[str]:
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="stack memory ask",
-        description="Answer a question from the family brain, with sources.",
+        description="Answer a question from the family memory, with sources.",
     )
     p.add_argument("question", help="the question, in words")
     p.add_argument("--json", action="store_true",
@@ -86,9 +80,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--sources", type=int, default=DEFAULT_SOURCES,
                    help=f"hits handed to the model (default {DEFAULT_SOURCES})")
     p.add_argument("--vault", default=None,
-                   help="search this directory instead of the brain")
+                   help="search this directory instead of the family's vault")
     p.add_argument("--no-refresh", action="store_true",
-                   help="skip the upstream check when reading the memory vault")
+                   help="changes nothing: the vault is always read as it is")
     return p
 
 
@@ -101,15 +95,12 @@ def _render_sources(results: list[dict]) -> str:
 def run(args, stacklet, config) -> dict | None:
     ns = _parser().parse_args(args)
 
-    resolved = resolve_vault(ns.vault, config)
-    if isinstance(resolved, dict):
-        return resolved
-    vault, searching_brain = resolved
+    vault = resolve_vault(ns.vault, config)
+    if isinstance(vault, dict):
+        return vault
     if not vault.exists():
         print(f"error: vault not found at {vault}", file=sys.stderr)
         sys.exit(3)
-    if not (ns.no_refresh or searching_brain or ns.vault) and (behind := pull_now(config)):
-        print(behind, file=sys.stderr)
 
     started = time.monotonic()
     keywords = question_words(ns.question)

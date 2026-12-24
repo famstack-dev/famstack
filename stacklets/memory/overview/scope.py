@@ -1,15 +1,15 @@
 """Which cards a page of the memory is about: a person's, a topic's, a sender's, a tag's.
 
     person = person_of(graph, "bart")          # Person("bart", "person-bart", "Bart Simpson")
-    mine = [c for c in entries(graph) if is_about(c, person)]
+    drawings = with_tag(graph, entries(graph), "drawing")
     camping = topic_of(graph, "topic-camping") # the topic card, or None
     cards = in_topic(entries(graph), camping)
 
 Every function here reads a graph that already holds only what the audience
 may read (`graph.load_graph(audience=...)`). They decide relevance, never
-privacy. A card is about a person when it names them or sits in their own
-folder. Who filed a card does not count, because the papers a parent
-files for the children are the children's.
+privacy. Whether a card is about a person is the graph's rule
+(`graph.is_about`). Who filed a card does not count, because the papers a
+parent files for the children are the children's.
 
 A page's lines are its *entries*: the cards the family filed or keeps. They
 are notes, documents, bookmarks, emails, diary entries and lists. Person,
@@ -27,7 +27,7 @@ from stack.tags import tag_for, tag_label
 
 from ..graph import Card, Graph, person_slug, tags_of
 
-__all__ = ["KINDS", "Person", "bucket_of", "document_kind", "entries", "in_topic", "is_about", "own_date", "own_folder",
+__all__ = ["KINDS", "Person", "bucket_of", "document_kind", "entries", "in_topic", "own_date", "own_folder",
            "person_of", "sender_name", "sender_of", "sent_by", "tag_of", "topic_of", "with_tag"]
 
 # Cards a page links to rather than lists as a line.
@@ -85,18 +85,6 @@ def person_of(graph: Graph, ref: str) -> Person | None:
         return None
     card = graph.cards[card_id]
     return Person(person_slug(card), card.id, card.title)
-
-
-def is_about(card: Card, person: Person) -> bool:
-    """Whether `card` names `person` or sits in their own folder.
-
-    It names them in `persons` (`[lisa, marge]`) or links their person card.
-    `family/notes/school-play.md` with `persons: [lisa, marge]` is about
-    Marge; `marge/garden/notes/roses.md` is hers though it names no one.
-    """
-    return ((bool(person.card) and person.card in card.links_out)
-            or person.id in (p.lower() for p in card.persons)
-            or bucket_of(card) == person.id)
 
 
 def topic_of(graph: Graph, ref: str) -> Card | None:

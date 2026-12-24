@@ -228,13 +228,14 @@ def _frontmatter_error(page: str) -> str | None:
 
 # ── Views ────────────────────────────────────────────────────────────────
 #
-# Every page this module writes is a view (ADR-016 §3, ADR-017 §7): it
-# says what kind of view it is, what it is about, and which cards it was
-# compiled from, each at the version it was read at. The curator reads
-# `derived_from` to know which views to compile again when a card is
-# pushed; the card graph reads `compiled_from` to say when a view is
-# behind one of its cards. A view never carries a `type` or a `card_id`,
-# so no reader takes it for a card.
+# Every page this module writes is a view (ADR-016 §3, ADR-017 §7).
+# It says what kind of view it is and what it is about.
+# It also names the cards it was compiled from, each at the version it was read at.
+# The curator reads `derived_from` to know which views to compile again when a card is pushed.
+# `compiled_from` says which version of a card a view shows.
+# It tells when a view is behind one of its cards.
+#
+# A view never carries a `type` or a `card_id`, because a reader would take it for a card.
 
 @dataclass
 class ViewFields:

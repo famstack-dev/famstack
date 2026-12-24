@@ -43,10 +43,10 @@ from datetime import date
 from math import ceil
 
 from ..aibox import BoxStore
-from ..graph import Card, Graph
+from ..graph import Card, Graph, is_about
 from .items import item, listed
 from .diary_view import diary_view
-from .scope import (KINDS, Person, document_kind, entries, in_topic, is_about, own_folder, person_of,
+from .scope import (KINDS, Person, document_kind, entries, in_topic, own_folder, person_of,
                     sender_of, sent_by, tag_of, topic_of, with_tag)
 from .sections import (ListCard, changed, documents, lists_of, open_lists, people, senders, topics,
                        up_next)
@@ -112,7 +112,7 @@ def _me(graph: Graph, about: str, audience: frozenset[str] | None, today: date) 
     [slug] = audience
     person = person_of(graph, slug) or Person(slug)
     everything = entries(graph)
-    theirs = [c for c in everything if is_about(c, person)]
+    theirs = [c for c in everything if is_about(c, person.id, person.card)]
     return {"person": person.as_json(),
             **_personal(graph, person, theirs, everything, today),
             "topics": topics(graph, everything, person),
@@ -127,7 +127,7 @@ def _person(graph: Graph, about: str, audience: frozenset[str] | None, today: da
     if person is None:
         raise NoSuchPage(f"no person {about!r}")
     everything = entries(graph)
-    theirs = [c for c in everything if is_about(c, person)]
+    theirs = [c for c in everything if is_about(c, person.id, person.card)]
     return {"person": person.as_json(), **_personal(graph, person, theirs, everything, today),
             "topics": topics(graph, everything, person),
             "cards": _part(theirs, part)}
@@ -264,7 +264,7 @@ def _about_person(graph: Graph, ref: str, audience: frozenset[str] | None,
     person = person_of(graph, ref) or (Person(ref) if audience == frozenset({ref}) else None)
     if person is None:
         raise NoSuchPage(f"no person {ref!r}")
-    return _counted(person, [c for c in everything if is_about(c, person)], everything)
+    return _counted(person, [c for c in everything if is_about(c, person.id, person.card)], everything)
 
 
 def _senders(graph: Graph, about: str, audience: frozenset[str] | None, today: date) -> dict:

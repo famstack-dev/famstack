@@ -117,13 +117,11 @@ class VaultContext:
         )
 
     def known_people(self) -> People:
-        """The household's people a capture's names are placed against
-        (`stack.filing.people`): the person files, the wiki's person pages
-        (`BRAIN_REPO_DIR`) and, before any person file exists, `FAMILY_NAMES`.
-        Read fresh on every call, like the rest of this context."""
-        pages = os.environ.get("BRAIN_REPO_DIR", "")
-        return People.of(self._vault_path(), pages=Path(pages) if pages else None,
-                         account_names=os.environ.get("FAMILY_NAMES", ""),
+        """The household's people a capture's names are placed against (`stack.filing.people`).
+
+        They come from the person files and, before any file exists, from `FAMILY_NAMES`.
+        The files are read on every call, like the rest of this context."""
+        return People.of(self._vault_path(), account_names=os.environ.get("FAMILY_NAMES", ""),
                          shared_bucket=self.shared_bucket)
 
     def persons_section(self) -> str:
@@ -147,9 +145,9 @@ class VaultContext:
     def card_path(self, kind: str, card_id: str) -> str | None:
         """Vault path of the card of `kind` with `card_id` now, or None.
 
-        A card id never changes; the path does, when a card moves. The
-        lookup is `stack.cards.lookup.find_card`, the one core's tools server
-        runs over the wiki's copy for the `/go/` links.
+        A card id never changes. The path does, when a card moves. The
+        lookup is `stack.cards.lookup.find_card`, which core's tools server
+        also runs for the `/go/` links.
         """
         root = self._vault_path()
         return find_card(kind, card_id, root=root) if root is not None else None
