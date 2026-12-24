@@ -39,6 +39,7 @@ in `status/<stacklet>.toml`. A stacklet ships its data in
 | Field | Meaning |
 |---|---|
 | `read = true` | only reads: nothing is told, it may run alongside others |
+| `repairs` | on a read: the change whose failure it repairs when it works (`familiar.toolbox.changes`) |
 | `takes` | what follows: `rest`, `list`, `list items`, `items`. Absent: options only |
 | `list_left_out_with` | the option that means the line names no list |
 | `actor` | the option the runtime adds with the person who asked (`--as`, `--by`) |
@@ -211,6 +212,11 @@ class Command:
         if "--help" in self.words or "-h" in self.words or not self.words:
             return True
         return bool(self.reading and self.reading.entry.get("read"))
+
+    @property
+    def repairs(self) -> str:
+        """The key of the change whose failure this read repairs ("ai say"), or ""."""
+        return str(self._entry("repairs") or "")
 
     @property
     def list(self) -> str:

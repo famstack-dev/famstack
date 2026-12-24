@@ -96,6 +96,42 @@ class TestASpokenMessageIsAnsweredInText:
         assert stack_api.lines == [["ai", "say", "--no-wait", "--language", "en", "Dinner is ready."]]
         assert speech_server.requests == []
 
+    async def test_a_refused_say_is_not_told_once_aloud_works(
+            self, bot, homeserver, model_server):
+        """The model tries `ai say`, reads that speaking goes through `aloud`,
+        and calls that. The answer is heard. The chat shows it without the refusal."""
+        stack_api = StackServer()
+        bot.bot.api.host, bot.bot.api.port = "127.0.0.1", stack_api.port
+        (model_server.calls(("stack", {"command": 'ai say "Das Essen ist fertig."'}))
+         .calls(("stack", {"command": "aloud"})).answers("Das Essen ist fertig."))
+        try:
+            await bot.types("Sag bitte laut, dass das Essen fertig ist.")
+            await _eventually(lambda: stack_api.lines)  # the Mac speaks after the turn
+        finally:
+            stack_api.close()
+
+        [text] = homeserver.sent
+        assert text["body"] == "🔊 Das Essen ist fertig."
+        assert stack_api.lines == [
+            ["ai", "say", "--no-wait", "--language", "de", "Das Essen ist fertig."]]
+
+    async def test_a_refused_say_without_aloud_is_told_as_a_failure(
+            self, bot, homeserver, model_server):
+        """The model claims it spoke, but nothing was heard: the chat says so."""
+        stack_api = StackServer()
+        bot.bot.api.host, bot.bot.api.port = "127.0.0.1", stack_api.port
+        (model_server.calls(("stack", {"command": 'ai say "Das Essen ist fertig."'}))
+         .answers("Ich habe es laut gesagt."))
+        try:
+            await bot.types("Sag bitte laut, dass das Essen fertig ist.")
+        finally:
+            stack_api.close()
+
+        [text] = homeserver.sent
+        assert text["body"].startswith("Das konnte ich nicht laut sagen.")
+        assert "Ich habe es laut gesagt." not in text["body"]
+        assert stack_api.lines == []
+
     async def test_a_voice_message_asked_for_by_voice_is_sent_once(
             self, bot, homeserver, model_server, speech_server):
         """Asked for in a voice message, `voice` sends one, as when typed."""
