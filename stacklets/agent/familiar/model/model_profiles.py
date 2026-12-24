@@ -22,35 +22,29 @@ is sent.
 Worked example: the test machine serves Qwen3.6-35B-A3B on oMLX. It gets
 the Qwen3.6 profile, because its id starts with "qwen3.6". Each request
 carries `temperature` 0.7 and `top_p` 0.8. Its extra body carries `top_k`
-20 and a `thinking_budget` of 128 tokens. Its `chat_template_kwargs`
-switch thinking on.
+20. Its `chat_template_kwargs` switch thinking off.
 
 Calibration fills the
 shared prompt to the 4096-token cache blocks of oMLX. A model id such as
 "gpt-oss-20b" matches no prefix and gets `PLAIN`: no sampling, no extra
 body, no calibration.
 
-Why Qwen3.6 thinks, a little
-----------------------------
+Why Qwen3.6 does not think
+--------------------------
 
-With thinking off, Qwen3.6 often answers a change in text and calls no
-tool. On the test machine, 9 of 12 first replies to "the skyr is done" made no call.
-Several of them claimed the change. With a budget of 128 thinking tokens, 12 of
-12 first replies called the tool. False claims on the claims bench fell
-from 8 of 24 to 2 of 12.
+Without thinking, Qwen3.6 calls the right tools at least as often. On the
+test machine, 65 of 75 turns had the right calls. With a budget of 128
+thinking tokens it was 61 of 75. The gain is time: a turn wrote 87 tokens
+instead of 327.
 
-The cost is time, because the engine writes the thinking tokens first. A
-call on Stacky's prompt takes about 4.5 s instead of 1.5 s. A typical turn
-takes 9.6 s instead of 3.3 s.
+The cost is an answer that claims a change and calls no tool. The turn
+loop sends such an answer back once (`familiar.toolbox.claims`). With this
+check, 1 of 141 turns still ended with a false claim. Do not remove the
+check while thinking is off.
 
-A small budget, because more thinking does not decide better. Without a
-budget, one simple tick took about 1,170 thinking tokens and 17.6 s. With
-512 tokens or no budget, the model split items of several words as often
-as with 128.
-
-oMLX honours the top-level `thinking_budget` field: it closes the think
-block when the budget is spent. An engine that does not know the field
-ignores it, and the model then thinks without limit.
+A profile can still set a `thinking_budget`. oMLX honours this top-level
+field: it closes the think block when the budget is spent. An engine that
+does not know the field ignores it, and the model then thinks without limit.
 """
 
 from __future__ import annotations
@@ -76,7 +70,7 @@ class ModelProfile:
     ({'temperature': 0.7}, {'top_k': 20, 'chat_template_kwargs': {'enable_thinking': False, 'preserve_thinking': True}})
     >>> PLAIN.request_fields()
     ({}, {})
-    >>> ModelProfile(name="qwen3.6", thinking_format="qwen-chat-template",
+    >>> ModelProfile(name="a-thinking-qwen", thinking_format="qwen-chat-template",
     ...         thinking_budget=128).request_fields()[1]
     {'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}, 'thinking_budget': 128}
     """
@@ -122,8 +116,6 @@ PROFILES: tuple[tuple[str, ModelProfile], ...] = (
         # 3 on the test machine).
         sampling_params={"temperature": 0.7, "top_p": 0.8, "top_k": 20},
         thinking_format="qwen-chat-template",
-        # Enough to decide on a tool call, not to overthink it (see above).
-        thinking_budget=128,
         # oMLX caches hybrid (GatedDeltaNet) models in 4096-token blocks.
         cache_block=4096,
     )),
