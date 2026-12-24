@@ -43,6 +43,8 @@ prompt, where Qwen's template puts the tools. It would also grow with every stac
   field without trouble. The tool runs its fields itself. Its call has a
   `stack`-style line for its status line, its sentence and its
   record.
+- A list command with the fields of the `remind` tool runs nothing. The
+  model reads the form to send (`familiar.toolbox.list_form`).
 - A reply whose text is only command lines is the call the model meant
   (`Tools.written`): Qwen writes `stack memory list add ...` as its text
   now and then, instead of sending it.
@@ -85,6 +87,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .commands import Command, CommandTable, command_argv
+from .list_form import REMINDER_FIELDS, list_form
 
 if TYPE_CHECKING:
     from ..kernel import CommandRunner, Turn
@@ -204,6 +207,8 @@ class Tools:
             return _failed("Error: the arguments were not valid JSON. Send them again as an object.")
         if name in self.typed:
             return await self._typed(self.typed[name], arguments, turn)
+        if mixed_up := list_form(self._words_without(REMINDER_FIELDS, name, arguments), arguments):
+            return _refused(*mixed_up)
         command = self.line(name, arguments)
         if command is None:
             return _failed(UNCONVERTED)
@@ -212,9 +217,7 @@ class Tools:
             return _failed('Error: an empty command. Send its words, such as '
                            '{"args": ["memory", "list", "show"]}.')
         if len(lines) > 1 and (refused := self._not_commands(lines)):
-            # Told unless repaired, and a repeat ends the turn, as for a failed line.
-            failed = Result(refused, error=True, loose=True)
-            return Result(refused, True, ((self._example(lines), failed),))
+            return _refused(self._example(lines), refused)
         outputs = [await self._line(line, turn) for line in lines]
         error = any(out.error for out in outputs)
         parts = tuple(zip(lines, outputs))
@@ -328,6 +331,11 @@ class Tools:
         if name != self.tool:  # the command line written as the tool's name ("stack kettle status")
             command = self.table.command_line(name, command)
         return "\n".join(map(self.table.whole_entry, command.splitlines()))
+
+    def _words_without(self, fields: Sequence[str], name: str, arguments: dict) -> list[str]:
+        """The words of the command a call makes when `fields` are left out of it."""
+        rest = {key: value for key, value in arguments.items() if key not in fields}
+        return self.table.words_of(self.line(name, rest) or "")
 
     def _commands(self, name: str) -> bool:
         """Whether a call's name is the command tool's, alone or with words of a command."""
@@ -520,6 +528,12 @@ def _written_list(value) -> list[str] | None:
 
 def _failed(text: str) -> Result:
     return Result(text, error=True)
+
+
+def _refused(line: str, text: str) -> Result:
+    """A call that did not run at all, noted as a loose failure of `line`: told
+    unless repaired, and a repeat ends the turn, as for a failed line."""
+    return Result(text, True, ((line, Result(text, error=True, loose=True)),))
 
 
 def _unquoted(word: str) -> str:
