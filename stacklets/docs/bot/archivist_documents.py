@@ -195,21 +195,22 @@ class ArchivistDocuments:
         if not o.classify_enabled:
             return render_unclassified_filing_reply(
                 t, title=o.display_name, link=o.link, language=self._bot.language), None
-        if not o.classification:
+        if not o.classification or not isinstance(o.classification, dict):
             return t("classify_failed", name=o.display_name, link=o.link), filing
         # The envelope rides on the visible reply: one event per filing.
         return self._filed_summary(o), {"dev.famstack.event": o.envelope}
 
     def _filed_summary(self, o: FilingOutcome) -> str:
         """The reply to a classified filing."""
+        classification = o.classification if isinstance(o.classification, dict) else {}
         return render_filing_reply(
             self._bot.t,
-            display_title=o.classification.get("title") or o.display_name,
+            display_title=classification.get("title") or o.display_name,
             resolved_persons=o.resolved_persons,
             resolved_topics=o.resolved_topics,
             resolved_correspondent=o.resolved_correspondent,
             date_applied=o.date_applied,
-            classification=o.classification,
+            classification=classification,
             created_new=o.created_new,
             reformat_failed=o.reformat_failed,
             link=o.link,
