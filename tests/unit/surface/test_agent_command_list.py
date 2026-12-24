@@ -138,15 +138,16 @@ def test_the_list_holds_familiars_commands_in_order_then_the_granted(instance):
     assert lines == [*OFFERED, "kettle status"]
 
 
-def test_each_line_carries_the_help_and_documentation_of_its_command(instance):
+def test_each_line_carries_the_help_and_the_example_or_documentation_of_its_command(instance):
     path = start_agent(instance(allow=("kettle",)))
 
     find, *_, kettle = offered(path)
 
-    short, full = plugin_help(str(REPO_ROOT / "stacklets/memory/cli/find.py"))
-    assert find == {"usage": find["usage"], "help": short, "doc": full}
+    short, _full = plugin_help(str(REPO_ROOT / "stacklets/memory/cli/find.py"))
+    assert find == {"usage": find["usage"], "help": short,
+                    "example": find["example"], "doc": ""}
     assert kettle == {"usage": "stack kettle status", "help": "Show whether the kettle is on",
-                      "doc": "stack kettle status: whether the kettle is on."}
+                      "example": "", "doc": "stack kettle status: whether the kettle is on."}
 
 
 # ── what the list leaves out ──────────────────────────────────────────────

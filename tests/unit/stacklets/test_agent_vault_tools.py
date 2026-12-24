@@ -40,7 +40,7 @@ from tests.memory.unit.instance import running_memory
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 # The words of the agent's built-in commands, as the API matches them.
-DOMAIN_ALLOW = [list(words) for words, _usage in BUILT_IN]
+DOMAIN_ALLOW = [list(words) for words, *_ in BUILT_IN]
 MEMORY_DIR = REPO_ROOT / "stacklets" / "memory"
 
 TOOL_MODULES = ("memory_tool", "person_tool", "history_tool", "list_tool", "calendar_tool",

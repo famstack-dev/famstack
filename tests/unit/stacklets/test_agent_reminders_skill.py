@@ -40,7 +40,7 @@ from stacklets.messages.cli.send import parse_request
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # The words of the agent's built-in commands, as the API matches them.
-DOMAIN_ALLOW = [list(words) for words, _usage in BUILT_IN]
+DOMAIN_ALLOW = [list(words) for words, *_ in BUILT_IN]
 AGENT = REPO_ROOT / "stacklets" / "agent"
 SKILLS = AGENT / "workspace" / "skills"
 SKILL = SKILLS / "reminders" / "SKILL.md"
