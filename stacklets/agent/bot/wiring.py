@@ -32,7 +32,7 @@ from .engine_ports import ports_for
 from .layout import BotPaths
 from .model_clients import ModelClients
 from .room_plugins import own_plugins
-from .voice_messages import VOICE_COMMAND, VoiceMessages
+from .voice_messages import VoiceMessages
 
 __all__ = ["BotRuntime", "build_runtime"]
 
@@ -63,12 +63,12 @@ def build_runtime(bot, *, config: dict, plugin_names: list[str], paths: BotPaths
                                 turn_seconds=480, default_name="Stacky")
     """
     models = ModelClients.from_env(paths.records)
-    voice_messages = VoiceMessages(bot)
     offered = OfferedCommands.read(paths.session_dir / "allowed-commands.json")
     settings = settings_for(config, plugin_names, offered, paths=paths,
                             name=bot.display_name or default_name, turn_seconds=turn_seconds)
     ports = ports_for(bot, models.model, paths, speaks=offered.speech)
+    voice_messages = VoiceMessages(bot, has_aloud=settings.has_aloud(ports))
     agent = build_agent(settings, ports, plugins=own_plugins(bot, plugin_names, paths),
-                        local_commands={"voice": (*VOICE_COMMAND, voice_messages.command)})
+                        local_commands={"voice": voice_messages.command})
     return BotRuntime(models=models, api=ports.commands, voice_messages=voice_messages,
                       settings=settings, agent=agent)
