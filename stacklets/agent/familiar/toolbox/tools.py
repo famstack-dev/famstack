@@ -312,6 +312,9 @@ class Tools:
     def line(self, name: str, arguments: dict) -> str | None:
         """The command line that a call runs, one line for each command.
 
+        A calendar entry the model split after its time is one item again
+        (`CommandTable.whole_entry`).
+
         None when its arguments make no line, or when the call is for no
         `stack` tool. A status line or the voice reads it. A typed tool's
         call is the line that names it."""
@@ -320,10 +323,11 @@ class Tools:
         if not self._commands(name):
             return None
         command = self._command(arguments, name)
-        if command is None or name == self.tool:
-            return command
-        # The command line written as the tool's name ("stack kettle status").
-        return self.table.command_line(name, command)
+        if command is None:
+            return None
+        if name != self.tool:  # the command line written as the tool's name ("stack kettle status")
+            command = self.table.command_line(name, command)
+        return "\n".join(map(self.table.whole_entry, command.splitlines()))
 
     def _commands(self, name: str) -> bool:
         """Whether a call's name is the command tool's, alone or with words of a command."""

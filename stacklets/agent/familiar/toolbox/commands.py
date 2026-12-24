@@ -40,6 +40,7 @@ in `status/<stacklet>.toml`. A stacklet ships its data in
 |---|---|
 | `read = true` | only reads: nothing is told, it may run alongside others |
 | `takes` | what follows: `rest`, `list`, `list items`, `items`. Absent: options only |
+| `timed = true` | an item can start with its time: a time and the words after it are one item (`whole_entry`) |
 | `list_left_out_with` | the option that means the line names no list |
 | `actor` | the option the runtime adds with the person who asked (`--as`, `--by`) |
 | `refuse` | `{option, reason}`: an option the agent may not pass |
@@ -80,6 +81,7 @@ names no list, and goes where donuts were last bought.
 
 from __future__ import annotations
 
+import re
 import shlex
 import tomllib
 from dataclasses import dataclass, field, replace
@@ -96,6 +98,8 @@ ANY = "*"
 OWN_STATUS = Path(__file__).resolve().parents[2] / "status"
 # The file of the bot's own commands, whose keys carry no stacklet name.
 _OWN_COMMANDS = "agent.toml"
+# A word that is only a time: "9:30".
+_CLOCK = re.compile(r"\d{1,2}:\d{2}")
 
 
 class CommandTable:
@@ -170,6 +174,30 @@ class CommandTable:
         overlap = next((k for k in range(min(len(head), len(words)), 0, -1)
                         if head[-k:] == words[:k]), 0)
         return " ".join([self.tool, *head, *words[overlap:]])
+
+    def whole_entry(self, line: str) -> str:
+        """The line with a time and the title after it as one item, for a command
+        whose entry is `timed`. Any other line comes back as it is.
+
+        Qwen splits a calendar entry into words in some calls, and each word
+        would become an entry. The time shows where the entry starts. A line
+        with two times stays as it is, because it can hold two entries or a range.
+
+            table.whole_entry("memory list add calendar 9:30 Parents evening --due 2026-12-28")
+            # "memory list add calendar '9:30 Parents evening' --due 2026-12-28"
+        """
+        command = self.parse(line)
+        if not command.timed or not _splits(line):
+            return line
+        words = list(command.words)
+        first = len(command.key.split())
+        times = [n for n in range(first, len(words)) if _CLOCK.fullmatch(words[n])]
+        # Only options may come before the time: another word there is an item of its own.
+        if len(times) != 1 or (times[0] > first and not words[first].startswith("--")):
+            return line
+        start = times[0]
+        end = next((n for n in range(start, len(words)) if words[n].startswith("--")), len(words))
+        return shlex.join([*words[:start], " ".join(words[start:end]), *words[end:]])
 
     def words_of(self, line: str) -> list[str]:
         """A command line's words, without the tool's name in front.
@@ -324,6 +352,11 @@ class Command:
         return bool(self._entry("whole"))
 
     @property
+    def timed(self) -> bool:
+        """Whether an item can start with its time: the entry declares `timed = true` (a calendar)."""
+        return bool(self._entry("timed"))
+
+    @property
     def exact(self) -> bool:
         """Whether the line names its change exactly: it has its entry's
         `exact_with` option, or the entry declares none."""
@@ -413,6 +446,15 @@ def _reading(key: str, entry: dict, words: list[str], names: dict[str, str]) -> 
     if not args or (left_out and left_out in after) or (len(args) == 1 and not named):
         return _Reading(key, entry, True, items=tuple(args), rest=rest)
     return _Reading(key, entry, True, list=named or args[0], items=tuple(args[1:]), rest=rest)
+
+
+def _splits(line: str) -> bool:
+    """Whether the shell can split the line: an unclosed quote is an error the model must read."""
+    try:
+        shlex.split(line)
+    except ValueError:
+        return False
+    return True
 
 
 def _list_of(word: str, names: dict[str, str]) -> str:

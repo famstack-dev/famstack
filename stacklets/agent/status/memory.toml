@@ -9,6 +9,8 @@
 #   takes            what follows the command: "rest" (any words), "list"
 #                    (a list's name), "list items" (a list, then its items),
 #                    "items"; without `takes` nothing may follow but options
+#   timed = true     an item can start with its time ("9:30 Dentist"): a time
+#                    and the words after it are one item
 #   list_left_out_with  the option that means the list is not named
 #   actor            the option the runtime adds with the person who asked
 #   refuse           an option the agent may not pass, and why
@@ -24,6 +26,7 @@ de = "Schaue in den Kalender…"
 
 ["list add calendar"]
 takes = "items"
+timed = true
 en = "Adding it to the calendar"
 de = "Trage es in den Kalender ein"
 done = {en = "{items} is on the calendar.", de = "{items} steht im Kalender."}
