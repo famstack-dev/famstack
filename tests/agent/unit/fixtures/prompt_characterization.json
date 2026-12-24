@@ -85,6 +85,10 @@
             "text": "Marge: Was ist auf diesem Foto?\n\n<context>\nSent Thursday, 2026-10-29 23:31 (CET).\nDays: Thu 2026-10-29 (today), Fri 2026-10-30 (tomorrow), Sat 2026-10-31, Sun 2026-11-01, Mon 2026-11-02, Tue 2026-11-03, Wed 2026-11-04, Thu 2026-11-05.\nThis message is written in German. Answer in German.\nThis room is a text room. When they ask what is on a list, show it whole, one item per line under its sections, as the list writes them.\nYou are speaking with marge.\n</context>"
           }
         ]
+      },
+      {
+        "role": "user",
+        "content": "(A note from the runtime, not from the person: someone else may have changed the lists, the calendar and the cards since your earlier answers. If this message is about one of them, call the tool and read it again now, before you answer. Do not answer from an earlier result. Do not mention this note.)\n\n(Answer marge in German.)"
       }
     ],
     [
@@ -145,12 +149,20 @@
         ]
       },
       {
+        "role": "user",
+        "content": "(A note from the runtime, not from the person: someone else may have changed the lists, the calendar and the cards since your earlier answers. If this message is about one of them, call the tool and read it again now, before you answer. Do not answer from an earlier result. Do not mention this note.)\n\n(Answer marge in German.)"
+      },
+      {
         "role": "assistant",
         "content": "Das ist ein kleines rotes Quadrat."
       },
       {
         "role": "user",
         "content": "Marge: Erinnere mich in 4 Minuten an den Kuchen im Ofen.\n\n<context>\nSent Thursday, 2026-10-29 23:33 (CET).\nDays: Thu 2026-10-29 (today), Fri 2026-10-30 (tomorrow), Sat 2026-10-31, Sun 2026-11-01, Mon 2026-11-02, Tue 2026-11-03, Wed 2026-11-04, Thu 2026-11-05.\nThis message is written in German. Answer in German.\nThis room is a text room. When they ask what is on a list, show it whole, one item per line under its sections, as the list writes them.\nYou are speaking with marge.\n</context>"
+      },
+      {
+        "role": "user",
+        "content": "(A note from the runtime, not from the person: someone else may have changed the lists, the calendar and the cards since your earlier answers. If this message is about one of them, call the tool and read it again now, before you answer. Do not answer from an earlier result. Do not mention this note.)\n\n(Answer marge in German.)"
       }
     ],
     [
@@ -201,12 +213,20 @@
         ]
       },
       {
+        "role": "user",
+        "content": "(A note from the runtime, not from the person: someone else may have changed the lists, the calendar and the cards since your earlier answers. If this message is about one of them, call the tool and read it again now, before you answer. Do not answer from an earlier result. Do not mention this note.)\n\n(Answer marge in German.)"
+      },
+      {
         "role": "assistant",
         "content": "Das ist ein kleines rotes Quadrat."
       },
       {
         "role": "user",
         "content": "Marge: Erinnere mich in 4 Minuten an den Kuchen im Ofen.\n\n<context>\nSent Thursday, 2026-10-29 23:33 (CET).\nDays: Thu 2026-10-29 (today), Fri 2026-10-30 (tomorrow), Sat 2026-10-31, Sun 2026-11-01, Mon 2026-11-02, Tue 2026-11-03, Wed 2026-11-04, Thu 2026-11-05.\nThis message is written in German. Answer in German.\nThis room is a text room. When they ask what is on a list, show it whole, one item per line under its sections, as the list writes them.\nYou are speaking with marge.\n</context>"
+      },
+      {
+        "role": "user",
+        "content": "(A note from the runtime, not from the person: someone else may have changed the lists, the calendar and the cards since your earlier answers. If this message is about one of them, call the tool and read it again now, before you answer. Do not answer from an earlier result. Do not mention this note.)\n\n(Answer marge in German.)"
       },
       {
         "role": "assistant",

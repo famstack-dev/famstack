@@ -28,6 +28,7 @@ matrix_events.py  MatrixEvents._on_message
 familiar.loop.run_turn ── plugins: status-line, personality, aloud
    │  ┌───────────────────────────────────────────────────────────┐
    │  │ Prompt.request: tools │ rules+skills+plugins │ history │ msg │
+   │  │   earlier tool results ─▶ a note: they may be old          │
    │  │ Model.reply (profile: sampling, thinking, max_tokens)      │
    │  │ no tool calls ─▶ answer                                    │
    │  │   claims a change, none made ─▶ back once, with a note     │

@@ -59,6 +59,10 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
    whose commands changed nothing. It goes back to the model once, with a
    note from the runtime (`Changes.disprove`, `CLAIM_NOTE`). The person gets
    only the next answer, whatever it says.
+10. A follow-up message in a conversation with earlier tool results gets a
+   note from the runtime (`EARLIER_RESULTS_NOTE`). Someone else may have
+   changed a list since, and the model would answer from the old result.
+   The note comes after the message, because then nothing earlier moves.
 
     talk = Conversation.open(folder, "!kitchen:simpson")
     talk.say("Marge", "Put donuts on the shopping list.")
@@ -94,12 +98,13 @@ from dataclasses import replace
 
 from ..kernel import LANGUAGES, Plugins, Turn, TurnFailed, TurnResult
 from ..model import Model, Reply
-from ..sessions import NOTE_HEAD, Conversation, Prompt
+from ..sessions import NOTE_HEAD, Conversation, Prompt, starts_turn
 from ..toolbox import Changes, Reporter, Result, Tools
 from .model_call import call_model, details_of
 from .written_commands import as_meant
 
-__all__ = ["CAP_ANSWER", "CLAIM_NOTE", "MAX_CALLS", "TRUNCATED", "StepHook", "already_told", "run_turn"]
+__all__ = ["CAP_ANSWER", "CLAIM_NOTE", "EARLIER_RESULTS_NOTE", "MAX_CALLS", "TRUNCATED", "StepHook",
+           "already_told", "run_turn"]
 
 MAX_CALLS = 8
 
@@ -115,6 +120,12 @@ CLAIM_NOTE = (f"{NOTE_HEAD}no command changed anything in this turn, but your an
               "one, call the tool now. If your answer only reports what a list or the calendar "
               "holds, or an earlier change, write it again unchanged. In any other case, write "
               "only your answer to the person again, without saying so. Do not mention this note.)")
+
+# What the model reads after a follow-up message, once the conversation has tool results.
+EARLIER_RESULTS_NOTE = (f"{NOTE_HEAD}someone else may have changed the lists, the calendar and the "
+                        "cards since your earlier answers. If this message is about one of them, "
+                        "call the tool and read it again now, before you answer. Do not answer "
+                        "from an earlier result. Do not mention this note.)")
 
 # Called after each model reply that asked for tools, with the reply and
 # the results.
@@ -186,6 +197,7 @@ def already_told(sentences: Sequence[str]) -> str:
 async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_step,
                 max_calls, changes: Changes | None, timeout: float | None,
                 deadline: float | None) -> TurnResult:
+    _say_results_may_be_old(conversation, turn)
     sent_back = False
     for call in range(1, max_calls + 1):
         conversation.saw(prompt.system, prompt.tool_list)
@@ -212,6 +224,17 @@ async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_st
                               changes, plugins, turn, conversation)
     return await _end(result, LANGUAGES.text("cap", turn.language), "call-cap", changes,
                       plugins, turn, conversation)
+
+
+def _say_results_may_be_old(conversation: Conversation, turn: Turn) -> None:
+    """Append `EARLIER_RESULTS_NOTE` after a message that follows earlier tool results.
+
+    A message answered again after a restart can have its note already. Then
+    the note is the last message, which starts no turn, and none is added."""
+    *earlier, last = conversation.messages
+    if starts_turn(last) and any(m["role"] == "tool" for m in earlier):
+        conversation.append({"role": "user", "content": EARLIER_RESULTS_NOTE + turn.reminder},
+                            injected=f"{conversation.namespace}.earlier-results")
 
 
 async def _round(reply: Reply, tools: Tools, conversation: Conversation, turn: Turn,
