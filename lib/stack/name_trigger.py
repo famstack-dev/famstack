@@ -60,7 +60,8 @@ from functools import lru_cache
 
 # Openers people put before a name. Kept short on purpose: each one is a
 # word that could begin a sentence, and the name still has to follow it.
-_GREETINGS = r"(?:hey|hi|hello|yo|ok|okay)"
+# English and German, because a greeting left out means no answer at all.
+_GREETINGS = r"(?:hey|hi|hello|yo|ok|okay|hallo|moin|servus|guten\s+(?:morgen|tag|abend))"
 
 
 @lru_cache(maxsize=8)

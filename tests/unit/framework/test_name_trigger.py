@@ -32,6 +32,19 @@ class TestSpeakingToTheAgent:
     def test_the_agent_is_being_addressed(self, body):
         assert addressed_by_name(body, "Stacky")
 
+    @pytest.mark.parametrize("greeting", [
+        "Hallo", "Hallo,", "hallo", "Moin", "Servus",
+        "Guten Morgen", "Guten Tag", "Guten Abend", "guten  morgen,",
+    ])
+    @pytest.mark.parametrize("name", ["Stacky", "Kit"])
+    def test_a_german_greeting_may_come_before_the_name(self, greeting, name):
+        """Typed and spoken messages count alike, for any configured name.
+        The bot hears the question without the greeting."""
+        body = f"{greeting} {name}, was steht auf der Liste?"
+        assert addressed_by_name(body, name)
+        assert addressed_by_voice(body, name)
+        assert strip_address(body, name) == "was steht auf der Liste?"
+
     def test_case_never_matters(self):
         """Nobody capitalises consistently on a phone keyboard."""
         for body in ("stacky, whats on our list", "STACKY WHATS ON OUR LIST",
@@ -61,9 +74,13 @@ class TestSpeakingAboutTheAgent:
         "we should get Stacky to do this",
         "does anyone else find Stacky slow?",
         "the Stacky thing worked well yesterday",
+        "Hallo zusammen, Stacky kommt gleich",
+        "Guten Morgen! Habt ihr Stacky gesehen?",
+        "Guten Stacky gibt es nicht",
     ])
     def test_a_mid_sentence_name_is_not_an_address(self, body):
         assert not addressed_by_name(body, "Stacky")
+        assert not addressed_by_voice(body, "Stacky")
 
     def test_an_unrelated_message_is_left_alone(self):
         assert not addressed_by_name("what's on our list?", "Stacky")
