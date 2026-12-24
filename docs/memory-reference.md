@@ -224,6 +224,7 @@ name that they go by. The wiki sends a link to a person's, a topic's or a corres
 | `memory/0007` | The diary cards that the compile still owned, signed again (`stack.cards.links.persons_by_id`). A diary card that a person changed kept its names. |
 | `memory/0009` | A correspondent written by hand that named itself in `canonical` gets that name as its `title`. |
 | `memory/0011` | The cards of an instance older than 0.3.0-beta.2 into the format, because the earlier migrations read them wrongly or skip them |
+| `memory/0015` | The texts that people wrote on the wiki's pages, saved as notes for the same readers |
 
 ### How does a card tag a topic?
 

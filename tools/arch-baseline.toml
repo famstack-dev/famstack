@@ -143,6 +143,11 @@
     "stacklets/memory/lib.py",
     "stacklets/memory/record_changes.py",
 ]
+"stacklets/memory/migrations/0015_save_the_familys_wiki_texts.py" = [
+    "lib/stack/cards",
+    "lib/stack/vault.py",
+    "stacklets/memory/lib.py",
+]
 
 # R2  No stacklet imports another stacklet's code
 [R2]
