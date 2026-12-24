@@ -16,6 +16,8 @@ prompt, where Qwen's template puts the tools. It would also grow with every stac
 - Words, not a whole line, because a line asks the model for shell quoting.
   Qwen with thinking on split "Joghurt natur" into two items in 4 of 30
   calls. With an array it was 1 of 30, for 48 more prompt tokens.
+- Qwen3.5-9B writes that array as a text in most calls:
+  `{"args": "[\\"memory\\", \\"list\\"]"}`. Such a text is read as the array.
 - A line break inside a word becomes a space, because a call's command is
   one line. Quotes around a whole word go, because the runtime quotes it.
 - Several commands are several calls in one reply. Changes among them run
@@ -75,6 +77,7 @@ says how to get less.
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 from collections.abc import Awaitable, Callable, Sequence
@@ -339,7 +342,8 @@ class Tools:
         - `args`: its words, one per entry, each quoted as the shell would,
           so `["memory", "list", "tick", "groceries", "Joghurt natur"]` is
           `memory list tick groceries 'Joghurt natur'`; a line break inside
-          a word becomes a space; a text instead of a list is the line;
+          a word becomes a space; a text that holds such a list as JSON is
+          the list, any other text is the line;
         - `command`: its value, the line as written (a list: its lines);
         - a command word (`memory`, `voice`) when neither the tool's name
           nor `command` gives the line, or the last word of the tool's name
@@ -470,8 +474,8 @@ def _schema(commands: list[tuple[str, str]], skill_names: list[str], tool: str) 
 
 def _joined(value, texts: list[str], tool: str) -> str:
     """The line an `args` value stands for: its words (`texts`, read by
-    `_texts`) quoted and joined, a leading `tool` left out; a text given
-    instead of a list is the line.
+    `_texts`) quoted and joined, a leading `tool` left out. A text that holds
+    the list as JSON is read as the list, any other text is the line.
 
     >>> words = ["memory", "list", "tick", "groceries", "Joghurt natur"]
     >>> _joined(words, words, "stack")
@@ -486,11 +490,28 @@ def _joined(value, texts: list[str], tool: str) -> str:
     >>> words = ["memory", "list", "add", "groceries", '"Greek yogurt"']
     >>> _joined(words, words, "stack")
     "memory list add groceries 'Greek yogurt'"
+
+    >>> text = '["memory", "list", "tick", "groceries", "Joghurt natur"]'
+    >>> _joined(text, [text], "stack")
+    "memory list tick groceries 'Joghurt natur'"
     """
+    if (written := _written_list(value)) is not None:
+        return _joined(written, _texts(written) or [], tool)
     if not isinstance(value, list):
         return "\n".join(texts)
     words = [_unquoted(" ".join(text.split())) for text in texts]
     return shlex.join(words[1:] if words[:1] == [tool] else words)
+
+
+def _written_list(value) -> list[str] | None:
+    """The words of a text that holds a JSON list of texts; None for anything else."""
+    if not isinstance(value, str) or not value.lstrip().startswith("["):
+        return None
+    try:
+        words = json.loads(value)
+    except ValueError:
+        return None
+    return words if all(isinstance(word, str) for word in words) else None
 
 
 def _failed(text: str) -> Result:
