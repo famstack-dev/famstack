@@ -33,7 +33,6 @@ from __future__ import annotations
 
 HELP = "Show and change the family's lists"
 
-import argparse
 import re
 import shlex
 import sys
@@ -44,6 +43,7 @@ from typing import Callable, NamedTuple
 from ..lib import vault_path_for
 from ._curator import pull_now
 from ._graph import may_read, take_audience
+from ._list.arguments import Refusal, parse
 from ._own_calendar import NotKept, OwnCalendar, Shown, keeper_of, shown_to
 from ._shared_bucket import shared_bucket
 from ._update import still_to_follow, update_memory
@@ -51,7 +51,15 @@ from ._update import still_to_follow, update_memory
 from stack import clock
 from stack.cards.list_edit import KEPT_OWN, KIND, change_subject, count as _count
 from stack.cards.list_names import list_name, name_by_title
-from stack.cards.list_pick import NotOneItem, already, arriving, item_for, section_named, section_of
+from stack.cards.list_pick import (
+    NotOneItem,
+    already,
+    arriving,
+    has_json_marks,
+    item_for,
+    section_named,
+    section_of,
+)
 from stack.links import go_page, public
 from stack.lists import (
     ARCHIVE_DIR,
@@ -139,86 +147,6 @@ _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-class Refusal(ValueError):
-    """An answer that tells the caller what to do instead."""
-
-
-# ── Arguments ────────────────────────────────────────────────────────────
-
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="stack memory list", add_help=False)
-    verbs = parser.add_subparsers(dest="verb")
-
-    show = verbs.add_parser("show", add_help=False)
-    show.add_argument("slug", nargs="?")
-    show.add_argument("--all", action="store_true")
-    show.add_argument("--days", type=int, default=None)
-    show.add_argument("--topic", default="")
-
-    create = verbs.add_parser("create", add_help=False)
-    # The slug is optional: a family names a list, and `Baumarkt` makes
-    # `baumarkt` the way a topic's name makes its folder.
-    create.add_argument("slug", nargs="?", default="")
-    create.add_argument("--title", required=True)
-    create.add_argument("--description", default="")
-    create.add_argument("--topic", action="append", default=[])
-    create.add_argument("--section", action="append", default=[])
-    create.add_argument("--kind", choices=KINDS, default=KINDS[0])
-
-    add = verbs.add_parser("add", add_help=False)
-    # The list is optional: `add Joghurt` puts a known item where it was
-    # last bought. A first word naming a list is the list.
-    add.add_argument("items", nargs="+")
-    add.add_argument("--topic", default="")
-    # Collected, so a repeat is refused (`_one_place`) instead of argparse
-    # keeping the last one: one add with every item and a --section per
-    # aisle moved them all to the last aisle.
-    add.add_argument("--section", action="append", default=[])
-    add.add_argument("--for", dest="people", action="append", default=[])
-    add.add_argument("--due", default="")
-
-    # As for `add`, the list is optional: a first word naming a list is
-    # the list, and without one the item is looked up on every list.
-    for verb in ("tick", "untick", "remove", "move"):
-        one = verbs.add_parser(verb, add_help=False)
-        one.add_argument("items", nargs="+")
-
-    # Without `--to` the items stay on their list, and `--section` says
-    # where on it they go. A `--to` naming no list but a section of the
-    # list is that section: it is the form a model writes.
-    move = verbs.choices["move"]
-    move.add_argument("--to", action="append", default=[])
-    move.add_argument("--section", action="append", default=[])
-
-    # `set` changes what is given and keeps the rest. `--topic` and
-    # `--section` replace the whole list of them: sections are a walking
-    # order, which only means something complete. An order that leaves out
-    # a section still holding items is refused, because those items would
-    # sit under a heading the list no longer knows.
-    details = verbs.add_parser("set", add_help=False)
-    details.add_argument("slug")
-    details.add_argument("--title")
-    details.add_argument("--description")
-    details.add_argument("--topic", action="append")
-    details.add_argument("--section", action="append")
-    details.add_argument("--kind", choices=KINDS)
-
-    reset = verbs.add_parser("reset", add_help=False)
-    reset.add_argument("slug")
-
-    delete = verbs.add_parser("delete", add_help=False)
-    delete.add_argument("slug")
-    delete.add_argument("--yes", action="store_true")
-
-    for sub in (create, add, move, reset, details, delete,
-                *[verbs.choices[v] for v in ("tick", "untick", "remove")]):
-        sub.add_argument("--as", dest="actor", default="")
-    # `calendar` then names the actor's own calendar, not the family's.
-    for sub in (add, *[verbs.choices[v] for v in ("tick", "untick", "remove")]):
-        sub.add_argument("--private", action="store_true")
-    return parser
-
-
 def run(args, stacklet, config):
     argv, audience = take_audience(args)
     if not argv or argv[0] not in VERBS:
@@ -226,11 +154,7 @@ def run(args, stacklet, config):
         return {"verbs": list(VERBS)} if not argv else \
             {"error": f"unknown verb {argv[0]!r}; use one of: {', '.join(VERBS)}"}
     try:
-        ns = _parser().parse_args(argv)
-    except SystemExit:
-        return {"error": f"usage: see `stack memory list` for the {argv[0]} arguments"}
-    try:
-        _one_place(ns)
+        ns = parse(argv, KINDS, has_json_marks)
     except Refusal as e:
         return {"error": str(e)}
 
@@ -275,28 +199,6 @@ def run(args, stacklet, config):
         return change(vault, config, ns, actor, readable=readable)
     except (Refusal, NotKept, NotOneItem) as e:
         return {"error": str(e)}
-
-
-def _one_place(ns) -> None:
-    """Refuse an add or move told more than one place; keep the one place as text.
-
-    An add or a move puts its items in one section, or one list: given
-    several, any choice among them would move items where nobody asked.
-    The same place written twice, in any case, is still one place.
-    """
-    if ns.verb not in ("add", "move"):
-        return
-    for flag, kind, example in (("section", "sections", "--section <section>"),
-                                ("to", "places", "--to <other list or section>")):
-        values = getattr(ns, flag, None)
-        if values is None:
-            continue
-        places = {" ".join(v.split()).casefold() for v in values}
-        if len(places) > 1:
-            raise Refusal(f"--{flag} names {len(places)} {kind}, and one {ns.verb} puts its items "
-                          f"in one {kind[:-1]}. Run one {ns.verb} per {kind[:-1]}: "
-                          f"stack memory list {ns.verb} <list> <items> {example}")
-        setattr(ns, flag, values[0] if values else "")
 
 
 # ── Reading ──────────────────────────────────────────────────────────────

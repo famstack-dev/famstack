@@ -2,6 +2,7 @@
 
     item = item_for(lst, "Milk", "tick")            # the open "Milk"
     section_of(lst, "dairy")                        # "Dairy", the list's own spelling
+    has_json_marks("Milk,")                         # True: no name of a list or an item
 
 `stack memory list` names an item by its words, and so does the chat
 through it. The list's page names an item by its place instead
@@ -26,7 +27,7 @@ from dataclasses import replace
 
 from ..lists import CALENDAR, FamilyList, Item, find
 
-__all__ = ["NotOneItem", "already", "arriving", "item_for", "section_named", "section_of"]
+__all__ = ["NotOneItem", "already", "arriving", "has_json_marks", "item_for", "section_named", "section_of"]
 
 # The day `stack memory list show` prints in front of a calendar entry: a
 # weekday, the date, and how far away it is in brackets.
@@ -54,6 +55,19 @@ def item_for(lst: FamilyList, name: str, verb: str) -> Item:
         raise NotOneItem(f"{name!r} matches several items: {'; '.join(_choices(distinct))}. "
                          "Name the item more exactly.")
     return distinct[0]
+
+
+def has_json_marks(word: str) -> bool:
+    """Whether `word` is a piece of JSON, and thus no name of a list or an item.
+
+    A caller that sends a JSON list as text leaves its brackets, quotes and
+    commas on the words. A comma inside a word is part of the name.
+
+    >>> [has_json_marks(w) for w in ("[groceries,", "Tabs]", "Tomatoes, sieved", "Milk (oat)")]
+    [True, True, False, False]
+    """
+    word = word.strip()
+    return word.startswith(("[", "{")) or word.endswith(("]", "}", ",")) or '"' in word
 
 
 def already(item: Item) -> str:

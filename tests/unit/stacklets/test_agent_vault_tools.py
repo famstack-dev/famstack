@@ -322,14 +322,15 @@ def test_the_flags_a_tool_sends_are_flags_the_cli_accepts(
     argv = first_command(argv_of(vault_tools[tool_name], **kwargs))
     assert argv[1:3] == ["memory", command]
 
-    parser = memory_cli[command]._parser()
+    cli = memory_cli[command]
     try:
-        parser.parse_args(argv[3:])
-    except SystemExit as exit_:
-        pytest.fail(
-            f"{tool_name} builds `{' '.join(argv)}`, which "
-            f"`stack memory {command}` rejects (argparse exit {exit_.code})"
-        )
+        if command == "list":
+            cli.parse(argv[3:], cli.KINDS, cli.has_json_marks)
+        else:
+            cli._parser().parse_args(argv[3:])
+    except (SystemExit, ValueError) as refused:
+        pytest.fail(f"{tool_name} builds `{' '.join(argv)}`, which "
+                    f"`stack memory {command}` rejects ({refused})")
 
 
 def test_a_move_naming_no_list_moves_the_item_on_its_list(memory_cli, vault_tools, tmp_path):

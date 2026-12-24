@@ -524,7 +524,7 @@ The commit's subject comes from `stack.cards.list_edit.change_subject`, the same
 
 A change that changes nothing makes no commit. An `index` outside the list answers 422. A card that is not a list answers 409. An `add` of an item that is open already answers 409, and nothing is written.
 
-`stack memory list` names an item by its words instead (`stack.cards.list_pick`).
+`stack memory list` names an item by its words instead (`stack.cards.list_pick`). `stack memory list add` refuses a list name or an item with stray JSON marks, and adds nothing. `[` or `{` at the start and `]` or `}` at the end are such marks. A comma at the end and a `"` anywhere are marks too.
 
 The endpoint turns the patch into one change of the card's record (ADR-027). It writes the card and the sidecar in one commit.
 
