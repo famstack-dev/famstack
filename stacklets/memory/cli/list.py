@@ -38,7 +38,7 @@ import shlex
 import sys
 from datetime import date
 from pathlib import Path
-from typing import Callable, NamedTuple
+from typing import Callable
 
 from ..lib import vault_path_for
 from ._curator import pull_now
@@ -49,8 +49,9 @@ from ._shared_bucket import shared_bucket
 from ._update import still_to_follow, update_memory
 
 from stack import clock
-from stack.cards.list_edit import KEPT_OWN, KIND, change_subject, count as _count
-from stack.cards.list_names import list_name, name_by_title
+from stack.cards.list_edit import KIND, change_subject, count as _count
+from stack.cards.list_add import Entry, add_entries, moved_said, open_elsewhere, same_on, under
+from stack.cards.list_names import name_by_title, new_list_slug
 from stack.cards.list_pick import (
     NotOneItem,
     already,
@@ -87,7 +88,6 @@ from stack.lists import (
     set_done,
 )
 from stack.people import load_people, resolve
-from stack.vault import slug as vault_slug
 
 USAGE = """\
     stack memory list show                          every list, with its open items counted
@@ -413,7 +413,7 @@ def _named(values: list[str] | None) -> list[str] | None:
 
 def create(vault: Path, config, ns, actor: str) -> dict:
     """Start a new, empty list in the shared bucket."""
-    slug = list_name(ns.slug) or vault_slug(ns.title)
+    slug = new_list_slug(ns.slug, ns.title)
     if not _SLUG.match(slug):
         raise Refusal(f"{slug!r} is not a slug: lowercase letters, digits and dashes")
     # SAFETY: a list's name is unique over every folder, so a name in a
@@ -437,10 +437,12 @@ def add(vault: Path, config, ns, actor: str, *,
     """Add items, each to its list: the one named, or where it was last bought.
 
     An item the household had before keeps its spelling and its section.
-    An item already open on the list stays where it is, unless `--section`
-    names another section: then it moves there, which is how a person or
-    the agent sorts a list. `calendar` names the family calendar, which is
+    An item already open on the list stays where it is. When `--section`
+    names another section, it moves there. That is how a list is sorted. `calendar` names the family calendar, which is
     started with the first entry when there is none. One commit per list.
+
+    An item open on another list stays there. The answer names that list
+    and the `move` that takes the item off it (`_naming_moves`).
     """
     lists = _all_lists_at(vault, readable)
     slug, names = _list_and_items(lists, ns.items)
@@ -455,7 +457,7 @@ def add(vault: Path, config, ns, actor: str, *,
     known = known_items(_history(vault, candidates))
     by_slug = {lst.slug: (p, lst) for p, lst in candidates}
 
-    plan: dict[str, list[_Entry]] = {}
+    plan: dict[str, list[Entry]] = {}
     for name in names:
         seen = known.get(name.casefold())
         target = slug or (seen.slug if seen else "")
@@ -466,7 +468,7 @@ def add(vault: Path, config, ns, actor: str, *,
         asked = section_of(lst, ns.section) if ns.section else ""
         section = asked or \
             (here.section if here and (not lst.sections or here.section in lst.sections) else "")
-        plan.setdefault(target, []).append(_Entry(here.text if here else name, section, asked))
+        plan.setdefault(target, []).append(Entry(here.text if here else name, section, asked))
 
     due = ns.due
     if due and not _ISO_DAY.match(due):
@@ -475,23 +477,26 @@ def add(vault: Path, config, ns, actor: str, *,
     if undated:
         raise Refusal(f"an entry on {undated[0]} needs its date: --due YYYY-MM-DD")
     people = _people(vault, config, ns.people)
-    return _combined([_add_to(config, *by_slug[target], entries, people, due, actor,
-                              start=start if target == slug else "")
-                      for target, entries in plan.items()])
+    return _combined([
+        _naming_moves(_add_to(config, *by_slug[target], entries, people, due, actor,
+                              start=start if target == slug else ""),
+                      lists, by_slug[target][1], entries)
+        for target, entries in plan.items()])
 
 
-class _Entry(NamedTuple):
-    """One item an `add` puts on a list.
+def _naming_moves(result: dict, lists: list[tuple[str, FamilyList]], target: FamilyList,
+                  entries: list[Entry]) -> dict:
+    """The answer to an add, with the other lists that hold its items open.
 
-    `section` is where a new item goes: the one asked for, else where the
-    household had it. `asked` is the section the caller named, "" for
-    none; only that one moves an item already on the list, so a section
-    remembered from the archive never moves anything.
+    Each one is printed after the add and is in the answer's
+    `open_elsewhere`. The commit's subject stays what the add did. An add
+    that failed, or an item open on no other list, is answered as it is.
     """
-
-    name: str
-    section: str
-    asked: str
+    others = [] if "error" in result else \
+        open_elsewhere((lst for _, lst in lists), target, [e.name for e in entries])
+    for other in others:
+        print(other.hint)
+    return {**result, "open_elsewhere": [o._asdict() for o in others]} if others else result
 
 
 def _name_the_calendar(ns, lists: list[tuple[str, FamilyList]], config) -> None:
@@ -557,11 +562,11 @@ def private(vault: Path, config, ns, actor: str, audience: frozenset[str] | None
         return _change_list(config, own.path, own.list, ns.verb, names, actor)
     if not ns.due or not _ISO_DAY.match(ns.due):
         raise Refusal("a date needs its day: --due YYYY-MM-DD")
-    return _add_to(config, own.path, own.list, [_Entry(name, "", "") for name in names], [],
+    return _add_to(config, own.path, own.list, [Entry(name, "", "") for name in names], [],
                    ns.due, actor, start=own.start)
 
 
-def _add_to(config, path: str, lst: FamilyList, entries: list[_Entry],
+def _add_to(config, path: str, lst: FamilyList, entries: list[Entry],
             people: list, due: str, actor: str, *, start: str = "") -> dict:
     bucket = path.split("/", 1)[0]
     links = tuple(person_link(p.id, p.first_name, bucket=bucket) for p in people)
@@ -569,7 +574,7 @@ def _add_to(config, path: str, lst: FamilyList, entries: list[_Entry],
 
     def _apply(prior: str) -> str:
         text = prior or start
-        new, outcome["said"] = _add(text, read_list(text, path=path), entries, links, due, path)
+        new, outcome["said"] = add_entries(text, read_list(text, path=path), entries, links, due, path)
         return new
     return _commit(config, path, _apply, actor, lambda: outcome.get("said", "added"))
 
@@ -731,10 +736,10 @@ def move(vault: Path, config, words: list[str], to: str, actor: str, *,
 
     def _add_all(prior: str) -> str:
         for item in items:
-            there = _same_on(read_list(prior, path=target_path), item)
+            there = same_on(read_list(prior, path=target_path), item)
             if not there:
                 prior = insert_item(prior, item, path=target_path)
-            elif asked and not _under(there, asked):
+            elif asked and not under(there, asked):
                 prior = move_item(prior, there, asked, path=target_path)
         return prior
     said = f"moved {'; '.join(i.text for i in items)} from {lst.title} to {target.title}"
@@ -744,7 +749,7 @@ def move(vault: Path, config, words: list[str], to: str, actor: str, *,
 
     def _remove_all(prior: str) -> str:
         for item in items:
-            if match := _same_on(read_list(prior, path=path), item):
+            if match := same_on(read_list(prior, path=path), item):
                 prior = remove_item(prior, match)
         return prior
     return _commit(config, path, _remove_all, actor, said)
@@ -773,7 +778,7 @@ def _move_within(config, path: str, lst: FamilyList, names: list[str], section: 
                  actor: str) -> dict:
     """Move items to `section` of the list they are on, in one commit.
 
-    Each item is named by its whole name, as `_same_on` matches it, because
+    Each item is named by its whole name, as `same_on` matches it, because
     a part of a name ("Eier" for "Bio-Eier") would move the wrong item; a
     ticked item of the same name stays where it is.
     """
@@ -789,76 +794,20 @@ def _move_within(config, path: str, lst: FamilyList, names: list[str], section: 
         current = read_list(prior, path=path)
         moved, already = [], []
         for name in names:
-            item = _same_on(current, Item(" ".join(name.split())))
+            item = same_on(current, Item(" ".join(name.split())))
             if item is None:
                 open_items = "; ".join(i.text for i in current.open_items) or "(none)"
                 raise Refusal(f"no open item {name!r} on {current.title}; name it in full. "
                               f"Open items: {open_items}")
-            if _under(item, section):
+            if under(item, section):
                 already.append(item.text)
                 continue
             prior = move_item(prior, item, section, path=path)
             current = read_list(prior, path=path)
             moved.append(item.text)
-        outcome["said"] = _moved_said(current.title, section, moved, already)
+        outcome["said"] = moved_said(current.title, section, moved, already)
         return prior
     return _commit(config, path, _apply, actor, lambda: outcome.get("said", "moved"))
-
-
-def _under(item: Item, section: str) -> bool:
-    """Whether `item` sits under the heading `section` already."""
-    return item.section.casefold() == section.casefold()
-
-
-def _moved_said(title: str, section: str, moved: list[str], already: list[str]) -> str:
-    """The answer for items moved to `section` of the list `title`, and those already there."""
-    said = [f"moved {'; '.join(moved)} to section {section} on {title}"] if moved else []
-    said += [f"{name!r} is already under {section} on {title}" for name in already]
-    return "; ".join(said)
-
-
-def _same_on(lst: FamilyList, item: Item) -> Item | None:
-    """The item on `lst` that is `item` again: the same name, open or ticked alike.
-
-    Exact and tick-aware, unlike `find`: "Eier" is not "Bio-Eier", and a
-    ticked "Eier" is not the open one a move or an add brings.
-    """
-    return next((i for i in lst.items
-                 if i.text.casefold() == item.text.casefold() and i.done == item.done), None)
-
-
-
-def _add(text: str, lst: FamilyList, entries: list[_Entry],
-         links: tuple, due: str, path: str) -> tuple[str, str]:
-    """Add each entry, or move it to the section asked for when it is already open here.
-
-    An item moved keeps its line as it is: its people and date stay, and
-    the `--for` and `--due` given with this add are for new items only.
-    """
-    added, moved, already, placed = [], [], [], []
-    for entry in entries:
-        there = _same_on(lst, Item(entry.name))
-        if there and entry.asked and not _under(there, entry.asked):
-            text = move_item(text, there, entry.asked, path=path)
-            moved.append(entry.name)
-        elif there:
-            (placed if entry.asked else already).append(entry.name)
-            continue
-        else:
-            text = insert_item(text, Item(entry.name, links=links, due=due, section=entry.section),
-                               path=path)
-            added.append(entry.name)
-        lst = read_list(text, path=path)
-    section = entries[0].asked if entries else ""
-    said = [f"added {'; '.join(added)} to {lst.title}"] if added else []
-    if moved or placed:
-        said.append(_moved_said(lst.title, section, moved, placed))
-    if (moved or placed) and (links or due):
-        # The agent relays the answer; it must not read as if the people
-        # and the date were written on an item that was already there.
-        said.append(KEPT_OWN)
-    said += [f"{name!r} is already on {lst.title}" for name in already]
-    return text, "; ".join(said)
 
 
 def _each(text: str, title: str, verb: str, names: list[str], today: str,

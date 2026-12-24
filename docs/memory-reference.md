@@ -526,6 +526,8 @@ A change that changes nothing makes no commit. An `index` outside the list answe
 
 `stack memory list` names an item by its words instead (`stack.cards.list_pick`). `stack memory list add` refuses a list name or an item with stray JSON marks, and adds nothing. `[` or `{` at the start and `]` or `}` at the end are such marks. A comma at the end and a `"` anywhere are marks too.
 
+`stack memory list add` removes nothing from another list. When an added item is open on another list, the answer names that list and the `stack memory list move` call for it. With `--json`, these lists are in `open_elsewhere`. Calendars are left out.
+
 The endpoint turns the patch into one change of the card's record (ADR-027). It writes the card and the sidecar in one commit.
 
 ### What does a change need?
