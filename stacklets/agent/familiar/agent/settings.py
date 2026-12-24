@@ -15,6 +15,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..kernel import Ports
+
 __all__ = ["CONTEXT_WAIT_SECONDS", "Settings"]
 
 # How long `start` waits for a context source that does not answer yet. A
@@ -81,3 +83,10 @@ class Settings:
     turn_seconds: float | None = None
     speak_reminders: bool = True
     context_wait_seconds: float = CONTEXT_WAIT_SECONDS
+
+    def has_aloud(self, ports: Ports) -> bool:
+        """Whether the bot has the `aloud` command: its plugins name it and there is a speaker.
+
+            Settings(..., plugins=("aloud",)).has_aloud(ports_without_speaker)   # False
+        """
+        return ports.speaker is not None and "aloud" in self.plugins
