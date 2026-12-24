@@ -79,6 +79,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from ..kernel import LANGUAGES, Change
+from .claims import claims_change
 from .commands import CommandTable
 
 __all__ = ["REASON_CHARS", "Changes", "Reporter"]
@@ -182,6 +183,15 @@ class Changes:
         """Whether a change was refused because several items fit its name: the turn
         ends with the question."""
         return any(c.question for c in self.failed)
+
+    def disprove(self, answer: str) -> bool:
+        """Whether `answer` claims or promises a change, and no command of the turn
+        tried one. A change that failed is left out, because the runtime tells it
+        in place of the answer.
+
+            changes.disprove("Milk is ticked.")     # True: nothing ran
+        """
+        return not self.worked and not self.failed and claims_change(answer)
 
     def _question(self, change: Change, output: str) -> Change:
         """`change` as the question it is when the stack names several fitting items,

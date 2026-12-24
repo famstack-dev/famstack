@@ -18,7 +18,16 @@ packages import only the names listed in `__all__`.
 
 from __future__ import annotations
 
-from .compaction import CHARS_PER_TOKEN, DIGEST_HEAD, IMAGE_TOKENS, digest, tokens_of, words_of
+from .compaction import (
+    CHARS_PER_TOKEN,
+    DIGEST_HEAD,
+    IMAGE_TOKENS,
+    NOTE_HEAD,
+    digest,
+    starts_turn,
+    tokens_of,
+    words_of,
+)
 from .conversation import Conversation
 from .conversations import Conversations
 from .feedback import Feedback
@@ -43,6 +52,7 @@ __all__ = [
     "CHARS_PER_TOKEN",
     "DIGEST_HEAD",
     "IMAGE_TOKENS",
+    "NOTE_HEAD",
     "PREFILL_TURNS",
     "SESSION_VERSION",
     "Conversation",
@@ -61,6 +71,7 @@ __all__ = [
     "now_iso",
     "now_ms",
     "read_file",
+    "starts_turn",
     "to_entry",
     "tokens_of",
     "usage_record",

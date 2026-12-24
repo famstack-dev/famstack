@@ -36,7 +36,7 @@ import uuid
 from collections.abc import Sequence
 from pathlib import Path
 
-from .compaction import DIGEST_HEAD, digest, tokens_of, words_of
+from .compaction import digest, starts_turn, tokens_of
 from .session_format import (
     file_name,
     from_entry,
@@ -305,8 +305,7 @@ class Conversation:
         """
         if self.tokens() <= budget_tokens:
             return False
-        starts = [i for i, m in enumerate(self.messages)
-                  if m["role"] == "user" and not words_of(m["content"]).startswith(DIGEST_HEAD)]
+        starts = [i for i, m in enumerate(self.messages) if starts_turn(m)]
         if len(starts) <= keep_turns:
             return False
         cut = starts[-keep_turns]

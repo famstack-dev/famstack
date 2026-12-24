@@ -19,12 +19,13 @@ names listed in `__all__`.
 
 from __future__ import annotations
 
-from .loop import CAP_ANSWER, MAX_CALLS, TRUNCATED, StepHook, already_told, run_turn
+from .loop import CAP_ANSWER, CLAIM_NOTE, MAX_CALLS, TRUNCATED, StepHook, already_told, run_turn
 from .turns import ANSWER_LANGUAGE, TEXT_ROOM, VOICE_ROOM, Turns
 
 __all__ = [
     "ANSWER_LANGUAGE",
     "CAP_ANSWER",
+    "CLAIM_NOTE",
     "MAX_CALLS",
     "TEXT_ROOM",
     "TRUNCATED",

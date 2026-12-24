@@ -55,6 +55,10 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
    change before it. Such a line does not run again and is not posted.
    The model repeats what it just did as its answer, and a "Thanks!" would
    add the item again. The turn answers with nothing, or what the runtime told.
+9. With a `reporter`, an answer can claim or promise a change in a turn
+   whose commands changed nothing. It goes back to the model once, with a
+   note from the runtime (`Changes.disprove`, `CLAIM_NOTE`). The person gets
+   only the next answer, whatever it says.
 
     talk = Conversation.open(folder, "!kitchen:simpson")
     talk.say("Marge", "Put donuts on the shopping list.")
@@ -90,12 +94,12 @@ from dataclasses import replace
 
 from ..kernel import LANGUAGES, Plugins, Turn, TurnFailed, TurnResult
 from ..model import Model, Reply
-from ..sessions import Conversation, Prompt
+from ..sessions import NOTE_HEAD, Conversation, Prompt
 from ..toolbox import Changes, Reporter, Result, Tools
 from .model_call import call_model, details_of
 from .written_commands import as_meant
 
-__all__ = ["CAP_ANSWER", "MAX_CALLS", "TRUNCATED", "StepHook", "already_told", "run_turn"]
+__all__ = ["CAP_ANSWER", "CLAIM_NOTE", "MAX_CALLS", "TRUNCATED", "StepHook", "already_told", "run_turn"]
 
 MAX_CALLS = 8
 
@@ -104,6 +108,13 @@ CAP_ANSWER = LANGUAGES.text("cap", "en")
 
 TRUNCATED = ("Error: your reply was cut off by the output limit, so this call was "
              "not run. Send it again, shorter.")
+
+# What the model reads when its answer claims a change that no command made.
+CLAIM_NOTE = (f"{NOTE_HEAD}no command changed anything in this turn, but your answer says that "
+              "something was or will be changed. If the person asked for a change or reported "
+              "one, call the tool now. If your answer only reports what a list or the calendar "
+              "holds, or an earlier change, write it again unchanged. In any other case, write "
+              "only your answer to the person again, without saying so. Do not mention this note.)")
 
 # Called after each model reply that asked for tools, with the reply and
 # the results.
@@ -175,7 +186,8 @@ def already_told(sentences: Sequence[str]) -> str:
 async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_step,
                 max_calls, changes: Changes | None, timeout: float | None,
                 deadline: float | None) -> TurnResult:
-    for _ in range(max_calls):
+    sent_back = False
+    for call in range(1, max_calls + 1):
         conversation.saw(prompt.system, prompt.tool_list)
         reply = as_meant(await call_model(model, prompt, conversation, timeout, deadline), tools,
                          conversation)
@@ -183,6 +195,12 @@ async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_st
         result.usage.append(reply.usage)
         conversation.append(reply.message, details=details_of(model, reply))
         if not reply.tool_calls:
+            # The last call's answer stays: with no call left, the cap would replace it.
+            if not sent_back and call < max_calls and changes and changes.disprove(reply.text):
+                sent_back = True
+                conversation.append({"role": "user", "content": CLAIM_NOTE + turn.reminder},
+                                    injected=f"{conversation.namespace}.claim-check")
+                continue
             await _answer(result, reply.text, changes, plugins, turn)
             return result
         if await _round(reply, tools, conversation, turn, plugins, changes, on_step):
