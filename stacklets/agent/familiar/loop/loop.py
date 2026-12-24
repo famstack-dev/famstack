@@ -9,8 +9,8 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
    order, and go to 1. Calls that only read run at the same time. One
    call that changes something makes them all run in order.
 4. A reply cut off by the output limit may carry truncated arguments.
-   Because of this, its tool calls are answered with an error instead of
-   run (pi: `failToolCallsFromTruncatedMessage`).
+   Because of this, `familiar.loop.calls` answers its tool calls with an
+   error and runs none (pi: `failToolCallsFromTruncatedMessage`).
 5. A failing tool is an answer for the model, never an exception. The
    record marks its result as an error.
 6. The answer reaches the plugins once (`Plugin.answer_ready`). This
@@ -63,6 +63,8 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
    note from the runtime (`EARLIER_RESULTS_NOTE`). Someone else may have
    changed a list since, and the model would answer from the old result.
    The note comes after the message, because then nothing earlier moves.
+11. A change that worked does not run again in the same turn
+   (`familiar.loop.calls`). The model reads the first result instead.
 
     talk = Conversation.open(folder, "!kitchen:simpson")
     talk.say("Marge", "Put donuts on the shopping list.")
@@ -92,7 +94,6 @@ tells them, and the channel delivers them.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 
@@ -100,19 +101,17 @@ from ..kernel import LANGUAGES, Plugins, Turn, TurnFailed, TurnResult
 from ..model import Model, Reply
 from ..sessions import NOTE_HEAD, Conversation, Prompt, starts_turn
 from ..toolbox import Changes, Reporter, Result, Tools
+from .calls import Calls
 from .model_call import call_model, details_of
 from .written_commands import as_meant
 
-__all__ = ["CAP_ANSWER", "CLAIM_NOTE", "EARLIER_RESULTS_NOTE", "MAX_CALLS", "TRUNCATED", "StepHook",
+__all__ = ["CAP_ANSWER", "CLAIM_NOTE", "EARLIER_RESULTS_NOTE", "MAX_CALLS", "StepHook",
            "already_told", "run_turn"]
 
 MAX_CALLS = 8
 
 # What the turn answers at the cap, in the turn's language (`phrases/<language>.toml`).
 CAP_ANSWER = LANGUAGES.text("cap", "en")
-
-TRUNCATED = ("Error: your reply was cut off by the output limit, so this call was "
-             "not run. Send it again, shorter.")
 
 # What the model reads when its answer claims a change that no command made.
 CLAIM_NOTE = (f"{NOTE_HEAD}no command changed anything in this turn, but your answer says that "
@@ -198,6 +197,7 @@ async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_st
                 max_calls, changes: Changes | None, timeout: float | None,
                 deadline: float | None) -> TurnResult:
     _say_results_may_be_old(conversation, turn)
+    calls = Calls(tools)
     sent_back = False
     for call in range(1, max_calls + 1):
         conversation.saw(prompt.system, prompt.tool_list)
@@ -215,7 +215,7 @@ async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_st
                 continue
             await _answer(result, reply.text, changes, plugins, turn)
             return result
-        if await _round(reply, tools, conversation, turn, plugins, changes, on_step):
+        if await _round(reply, tools, calls, conversation, turn, plugins, changes, on_step):
             # The sentences only, because the reasons are in the results above.
             # Usage text kept as the bot's own words is what the model would copy next.
             failures = " ".join(f.sentence for f in changes.unrepaired())
@@ -237,14 +237,15 @@ def _say_results_may_be_old(conversation: Conversation, turn: Turn) -> None:
                             injected=f"{conversation.namespace}.earlier-results")
 
 
-async def _round(reply: Reply, tools: Tools, conversation: Conversation, turn: Turn,
-                 plugins: Plugins, changes: Changes | None, on_step: StepHook | None) -> bool:
+async def _round(reply: Reply, tools: Tools, calls: Calls, conversation: Conversation,
+                 turn: Turn, plugins: Plugins, changes: Changes | None,
+                 on_step: StepHook | None) -> bool:
     """Run the reply's calls and append their results; whether the round is stuck:
     every line it ran failed again as before (`Changes.stuck`), or a name fit
     several items, which the person is asked (`Changes.asking`). A call that
     could not run counts as one line that is no repeat."""
     await plugins.tool_execution_start(_as_read(reply, tools), turn)
-    results = await _results(reply, tools, turn)
+    results = await calls.run(reply, turn)
     if changes:
         changes.round()
     texts = [plugins.tool_result(c.name, r.text, turn) for c, r in zip(reply.tool_calls, results)]
@@ -319,12 +320,3 @@ def _as_read(reply: Reply, tools: Tools) -> Reply:
         line = tools.line(call.name, call.arguments or {})
         calls.append(replace(call, name=tools.tool, arguments={"command": line}) if line else call)
     return replace(reply, tool_calls=tuple(calls))
-
-
-async def _results(reply: Reply, tools: Tools, turn: Turn) -> list[Result]:
-    if reply.cut_off:
-        return [Result(TRUNCATED, error=True) for _ in reply.tool_calls]
-    if any(tools.changes(c.name, c.arguments) for c in reply.tool_calls):
-        return [await tools.call(c.name, c.arguments, turn) for c in reply.tool_calls]
-    return list(await asyncio.gather(*(tools.call(c.name, c.arguments, turn)
-                                       for c in reply.tool_calls)))

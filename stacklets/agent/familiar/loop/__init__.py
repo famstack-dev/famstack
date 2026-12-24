@@ -19,12 +19,12 @@ names listed in `__all__`.
 
 from __future__ import annotations
 
+from .calls import TRUNCATED
 from .loop import (
     CAP_ANSWER,
     CLAIM_NOTE,
     EARLIER_RESULTS_NOTE,
     MAX_CALLS,
-    TRUNCATED,
     StepHook,
     already_told,
     run_turn,
