@@ -8,12 +8,19 @@ a new interpreter. PyYAML is the one exception: it comes with the test
 interpreter, and a compose file is YAML.
 
 Compose is answered for the environment of each service, as far as the
-stack reads it back: `compose config --format json` resolves each service's
-`env_file` and `environment:` with `${VAR}` and `${VAR:-default}` from the
-project's `.env`, and `compose up` creates the services it names, or all of
+stack reads it back. `compose config --format json` resolves each service's
+`env_file` and `environment:`. It fills `${VAR}` and `${VAR:-default}` from
+the project's `.env`. `compose up` creates the services it names, or all of
 them, with that environment. `inspect <container>` with the `.Config.Env`
-format then answers the environment the container was created with, so a
-test sees which containers a `compose up` replaced and what they run with.
+format then answers the environment the container was created with. A test
+sees which containers a `compose up` replaced and what they run with.
+
+A container belongs to a Compose project: the `name:` of the compose file, or
+the folder of a file without one. `members` in the state keeps each project's
+containers and whether they run. A `stop` with `-f` stops the services of that
+file. A `stop` with only `-p` stops every container of the project, and exits
+0 when there is none. An `up` with `--remove-orphans` removes the containers
+whose service left the file, but not those that a profile switches off.
 """
 
 from __future__ import annotations
@@ -62,21 +69,29 @@ def _dotenv(path: Path) -> dict[str, str]:
     return {m.group(1): re.sub(r"\\(.)", r"\1", m.group(2)) for m in found if m}
 
 
-def _services(compose_file: Path) -> dict[str, dict]:
-    """Each service of `compose_file`, by name, with `container` and the
-    `environment` compose resolves for it; nothing for a file that is not
-    there or not YAML."""
+def _parsed(compose_file: Path) -> dict:
+    """The compose file as YAML. Empty when it is not there or not YAML."""
     try:
         import yaml
-        parsed = yaml.safe_load(compose_file.read_text()) or {}
+        return yaml.safe_load(compose_file.read_text()) or {}
     except Exception:
         return {}
+
+
+def _services(compose_file: Path) -> dict[str, dict]:
+    """Each service of `compose_file`, by name.
+
+    It has the `container`, the `environment` that compose resolves, and
+    whether a profile switches the service `off`.
+    """
+    parsed = _parsed(compose_file)
     folder = compose_file.parent
     variables = {**_dotenv(folder / ".env"), **os.environ}
 
     def fill(value) -> str:
         return _VARIABLE.sub(lambda m: variables.get(m.group(1)) or (m.group(2) or ""), str(value))
 
+    active = set(variables.get("COMPOSE_PROFILES", "").split(","))
     services = {}
     for name, service in (parsed.get("services") or {}).items():
         env: dict[str, str] = {}
@@ -86,12 +101,32 @@ def _services(compose_file: Path) -> dict[str, dict]:
         pairs = block.items() if isinstance(block, dict) else (
             item.partition("=")[::2] for item in block)
         env.update({key: fill(value) for key, value in pairs})
-        services[name] = {"container": service.get("container_name", name), "environment": env}
+        profiles = service.get("profiles") or []
+        services[name] = {"container": service.get("container_name", name), "environment": env,
+                          "off": bool(profiles) and not active & set(profiles)}
     return services
 
 
 def _compose_file(argv: list[str]) -> Path:
     return Path(argv[argv.index("-f") + 1]) if "-f" in argv else Path("docker-compose.yml")
+
+
+def _project(argv: list[str]) -> str:
+    """The Compose project of a command, as Compose picks it."""
+    if "-p" in argv:
+        return argv[argv.index("-p") + 1]
+    compose_file = _compose_file(argv)
+    return _parsed(compose_file).get("name") or compose_file.parent.name
+
+
+def stacklet_of(argv: list[str]) -> str:
+    """The stacklet that a `docker compose` command is for.
+
+    `-p stack-docs` and `-f …/docs/docker-compose.yml` both give `docs`.
+    """
+    if "-f" not in argv and "-p" in argv:
+        return _project(argv).removeprefix("stack-")
+    return _compose_file(argv).parent.name
 
 
 def _create(folder: Path, state: dict, argv: list[str]) -> None:
@@ -100,11 +135,38 @@ def _create(folder: Path, state: dict, argv: list[str]) -> None:
     services = _services(_compose_file(argv))
     named = argv[argv.index("--force-recreate") + 1:] if "--force-recreate" in argv else []
     created = {services[n]["container"]: services[n]["environment"]
-               for n in (named or services) if n in services}
+               for n in (named or services) if n in services and (named or not services[n]["off"])}
+    _join(state, argv, services, created)
     state["containers"] = {**state.get("containers", {}), **created}
     (folder / "state.json").write_text(json.dumps(state))
     with (folder / "recreated.log").open("a") as log:
         log.write(json.dumps([_compose_file(argv).parent.name, sorted(created)]) + "\n")
+
+
+def _join(state: dict, argv: list[str], services: dict, created: dict) -> None:
+    """Record that the `created` containers run in the project of this `up`.
+
+    With `--remove-orphans`, a container whose service left the file goes.
+    """
+    everyone = state.setdefault("members", {})
+    members = {**everyone.get(_project(argv), {}), **dict.fromkeys(created, True)}
+    if "--remove-orphans" in argv:
+        named_by_file = {service["container"] for service in services.values()}
+        members = {name: runs for name, runs in members.items() if name in named_by_file}
+    everyone[_project(argv)] = members
+
+
+def _halt(state: dict, step: str, argv: list[str]) -> None:
+    """Record what a `stop` or a `down` does to the containers of its project."""
+    everyone = state.setdefault("members", {})
+    members = everyone.get(_project(argv), {})
+    if step == "down":
+        everyone.pop(_project(argv), None)
+        return
+    reached = set(members)
+    if "-f" in argv:
+        reached = {s["container"] for s in _services(_compose_file(argv)).values() if not s["off"]}
+    everyone[_project(argv)] = {name: runs and name not in reached for name, runs in members.items()}
 
 
 def _follow(folder: Path, state: dict, step: str, argv: list[str]) -> None:
@@ -112,7 +174,9 @@ def _follow(folder: Path, state: dict, step: str, argv: list[str]) -> None:
     compose file run, and a `compose stop` or `down` stops it. A `compose
     up` with `STACK_COMMIT` in its environment stamps that commit, as the
     `stack.commit` label of a stacklet's compose file does on a real daemon."""
-    stacklet = _compose_file(argv).parent.name
+    stacklet = stacklet_of(argv)
+    if step in ("stop", "down"):
+        _halt(state, step, argv)
     if step in ("up", "stop", "down"):
         state["projects"] = {**state["projects"], stacklet: "running" if step == "up" else "stopped"}
         if step == "up" and os.environ.get("STACK_COMMIT"):
@@ -213,7 +277,7 @@ def _answer(folder: Path, argv: list[str]) -> int:
         return 0
     step = next((a for a in argv if a in COMPOSE_STEPS), None) if argv[:1] == ["compose"] else None
     if step:
-        stacklet = _compose_file(argv).parent.name
+        stacklet = stacklet_of(argv)
         message = state.get("fail_of", {}).get(stacklet, {}).get(step) or state["fail"].get(step)
         print(message or "", file=sys.stderr, end="")
         if step == "up" and not message:

@@ -22,7 +22,7 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 | Command | Idempotent | Destructive | What it does |
 |---|---|---|---|
 | `./stack` / `install --family <file> --yes` | yes | no | The installer, and the installer without questions. |
-| `./stack up <id>...` / `up` | yes | no | Starts containers, renders `.env`, runs hooks. A bare `up` starts the stacklets `stack down` stopped, and nothing else. With none stopped it says `Nothing to start` and exits 0. |
+| `./stack up <id>...` / `up` | yes | no | Starts containers, renders `.env`, runs hooks. Removes the container of a service that the release dropped. A bare `up` starts the stacklets `stack down` stopped, and nothing else. With none stopped it says `Nothing to start` and exits 0. |
 | `./stack configure <id>` | yes | no | Asks or answers a stacklet's setup questions. Installs nothing. `--json` prints the next form or `{"ready": true}`. |
 | `./stack down <id>...` / `down all` / `down` | yes | no | Stops containers. Data stays. Give several ids with spaces or commas. `down all` stops every running stacklet in reverse dependency order. A bare `down` is `down all`. It adds each stacklet it stops to `.stack/stopped.json`. |
 | `./stack restart [<id>...]` | yes | no | `down` and `up`. Takes several ids as `down` does. |

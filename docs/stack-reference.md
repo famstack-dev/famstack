@@ -991,7 +991,8 @@ effect.
     a compose file, write `.stack/<id>.up`
 10. Write the Caddyfile, counting this stacklet as up (domain mode)
 11. Build or pull Docker images
-12. Start containers (docker compose up -d)
+12. Start containers and remove those of dropped services
+    (docker compose up -d --remove-orphans --force-recreate)
 13. Reload Caddy (domain mode)
 14. Wait for health check, with containers or without
 15. hooks/on_install_success.py (first run only): obtain tokens, seed data
@@ -1253,7 +1254,7 @@ and exits 1.
 1. hooks/on_stop.sh — stop native services (host stacklets only)
 2. Delete `.stack/<id>.up` (stacklets without containers)
 3. Write the Caddyfile without this stacklet (domain mode)
-4. docker compose stop — pause containers
+4. docker compose -p stack-<id> stop: stop every container of the stacklet
 5. Reload Caddy (domain mode)
 ```
 
@@ -1898,6 +1899,16 @@ name: stack-docs
 Set explicitly. Format: `stack-{stacklet_id}`. This prevents Docker from
 deriving a project name from the directory path, which breaks when the
 repo is cloned to a different location.
+
+The runtime also needs the name when a release drops a service:
+
+| | `name: stack-{stacklet_id}` | No name, or another name |
+|---|---|---|
+| `stack down` | Stops every container of the project | Stops the services in the compose file |
+| `stack up` | Removes the container of a dropped service | Keeps that container |
+
+A container that a profile switches off is not removed, because the file still
+names its service. `stack down` stops that container too.
 
 ### Container Names
 

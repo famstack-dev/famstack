@@ -140,6 +140,13 @@ class Docker:
         """The state of `stacklet` now: one of `running`'s states, or None."""
         return self._read()["projects"].get(stacklet)
 
+    def members(self, project: str) -> dict[str, bool]:
+        """Each container of a Compose project, and whether it runs.
+
+        For example `{"stack-docs": True, "stack-docs-db": False}`.
+        """
+        return self._read().get("members", {}).get(project, {})
+
     def daemon_down(self) -> None:
         """Make `docker info` fail, as with the runtime installed and not started."""
         self._write(daemon="down")
