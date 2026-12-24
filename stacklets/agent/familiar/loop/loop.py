@@ -36,9 +36,11 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
 
    Each failure is in the answer once. Sometimes all calls of a round
    repeat a failure with the same reason. That round ends the turn
-   (`Changes.stuck`), because the model would only repeat it up to the cap. A change
-   the stack refuses because several items fit its name ends the turn the same
-   way, with the runtime's question as the answer. Left to the model, it
+   (`Changes.stuck`), because the model would only repeat it up to the cap.
+
+   A change the stack refuses because its name is not clear ends the turn
+   the same way. The name fits several items, or is only a part of one.
+   The runtime's question is then the answer. Left to the model, it
    picked one of the items in the same turn. That later success counted
    as the repair.
 
@@ -241,8 +243,8 @@ async def _round(reply: Reply, tools: Tools, calls: Calls, conversation: Convers
                  turn: Turn, plugins: Plugins, changes: Changes | None,
                  on_step: StepHook | None) -> bool:
     """Run the reply's calls and append their results; whether the round is stuck:
-    every line it ran failed again as before (`Changes.stuck`), or a name fit
-    several items, which the person is asked (`Changes.asking`). A call that
+    every line it ran failed again as before (`Changes.stuck`), or a name was
+    not clear, which the person is asked (`Changes.asking`). A call that
     could not run counts as one line that is no repeat."""
     await plugins.tool_execution_start(_as_read(reply, tools), turn)
     results = await calls.run(reply, turn)

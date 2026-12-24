@@ -524,7 +524,15 @@ The commit's subject comes from `stack.cards.list_edit.change_subject`, the same
 
 A change that changes nothing makes no commit. An `index` outside the list answers 422. A card that is not a list answers 409. An `add` of an item that is open already answers 409, and nothing is written.
 
-`stack memory list` names an item by its words instead (`stack.cards.list_pick`). `stack memory list add` refuses a list name or an item with stray JSON marks, and adds nothing. `[` or `{` at the start and `]` or `}` at the end are such marks. A comma at the end and a `"` anywhere are marks too.
+`stack memory list` names an item by its words instead (`stack.cards.list_pick`).
+
+`tick`, `untick`, `remove` and `move` take the whole text of an item or its start: `Milch` means "Milch (laktosefrei)". They refuse a name that is only inside an item, and change nothing. For example, `eggs` does not tick "pickled eggs". The refusal names that item and the open items.
+
+On a calendar, the time in front of an entry is not part of its name: `Turnen` means "17:00 Turnen Bart".
+
+Stacky does not try again after such a refusal, or after a name that fits several items. It asks the person which item they mean. If the command named several items, Stacky also says that none of them is changed yet.
+
+`stack memory list add` refuses a list name or an item with stray JSON marks, and adds nothing. `[` or `{` at the start and `]` or `}` at the end are such marks. A comma at the end and a `"` anywhere are marks too.
 
 `stack memory list add` removes nothing from another list. When an added item is open on another list, the answer names that list and the `stack memory list move` call for it. With `--json`, these lists are in `open_elsewhere`. Calendars are left out.
 

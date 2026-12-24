@@ -420,7 +420,7 @@ class _Reading:
         return all(value for name, value in values.items() if name in text)
 
     def format(self, text: str, language: str) -> str:
-        items = _joined(self.items, language)
+        items = LANGUAGES.joined(self.items, "and", language)
         try:
             return text.format(list=self.list, items=items, rest=self.rest)
         except (KeyError, IndexError, ValueError):
@@ -470,12 +470,6 @@ def _until_options(words: list[str]) -> list[str]:
         if word.startswith("-"):
             return words[:i]
     return words
-
-
-def _joined(items: tuple[str, ...], language: str) -> str:
-    if len(items) <= 1:
-        return "".join(items)
-    return f"{', '.join(items[:-1])} {LANGUAGES.format('and', language)} {items[-1]}"
 
 
 def _in(table, language: str):

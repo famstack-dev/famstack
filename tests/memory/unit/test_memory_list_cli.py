@@ -498,12 +498,12 @@ class TestTickingWithoutNamingTheList:
         run("add", "einkaufsliste", "Milch", "--as", "marge")
 
     def test_an_item_is_found_on_its_list(self, run, store, school):
-        result = run("tick", "permission slip", "--as", "marge")
+        result = run("tick", "sign the permission", "--as", "marge")
         assert result["summary"] == "ticked off Sign the permission slip on Education"
         assert "- [x] Sign the permission slip" in store.text("family/lists/education.md")
 
     def test_items_on_different_lists_are_each_ticked_there(self, run, school):
-        result = run("tick", "trip fee", "Milch", "--as", "homer")
+        result = run("tick", "Pay the trip fee", "Milch", "--as", "homer")
         assert [r["summary"] for r in result["lists"]] == [
             "ticked off Pay the trip fee on Education", "ticked off Milch on Einkaufsliste"]
 

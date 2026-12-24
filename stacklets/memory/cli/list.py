@@ -58,6 +58,7 @@ from stack.cards.list_pick import (
     arriving,
     has_json_marks,
     item_for,
+    open_item_named,
     section_named,
     section_of,
 )
@@ -591,10 +592,10 @@ def _which_list(name: str, candidates: list[tuple[str, FamilyList]], topic: str)
 
 def change(vault: Path, config, ns, actor: str, *,
            readable: Callable[[str], bool] = _every_list) -> dict:
-    """tick, untick, remove or reset; one commit per list it touches.
+    """tick, untick, remove or reset, with one commit per list it touches.
 
-    Without a list, each item is looked up on every list, so "I signed the
-    permission slip" ticks it on whichever list the archivist put it.
+    Without a list, each item is looked up on every list. "Sign the
+    permission slip" is ticked on whichever list the archivist put it.
     """
     if ns.verb == "reset":
         return _change_list(config, *_find_list(vault, ns.slug, readable), "reset", [], actor)
@@ -778,8 +779,8 @@ def _move_within(config, path: str, lst: FamilyList, names: list[str], section: 
                  actor: str) -> dict:
     """Move items to `section` of the list they are on, in one commit.
 
-    Each item is named by its whole name, as `same_on` matches it, because
-    a part of a name ("Eier" for "Bio-Eier") would move the wrong item; a
+    Each item is named by its whole name (`open_item_named`), because
+    a part of a name ("Eier" for "Bio-Eier") would move the wrong item. A
     ticked item of the same name stays where it is.
     """
     section = section_of(lst, section)
@@ -794,11 +795,7 @@ def _move_within(config, path: str, lst: FamilyList, names: list[str], section: 
         current = read_list(prior, path=path)
         moved, already = [], []
         for name in names:
-            item = same_on(current, Item(" ".join(name.split())))
-            if item is None:
-                open_items = "; ".join(i.text for i in current.open_items) or "(none)"
-                raise Refusal(f"no open item {name!r} on {current.title}; name it in full. "
-                              f"Open items: {open_items}")
+            item = open_item_named(current, name)
             if under(item, section):
                 already.append(item.text)
                 continue

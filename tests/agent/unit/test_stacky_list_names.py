@@ -20,6 +20,17 @@ def _line_with(*words: str) -> str:
 
 
 def test_the_refusals_that_name_choices_keep_pick_and_retry():
-    line = next(rule for rule in _lines() if "no item|no section|no list" in rule)
+    line = next(rule for rule in _lines() if "no item matching|no section|no list" in rule)
     assert "retry" in line and "matches several" not in line and "ambiguous" not in line
+
+
+def test_a_name_that_is_only_a_part_of_an_item_is_asked_about():
+    """The stack refuses "eggs" with "no item called 'eggs' ..., only 'pickled eggs'"."""
+    line = _line_with("no item called", "only")
+    assert "ask" in line and "retry" not in line
+
+
+def test_the_general_retry_leaves_out_the_refusals_that_are_a_question():
+    line = _line_with("a command failed", "retry once")
+    assert "ask" in line
 

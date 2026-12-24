@@ -1,12 +1,15 @@
 """Which list item a spoken name means.
 
 Used by `lists.find`. A name is compared with item texts in two
-levels, and the first level with any match wins: the exact text, then
-every item whose words start with the name or contain it. A name that
+levels: the exact text, then every item whose words start with the
+name or contain it. The first level with any match wins. A name that
 fits several items ("Milch" in "Hafermilch" and "Milch 1,5 %") is
-ambiguous, so the caller asks which one. Case, umlaut spelling and
-punctuation do not count. It lives in `cards`, apart from `lists`, so the list
-format and the name matching each stay small.
+ambiguous, and the caller asks which one. `starts_with` tells a name at
+an item's start from one found only inside it. Case, umlaut spelling and
+punctuation do not count.
+
+It lives apart from `lists`, because the
+list format and the name matching each stay small that way.
 """
 from __future__ import annotations
 
@@ -31,6 +34,15 @@ def _starts_with_words(item_words: list[str], wanted: list[str]) -> bool:
         return False
     *whole, last = wanted
     return item_words[:len(whole)] == whole and item_words[len(whole)].startswith(last)
+
+
+def starts_with(text: str, name: str) -> bool:
+    """Whether `name` is the start of the item text `text`, or all of it.
+
+    >>> [starts_with(t, "Milch") for t in ("Milch", "Milch 1,5 %", "Hafermilch")]
+    [True, True, False]
+    """
+    return _starts_with_words(words(text), words(name))
 
 
 def best_matches(items: Sequence[T], name: str, text_of: Callable[[T], str]) -> list[T]:

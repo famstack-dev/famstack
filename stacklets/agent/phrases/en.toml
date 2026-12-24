@@ -76,6 +76,10 @@ or = "or"                       # "oat milk or soy milk"
 cap = "I could not finish that in time. Ask me again, maybe in smaller steps."
 # The question when the stack says several items fit a name (`familiar/toolbox/changes.py`).
 ambiguous = "Which one do you mean by {name}: {choices}?"
+# The question when a name is only a part of one item.
+only_inside = "I found no {name} on the list. Do you mean {choice}?"
+# Said before either question when the command named several items, because none of them is changed.
+nothing_yet = "Nothing is changed yet for {items}."
 # What `!forget` says: the room's conversation is set aside (`familiar/answering/direct_commands.py`).
 forgot = "I have forgotten what was said in this room. We start afresh."
 # A reminder, as the house hears it when it is due (`familiar/household/reminders.py`).

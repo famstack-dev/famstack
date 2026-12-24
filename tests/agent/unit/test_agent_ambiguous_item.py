@@ -10,6 +10,11 @@ and Milk 2%.
 
 from __future__ import annotations
 
+import pytest
+
+from stack.cards.list_pick import NotOneItem, item_for
+from stack.lists import read_list
+
 from .test_agent_changes import Model, Stack, VOICE, _turn  # noqa: E402
 
 from stacklets.agent.familiar.sessions import Conversation  # noqa: E402
@@ -87,6 +92,89 @@ class TestAnAmbiguousNameEndsTheTurnWithTheQuestion:
             voice=voice, message="Stacky, find milk")
 
         assert outcome.calls == 2 and outcome.text == "There are three."
+
+
+def refusal(name: str, *items: str) -> tuple[str, int]:
+    """What the stack answers to a tick of `name` on Groceries with `items` open."""
+    page = "---\ntype: list\ntitle: Groceries\n---\n\n" + "".join(f"- [ ] {i}\n" for i in items)
+    with pytest.raises(NotOneItem) as refused:
+        item_for(read_list(page, path="family/lists/groceries.md"), name, "tick")
+    return f"✗  {refused.value}", 1
+
+
+@VOICE
+class TestANameInsideOneItemEndsTheTurnWithTheQuestion:
+    """The list holds "Eier" and "pickled eggs", and the family says "eggs". The
+    refusals come from the stack's own code. Its text and the runtime's reading of
+    it thus cannot drift apart."""
+
+    async def test_a_model_that_would_retry_with_the_item_never_gets_to(self, voice):
+        """Given a model that retries with "pickled eggs". When the stack refuses "eggs".
+        Then nothing more runs. The person is asked about the pickled eggs."""
+        for verb in ["tick", "untick", "remove", "move"]:
+            line = f"memory list {verb} groceries eggs" + (" --to market" if verb == "move" else "")
+            stack = Stack(**{f"memory_list_{verb}": refusal("eggs", "Eier", "pickled eggs")})
+            retry = f"$ memory list {verb} groceries 'pickled eggs'"
+
+            outcome, said, _ = await _turn(Model(f"$ {line}", retry, "Done."), stack, voice=voice,
+                                           message="Stacky, tick off eggs")
+
+            assert stack.lines == [f"{line} --as marge"]
+            assert outcome.calls == 1
+            assert outcome.text == "I found no eggs on the list. Do you mean pickled eggs?"
+            assert said == ([outcome.text] if voice else [])
+
+    async def test_the_question_is_asked_in_german_too(self, voice):
+        outcome, _, _ = await _turn(Model("$ memory list tick groceries Milch", "Erledigt."),
+                                    Stack(memory_list_tick=refusal("Milch", "Hafermilch")),
+                                    voice=voice, language="de", message="Stacky, Milch ist erledigt")
+
+        assert outcome.text == "Milch habe ich nicht auf der Liste gefunden. Meinst du Hafermilch?"
+
+    async def test_one_unclear_item_of_several_says_that_none_is_changed(self, voice):
+        """The stack refuses the whole line. The clear items stay open too, and the
+        person cannot see that from a question about one name."""
+        inside = refusal("eggs", "Milk", "Bread", "pickled eggs")
+        several = refusal("eggs", "Milk", "Bread", "pickled eggs", "quail eggs")
+        for refused, language, asked in [
+            (inside, "en", "Nothing is changed yet for Milk, Bread and eggs. "
+                           "I found no eggs on the list. Do you mean pickled eggs?"),
+            (several, "en", "Nothing is changed yet for Milk, Bread and eggs. "
+                            "Which one do you mean by eggs: pickled eggs or quail eggs?"),
+            (inside, "de", "Für Milk, Bread und eggs ist noch nichts geändert. "
+                           "eggs habe ich nicht auf der Liste gefunden. Meinst du pickled eggs?"),
+        ]:
+            outcome, said, _ = await _turn(
+                Model("$ memory list tick groceries Milk Bread eggs", "Done."),
+                Stack(memory_list_tick=refused), voice=voice, language=language,
+                message="Stacky, I got milk, bread and eggs")
+
+            assert outcome.calls == 1 and outcome.text == asked
+            assert said == ([asked] if voice else [])
+
+    async def test_an_apostrophe_in_a_name_does_not_hide_the_question(self, voice):
+        """The stack puts a name with an apostrophe in double quotes."""
+        for items, asked in [
+            (("Present for Bart's friend",),
+             "I found no Bart's on the list. Do you mean Present for Bart's friend?"),
+            (("Bart's cap", "Bart's socks"),
+             "Which one do you mean by Bart's: Bart's cap or Bart's socks?"),
+        ]:
+            outcome, _, _ = await _turn(Model("$ memory list tick groceries \"Bart's\"", "Done."),
+                                        Stack(memory_list_tick=refusal("Bart's", *items)),
+                                        voice=voice, message="Stacky, Bart's is done")
+
+            assert outcome.calls == 1 and outcome.text == asked
+
+    async def test_a_name_no_item_has_is_the_models_to_repair(self, voice):
+        """A misspelt name fits nothing. The model picks from the open items."""
+        stack = Stack(memory_list_tick_groceries_Skir=refusal("Skir", "Skyr"))
+        outcome, _, _ = await _turn(
+            Model("$ memory list tick groceries Skir", "$ memory list tick groceries Skyr", "Done."),
+            stack, voice=voice, message="Stacky, Skir is done")
+
+        assert stack.lines[-1] == "memory list tick groceries Skyr --as marge"
+        assert outcome.calls == 3
 
 
 @VOICE
