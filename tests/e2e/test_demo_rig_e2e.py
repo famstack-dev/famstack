@@ -529,12 +529,10 @@ async def test_demo_rig_memory_todos_stay_mutable_and_capture_items_project(
         assert brain_about, f"{about_path} did not appear in family/brain"
         assert "generated: true" in brain_about["content"]
 
-        bdd.and_("Bare stack memory topic reads that brain-rendered page")
+        bdd.and_("stack memory topic reads the topic's card")
         shown = _run_stack("memory", "topic", topic)
         assert shown.returncode == 0, shown.stderr or shown.stdout
-        assert shown.stdout.strip()
-        assert "begin: generated" not in shown.stdout
-        assert "generated: true" not in shown.stdout
+        assert f"{MEMORY_OWNER}/{topic}/topic.md" in shown.stdout
 
         bdd.and_("The list still reflects an immediate memory write")
         add_fresh = _run_stack("memory", "list", "add", topic, fresh_item, "--as", "homer")

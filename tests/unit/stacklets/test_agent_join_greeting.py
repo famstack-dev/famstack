@@ -98,18 +98,18 @@ class TestBothGreetingsShareTheHouseStyle:
 class TestResolvingARoomToItsTopic:
     """The lookup that decides which of the two greetings is used."""
 
-    def test_a_topic_room_resolves_when_its_page_exists(self, tmp_path):
-        page = tmp_path / "family" / "camping" / "about.md"
+    def test_a_topic_room_resolves_when_its_card_exists(self, tmp_path):
+        page = tmp_path / "family" / "camping" / "topic.md"
         page.parent.mkdir(parents=True)
-        page.write_text("# Camping", encoding="utf-8")
+        page.write_text("---\ntype: topic\ntitle: Camping\n---\n", encoding="utf-8")
 
         assert topic_for_room_label("Topic: Camping", tmp_path) == "camping"
 
-    def test_a_topic_room_with_no_page_yet_resolves_to_nothing(self, tmp_path):
-        """Pages are generated, so a brand-new topic room has none.
+    def test_a_topic_room_with_no_card_yet_resolves_to_nothing(self, tmp_path):
+        """A topic gets its card with its first filing.
 
-        It must fall back to the plain greeting rather than promise a
-        description of a page that has not been written.
+        Until then the room gets the plain greeting, because there is
+        nothing yet to describe.
         """
         assert topic_for_room_label("Topic: Camping", tmp_path) == ""
 

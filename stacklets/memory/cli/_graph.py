@@ -1,31 +1,28 @@
-"""Shared by `find`, `card`, `links` and `check-format`: the graph of the family memory.
+"""Shared by `find`, `card`, `links`, `topic`, `person show` and `check-format`: the graph of the family memory.
 
-Also the one home of the audience for every memory command that takes
-`--audience` (`search`, `person show`, `history`, `list show`, `topic`): it
-parses the option the same way for all of them, and decides with the memory's
-one rule (`stack.cards.audience.readable`, which `graph` applies) which pages
-the people listening may read.
+It is also the one home of the audience for every memory command that takes `--audience`.
+It parses the option the same way for all of them.
+The memory's one rule decides which cards the people who listen may read (`stack.cards.audience.readable`).
 
     take_audience(["gift", "--audience", "bart"])   (["gift"], frozenset({"bart"}))
     may_read("marge/notes/gift.md", {"bart"}, config)   False
     scopes_for({"marge"}, config)                   ["family/", "marge/"]
 
-SAFETY: None is the admin's view and reads every page; it is what a command
-gets only when no `--audience` was given at all. An empty `--audience` is an
-empty audience, which reads only the shared pages.
-
-Its cards are the vault's files; the brain only adds the views compiled about them.
+SAFETY: None is the admin's view and reads every page.
+A command gets it only when no `--audience` was given at all.
+An empty `--audience` is an empty audience, which reads only the shared pages.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-
-from ..graph import Graph, load_graph, readable
-
-from ..lib import brain_path_for, vault_path_for
+from ..graph import Graph, load_graph, person_slug, readable
+from ..lib import topic_cards, vault_path_for
 from ._shared_bucket import shared_bucket
+
+# `person_slug` is the graph's, passed on to the commands that read it.
+__all__ = ["graph_for", "may_read", "person_slug", "scopes_for", "take_audience", "topics_for"]
 
 
 # Who will see the answer: `--audience marge` or `--audience bart,homer`. Only
@@ -45,17 +42,29 @@ def graph_for(config, audience: frozenset[str] | None = None) -> Graph | None:
     data_dir = (config or {}).get("data_dir")
     if not data_dir:
         return None
-    brain = brain_path_for(Path(data_dir))
     vault = vault_path_for(Path(data_dir))
     if not vault.exists():
         return None
-    return load_graph(vault, views=brain if brain.exists() else None, audience=audience,
-                      shared_bucket=shared_bucket(config))
+    return load_graph(vault, audience=audience, shared_bucket=shared_bucket(config))
 
 
 def may_read(rel: str, audience: frozenset[str] | None, config) -> bool:
     """Whether everyone in `audience` may read the vault path `rel`; None reads all."""
     return audience is None or readable(rel, audience, shared_bucket=shared_bucket(config))
+
+
+def topics_for(audience: frozenset[str] | None, config) -> list[str]:
+    """The path of each topic card that `audience` may read (`family/camping/topic.md`).
+
+    The paths are sorted. An older memory can keep a topic's card as `about.md` (`stack.topics.topic_cards`).
+    It opens the topic cards alone, because the agent asks for the topics before each answer.
+    """
+    data_dir = (config or {}).get("data_dir")
+    if not data_dir:
+        return []
+    cards = topic_cards(vault_path_for(Path(data_dir)), shared_bucket=shared_bucket(config))
+    # SAFETY: a topic that the audience may not read is not named either.
+    return sorted(card.path for card in cards if may_read(card.path, audience, config))
 
 
 def scopes_for(audience: frozenset[str] | None, config) -> list[str] | None:

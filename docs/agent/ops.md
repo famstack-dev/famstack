@@ -22,7 +22,7 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 | Command | Idempotent | Destructive | What it does |
 |---|---|---|---|
 | `./stack` / `install --family <file> --yes` | yes | no | The installer, and the installer without questions. |
-| `./stack up <id>...` / `up` | yes | no | Starts containers, renders `.env`, runs hooks. A bare `up` starts the stacklets `stack down` stopped, and nothing else. With none stopped it says `Nothing to start` and exits 0. |
+| `./stack up <id>...` / `up` | yes | no | Starts containers, renders `.env`, runs hooks. Removes the container of a service that the release dropped. A bare `up` starts the stacklets `stack down` stopped, and nothing else. With none stopped it says `Nothing to start` and exits 0. |
 | `./stack configure <id>` | yes | no | Asks or answers a stacklet's setup questions. Installs nothing. `--json` prints the next form or `{"ready": true}`. |
 | `./stack down <id>...` / `down all` / `down` | yes | no | Stops containers. Data stays. Give several ids with spaces or commas. `down all` stops every running stacklet in reverse dependency order. A bare `down` is `down all`. It adds each stacklet it stops to `.stack/stopped.json`. |
 | `./stack restart [<id>...]` | yes | no | `down` and `up`. Takes several ids as `down` does. |
@@ -131,7 +131,7 @@ Refuse these without explicit, scoped human approval.
 
 Do not rebind a port silently on a collision. Surface it. The fix is to stop the offender or switch to domain mode.
 
-**The home address (port 42000)** serves the `/go/*` links, the dashboard and the card pages (`/card/<card id>`). It serves these memory pages: `/memory` (the person's own page), `/memory/family`, `/memory/diary`, `/memory/diary/<year>/<month>`, `/memory/person/<id>`, `/memory/topic/<card id>`, `/memory/sender/<card id>`, `/memory/documents`, `/memory/kind/<type>[/<id>]`, `/memory/senders`, `/memory/search?q=` and `/memory/preview/<card id>`. A person sets their own password on their device. It writes only to allow a browser by its code, to say "Not me" and to remove one's own device. Tool endpoints stay internal to the `stack` network, and the setup says "This happens on the Mac".
+**The home address (port 42000)** serves the `/go/*` links, the dashboard and the card pages (`/card/<card id>`). It serves these memory pages: `/memory` (the person's own page), `/memory/family`, `/memory/diary`, `/memory/diary/<year>/<month>`, `/memory/person/<id>`, `/memory/topic/<card id>`, `/memory/sender/<card id>`, `/memory/documents`, `/memory/kind/<type>[/<id>]`, `/memory/tag/<tag>`, `/memory/senders`, `/memory/search?q=` and `/memory/preview/<card id>`. A person sets their own password on their device. It writes only to allow a browser by its code, to say "Not me" and to remove one's own device. Tool endpoints stay internal to the `stack` network, and the setup says "This happens on the Mac".
 
 ## Troubleshooting decision table
 

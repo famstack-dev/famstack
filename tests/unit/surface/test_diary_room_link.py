@@ -1,13 +1,13 @@
 """The Memories room's "Open the diary" link opens the diary's month page.
 
 The room's bot posts `/go/topic/diary` into the chat, and a chat message
-never changes. The link text stays the same, so the resolver sends it to
-the memory's diary page (`/memory/diary`, the newest month), and earlier
-messages open the same page.
+never changes. The resolver therefore sends the same link to the memory's
+diary page (`/memory/diary`, the newest month). Earlier messages open the
+same page.
 
-Any other topic lands where it landed before: a shared topic opens in
-the wiki. A link to the wiki's diary folder (`/go/topic/family/diary`)
-is a shared-topic link too, and it keeps landing in the wiki.
+Any other topic link opens the topic. A link to the diary's folder
+(`/go/topic/family/diary`) is a shared-topic link too. No topic card is
+there, and the link opens the memory's first page.
 
 Driven through the tools server's FastAPI app (the Browser DSL), as a
 phone on the home network opens a link. The memory is memory's test
@@ -41,7 +41,6 @@ def tools(memory, monkeypatch):
 
     monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
     monkeypatch.setenv("TIMEZONE", "UTC")
-    monkeypatch.setenv("MEMORY_PUBLIC_URL", "http://192.168.1.20:42070")
     return server.app
 
 
@@ -57,19 +56,12 @@ def test_the_rooms_diary_link_opens_the_month_page(tools):
     assert page.location == "/memory/diary"
 
 
-def test_another_topic_opens_where_it_opened_before(tools):
-    """Resting state of the other links: a shared topic stays in the wiki."""
-    page = phone(tools).opens("/go/topic/camping")
-    assert page.status == 302, page
-    assert page.location == "http://192.168.1.20:42070/family/camping/about"
-
-
-def test_the_shared_topic_link_family_diary_still_opens_the_wiki(tools):
+def test_the_shared_topic_link_family_diary_opens_the_memory(tools):
     """Only the lone name `diary` is the room's link. The shared-topic link
     `/go/topic/family/diary` resolves as any shared topic does."""
     page = phone(tools).opens("/go/topic/family/diary")
     assert page.status == 302, page
-    assert page.location == "http://192.168.1.20:42070/family/diary/about"
+    assert page.location == "/memory"
 
 
 def test_a_browser_that_is_not_paired_still_does_not_know_you(tools):

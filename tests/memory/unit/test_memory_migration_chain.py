@@ -65,7 +65,8 @@ def _migrate(memory: RunningMemory, records: Path) -> tuple[dict, list[str], Mig
     migrations = Migrations("memory", MEMORY_STACKLET, records / "memory")
     steps: list[str] = []
     outcome = migrations.run(
-        lambda m: MigrationContext(m, stack=memory.stack, stacklet_id="memory", env={}),
+        lambda m: MigrationContext(m, stack=memory.stack, stacklet_id="memory", env={},
+                                   step_fn=steps.append),
         steps.append)
     return outcome, steps, migrations
 

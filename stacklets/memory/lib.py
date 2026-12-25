@@ -62,14 +62,14 @@ from stack.forgejo import ForgejoClient
 from stack.ontology import Ontology
 # Re-exported for the host commands (`cli/`), which import no framework domain
 # module directly: `load_persons_from_vault`, `persons_prompt_section`,
-# `ONTOLOGY_PATH_IN_REPO`.
+# `ONTOLOGY_PATH_IN_REPO`, `topic_cards`.
 from stack.people.names import (
     fm_list as _fm_list,
     load_persons_from_vault as load_persons_from_vault,
     parse_frontmatter as _parse_frontmatter,
     persons_prompt_section as persons_prompt_section,
 )
-from stack.topics import ONTOLOGY_PATH_IN_REPO as ONTOLOGY_PATH_IN_REPO
+from stack.topics import ONTOLOGY_PATH_IN_REPO as ONTOLOGY_PATH_IN_REPO, topic_cards as topic_cards
 from stack.topics import get_ontology as _get_ontology
 
 if TYPE_CHECKING:

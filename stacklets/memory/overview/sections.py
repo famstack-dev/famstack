@@ -23,9 +23,9 @@ from datetime import date, timedelta
 
 from stack.lists import FamilyList, Item, read_list
 
-from ..graph import Card, Graph
+from ..graph import Card, Graph, is_about
 from .items import item, listed
-from .scope import Person, bucket_of, document_kind, in_topic, is_about, own_date
+from .scope import Person, bucket_of, document_kind, in_topic, own_date
 
 __all__ = ["AHEAD_DAYS", "CHANGED_DAYS", "ListCard", "changed", "documents", "open_lists",
            "people", "senders", "topics", "up_next", "lists_of"]
@@ -206,7 +206,7 @@ def topics(graph: Graph, cards: list[Card], person: Person) -> list[dict]:
     found = []
     for topic in (c for c in graph.cards.values() if c.type == "topic"):
         theirs = in_topic(cards, topic)
-        about = sum(1 for c in theirs if is_about(c, person))
+        about = sum(1 for c in theirs if is_about(c, person.id, person.card))
         own = bucket_of(topic) == person.id
         if about or own:
             found.append({"id": topic.id, "title": topic.title, "own": own, "cards": len(theirs),
@@ -216,7 +216,7 @@ def topics(graph: Graph, cards: list[Card], person: Person) -> list[dict]:
 
 def people(people_: list[Person], cards: list[Card]) -> list[dict]:
     """Each person, by title, with `cards`: how many of `cards` are about them."""
-    return [{**p.as_json(), "cards": sum(1 for c in cards if is_about(c, p))}
+    return [{**p.as_json(), "cards": sum(1 for c in cards if is_about(c, p.id, p.card))}
             for p in sorted(people_, key=lambda p: p.title)]
 
 

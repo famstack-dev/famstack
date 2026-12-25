@@ -35,6 +35,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.docker_projects_answer import stacklet_of
+
 REPO = Path(__file__).resolve().parents[3]
 
 STACKLETS = ("docs", "infra", "photos")
@@ -113,11 +115,11 @@ class Checkout:
         as `(stacklet, step)`."""
         found = []
         for argv in self.docker.commands():
-            if argv[:1] != ["compose"] or "-f" not in argv:
+            if argv[:1] != ["compose"]:
                 continue
             step = next((a for a in argv if a in ("up", "stop", "down")), None)
             if step:
-                found.append((Path(argv[argv.index("-f") + 1]).parent.name, step))
+                found.append((stacklet_of(argv), step))
         return found
 
     def image_steps(self) -> list[tuple[str, str]]:
@@ -125,11 +127,11 @@ class Checkout:
         got, oldest first, as `(stacklet, step)`."""
         found = []
         for argv in self.docker.commands():
-            if argv[:1] != ["compose"] or "-f" not in argv:
+            if argv[:1] != ["compose"]:
                 continue
             step = next((a for a in argv if a in ("pull", "build", "up", "stop", "down")), None)
             if step:
-                found.append((Path(argv[argv.index("-f") + 1]).parent.name, step))
+                found.append((stacklet_of(argv), step))
         return found
 
 

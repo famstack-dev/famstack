@@ -216,27 +216,23 @@ def test_the_agent_cannot_point_a_command_at_a_path_on_the_host(api, line):
     assert reply.rstrip().endswith(f"{api.EXIT_MARKER} 126")
 
 
-@pytest.mark.parametrize("command,before", [
-    ("search", ["tent"]),
-    ("person", ["show", "homer"]),
-])
-def test_every_spelling_the_parser_reads_as_the_vault_is_refused(
-        api, memory_cli, command, before):
-    """argparse accepts any unambiguous prefix of a long option, so `--vau`
-    is `--vault` to these parsers. The real parser says which spellings it
+def test_every_spelling_the_parser_reads_as_the_vault_is_refused(api, memory_cli):
+    """argparse accepts any unambiguous prefix of a long option.
+
+    `--vau` is `--vault` to the parser of `memory search`. The real parser says which spellings it
     reads as the vault, and the API refuses every one of them."""
-    parser = memory_cli[command]._parser()
+    parser = memory_cli["search"]._parser()
     read_as_vault = []
     for n in range(3, len("--vault") + 1):
         for arg in (["--vault"[:n], "/no/such/dir"], [f"{'--vault'[:n]}=/no/such/dir"]):
             try:
-                if parser.parse_args([*before, *arg]).vault == "/no/such/dir":
+                if parser.parse_args(["tent", *arg]).vault == "/no/such/dir":
                     read_as_vault.append(arg)
             except SystemExit:
                 pass
     assert read_as_vault, "the parser no longer takes --vault at all"
     for arg in read_as_vault:
-        reply = api.handle_plaintext(" ".join(["memory", command, *before, *arg]))
+        reply = api.handle_plaintext(" ".join(["memory", "search", "tent", *arg]))
         assert "a path on the host" in reply, f"{arg} reached the CLI"
 
 
@@ -855,61 +851,32 @@ class TestFailureIsVisibleToTheCaller:
         assert shim.split_exit_code(body) == (body, 0)
 
 
-# ── the vault root a profile actually lives in ───────────────────────
+# ── a person is read from their card ─────────────────────────────────
 
-def test_person_reads_generated_profiles(memory_cli, tmp_path):
-    """`about.md` pages are generated, and generation writes to the brain.
+def test_person_reads_the_persons_card_and_not_their_wiki_page(memory_cli, tmp_path, capsys):
+    """Given Homer's person file in the vault and the wiki's page on him in the brain.
 
-    memory is source-only. The installer purges generated pages from it
-    ("purged 1 generated source page(s)"), so a person page can only ever
-    be found in the brain projection. Reading the source vault alone
-    meant the command returned "no profile" for every family member who
-    had one.
-    """
-    brain = tmp_path / "memory" / "brain"
-    (brain / "homer").mkdir(parents=True)
-    (brain / "homer" / "about.md").write_text(
-        "---\ntitle: Homer\nslug: homer\ncanonical: Homer\n---\n\n"
-        "# Homer\n\nSafety Inspector, Sector 7-G.\n", encoding="utf-8")
+    When the person tool's command runs, the file answers."""
+    for tree, path, text in (
+            ("vault", "family/people/homer.md", "---\ntype: person\ntitle: Homer Simpson\n---\n\nSafety inspector.\n"),
+            ("brain", "homer/about.md", "---\nview: person\ntitle: Homer\n---\n\nThe wiki's text.\n")):
+        file = tmp_path / "memory" / tree / path
+        file.parent.mkdir(parents=True)
+        file.write_text(text, encoding="utf-8")
 
     result = memory_cli["person"].run(
         ["show", "homer", "--no-refresh"], None, {"data_dir": str(tmp_path)})
 
-    assert result.get("path") == "homer/about.md", (
-        f"expected the generated profile, got {result}"
-    )
-
-
-def test_a_hand_written_source_page_wins(memory_cli, tmp_path, capsys):
-    """Source beats projection when a household curates a page by hand.
-
-    The brain is rebuildable output; memory is what a family actually
-    wrote. If both hold a page for the same person, the curated one is
-    the answer. Both files sit at the same relative path, so the printed
-    body is the only thing that can prove which one was read.
-    """
-    vault = tmp_path / "memory" / "vault"
-    brain = tmp_path / "memory" / "brain"
-    for root, marker in ((vault, "hand written"), (brain, "generated")):
-        (root / "homer").mkdir(parents=True)
-        (root / "homer" / "about.md").write_text(
-            f"---\ntitle: Homer\nslug: homer\ncanonical: Homer\n---\n\n"
-            f"# Homer\n\n{marker}\n", encoding="utf-8")
-
-    result = memory_cli["person"].run(
-        ["show", "homer", "--no-refresh"], None, {"data_dir": str(tmp_path)})
-
-    assert result.get("ok") is True
-    assert "hand written" in capsys.readouterr().out
+    assert result["path"] == "family/people/homer.md"
+    shown = capsys.readouterr().out
+    assert "Safety inspector." in shown and "The wiki's text." not in shown
 
 
 def test_missing_person_still_reports_cleanly(memory_cli, tmp_path):
-    """No profile anywhere is a clean error, not a crash."""
-    (tmp_path / "memory" / "brain").mkdir(parents=True)
+    """A name nobody has is a clean error, not a crash."""
+    (tmp_path / "memory" / "vault").mkdir(parents=True)
 
     result = memory_cli["person"].run(
         ["show", "nobody", "--no-refresh"], None, {"data_dir": str(tmp_path)})
 
-    assert result["error"].startswith("no profile for person 'nobody'")
-
-
+    assert result["error"].startswith("no person 'nobody'")

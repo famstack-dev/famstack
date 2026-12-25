@@ -33,7 +33,7 @@ A **note** is a card that keeps your words, your photos and your files. A **book
 3. Write as in any chat. Send your messages, photos and links, then send `--` as a message of its own when you are done. Without `--`, the archivist files the note 30 minutes after your last message.
 4. Check the card in the thread under your message. While you write, your first message shows 📥. On `--`, the archivist shows 👀, then ✅, and replies with the new card.
 5. Reply in the thread under the archivist's answer to add or correct anything later. For example, write "Also: bring the folding chairs." The archivist updates the card and keeps every reply with who added it. A "thanks" in the thread changes nothing.
-6. Open the **topic page** by tapping the topic's tag on any card, or from **Your topics** on your memory page.
+6. Open the **topic page** by tapping the topic's tag on any card, or from **Your topics** on your memory page. A tag that is no topic opens a page with every card that has this tag.
 
 ![The note "Lake Springfield Picnic Plan for June 27" with the three messages of Marge, the people and the tags](../assets/notes-grouped.png)
 

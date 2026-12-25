@@ -1,4 +1,4 @@
-"""`stack memory ask` — a question answered from the brain, like `stack web ask`.
+"""`stack memory ask`: a question answered from the memory, like `stack web ask`.
 
 The agent answers a vault question in a tool loop: search, read,
 check, read again. Each step is a model call with a prefill. This
@@ -10,7 +10,7 @@ Its surface matches `stack web ask`: the answer, then the sources,
 and the sources print even when the model could not be reached.
 
 The model lives in the bot-runner container. The host tests stand in
-for that hop with a fake `dispatch_capture`; everything on the host
+for that hop with a fake `dispatch_capture`. Everything on the host
 side is the real code. The container side is tested with a stub LLM,
 the only external boundary it has.
 """
@@ -38,18 +38,17 @@ def _write(path: Path, text: str) -> None:
 
 @pytest.fixture
 def data_dir(tmp_path):
-    """A brain with the diary page that holds the answer, and noise."""
-    brain = tmp_path / "memory" / "brain"
-    _write(brain / "family/diary/2026/06.md", """
+    """A vault with the diary entry that holds the answer, and noise."""
+    vault = tmp_path / "memory" / "vault"
+    _write(vault / "family/diary/2026/06.md", """
         ---
         title: Juni
-        generated: true
         ---
 
         ## 12. Juni
         Bart hat heute sein Seepferdchen geschafft.
     """)
-    _write(brain / "family/notes/garten.md", """
+    _write(vault / "family/notes/garten.md", """
         ---
         title: Garten
         date: 2026-09-17
@@ -169,7 +168,7 @@ class TestAskSearchesTheQuestionsOwnWords:
 
     def test_a_page_with_added_category_words_does_not_win(
             self, data_dir, container):
-        _write(data_dir / "memory/brain/family/documents/rechnung-schwimmkurs.md", """
+        _write(data_dir / "memory/vault/family/documents/rechnung-schwimmkurs.md", """
             ---
             title: Rechnung Schwimmkurs Bart
             date: 2026-03-02

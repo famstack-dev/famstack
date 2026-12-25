@@ -173,7 +173,7 @@ networks:
 ```
 
 Key points:
-- **Project name**: `stack-{id}` — framework uses this to track container state
+- **Project name**: `stack-{id}`. The framework uses it to track container state. It also uses it to stop and remove the container of a service that you drop.
 - **Network**: `stack` (external) — all stacklets share it, can talk to each other
 - **Ports**: Use `PORT_BIND_IP` so port binding works in both dev and production
 - **env_file**: `.env` — the framework renders this from your `[env.defaults]`

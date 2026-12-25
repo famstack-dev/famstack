@@ -1,42 +1,39 @@
-"""stack memory topic <name>: a topic's overview, its wiki page.
+"""stack memory topic <name>: a topic's card, with the cards that link to it.
 
-Topics are first-class entities: the CLI noun and the `/go/topic/<name>`
-link share one model, so `stack memory topic camping` mirrors
-`/go/topic/camping`. The read is host-native, straight off the brain
-projection on disk, so it works even when the model is down.
-
-    stack memory topic camping     the topic's overview, as prose
-    stack memory topic             the topics that have a page
+    stack memory topic                 the topics: family/camping/topic.md
+    stack memory topic camping         the card, also by the id it had before a rename
+    stack memory topic homer/camping   the one in Homer's folder
     stack memory topic rename nahprojekte naehprojekte "Nähprojekte" [--bucket homer] [--dry-run]
-                                   the topic under a new id, and a new title when given
+                                       the topic under a new id, and a new title when given
 
+The command reads the vault on disk (`graph.py`), as `stack memory card` does.
+It therefore works while the curator or the model is down.
+A name that two folders share opens the shared folder's topic.
 A topic's lists are read and changed with `stack memory list`.
 
-`--audience bart` (or `bart,homer`) names who will see the answer, as
-`search` and `find` take it: only a page in a folder they may all read is
-shown or named (`stack.cards.audience.readable`), so a topic in Marge's own
-folder is not there in Bart's chat. Without it, every page is, as the admin
-sees it on the Mac. A rename with `--audience` is refused: renaming is the
-admin's, and its plan names files in folders the audience may not read.
+`--audience bart` (or `bart,homer`) names who will see the answer.
+Only a topic in a folder that they may all read is shown or named (`stack.cards.audience.readable`).
+Every other topic answers as one that does not exist.
+Without `--audience` the command reads every topic, as the admin does on the Mac.
+A rename with `--audience` is refused.
+Renaming is the admin's, and its plan names files in folders that the audience may not read.
 
-A rename runs on memory's side of the bot runner, which plans it and
-commits it through the curator (`bot/cli/topic.py` has the whole plan);
-this command sends it there and shows the report.
+A rename runs on memory's side of the bot runner (`bot/cli/topic.py` has the whole plan).
+That side plans it and commits it through the curator.
+This command sends it there and shows the report.
 """
 
 from __future__ import annotations
 
-import re
 import sys
-from pathlib import Path
 
-from ..lib import brain_path_for
 from ._common import dispatch_report
 from ._curator import pull_now
-from ._graph import may_read, take_audience
+from ._graph import graph_for, take_audience, topics_for
 from ._update import still_to_follow
+from .card import shown_alone
 
-HELP = "Show a topic's overview, or rename a topic"
+HELP = "Show a topic's card, or rename a topic"
 
 RENAME_IS_THE_ADMINS = ("a topic is renamed by the admin on the Mac "
                         "(`stack memory topic rename`), not for a room")
@@ -55,75 +52,30 @@ def run(args, stacklet, config):
     if len(words) > 1 and words[1] in ("todo", "todos"):
         return {"error": f"a topic's todos are a list now: "
                          f"stack memory list show {words[0]}"}
-    scope = " ".join(words).strip()
-    brain = _brain(config)
-    if brain is None or not brain.exists():
-        return {"error": "no brain projection found; is the memory stacklet installed?"}
-    if not scope:
-        topics = _known_topics(brain, audience, config)
-        print("\n".join(topics) if topics else "No topic pages yet.")
-        return {"topics": topics}
-    return show_topic(scope, config=config, audience=audience)
+    name = " ".join(words).strip()
+    if name:
+        return show_topic(name, config=config, audience=audience)
+    topics = topics_for(audience, config)
+    print("\n".join(topics) if topics else "No topics yet.")
+    return {"topics": topics}
 
 
-def _brain(config) -> Path | None:
-    data_dir = config.get("data_dir") if config else None
-    return brain_path_for(Path(data_dir)) if data_dir else None
+def show_topic(name: str, *, config, audience: frozenset[str] | None = None) -> dict:
+    """Print the topic card that `name` names, with its links.
 
-
-def _known_topics(brain: Path, audience=None, config=None) -> list[str]:
-    """Every topic slug that currently has an about.md in brain, in a folder
-    `audience` may read."""
-    return sorted({p.parent.name for p in _pages(brain, "*", audience, config)})
-
-
-def _pages(brain: Path, scope: str, audience, config) -> list[Path]:
-    """The about pages of topic `scope` (`*`: of every topic) that `audience` may read."""
-    # SAFETY: a page the audience may not read is neither shown nor named.
-    # The scope is the caller's text, so a match is judged by where it is
-    # (`family/../marge/x` is in Marge's folder), not by how it was named.
-    root = brain.resolve()
-    pages = []
-    for page in brain.glob(f"*/{scope}/about.md"):
-        where = page.resolve()
-        if where.is_relative_to(root) and may_read(where.relative_to(root).as_posix(),
-                                                   audience, config):
-            pages.append(page)
-    return sorted(pages)
-
-
-# Strip the machine bits so the about reads as prose: the frontmatter block, the
-# generated-section markers the wiki writes, and citation markers like [8].
-_FRONTMATTER = re.compile(r"^---\n.*?\n---\n", re.DOTALL)
-_GEN_MARKER = re.compile(r"<!--\s*(?:begin|end):\s*generated\s*-->\n?")
-_CITE = re.compile(r"\[\d+(?:,\s*\d+)*\]")
-
-
-def show_topic(scope: str, *, config, audience=None) -> dict:
-    """Print a topic's brain about page -- its curated overview.
-
-    `stack memory topic <slug>` gives the topic's summary, so the agent can
-    answer "what is this / summarise it" without guessing the vault
-    path. Strips frontmatter, the generated-section markers, and citation markers
-    for a clean read; the raw page is `brain/<bucket>/<slug>/about.md`.
+    A name that no topic has is answered with the topics there are.
+    A topic that the audience may not read gets the same answer, because the graph does not hold its card.
     """
-    brain = _brain(config)
-    if brain is None or not brain.exists():
-        return {"error": "no brain projection found; is the memory stacklet installed?"}
-    scope = (scope or "").strip()
-
-    matches = _pages(brain, scope, audience, config)
-    if not matches:
-        known = _known_topics(brain, audience, config)
-        hint = ("  topics: " + ", ".join(known)) if known else ""
-        return {"error": f"no page for topic {scope!r}\n{hint}".rstrip()}
-
-    text = matches[0].read_text(encoding="utf-8")
-    text = _FRONTMATTER.sub("", text)
-    text = _GEN_MARKER.sub("", text)
-    text = _CITE.sub("", text)
-    print(text.strip())
-    return {"ok": True, "scope": scope, "bucket": matches[0].parent.parent.name}
+    graph = graph_for(config, audience)
+    if graph is None:
+        return {"error": "no family memory found; is the memory stacklet installed?"}
+    card = graph.topic(name)
+    if card is None:
+        known = sorted({rel.split("/")[1] for rel in topics_for(audience, config)})
+        hint = f"\n  topics: {', '.join(known)}" if known else ""
+        return {"error": f"no topic {name!r}{hint}"}
+    print(shown_alone(card, graph, config))
+    return {"ok": True, "topic": card.id, "path": card.path}
 
 
 # ── Renaming a topic ─────────────────────────────────────────────────────

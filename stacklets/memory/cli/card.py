@@ -4,27 +4,25 @@
     stack memory card diary/b8211de8cb capture/B5o6SGEFyc person/lisa
     stack memory card note-7f3a9c21e4
 
-Several ids open several cards in one call; together they get the text of
-one card, shared. A card cut short that way shows more when opened alone.
+Several ids open several cards in one call. Together they share the text length of
+one card. A card cut short that way shows more when opened alone.
 
-Shows the card's line, where it lives, its last changes (who, when, what),
-the cards it links to and the cards that link to it, the views the wiki
-compiled from it (a person's page, a topic's, a diary month; one compiled
-from an older version of the card says it is behind, and the card's own
-text counts), then the card as its type's renderer writes it: the markdown
-the chat and the card browser show too (ADR-016 §4). With `--json` that
-markdown is in `rendered`, one per card. Ids come from `stack
-memory find`, `stack memory links` or another card, or are a card's own
-`card_id` (ADR-016). An id a card had before (`former_card_ids`) opens the
-card that has it now and says so; an id of a card that was removed says
-when, and by whom. A version (`@a1b2c3d`) that moved since you last read a
-card means it changed.
+Each card shows its line, where it lives and its last changes (who, when, what).
+The cards it links to and the cards that link to it follow.
+Then comes the card as its type's renderer writes it (ADR-016 §4).
+The chat and the card browser show the same markdown.
+With `--json` that markdown is in `rendered`, one per card.
+
+Ids come from `stack memory find`, `stack memory links` or another card.
+A card's own `card_id` is one too (ADR-016), and `topic/<id>` opens a topic by the id it has or had.
+An id that a card had before (`former_card_ids`) opens the card that has it now and says so.
+An id of a card that was removed says when, and by whom.
+A version (`@a1b2c3d`) that moved since you last read a card means that the card changed.
 
     stack memory card edit person-bart --set "description=Rides a skateboard." --as marge
 
-`edit` changes a card's fields through the card write endpoint
-(`_card_edit.py`): `--set f=v`, `--add f=v`, `--remove f[=v]`, as the person
-named by `--as`.
+`edit` changes a card's fields through the card write endpoint (`_card_edit.py`).
+It takes `--set f=v`, `--add f=v` and `--remove f[=v]`, as the person named by `--as`.
 
 Exit codes: 0 shown, 1 no such card.
 """
@@ -87,8 +85,7 @@ def run(args, stacklet, config):
         sys.exit(1)
     alone = len(cards) == 1
     budget = _TEXT_CHARS_ALONE if alone else _TEXT_CHARS_TOGETHER // len(cards)
-    language = ((config or {}).get("stack", {}).get("core", {}) or {}).get("language") or "en"
-    rendered = [graph.rendered(card, language=language).markdown for card in cards]
+    rendered = [_rendered(card, graph, config) for card in cards]
     print("\n\n".join(_shown(card, text, graph, budget, alone=alone)
                       for card, text in zip(cards, rendered)))
     for said in asked.values():
@@ -129,15 +126,26 @@ def _card(ref: str, graph, vault: Path, audience, shared: str):
                   f"(@{removal.sha}: {removal.subject}).")
 
 
+def shown_alone(card, graph, config) -> str:
+    """What `stack memory card <id>` prints for one card.
+
+    `stack memory topic <name>` and `stack memory person show <name>` print their card this way too.
+    """
+    return _shown(card, _rendered(card, graph, config), graph, _TEXT_CHARS_ALONE, alone=True)
+
+
+def _rendered(card, graph, config) -> str:
+    """The card's markdown as its type's renderer writes it, in the household's language."""
+    language = ((config or {}).get("stack", {}).get("core", {}) or {}).get("language") or "en"
+    return graph.rendered(card, language=language).markdown
+
+
 def _shown(card, text: str, graph, budget: int, *, alone: bool) -> str:
     lines = [card.line(), f"file: {card.path}"]
     for change in card.changes[:3]:
         lines.append(f"changed {change.day} by {change.who} @{change.sha}: {change.subject}")
     lines += _links("links to", card.links_out, graph)
     lines += _links("linked from", card.links_in, graph)
-    lines += [f"view: {v.path} ({v.view}, compiled by the wiki"
-              + ("; behind this card, whose own text counts)" if v.behind else ")")
-              for v in card.views]
     text = text.strip()
     if len(text) > budget:
         rest = (f"`stack memory card {card.id}` alone shows more" if not alone

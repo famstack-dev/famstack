@@ -56,7 +56,7 @@ from memory_ui.addresses import card_address
 from resolver import build_redirect
 from stack.cards import is_card_id
 from stack.cards.audience import audience_of, readable
-from stack.cards.lookup import card_id_at, find_card, find_document, find_list
+from stack.cards.lookup import card_id_at, find_card, find_document, find_list, renamed_topic
 from stack.live import client
 from stack.stack import AI_MANAGED
 
@@ -72,33 +72,16 @@ from stack.stack import AI_MANAGED
 # ── Link resolver — public bases for the /<prefix>/ persistent links ──────
 # These are the URLs a *browser* uses, not the container-internal ones above.
 # `_public_url` already makes them mode-correct (domain → host.domain, port →
-# ip:port), and names the wiki by the memory manifest's `subdomain`, `wiki`.
+# ip:port).
 DOCS_PUBLIC_URL = os.environ.get("PAPERLESS_PUBLIC_URL", "")
-
-
-def _wiki_public_url() -> str:
-    """The wiki's address for a browser, read from the environment at each
-    request, so a test sets it the way an instance does."""
-    return os.environ.get("MEMORY_PUBLIC_URL", "")
-
-
 LINK_SHARED_BUCKET = os.environ.get("SHARED_BUCKET", "family")
 # The one knob: the path namespace persistent links live under (home.tld/go/…).
 LINK_PREFIX = os.environ.get("LINK_PREFIX", "go").strip("/")
-# The brain projection, read-only: the same tree the wiki serves. Only the
-# links by another id than the card's need it (`/go/capture/<id>`,
-# `/go/diary/<id>`, `/go/docs/<n>`, `/go/list/<name>`), to find which card a
-# link names now. This is the mount point, not
-# `BRAIN_REPO_DIR`: that variable is the path the *bot-runner* sees, and
-# pointing this at it would name a directory that does not exist in this
-# container. Unmounted or empty (memory not installed), a card link finds
-# no card, and its page says the memory is not set up yet.
-BRAIN_DIR = Path("/brain")
-# The memory repo, read for its history: when a card no file carries any
-# more was removed (`memory_ui.Reads.removal`). Unmounted, its page is a
-# plain 404.
+# The family memory, read-only. The links by another id than the card's find
+# their card in it (`/go/capture/<id>`, `/go/docs/<n>`, `/go/list/<name>`).
+# Its git history says when a removed card went (`memory_ui.Reads.removal`).
+# Before the memory is installed it is empty, and a link finds no card.
 VAULT_DIR = Path("/vault")
-
 
 
 @contextlib.asynccontextmanager
@@ -234,7 +217,7 @@ async def discover(request: Request):
 async def _resolved(kind: str, rest: list[str], request: Request) -> Response | None:
     """The redirect for a `/<prefix>/<kind>/...` link, None when it names
     nothing the request's audience may read. The card lookups scan the
-    brain, so they run in a worker thread, not on the loop."""
+    vault. They run in a worker thread, because the loop must not wait."""
     audience = audience_of(_audience(request))
 
     def readable_at(path: str | None) -> str | None:
@@ -248,17 +231,19 @@ async def _resolved(kind: str, rest: list[str], request: Request) -> Response | 
         # The memory pages take a card id, never a path: a card without
         # one, or none at `path`, is not found.
         if audience is None or readable(path, audience, shared_bucket=LINK_SHARED_BUCKET):
-            return card_id_at(path, root=BRAIN_DIR) or None
+            return card_id_at(path, root=VAULT_DIR) or None
         return None
 
     url = await asyncio.to_thread(
-        build_redirect, kind, rest, docs_base=DOCS_PUBLIC_URL, wiki_base=_wiki_public_url(),
+        build_redirect, kind, rest, docs_base=DOCS_PUBLIC_URL,
         shared_bucket=LINK_SHARED_BUCKET,
-        find_card=lambda kind, cid: readable_at(find_card(kind, cid, root=BRAIN_DIR)),
-        find_document=lambda n: readable_at(find_document(n, root=BRAIN_DIR)),
-        find_list=lambda slug: readable_at(find_list(slug, root=BRAIN_DIR, audience=audience,
+        find_card=lambda kind, cid: readable_at(find_card(kind, cid, root=VAULT_DIR)),
+        find_document=lambda n: readable_at(find_document(n, root=VAULT_DIR)),
+        find_list=lambda slug: readable_at(find_list(slug, root=VAULT_DIR, audience=audience,
                                                      shared_bucket=LINK_SHARED_BUCKET)),
         find_card_id=readable_id,
+        # The id alone tells nothing: `find_card_id` still decides whether the device may read the card.
+        renamed_topic=lambda bucket, slug: (renamed_topic(bucket, slug, root=VAULT_DIR) or (None,))[0],
     )
     return RedirectResponse(url, status_code=302) if url else None
 
@@ -266,7 +251,7 @@ async def _resolved(kind: str, rest: list[str], request: Request) -> Response | 
 def _card_at(path: str) -> str:
     """Where the card at `path` lives: its card id, so the link lands on
     its address in one redirect; its path while it has no id."""
-    return card_id_at(path, root=BRAIN_DIR) or path
+    return card_id_at(path, root=VAULT_DIR) or path
 
 
 async def _go(kind: str, rest: list[str], request: Request) -> Response:
@@ -296,13 +281,13 @@ async def go_docs(doc_id: str, request: Request):
 
 @app.get(f"/{LINK_PREFIX}/topic/{{name:path}}", summary="Resolve a topic link")
 async def go_topic(name: str, request: Request):
-    """Redirect a stable topic link to the topic's current wiki page."""
+    """Redirect a stable topic link to the topic's memory page."""
     return await _go("topic", [s for s in name.split("/") if s], request)
 
 
 @app.get(f"/{LINK_PREFIX}/person/{{name:path}}", summary="Resolve a person link")
 async def go_person(name: str, request: Request):
-    """Redirect a stable person link to that member's current wiki page."""
+    """Redirect a stable person link to that person's memory page."""
     return await _go("person", [s for s in name.split("/") if s], request)
 
 

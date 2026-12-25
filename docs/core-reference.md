@@ -118,14 +118,16 @@ The memory's pages are read only. Each address shows one page:
 | `/memory/kind/<type>` | The cards of one card type, newest first |
 | `/memory/kind/<type>/<id>` | The cards of one card type that the page of the person `<id>` counts. The type chips on `/memory` and `/memory/person/<id>` open it. |
 | `/memory/kind/document` | A redirect to `/memory/documents`. `/memory/kind/document/<id>` is not redirected. |
+| `/memory/tag/<tag>` | The cards with one tag, newest first. The title is the tag's label in the household's language. The chip of a tag that names no topic opens it. |
 | `/memory/diary` | The newest month of the family diary that has an entry. An empty diary shows how to start one, with a button that opens the Memories room. |
 | `/memory/diary/<year>/<month>` | One month of the family diary, for example `/memory/diary/2026/11`. It shows the month's facts, the months to step through, the box "The month in short" when the answer's `box` (`{text, written, newer}`) holds a text (the stamp names the AI and the day, or reads "+N newer entries" with a one-line tip above it when `newer` is above 0; no `box`, no box), and the days with their entries, each read in full. An entry shows who recorded it and for whom ("FOR YOU" on the addressee's own device), the kind with its length and time, the recording before the words, the gist and the verified quotes of a long recording with the whole transcript folded, photos, videos and files, replies, and two links: into the Memories room (by kind) and to the card. Its HTML `id` is the card id, so `/memory/diary/2026/11#<card id>` lands on it. The topic page draws its entries with the same frame (`memory_ui.entry.article`). A month without an entry shows none. A name that is no month gives "not found". The side menu of the memory pages links `/memory/diary` as "Diary", after "The family", and marks it on every page of the diary. A diary card's page links to its entry on its month, as `/memory/diary/<year>/<month>#<card id>`. A diary card with no date has no such link. |
 | `/memory/senders` | Every sender, with the number of its documents |
 | `/memory/search?q=<words>` | The search results |
 | `/memory/preview/<card id>` | A card link's preview, as JSON |
 
-**Long lists.** The sender, documents and kind pages show 40 cards at a time. "Older" and "Newer" link to the other
+**Long lists.** The sender, documents, kind and tag pages show 40 cards at a time. "Older" and "Newer" link to the other
 parts of the list. Each part has its own address, for example `/memory/kind/note?part=2`. Because of this, Back works.
+
 A part outside the list is "not found". On a topic that the device can read, a part after the last part says that the topic has no more entries.
 
 **The type chips.** `/memory`, `/memory/person/<id>` and `/memory/family` show one chip for each card type, with the
@@ -139,8 +141,8 @@ the device has cards of, with its count. A card type that the device has no card
 **Who may read what.** Core renders each page from the cards API's `/overview/<view>`. That endpoint answers with only
 the cards that the device's audience may read. These requests get the same "not found" page with `404`:
 
-- a person, topic, sender or kind that the device may not read;
-- a person, topic, sender or kind that does not exist.
+- a person, topic, sender, kind or tag that the device may not read;
+- a person, topic, sender, kind or tag that does not exist.
 
 When the memory does not answer, the page says so.
 

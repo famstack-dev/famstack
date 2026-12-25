@@ -1,8 +1,8 @@
-"""The names of the people, read from the person files and the wiki's person pages.
+"""The names of the people, read from the person files.
 
 The classifier, the diary and the transcription name the same people.
 The person files declare them (`stack.people.files`).
-The wiki's person pages (`<vault>/<member>/about.md`) add the spellings that documents used.
+Before the files exist, the names of the accounts stand in (`FAMILY_NAMES`).
 
     load_persons_from_vault(vault)         # [PersonPage("Alex", "alex", ["Al"])]
     known_names()                          # ["Alex", "Sam", "Jo"]
@@ -26,7 +26,7 @@ from typing import List, Optional
 
 from ..frontmatter import FrontmatterError, card_fields, parse as _parse_frontmatter_new
 from .files import Person as DeclaredPerson
-from .files import find_people
+from .files import load_people
 from ..vault import DEFAULT_SHARED_BUCKET
 
 # ─── People ──────────────────────────────────────────────────────────────
@@ -166,20 +166,14 @@ def persons_prompt_section(persons: List[PersonPage]) -> str:
     return "\n".join(lines)
 
 
-def merge_names(account_names: str, pages) -> list[str]:
-    """The names the people go by: the account names first, then the person pages.
+def merge_names(account_names: str) -> list[str]:
+    """The names in `account_names`, each once, whatever its case.
 
-    `account_names` is the comma-separated FAMILY_NAMES from users.toml.
-    Everyone counts from the first day because of it, before any filing names them.
-    The frontmatter of the person pages adds spellings, nicknames and people without an account.
-    A name that is already listed is not repeated, whatever its case.
+    `account_names` is comma-separated, as FAMILY_NAMES from users.toml is.
+
+        merge_names("Alex, Sam,alex")    # ["Alex", "Sam"]
     """
     names = [n.strip() for n in account_names.split(",") if n.strip()]
-    for page in pages:
-        if page.get("type") != "person":
-            continue
-        name = page.get("canonical") or page.get("title")
-        names.extend(str(n) for n in [name, *(page.get("synonyms") or [])] if n)
     seen: set[str] = set()
     return [n for n in names if not (n.lower() in seen or seen.add(n.lower()))]
 
@@ -216,57 +210,32 @@ def declared_people() -> list[DeclaredPerson] | None:
 
     The function logs a file that does not read with its path and leaves it out.
     """
-    return find_people(
-        (os.environ.get("MEMORY_VAULT_DIR"), os.environ.get("BRAIN_REPO_DIR")),
-        os.environ.get("SHARED_BUCKET") or DEFAULT_SHARED_BUCKET,
-        report=lambda problem: _say(f"person file skipped: {problem}"),
-    )
-
-
-def _page_frontmatter(path: Path) -> dict:
-    """A page's frontmatter, or {} when it has none that parses (and says so)."""
-    try:
-        return _parse_frontmatter_new(path.read_text(encoding="utf-8"))
-    except OSError:
-        return {}
-    except FrontmatterError as e:
-        _say(f"{path}: frontmatter does not parse ({e}), skipped")
-        return {}
+    vault = os.environ.get("MEMORY_VAULT_DIR")
+    if not vault:
+        return None
+    return load_people(Path(vault), os.environ.get("SHARED_BUCKET") or DEFAULT_SHARED_BUCKET,
+                       report=lambda problem: _say(f"person file skipped: {problem}"))
 
 
 def known_names() -> list[str]:
-    """The names of the people: the person files first, then the wiki's person pages.
+    """The names of the people, from the person files.
 
-    The person files declare each person with every name they go by, also a person without an account.
+    The files declare each person with every name they go by, also a person without an account.
     Until the files exist, the account names stand in (FAMILY_NAMES from users.toml).
-    The person pages add the spellings that documents used.
-    The function reads what exists. Without a brain directory it returns the declared names alone.
     """
-    brain = Path(os.environ.get("BRAIN_REPO_DIR", ""))
-    abouts = sorted(brain.glob("*/about.md")) if brain.is_dir() else []
     declared = declared_people()
     if declared is None:
-        return merge_names(os.environ.get("FAMILY_NAMES", ""), [_page_frontmatter(a) for a in abouts])
-    # A person's page is the folder named by their id (`<id>/about.md`).
-    ids = {p.id for p in declared}
-    names = ",".join(n for p in declared for n in p.all_names())
-    return merge_names(names, [_page_frontmatter(a) for a in abouts if a.parent.name in ids])
+        return merge_names(os.environ.get("FAMILY_NAMES", ""))
+    return merge_names(",".join(n for p in declared for n in p.all_names()))
 
 
-def declared_as_persons(declared: list[DeclaredPerson], learned: list[PersonPage]) -> list[PersonPage]:
+def declared_as_persons(declared: list[DeclaredPerson]) -> list[PersonPage]:
     """The person files as the classifier's persons, with the first name as canonical name.
 
     Cards carry the first name, and the archivist files the `Person:` tag under it.
     A card about "Jo Roe" then lists Jo, as a document about Jo is tagged.
-    The full name, the aliases and the spellings that documents used are the synonyms.
+    The full name and the aliases are the synonyms.
     """
-    by_slug = {p.slug: p for p in learned}
-    persons = []
-    for d in declared:
-        names = [n for n in d.all_names() if n != d.first_name]
-        seen = by_slug.get(d.id)
-        for n in seen.all_known_names() if seen else []:
-            if n.lower() not in {x.lower() for x in [d.first_name, *names]}:
-                names.append(n)
-        persons.append(PersonPage(canonical=d.first_name, slug=d.id, synonyms=names))
-    return persons
+    return [PersonPage(canonical=d.first_name, slug=d.id,
+                       synonyms=[n for n in d.all_names() if n != d.first_name])
+            for d in declared]

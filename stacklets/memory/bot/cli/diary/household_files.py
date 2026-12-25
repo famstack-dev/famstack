@@ -4,11 +4,10 @@
     known_names()             # ["Homer", "Marge", "Maggie"]
     bucket_vocabulary("family")      # the bucket's topics, the names, the prompt's family block, ...
 
-The person files (`stack.people`), the wiki's person pages, the ontology
-and the household language. Whisper decodes against the names, and the
-model that reads an entry may name only the people listed here. The
-pure half, which turns names into a hint and a lookup, is
-`bot/diary/household.py`.
+It reads the person files (`stack.people`), the ontology and the household language.
+Whisper decodes against the names.
+The model that reads an entry may name only the people listed here.
+The pure half, which turns names into a hint and a lookup, is `bot/diary/household.py`.
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ from stack.tags import tag_label
 from stack.vault import DEFAULT_SHARED_BUCKET
 
 from stack.people.names import (card_people, declared_as_persons, declared_people,
-                              known_names, load_persons_from_vault, persons_prompt_section)
+                              known_names, persons_prompt_section)
 
 from stack.filing.vocabulary import Vocabulary
 
@@ -38,12 +37,11 @@ _VOCAB_BUDGET = 600
 def household_vocabulary() -> str:
     """The names and subjects this family uses, for whisper to decode against.
 
-    People come from users.toml and the wiki's person pages. The ontology's topics
-    follow, because a family's proper nouns are not only its people --
-    a campsite, a school, a pet -- and those mishear just as readily.
+    People come from the person files, or from users.toml before any exists.
+    The ontology's topics follow, because a family's proper nouns are not only its people.
+    A campsite, a school or a pet is misheard too.
 
-    Best-effort: a vault that has not been generated yet simply yields
-    nothing, and transcription proceeds exactly as it did before.
+    A vault without them yields nothing, and the transcription runs without a hint.
     """
     people = known_names()
 
@@ -105,20 +103,11 @@ def bucket_vocabulary(bucket: str):
     # SAFETY: the topics of the card's bucket, not the admin's view of
     # every bucket: a person's own topic is offered only for their cards.
     vocabulary = bucket_topics(bucket)
-    # Person pages are generated, so they live in the brain, not the vault.
-    brain_dir = Path(os.environ.get("BRAIN_REPO_DIR", ""))
-    persons = load_persons_from_vault(brain_dir, bucket) if brain_dir.is_dir() else []
     declared = declared_people()
-    if declared is not None:
-        persons = declared_as_persons(declared, persons)
+    persons = declared_as_persons(declared or [])
     people = card_people(persons, known_names())
-    # The pages describe the people they know; the rest of the household
-    # joins the list by name, so the model can still say a note is about them.
-    others = sorted(set(people.values()) - {p.canonical for p in persons})
-    if persons:
-        section = persons_prompt_section(persons) + "".join(f"\n  - {n}" for n in others)
-    else:
-        section = "Family members: " + ", ".join(others)
+    section = (persons_prompt_section(persons)
+               or "Family members: " + ", ".join(sorted(set(people.values()))))
     return vocabulary, people, section, language_code, declared
 
 

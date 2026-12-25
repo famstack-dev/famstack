@@ -4,7 +4,7 @@
    BookmarkTarget.tsx, FamilyList.tsx, FamilyNav.tsx). Copied, because the
    wiki builds its styles with Quartz and these pages are served by core.
 
-   The faces are the files the wiki serves, read through the memory's API
+   The faces are the memory's own files, read through its API
    (`/card/api/fonts/...`): nothing is loaded from outside the house.
 
    Wide, the frame is the wiki's sidebar beside the sheet; at 900 px and
@@ -308,9 +308,6 @@ a.internal.quiet { color: inherit; font-weight: 500; }
 /* People, tags, topics: a label in the wiki's panel style, then chips. */
 .field { margin: 1.4rem 0 0; }
 .field > .label { margin-bottom: 0.45rem; }
-
-.wiki { margin: 1.6rem 0 0; }
-.wiki .ext { margin-left: 0.25rem; font-size: 0.85em; }
 
 /* Details, folded: the wiki menu's chevron, labels like its table heads. */
 details.more { margin: 1.6rem 0 0; border-top: 1px solid var(--fs-border-light); }

@@ -34,9 +34,9 @@ and pointers. It reads full pages with its memory tools only when it needs more
 detail.
 
 The briefing is read for the people in the room, like every other read of the
-agent (`room_reads.py`). In her own chat, the briefing of Marge holds her
-profile. In a room with other people, the briefing names her but shows nothing
-of her page.
+agent (`room_reads.py`). It says about the
+speaker what their person card says (`family/people/marge.md`). A note in a
+person's own folder is in no briefing.
 
 ## Why this design (and why not the obvious alternatives)
 

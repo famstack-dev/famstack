@@ -117,32 +117,20 @@ class TestPrompt:
 
 
 class TestTopicReaderRouting:
-    """A topic's overview is read from the brain projection."""
+    """`stack memory topic` reads the topic's card."""
 
-    def test_bare_topic_reads_about_page_from_brain(self, tmp_path, capsys):
-        vault = tmp_path / "memory" / "vault" / "family" / "camping"
-        brain = tmp_path / "memory" / "brain" / "family" / "camping"
-        vault.mkdir(parents=True)
-        brain.mkdir(parents=True)
-        (vault / "about.md").write_text(
-            "---\ntitle: stale\n---\n\nsource memory should not be read\n",
-            encoding="utf-8",
-        )
-        (brain / "about.md").write_text(
-            "---\ntitle: Camping\ngenerated: true\n---\n\n"
-            "<!-- begin: generated -->\n"
-            "# Camping\n\nBrain projection overview [1]\n"
-            "<!-- end: generated -->\n",
-            encoding="utf-8",
-        )
+    def test_a_topic_is_read_from_its_card_and_not_from_its_wiki_page(self, tmp_path, capsys):
+        for tree, text in (("vault", "---\ntype: topic\ntitle: Camping\n---\n\nThe tent is in the garage.\n"),
+                           ("brain", "---\nview: topic\ntitle: Camping\n---\n\nThe wiki's overview.\n")):
+            folder = tmp_path / "memory" / tree / "family" / "camping"
+            folder.mkdir(parents=True)
+            (folder / ("topic.md" if tree == "vault" else "about.md")).write_text(text, encoding="utf-8")
 
         result = topic_cli.show_topic("camping", config={"data_dir": str(tmp_path)})
 
-        assert result == {"ok": True, "scope": "camping", "bucket": "family"}
+        assert result == {"ok": True, "topic": "topic/camping", "path": "family/camping/topic.md"}
         out = capsys.readouterr().out
-        assert "Brain projection overview" in out
-        assert "[1]" not in out
-        assert "source memory should not be read" not in out
+        assert "The tent is in the garage." in out and "The wiki's overview." not in out
 
     def test_the_old_todo_verb_points_at_the_topics_list(self, tmp_path):
         """`topic <slug> todo` was the way to a topic's todos; it says where they went."""

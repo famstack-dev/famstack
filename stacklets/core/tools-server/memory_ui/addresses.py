@@ -1,10 +1,10 @@
 """Every address of the card pages, built in one place.
 
-A card of the family memory has one address for its whole life,
-`/card/<card id>`, and every link on its page leads to an address of
-this family: another card, a card's history and full text, a stored
-file, the pages' stylesheet. This module is the only place that spells
-them, from `access.CARD_PREFIX`, which also decides who may read them.
+A card of the family memory has one address for its whole life, `/card/<card id>`.
+Every link on its page leads to an address of this family: another card, the
+card's history or full text, a stored file, the stylesheet. This module is the
+only place that spells them. It takes the start from `access.CARD_PREFIX`,
+which also decides who may read them.
 
     card_address("person-homer")             '/card/person-homer'
     card_address("homer/notes/grill.md")     '/card/homer/notes/grill.md'
@@ -16,35 +16,31 @@ them, from `access.CARD_PREFIX`, which also decides who may read them.
                                              'http://mac.lan:42020/documents/72/details'
     memory_page()                            '/memory'
     memory_page("person", "lisa")            '/memory/person/lisa'
-    memory_search("jazz")                    '/memory/search?q=jazz'
+    memory_page("tag", "jazz")               '/memory/tag/jazz'
+    memory_search()                          '/memory/search'
 
-Why one place: the address was spelled in eight modules once, and the two
-builders of a stored file's address quoted differently, so a file whose
-name holds an umlaut had one address in its panel and another in the
-text. A change to the address (a prefix, quoting a new kind of id) now
-touches this file, and a test keeps the other modules from spelling it.
+One place spells them, because two builders of one address can quote it
+differently. A stored file whose name holds an umlaut then has two addresses. A
+test keeps the other modules from spelling an address.
 
-There is no page at `/card` itself: the card pages are reached from a
-link in the chat (`/go/card/<card id>`) or from another card, and the
-memory's overview with a search is not part of them.
+There is no page at `/card` itself. A link in the chat (`/go/card/<card id>`)
+or another card leads to a card's page. The memory's overview and its search
+are not part of the card pages.
 
-Every part of a path is quoted, so an id or a file name with a space or
-an umlaut gives an address a browser sends back unchanged. A card named by
-its file's path keeps its slashes: the server sends that address on to the
-card's id (`pages.landing`).
+Every part of a path is quoted, because a browser must send back a space or
+an umlaut in an id unchanged. A card named by its file's path
+keeps its slashes. The server sends that address on to the card's id
+(`pages.landing`).
 
-One address outside the memory is made here too: a Paperless document's
-page, from Paperless's public address of the moment. A document's card
-page links it ("Open in Paperless"), and the resolver sends a `/go/docs`
-link without a card there. Both import it from this module, which
-imports nothing of the pages or the resolver, so neither imports the
-other.
+One address outside the memory is made here too: a Paperless document's page,
+from Paperless's public address of the moment. A document's card page links it
+("Open in Paperless"). The resolver sends a `/go/docs` link without a card
+there. Both import it from this module, because it imports neither the pages
+nor the resolver.
 
-The memory's pages (`/memory/...`) are spelled here too, because a card's
-page links into them: its people, its topic tags, its sender and the way
-back to the memory. `memory_home.addresses` builds its own from these two
-functions; the card pages cannot import `memory_home`, which imports
-them.
+The memory's pages (`/memory/...`) are spelled here too, because a card's page
+links into them. `memory_home.addresses` builds its own from these functions.
+The card pages cannot import `memory_home`, because it imports them.
 
 Pure: strings in, strings out.
 """
@@ -159,13 +155,13 @@ def diary_month(month: str = "", entry: str = "") -> str:
     return f"{page}#{_part(entry)}" if entry else page
 
 
-def memory_search(query: str = "") -> str:
-    """The memory's search, with `query` filled in when there is one.
+def memory_search() -> str:
+    """The memory's search.
 
-        >>> memory_search("car insurance")
-        '/memory/search?q=car%20insurance'
+        >>> memory_search()
+        '/memory/search'
     """
-    return f"{MEMORY_PREFIX}/search" + (f"?q={_part(query)}" if query else "")
+    return f"{MEMORY_PREFIX}/search"
 
 
 # ── Quoting ────────────────────────────────────────────────────────────────

@@ -58,11 +58,13 @@ COPY quartz/quartz.layout.ts ./quartz.layout.ts
 # The famstack look. `custom.scss` is Quartz's sanctioned override slot
 # (upstream ships it near-empty for exactly this) and `fonts.scss`
 # carries the @font-face rules, because `fontOrigin: "local"` makes
-# Quartz emit no font CSS of its own. `static/` holds the woff2 files,
-# which the Static emitter copies into the built site.
+# Quartz emit no font CSS of its own. The woff2 files are the pages' own
+# (`fonts/`, which the cards' API serves too). The Static emitter copies
+# them into the built site.
 COPY quartz/custom.scss ./quartz/styles/custom.scss
 COPY quartz/fonts.scss ./quartz/styles/fonts.scss
 COPY quartz/static/ ./quartz/static/
+COPY fonts/ ./quartz/static/fonts/
 
 # Two upstream components we keep our own copy of, each to remove a
 # third-party request no config option can reach. Both carry a comment

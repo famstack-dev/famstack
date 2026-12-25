@@ -79,31 +79,57 @@ def compose(compose_file: str | Path, *args) -> tuple[int, str, str]:
     return result.returncode, result.stdout, result.stderr
 
 
+def _own_project(compose_file: str | Path) -> str | None:
+    """The Compose project `stack-<id>`, when the compose file names it.
+
+    Only that project holds the containers of this stacklet and no others. A
+    file without a name runs in a project named after its folder, and any
+    other compose file in a folder of that name shares it. None for such a
+    file, and for a file that cannot be read, which Compose then reports.
+    """
+    path = Path(compose_file)
+    own = f"{_PROJECT_PREFIX}{path.parent.name}"
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return None
+    names = [line.removeprefix("name:").split("#")[0].strip().strip("\"'")
+             for line in lines if line.startswith("name:")]
+    return own if names == [own] else None
+
+
 def compose_up(compose_file: str | Path, env: dict | None = None,
                services: list[str] | None = None) -> tuple[int, str]:
     """Start containers, always force-recreating. Returns (exit_code, error_output).
 
-    `services` names the services to recreate; none recreates every
-    service of the file. Core's refresh names only the containers whose
-    values changed (`stack.core_refresh`), so the others keep running.
+    `services` names the services to recreate. Without it, every service of
+    the file is recreated. Core's refresh (`stack.core_refresh`) names only
+    the containers whose values changed, because the others keep running.
 
-    `--force-recreate` is unconditional because compose's service-config
-    hash does not cover env_file *contents*: tokens or settings written
-    into a stacklet's .env between runs are invisible to a plain
-    `up -d`, leaving running containers stuck on stale env. `stack up`
-    is a deliberate user action, so bouncing healthy containers is an
-    acceptable cost for a reliable config-propagation contract.
+    `--remove-orphans` removes the container of a service that left the
+    file, also when `services` names others. A service that a profile
+    switches off is still in the file, and its container stays. The flag is
+    left out when the stacklet does not have the project to itself
+    (`_own_project`), because it would remove containers of others.
 
-    Selecting no services at all is success, not failure. When
-    COMPOSE_PROFILES excludes every service in the file, compose exits
-    1 with "no service selected" — an empty selection, not a service
-    that refused to start. Treating it as an error meant a stacklet
-    whose containers are all optional could never finish setup, and
-    anything depending on it stayed blocked.
+    `--force-recreate` is unconditional, because compose's service-config
+    hash does not cover env_file *contents*. A plain `up -d` does not see
+    tokens or settings written into a stacklet's .env between runs, and
+    leaves running containers on the old env. `stack up` is a deliberate
+    user action. Bouncing healthy containers is an acceptable cost for a
+    reliable config-propagation contract.
+
+    Selecting no services at all is success, not failure. Compose exits 1
+    with "no service selected" when COMPOSE_PROFILES excludes every service
+    in the file. That is an empty selection, not a service that refused to
+    start. As an error, it would keep a stacklet with only optional
+    containers from finishing setup. What depends on it would stay blocked.
     """
     full_env = {**__import__("os").environ, **(env or {})}
+    orphans = ["--remove-orphans"] if _own_project(compose_file) else []
     result = _docker(
-        "compose", "-f", str(compose_file), "up", "-d", "--force-recreate", *(services or ()),
+        "compose", "-f", str(compose_file), "up", "-d", *orphans, "--force-recreate",
+        *(services or ()),
         capture_output=True, text=True, timeout=300, env=full_env,
     )
     if result.returncode != 0 and (result.stderr or "").strip() == "no service selected":
@@ -112,9 +138,22 @@ def compose_up(compose_file: str | Path, env: dict | None = None,
 
 
 def compose_stop(compose_file: str | Path) -> tuple[int, str]:
-    """Stop containers without removing them. Returns (exit_code, output)."""
-    code, stdout, stderr = compose(compose_file, "stop")
-    return code, (stdout + stderr).strip()
+    """Stop containers without removing them. Returns (exit_code, output).
+
+    Stops the project by its name, because a release can drop a service
+    whose container runs. With a file, Compose stops only the services in it.
+    With `-p` and no file, Compose reads neither the working directory nor
+    `COMPOSE_FILE`.
+
+    A stop by name exits 0 when the project does not exist. Therefore a
+    stacklet without a project of its own (`_own_project`) stops by its file.
+    """
+    project = _own_project(compose_file)
+    if project is None:
+        code, stdout, stderr = compose(compose_file, "stop")
+        return code, (stdout + stderr).strip()
+    result = _docker("compose", "-p", project, "stop", capture_output=True, text=True, timeout=300)
+    return result.returncode, (result.stdout + result.stderr).strip()
 
 
 def compose_down(compose_file: str | Path) -> tuple[int, str]:

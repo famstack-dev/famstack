@@ -55,15 +55,12 @@ def test_a_stacklet_without_a_web_port_has_no_address(instance):
 
 def test_domain_mode_names_the_family_wiki_by_its_own_name(instance):
     """The memory stacklet serves the family wiki, and `memory.<domain>`
-    belongs to the memory pages on core's home. Its address, and the one
-    core's `/go` links lead to, is `wiki.<domain>`."""
+    belongs to the memory pages on core's home. The wiki's address is
+    `wiki.<domain>`."""
     stck = instance('domain = "home.example"')
     assert _rows(stck)["memory"]["url"] == "http://wiki.home.example"
-    assert stck.env("core")["MEMORY_PUBLIC_URL"] == "http://wiki.home.example"
     assert stck.env("memory")["WIKI_HOST"] == "wiki.home.example"
 
 
 def test_port_mode_keeps_the_family_wiki_on_its_port(instance):
-    stck = instance('host = "server.lan"')
-    assert _rows(stck)["memory"]["url"] == "http://server.lan:42070"
-    assert stck.env("core")["MEMORY_PUBLIC_URL"] == "http://server.lan:42070"
+    assert _rows(instance('host = "server.lan"'))["memory"]["url"] == "http://server.lan:42070"

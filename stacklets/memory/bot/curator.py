@@ -1608,23 +1608,24 @@ def publish_wiki_input(wiki: wiki_input.WikiInput) -> None:
                        "space twice in {}", done.copied_media, wiki.wiki)
 
 
-def _serve_cards(brain_dir: Path, vault_dir: Path, media_dir: Path, shared_bucket: str,
+def _serve_cards(vault_dir: Path, media_dir: Path, shared_bucket: str,
                  state_dir: Path, vault: Vault, *, away: threading.Event) -> None:
     """The cards as JSON for core's card page, on the stack network (`memory/cards_api.py`).
 
-    The curator holds the vault and the brain, so it serves the vault's cards
-    with the views it compiled about them, and the media archive's files
-    those cards embed. The same server takes the memory's writes through
-    the card store (`memory.cards.StoreAPI`, with the card write token) and
-    Forgejo's notice of a push to the memory repo; both wake the loop below.
+    The curator holds the vault.
+    It serves the vault's cards and the files of the media archive that they embed.
+    The same server takes the memory's writes through the card store.
+    That is `memory.cards.StoreAPI`, with the card write token.
+    It also takes Forgejo's notice of a push to the memory repo.
+    Both wake the loop below.
     `away` is set while the loop does not mirror (`mirror_now`).
-    A failure to start is logged, never fatal: the wiki is the curator's job.
+    A failure to start is logged and never fatal, because the wiki is the curator's job.
     """
     from stacklets.memory.cards_api import PORT, CardsAPI, serve
-    fonts = Path(__file__).resolve().parents[1] / "quartz" / "static" / "fonts"
+    fonts = Path(__file__).resolve().parents[1] / "fonts"
     language = os.environ.get("LANGUAGE", "en")
     try:
-        serve(CardsAPI(brain=brain_dir, vault=vault_dir, fonts=fonts, media=media_dir,
+        serve(CardsAPI(vault=vault_dir, fonts=fonts, media=media_dir,
                        shared_bucket=shared_bucket, language=language),
               on_push=lambda: request_push(state_dir),
               editor=_card_editor(vault.store, shared_bucket, language, state_dir),
@@ -1959,7 +1960,7 @@ async def main() -> None:
     # install asks it to clone and seed a new memory (`POST /sync`), and the
     # migrations write through it.
     media_dir = Path(os.environ.get("MEDIA_ARCHIVE_DIR", "/data/memory/media"))
-    _serve_cards(brain_dir, vault_dir, media_dir, cycle.shared_bucket, state_dir, vault, away=away)
+    _serve_cards(vault_dir, media_dir, cycle.shared_bucket, state_dir, vault, away=away)
     wiki = wiki_input.WikiInput(brain_dir, media_dir,
                                 Path(os.environ.get("WIKI_INPUT_DIR", "/data/memory/wiki")),
                                 shared_bucket=cycle.shared_bucket, version=brain.version,

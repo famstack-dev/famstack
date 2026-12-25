@@ -93,16 +93,6 @@ def test_without_person_files_the_family_names_are_known(tmp_path):
     assert (placed.names, placed.unplaced) == (["Lisa"], ["Mr. Burns"])
 
 
-def test_a_spelling_on_a_wiki_page_places_the_person(tmp_path):
-    """Given Homer's wiki page lists "Homie", then "Homie" is Homer."""
-    vault = _vault(tmp_path, ("homer", "Homer Simpson", ()))
-    page = tmp_path / "brain" / "homer" / "about.md"
-    page.parent.mkdir(parents=True)
-    page.write_text("---\nkind: person\ncanonical: Homer\nsynonyms:\n  - Homie\n---\n\n# Homer\n")
-
-    assert People.of(vault, pages=tmp_path / "brain").place(["Homie"]).names == ["Homer"]
-
-
 def test_a_name_seen_only_inside_a_longer_word_is_a_misreading():
     """Given a link shared with "Tomaten-Anleitung fürs nächste Jahr" and a
     model that names Tom, then the card is about the sender: "Tom" occurs

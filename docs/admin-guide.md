@@ -1361,6 +1361,8 @@ The archivist names a topic after its room. For example, the room "Thema: Nähpr
 
 ```bash
 ./stack memory search <term>      # full-text query over the vault
+./stack memory topic              # list the topics; with a name, show the topic's card
+./stack memory person show <name> # a person's card and what links to it
 ./stack memory wiki update             # bring the latest filings into the wiki, and wait
 ./stack memory wiki update --all       # the nightly rebuild now: diary, sources, every page
 ./stack memory wiki update --member homer   # regenerate one page

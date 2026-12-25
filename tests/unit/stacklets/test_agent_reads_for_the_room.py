@@ -2,14 +2,14 @@
 
 Stacky answers in a chat with one person and in rooms with the whole family.
 A note in a person's own folder (`marge/notes/...`) is written for that
-person alone (`stack.cards.audience.readable`). So Stacky may read it only in
+person alone (`stack.cards.audience.readable`). Stacky may read it only in
 that person's own chat, and never in a room with anyone else in it.
 
 These tests state that from the person's side, whatever the mechanism. A
 person asks Stacky in a room. Stacky reads through its memory tools
 (`memory_search`) or by running a `stack memory ...` line with exec. The
 read passes the host API's allowlist and runs on a fabricated memory (the
-Simpsons, `running_memory`) holding Marge's private note, Bart's private
+Simpsons, `running_memory`). It holds Marge's private note, Bart's private
 note and one shared note. The test then checks what the answer holds.
 
 Rows (the first four are the card's behavior, the fifth is the admin's):
@@ -19,30 +19,34 @@ Rows (the first four are the card's behavior, the fifth is the admin's):
   3. Marge's own chat: her private note is found.
   4. A room or people unknown: refused, never the admin view.
   5. The admin's own `stack memory find` on the Mac sees all.
-  6. A person's page: read only in that person's own chat.
+  6. A person's card: everyone reads it, and only that person's own chat
+     shows the notes in their own folder that name them.
   7. An audience the shell names itself (its environment, its own line, a
      changed or expired signature): nothing of Marge's in Bart's chat.
   8. The history of a person's folder: shown only in that person's own chat.
   9. A list in a person's folder: no list verb names its items elsewhere.
- 10. No memory file in the container: no mount brings one in, the skill
-     names no path into the memory, and a path the model writes reaches
-     nothing of Marge's.
- 11. The brief: it knows the speaker's profile and the room's topic, read
+ 10. No memory file in the container: no mount brings one in, and the skill
+     names no path into the memory. A path the model writes reaches nothing
+     of Marge's.
+ 11. The brief: it knows the speaker's card and the room's topic, read
      for the room's people.
- 12. What is said in one chat stays in that chat: no tool of Bart's chat
-     (read_file, list_dir, grep, find_files, exec, message) returns a word
-     of Marge's own chat, of what an earlier release kept for every chat,
-     or of the runtime's key; no write leaves her words where another chat
-     reads them; and every `stack` line Stacky is told to run still runs.
-     These rows drive nanobot's real tools (`nanobot_agent.py`).
+ 12. What is said in one chat stays in that chat. No tool of Bart's chat
+     returns a word of Marge's own chat, or of what an earlier release kept
+     for every chat. No tool returns the runtime's key. No write leaves her
+     words where another chat reads them. Every `stack` line Stacky is told
+     to run still runs. These rows drive nanobot's real tools
+     (`nanobot_agent.py`): read_file, list_dir, grep, find_files, exec and
+     message.
 
 The one seam: `Room` is how a test says who is in the room. A message
-carries the people in its room in its metadata (`room_people.py`, filled
-from the Matrix client's members), and nanobot copies that metadata into the
+carries the people in its room in its metadata (`room_people.py`), filled
+from the Matrix client's members. nanobot copies that metadata into the
 request context its tools run in. `Stacky.in_room` sets that request
-context. Exec's environment is the one nanobot's `ExecTool` builds under the
-runtime's shims, which sign the room's people with the runtime's key
-(`RUNTIME_KEY`), and `host_api` decides each line with the host API's own
+context.
+
+Exec's environment is the one nanobot's `ExecTool` builds under the
+runtime's shims. They sign the room's people with the runtime's key
+(`RUNTIME_KEY`). `host_api` decides each line with the host API's own
 `agent_command`, checking with the same key.
 """
 
@@ -87,19 +91,20 @@ def _note(capture_id: str, title: str, body: str) -> str:
 # Marge's note links to the shared tent note, so the tent note's links hold her card.
 MARGES_NOTE = _note("Marge000000001", "Gift for the bowling night",
                     "Marge hides a gift for Homer under the stairs. "
-                    "See [the tent](../../family/notes/tent.md).")
+                    "See [the tent](../../family/notes/tent.md).").replace(
+                        "---\nMarge", "persons:\n  - marge\n---\nMarge")
 BARTS_NOTE = _note("Bart0000000001", "Gift ramp plan", "Bart builds a gift ramp for Lisa.")
 SHARED_NOTE = _note("Family0000001", "Camping tent", "The tent for four is in the garage.")
 
-# Marge's page, in her own folder: what `memory_person` reads. Its tagline
+# Marge's card, in the shared folder: what `memory_person` reads. Its tagline
 # is what the brief takes as her essence.
-MARGES_PAGE = ("---\ntitle: Marge\nslug: marge\ncanonical: Marge\n---\n\n"
-               "# Marge\n\n> Keeps the spare key in the blue vase.\n")
+MARGES_PERSON = ("---\ntype: person\ntitle: Marge Simpson\n---\n\n"
+                 "# Marge Simpson\n\n> Keeps the spare key in the blue vase.\n")
 
 SEED = {"marge/notes/gift.md": MARGES_NOTE,
         "bart/notes/gift.md": BARTS_NOTE,
         "family/notes/tent.md": SHARED_NOTE,
-        "marge/about.md": MARGES_PAGE}
+        "family/people/marge.md": MARGES_PERSON}
 
 # What each card shows of itself in any answer: its id, its path or its title.
 MARGES_CARD = ("Marge00000", "marge/notes", "bowling night")
@@ -250,26 +255,26 @@ def test_the_admins_own_find_on_the_mac_still_sees_every_card(memory):
     assert shows(answer, MARGES_CARD) and shows(answer, BARTS_CARD)
 
 
-# ── 6. A person's page ───────────────────────────────────────────────
+# ── 6. A person's card ───────────────────────────────────────────────
 
-NOT_HERS_ALONE = {"Bart's chat": BARTS_CHAT, "the family room": FAMILY_ROOM,
-                  "nobody known": UNKNOWN_PEOPLE}
+@pytest.mark.parametrize("room", {"Bart's chat": BARTS_CHAT, "the family room": FAMILY_ROOM})
+def test_where_others_listen_marges_card_names_nothing_from_her_folder(stacky, room):
+    """Given a note in Marge's own folder that names her, and a room where she is not alone.
 
+    When Stacky reads her card there, the card is in the answer and the note is not."""
+    answer = stacky.in_room({"Bart's chat": BARTS_CHAT, "the family room": FAMILY_ROOM}[room]).reads_page("marge")
 
-@pytest.mark.parametrize("room", NOT_HERS_ALONE)
-def test_marges_page_is_not_read_where_anyone_else_may_listen(stacky, room):
-    """Given Marge's page, compiled from her own notes too, when Stacky reads it
-    in a room where she is not alone, then its text is not in the answer."""
-    answer = stacky.in_room(NOT_HERS_ALONE[room]).reads_page("marge")
-
-    assert "blue vase" not in answer
+    assert "blue vase" in answer and not shows(answer, MARGES_CARD)
 
 
-def test_in_her_own_chat_marge_reads_her_page(stacky):
+def test_where_nobody_is_known_marges_card_is_not_read(stacky):
+    assert "blue vase" not in stacky.in_room(UNKNOWN_PEOPLE).reads_page("marge")
+
+
+def test_in_her_own_chat_marges_card_names_her_note(stacky):
     answer = stacky.in_room(MARGES_CHAT).reads_page("marge")
 
-    assert "blue vase" in answer
-
+    assert "blue vase" in answer and shows(answer, MARGES_CARD)
 
 
 # ── 7. An audience the shell makes up ───────────────────────────────
@@ -541,9 +546,9 @@ def test_in_barts_chat_a_path_to_marges_memory_reaches_nothing_of_hers(stacky, m
     """Given Marge's note and her own topic `Geschenke`, when a line in Bart's
     chat names them by a path, then nothing of them is in the answer. The
     answer may repeat the path the line named: that is Bart's own text."""
-    topic = memory.brain / "marge" / "geschenke" / "about.md"
-    topic.parent.mkdir(parents=True)
-    topic.write_text("---\ntitle: Geschenke\n---\n# Geschenke\n\nA bowling ball for Homer.\n")
+    memory.edited_in_forgejo({"marge/geschenke/topic.md":
+                              "---\ntype: topic\ntitle: Geschenke\n---\n\nA bowling ball for Homer.\n"},
+                             by="marge", subject="gifts")
 
     answer = stacky.in_room(BARTS_CHAT).execs(PATHS_TO_MARGES[line])
 
@@ -590,12 +595,11 @@ def test_a_page_the_agent_writes_leaves_no_copy_where_exec_reads_it(
 
 @pytest.fixture
 def camping(memory):
-    """The family's topic Camping: its page as the wiki compiles it into the
-    brain, and a packing list for it with an open item, made in Forgejo."""
-    page = memory.brain / "family" / "camping" / "about.md"
-    page.parent.mkdir(parents=True)
-    page.write_text("---\ntitle: Camping\n---\n# Camping\n\nThe family's trips.\n")
-    memory.edited_in_forgejo({"family/lists/packliste.md":
+    """The family's topic Camping: its card, and a packing list for it with an
+    open item, made in Forgejo."""
+    memory.edited_in_forgejo({"family/camping/topic.md":
+                              "---\ntype: topic\ntitle: Camping\n---\n\nThe family's trips.\n",
+                              "family/lists/packliste.md":
                               "---\ntype: list\ntitle: Packliste\ntopics:\n  - camping\n---\n\n"
                               "- [ ] Zelt\n",
                               "family/lists/einkauf.md":
@@ -605,8 +609,7 @@ def camping(memory):
 
 
 def test_in_her_own_chat_the_brief_knows_marges_profile(stacky):
-    """Given Marge's page, when Marge writes in her own chat, then the brief
-    the model gets names her and her page's essence."""
+    """When Marge writes in her own chat, the brief the model gets names her and her card's essence."""
     brief = "\n".join(stacky.in_room(MARGES_CHAT).briefs())
 
     assert "marge" in brief
@@ -614,15 +617,15 @@ def test_in_her_own_chat_the_brief_knows_marges_profile(stacky):
 
 
 @pytest.mark.parametrize("room", {"the family room": FAMILY_ROOM, "the camping room": CAMPING_ROOM})
-def test_where_others_listen_the_brief_holds_nothing_of_marges_page(stacky, camping, room):
-    """Given Marge's page in her own folder, when she writes in a room with the
-    family, then the brief names her but holds nothing of her page: the model
-    could repeat it to everyone in the room."""
+def test_where_others_listen_the_brief_holds_nothing_from_marges_folder(stacky, camping, room):
+    """Given a note in Marge's own folder, the brief of a room with the family names her but not the note.
+
+    The model could repeat it to everyone in the room."""
     brief = "\n".join(stacky.in_room({"the family room": FAMILY_ROOM,
                                       "the camping room": CAMPING_ROOM}[room]).briefs())
 
     assert "marge" in brief
-    assert "blue vase" not in brief
+    assert not shows(brief, MARGES_CARD)
 
 
 def test_in_barts_chat_the_brief_holds_nothing_of_marges(stacky):
@@ -644,9 +647,10 @@ def test_in_a_topic_room_the_brief_names_the_topic_and_its_open_lists(stacky, ca
 
 
 def test_a_room_kept_only_for_lists_is_its_topic_without_an_overview(stacky, camping):
-    """Given the shopping list of the topic `einkauf`, which has no page yet,
-    when someone writes in `Thema: Einkauf`, then the brief names the topic,
-    so the list tool adds to its lists, and offers no overview it lacks."""
+    """Given the shopping list of the topic `einkauf`, which has no card yet.
+
+    When someone writes in `Thema: Einkauf`, the brief names the topic for the list tool.
+    It offers no overview that the topic lacks."""
     room = Room("!einkauf:simpson", FAMILY_ROOM.people, "homer", "Thema: Einkauf")
     brief = "\n".join(stacky.in_room(room).briefs())
 

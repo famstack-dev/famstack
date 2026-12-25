@@ -41,7 +41,7 @@ def email(card_id: str, **sender) -> dict:
             "day": "2026-11-05", "version": "1", "path": f"family/emails/2026/11/{card_id}.md",
             "persons": ["bart"], "links": 0, "media": [], "meta": meta,
             "text": "# Class 4b ski week in Lindenberg\n\nWritten by Principal Skinner.",
-            "tag_labels": {}, "changes": [], "views": []}
+            "tag_labels": {}, "changes": []}
 
 
 CARDS = {c["id"]: c for c in (

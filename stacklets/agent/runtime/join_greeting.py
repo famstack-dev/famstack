@@ -2,33 +2,32 @@
 
 Being added to a room is the one moment a family is actually looking at
 the agent and wondering what it is for. nanobot's stock invite handler
-joins and says nothing, so the answer they get is silence, and the next
+joins and says nothing. The answer they get is silence, and the next
 question is "is it broken?".
 
 This module holds the *prompt* half of the join greeting: the turn the
 agent is asked to take once it has joined. The wiring lives in
-`sitecustomize.py`; keeping the words here means they can be read and
-changed without touching a monkeypatch, and asserted in a unit test.
+`sitecustomize.py`. The words are here, because a change to them must not
+touch a monkeypatch. A unit test asserts them.
 
 WHY A GENERATED GREETING AND NOT A CANNED ONE
 
 The archivist's welcome is a fixed block of text, and rightly so: it
 explains a fixed set of commands. This one has to say what *this room's
 topic* is about, which is different in every room and already written
-down in the topic's `about.md`. A canned string cannot do that, and
-hand-rolling a summariser next to an agent that summarises for a living
-would be the wrong kind of simple.
+down in the topic's cards. A canned string cannot do that. A second
+summariser next to an agent that summarises would do the same work twice.
 
-So the agent takes an ordinary turn. It already has the brain
-projection mounted and the per-turn briefing naming the room's topic
-(see `brief.py`), which means the greeting is composed the same way
-every other answer is, with no second retrieval path to keep correct.
+Therefore the agent takes an ordinary turn. The per-turn briefing names
+the room's topic (see `brief.py`), and the agent reads it with its memory
+tools. The greeting is composed the same way every other answer is. No
+second retrieval path has to be kept correct.
 
 WHAT IT MUST NOT DO
 
-Recite. The topic page and the todo list both go stale, and a greeting
-that pastes today's list is wrong by tomorrow and still sitting in the
-timeline. It reads the live page at greeting time and points at the
+Recite. The topic's card and its todo list both go stale. A greeting
+that pastes today's list is wrong by tomorrow, and it stays in the
+timeline. It reads the live card at greeting time and points at the
 commands for the rest, which is the same pointers-not-dumps rule the
 briefing follows.
 """

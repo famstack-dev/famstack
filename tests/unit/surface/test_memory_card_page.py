@@ -119,6 +119,18 @@ def test_the_sender_opens_its_page_in_the_memory(tools):
         ("Duff Insurance", "/memory/sender/correspondent-duff-insurance")]
 
 
+def test_a_card_the_wiki_wrote_a_page_from_has_no_link_to_the_wiki(tools, memory):
+    """Given a wiki page about Bart, the admin on the Mac sees Bart's card and no link to that page."""
+    wiki_page = memory.vault.parent / "brain" / "bart" / "about.md"
+    wiki_page.parent.mkdir(parents=True, exist_ok=True)
+    wiki_page.write_text("---\nview: person\ntitle: Bart\nabout: person-bart\n---\n\n# Bart\n", encoding="utf-8")
+
+    page = this_mac(tools).opens("/card/person-bart")
+
+    assert page.texts("title") == ["Bart Simpson"]
+    assert "Read it in the wiki" not in page.body and "/go/person/bart" not in page.body
+
+
 def test_history_is_closed_and_carries_no_versions(tools):
     """History loads only when it is opened: the page itself names where
     to ask, and holds nothing but the loading line."""
@@ -144,11 +156,11 @@ def test_people_and_tags_show_as_chips(tools):
 
     # The avatar's initial leads a person's chip.
     assert page.texts("chip") == ["HHomer", "#Medical", "#car-insurance"]
-    # Each chip leads on into the memory: a person's page, the search for a
-    # tag that names no topic card (test_memory_links has the cases).
+    # A person's chip opens their page. A tag that names no topic card opens
+    # the tag's page (test_memory_links has the cases).
     assert page.links("chip") == [("HHomer", "/memory/person/homer"),
-                                  ("#Medical", "/memory/search?q=Medical"),
-                                  ("#car-insurance", "/memory/search?q=car-insurance")]
+                                  ("#Medical", "/memory/tag/medical"),
+                                  ("#car-insurance", "/memory/tag/car-insurance")]
 
 
 def test_a_card_draws_its_people_and_topics_as_the_chips_of_home(tools):
@@ -157,7 +169,7 @@ def test_a_card_draws_its_people_and_topics_as_the_chips_of_home(tools):
     # A person is an avatar (its tone: test_person_tone_everywhere); each
     # topic keeps the topic icon.
     assert page.body.count('class="avatar"') == 1
-    assert page.body.count('class="chip" href="/memory/search?q=') == 2
+    assert page.body.count('class="chip" href="/memory/tag/') == 2
     assert page.body.count('<span class="ti" data-type="topic">') == 2
 
 

@@ -99,11 +99,12 @@ class TestAddingAPerson:
 
 
 class TestTheVerbs:
-    def test_show_reads_a_persons_page(self, run, store):
-        store.edited_in_forgejo(
-            {"homer/about.md": "---\ntitle: Homer\nslug: homer\ncanonical: Homer\n---\n\n# Homer\n"})
+    def test_show_finds_a_person_by_any_name_they_go_by(self, run, store):
+        assert run("show", "Homer Simpson") == {"ok": True, "person": "homer",
+                                                "path": "family/people/homer.md"}
 
-        assert run("show", "homer")["person"] == "homer"
+    def test_a_name_nobody_has_answers_with_the_people_there_are(self, run):
+        assert run("show", "Moe")["error"] == "no person 'Moe'\n  people: homer, marge"
 
     def test_a_bare_person_lists_its_verbs(self, run):
         assert run()["verbs"] == ["show", "add"]
@@ -114,30 +115,30 @@ class TestTheVerbs:
         assert result["error"] == "to read a person: stack memory person show homer"
 
 
-class TestAPageForTheRoom:
-    """`show --audience` reads a page only when everyone listening may read it.
+class TestACardForTheRoom:
+    """`show --audience` prints a person's card with the links they may all read.
 
-    A person's page (`homer/about.md`) is in that person's own folder and is
-    compiled from their own notes too, so it is read for them alone
-    (`stack.cards.audience.readable`).
+    Everyone reads the card, because it is in the shared folder. A note in the
+    person's own folder is read for them alone
+    (`stack.cards.audience.readable`), and so is the link to it.
     """
 
     @pytest.fixture
-    def pages(self, store):
+    def cards(self, store):
         store.edited_in_forgejo(
-            {"homer/about.md": "---\ntitle: Homer\nslug: homer\ncanonical: Homer\n---\n\n"
-                               "# Homer\n\nHides the donuts in the garage.\n"})
+            {"homer/notes/donuts.md": "---\ntype: note\ncard_id: note-1a2b3c4d5e\n"
+                                      "title: Donuts in the garage\npersons: [homer]\n---\n\nTwo dozen.\n"})
 
-    def test_a_persons_page_is_read_for_that_person_alone(self, run, pages, capsys):
+    def test_a_persons_own_note_is_named_for_that_person_alone(self, run, cards, capsys):
         assert run("show", "homer", "--audience", "homer")["person"] == "homer"
-        assert "donuts" in capsys.readouterr().out
+        assert "Donuts in the garage" in capsys.readouterr().out
 
     @pytest.mark.parametrize("audience", ["marge", "homer,marge"])
-    def test_anyone_else_listening_gets_a_refusal_and_no_text(self, run, pages, capsys, audience):
-        result = run("show", "homer", "--audience", audience)
+    def test_anyone_else_listening_gets_the_card_without_it(self, run, cards, capsys, audience):
+        assert run("show", "homer", "--audience", audience)["person"] == "homer"
+        shown = capsys.readouterr().out
+        assert "Homer Simpson" in shown and "Donuts" not in shown
 
-        assert result["error"] == "homer's page is read only in homer's own chat"
-        assert "donuts" not in capsys.readouterr().out
-
-    def test_without_an_audience_the_admin_reads_every_page(self, run, pages):
-        assert run("show", "homer")["person"] == "homer"
+    def test_without_an_audience_the_admin_reads_every_link(self, run, cards, capsys):
+        run("show", "homer")
+        assert "Donuts in the garage" in capsys.readouterr().out

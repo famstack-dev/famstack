@@ -1,12 +1,11 @@
 """The family memory's cards as JSON, for pages that show them.
 
-The memory stacklet owns the cards, so it serves them: core's card browser
-(and later the family dashboard) renders, this answers. The routes are the
-read operations of the card graph (`graph.py`), the same ones `stack memory
-find`, `card` and `links` print, so a page and the CLI never disagree:
+The memory stacklet owns the cards and serves them, and core's pages render them.
+The routes are the read operations of the card graph (`graph.py`).
+`stack memory find`, `card` and `links` print the same ones, which keeps a page and the CLI in agreement.
 
     GET /find?q=<words>&type=&person=&since=&until=&sort=newest&limit=&audience=
-    GET /card/<id>?audience=
+    GET /card/<id>?audience=       also `topic/<id>`, by the id a topic has or had
     GET /links/<id>?depth=2&audience=
     GET /history?limit=&audience=  what changed lately, newest first (`stack.cards.activity`)
     GET /overview/<view>?audience= the sections of a memory page for one person (`overview/`)
@@ -14,43 +13,41 @@ find`, `card` and `links` print, so a page and the CLI never disagree:
     GET /people
     GET /report                where the memory does not meet its format yet
     GET /media/<path>?audience= a photo or recording a card embeds
-    GET /fonts/<file>          the famstack faces the wiki serves
+    GET /fonts/<file>          the famstack faces (`memory/fonts/`)
     POST /push                 Forgejo's notice of a push to the memory repo
     GET|PATCH /cards/<id>  one card to change, and the change (`card_edit.py`)
     POST /commits, GET /pending, GET /cards/<id>/versions
                            the card store: writes, what waits, a card's history
                            (`memory.cards.StoreAPI`)
 
-The cards are the files of the vault. A card comes as its type's renderer
-writes it (`rendered`, markdown: the same the chat and `stack memory card`
-show, ADR-016 §4), and with the views the wiki compiled from it into the brain (those whose `about` or `derived_from` names
-it), which are never cards of their own. A view compiled from an older
-version of the card is marked `behind`: the card's own text counts.
+The cards are the files of the vault.
+A card comes as its type's renderer writes it (`rendered`, ADR-016 §4).
+The chat and `stack memory card` show the same markdown.
 
-`POST /push` is the one route that is no read: the memory repo's webhook
-calls it on every push, and the curator pulls at once instead of at its
-next poll. It carries no secret because all it can do is make the curator
-look sooner.
+`POST /push` is the one route that is no read.
+The memory repo's webhook calls it on every push, and the curator then pulls at once.
+It carries no secret, because all it can do is make the curator look sooner.
 
-`/cards/<id>` is the card write endpoint, the one way to change a card;
-`serve` takes it as `editor`, since it needs `jsonschema` and a Forgejo
-token, which only the curator's container has.
+`/cards/<id>` is the card write endpoint, the one way to change a card.
+`serve` takes it as `editor`, because it needs `jsonschema` and a Forgejo token.
+Only the curator's container has them.
 
-`audience` is who will see the answer (person slugs, comma-separated): a
-card in a person's own bucket only when they are the whole audience. No
-audience is the admin's view. The report is the admin's and takes none
-(`format_check.py`, the same as `stack memory check-format`).
+`audience` is who will see the answer, as person ids with commas between them.
+A card in a person's own bucket is shown only when that person is the whole audience.
+No audience is the admin's view.
+The report is the admin's and takes none (`format_check.py`, the same as `stack memory check-format`).
 
-A file of the media archive is served only to an audience that may read a
-card embedding or linking it, so "view as" cannot open another person's
-photo; the admin reads every file. Nothing outside the archive is served.
+A file of the media archive is served only to an audience that may read a card with the file.
+"View as" therefore cannot open another person's photo.
+The admin reads every file, and nothing outside the archive is served.
 
-It listens on the stack's network only and is never published: the one
-way in from a browser is core's card page, which passes reads through.
-The curator starts it (`serve`); standard library only, like the curator.
+The API listens on the stack's network only and is never published.
+A browser reaches it only through core's card page, which passes reads through.
+The curator starts it (`serve`).
+It uses the standard library only, like the curator.
 
-The graph is built from the files and the git log, so it is kept per
-version of the brain and the vault and built again only when one moved.
+The graph is built from the files and the git log.
+It is kept per version of the vault and built again only when the vault moved.
 """
 
 from __future__ import annotations
@@ -71,7 +68,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from .format_check import format_report
 from .bot.diary.card import DIARY_TYPE, diary_sources
 from .note_card import card_sources
-from .graph import Card, Graph, View, load_graph, media_of, person_slug, tags_of
+from .graph import Card, Graph, load_graph, media_of, person_slug, tags_of
 from .aibox import BoxStore
 from .overview import NoSuchPage, overview
 from stack import clock
@@ -127,16 +124,15 @@ class Store(Protocol):
 class CardsAPI:
     """Answers the routes above for one copy of the family memory.
 
-        api = CardsAPI(vault=Path("/data/memory/vault"), brain=Path("/data/memory/brain"))
+        api = CardsAPI(vault=Path("/data/memory/vault"))
         status, kind, body = api.answer("/card/person/homer", {})
     """
 
     vault: Path
-    brain: Path | None = None
     fonts: Path | None = None
     media: Path | None = None
     shared_bucket: str = "family"
-    # The instance's, for the one label a rendered card shows.
+    # The instance's, for the labels of tags on a card and on a tag's page.
     language: str = "en"
     _graphs: dict = field(default_factory=dict, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
@@ -171,7 +167,7 @@ class CardsAPI:
             try:
                 return _json(overview(graph, unquote(rest), audience=audience, today=clock.today(),
                                       part=_part(query.get("part")),
-                                      boxes=BoxStore.open))
+                                      boxes=BoxStore.open, language=self.language))
             except NoSuchPage as e:
                 return 404, "application/json", json.dumps({"error": str(e)}).encode()
         if route == "people":
@@ -180,11 +176,11 @@ class CardsAPI:
         return 404, "application/json", b'{"error": "no such route"}'
 
     def _graph(self, audience: frozenset[str] | None) -> Graph:
-        key = (_head(self.vault), _head(self.brain), audience)
+        key = (_head(self.vault), audience)
         with self._lock:
             if key not in self._graphs:
-                self._graphs = {k: g for k, g in self._graphs.items() if k[:2] == key[:2]}
-                self._graphs[key] = load_graph(self.vault, views=self.brain, audience=audience,
+                self._graphs = {k: g for k, g in self._graphs.items() if k[0] == key[0]}
+                self._graphs[key] = load_graph(self.vault, audience=audience,
                                                shared_bucket=self.shared_bucket)
             return self._graphs[key]
 
@@ -269,9 +265,10 @@ def _with_pages(card: Card) -> dict:
 
 
 def _full(card: Card, graph: Graph, language: str) -> dict:
-    """A card with everything a reader can show: its fields, its text and
-    the markdown its type's renderer writes from them, its history, links,
-    and the views compiled about it."""
+    """A card with everything a reader can show.
+
+    These are its fields, its text, the markdown its type's renderer writes from them, its history and its links.
+    """
     body = card.text.split(_FRONTMATTER_END, 1)[1] if card.text.startswith("---") \
         and _FRONTMATTER_END in card.text else card.text
     full = {**_with_pages(card), "meta": _plain(card.meta), "text": body.strip(),
@@ -283,7 +280,7 @@ def _full(card: Card, graph: Graph, language: str) -> dict:
             "tag_topics": dict(card.tag_topics), "sender_page": card.sender_card,
             "changes": [{"sha": c.sha, "day": c.day, "at": c.at, "who": c.who, "subject": c.subject}
                         for c in card.changes[:12]],
-            **_walk(card, graph), "views": [_view(v) for v in card.views]}
+            **_walk(card, graph)}
     if card.type in ("list", ARCHIVE):
         full["items"] = _items(card, graph)
     if card.type == "list":
@@ -311,15 +308,6 @@ def _provenance(card: Card) -> dict:
     side = card.sidecar or {}
     return {"sources": sources, "filed_by": str(side.get("filed_by") or ""),
             "made": dict(side.get("made") or {})}
-
-
-def _view(view: View) -> dict:
-    """A view as a page shows it: what it is, its text, whether it is behind
-    the card, and its `/go` link into the wiki where it has one
-    (`/go/person/homer`)."""
-    go = go_page(view.path)
-    return {"view": view.view, "title": view.title, "path": view.path, "text": view.text,
-            "behind": view.behind, "go": f"/go{go}" if go else ""}
 
 
 def _walk(card: Card, graph: Graph) -> dict:

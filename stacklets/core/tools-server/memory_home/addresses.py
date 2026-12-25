@@ -1,11 +1,16 @@
 """Every address of the memory's pages, built in one place.
 
-The memory's pages link to each other as a graph: "My memory" and the family's page name people, topics, senders and
-kinds of document, and each of those has a page of its own. This module is the one place the pages' Python builds those
-addresses, from the two builders of `memory_ui.addresses`, which spells a card's own page too: a card's page links into
-the memory, and the card pages cannot import this package. Two places spell the same paths by hand, because they cannot
-call this module: the routes in `server.py`, and the preview's script (`static/preview.js`), which asks
-`/memory/preview/<card id>` for a link to `/card/<card id>`.
+The memory's pages link to each other as a graph. "My memory" and the family's
+page name people, topics, senders and kinds of document, and each of those has
+a page of its own. This module is the one place where the pages' Python builds
+those addresses.
+
+It builds them from `memory_ui.addresses`, which spells a card's own page too.
+A card's page links into the memory, and the card pages cannot import this
+package. Two places spell the same paths by hand, because they cannot call this
+module. One is the routes (`routes.py`). The other is the preview's script
+(`static/preview.js`), which asks `/memory/preview/<card id>` for a link to
+`/card/<card id>`.
 
     home()                                   '/memory'
     family()                                 '/memory/family'
@@ -17,6 +22,7 @@ call this module: the routes in `server.py`, and the preview's script (`static/p
     kind("note", person="bart")              '/memory/kind/note/bart'
     kind("document")                         '/memory/documents'
     kind("document", person="bart")          '/memory/kind/document/bart'
+    tag("jazz")                              '/memory/tag/jazz'
     senders()                                '/memory/senders'
     in_part("/memory/kind/note", 2)          '/memory/kind/note?part=2'
     in_part("/memory/kind/note", 1)          '/memory/kind/note'
@@ -25,11 +31,11 @@ call this module: the routes in `server.py`, and the preview's script (`static/p
     preview("note-7e1a2b3c4d")               '/memory/preview/note-7e1a2b3c4d'
     asset("home.css")                        '/memory/static/home.css'
 
-The person, topic, sender, documents, kind, senders and search pages each have a route
-(`routes.py`); every page links the graph through these functions.
+Each of these pages has a route (`routes.py`). Every page links the graph
+through these functions.
 
-Every part is quoted, so an id or a kind with a space or an umlaut
-("Kündigung") gives an address a browser sends back unchanged.
+Every part is quoted, because a browser must send back an id or a kind with a
+space or an umlaut ("Kündigung") unchanged.
 
 Pure: strings in, strings out.
 """
@@ -40,7 +46,7 @@ from urllib.parse import quote
 
 from memory_ui.addresses import diary_month, memory_page, memory_search
 
-__all__ = ["home", "family", "person", "topic", "sender", "documents", "kind", "senders", "search",
+__all__ = ["home", "family", "person", "topic", "sender", "documents", "kind", "tag", "senders", "search",
            "search_results", "preview", "asset", "in_part"]
 
 
@@ -83,6 +89,11 @@ def kind(card_type: str, *, person: str = "") -> str:
     if person:
         return f"{memory_page('kind', card_type)}/{quote(person, safe='')}"
     return documents() if card_type == "document" else memory_page("kind", card_type)
+
+
+def tag(name: str) -> str:
+    """The page of the cards with the tag `name`, as a card stores it (`medical`)."""
+    return memory_page("tag", name)
 
 
 def diary(month: str = "") -> str:

@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.docker_projects_answer import stacklet_of
+
 REPO = Path(__file__).resolve().parents[3]
 
 STACKLETS = ("docs", "infra", "photos")
@@ -87,8 +89,8 @@ class Checkout:
         """The stacklets Docker got a compose `stop` or `down` for."""
         found = set()
         for argv in self.docker.commands():
-            if argv[:1] == ["compose"] and "-f" in argv and ("stop" in argv or "down" in argv):
-                found.add(Path(argv[argv.index("-f") + 1]).parent.name)
+            if argv[:1] == ["compose"] and ("stop" in argv or "down" in argv):
+                found.add(stacklet_of(argv))
         return found
 
 

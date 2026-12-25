@@ -1,29 +1,28 @@
 """Assemble a compact, per-turn "family briefing" from the family memory.
 
-This is the *content* half of the runtime-context shim (see README.md). Given
-an inbound message, it produces a few short lines telling the agent WHO it is
-speaking with and, when the room maps to a known topic, WHAT that topic is —
-so a family room with several people works correctly (Homer's turn is primed
-with Homer, Marge's with Marge) instead of leaning on nanobot's single-user
-USER.md.
+This is the *content* half of the runtime-context shim (see README.md).
+Given an inbound message, it writes a few short lines for the agent.
+They say WHO it is speaking with.
+When the room maps to a known topic, they also say WHAT that topic is.
+A family room holds several people, and nanobot's USER.md knows only one.
+With these lines, Homer's turn is primed with Homer and Marge's with Marge.
 
 Two runtimes read the memory two ways:
 
     brief_lines(msg)          nanobot: `stack memory` commands, for the room's people
     brief_for(msg, vault)     a runtime with the memory on disk (the bot runner)
 
-No part of the memory is mounted into nanobot's container, because its file tools and
-exec read every file in the container around every audience rule. So
-`brief_lines` reads through `room_reads.RoomReads`: the speaker's page only
-where the room's people may all read it (in their own chat), the topic and
-its lists from the shared folder. `brief_for` and `topic_for_room_label`
-keep their names and arguments, because the bot runner's agent imports them.
+No part of the memory is mounted into nanobot's container.
+Its file tools and exec would read every file there, around every audience rule.
+`brief_lines` therefore reads through `room_reads.RoomReads`: the speaker's card, the topic and its lists.
+It gets each of them only as the room's people may all read it.
+`brief_for` and `topic_for_room_label` keep their names and arguments, because the bot runner's agent imports them.
 
 Design constraints that shaped this:
-- **Compact.** These lines are recomputed on every turn (they vary per speaker,
-  so they sit past the KV-cache boundary). Keep them to ~150 tokens: short
-  summaries plus pointers, never full pages. The agent reads the full page
-  through its memory tools only if it needs depth.
+- **Compact.** These lines are recomputed on every turn. They sit past the
+  KV-cache boundary, because they vary per speaker. Keep them to ~150 tokens:
+  short summaries plus pointers, never full pages. The agent reads the full
+  page through its memory tools only if it needs depth.
 - **Pointers, not dumps.** We hand it the essence + where to read more, not
   the whole profile.
 - **Read-only, best-effort.** Never raise: a missing page or an unmapped room
@@ -150,12 +149,12 @@ def _slug_candidates(raw: str) -> list[str]:
 
 
 def _topic_known(vault: Path, slug: str) -> bool:
-    """A topic the vault knows: it has a page, or a list belongs to it.
+    """A topic the vault knows: it has a card, or a list belongs to it.
 
-    A room kept only for lists, such as a shopping room, has no page until
-    something is filed there, and is still the place its lists belong.
+    A room kept only for lists, such as a shopping room, has no topic card until something is filed there.
+    It is still the place where its lists belong.
     """
-    return (vault / "family" / slug / "about.md").exists() or bool(_lists_naming(vault, slug))
+    return (vault / "family" / slug / "topic.md").exists() or bool(_lists_naming(vault, slug))
 
 
 def _renamed(vault: Path, slug: str) -> str:
@@ -275,14 +274,14 @@ def brief_lines(msg) -> list[str]:
 
 
 def room_topic(raw: str, reads) -> str:
-    """The topic a room label maps to, as the room's people may read the
-    memory, or "" when it maps to none.
+    """The topic a room label maps to, or "" when it maps to none.
 
-    `topic_for_room_label` for a runtime without the memory on disk, with
-    `reads` a `room_reads.RoomReads`: a topic is known by its page or by a
-    list that belongs to it. A topic
-    renamed since the room was named is not followed: no command the agent
-    may run reads a topic's former ids.
+    Only a topic that the room's people may read is found.
+
+    It is `topic_for_room_label` for a runtime without the memory on disk.
+    `reads` is a `room_reads.RoomReads`.
+    A topic is known by its card or by a list that belongs to it.
+    A topic renamed since the room was named is not followed, because the list of topics names no former ids.
     """
     candidates = _slug_candidates(raw)
     if not candidates:
@@ -323,7 +322,7 @@ def brief_for(msg, vault: Path) -> list[str]:
         # Pointers, not data: name the topic and how to fetch its overview, so the
         # model reads the real page instead of reciting a stale snippet (the trap
         # the todo list was). Consistent with the todos pointer just below.
-        overview = (vault / "family" / topic / "about.md").exists()
+        overview = (vault / "family" / topic / "topic.md").exists()
         lines.append(f"This room's topic is '{topic}'"
                      + (f"; run `stack memory topic {topic}` for its overview." if overview else "."))
         lists = _lists_with_open_items(vault, topic)

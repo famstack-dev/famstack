@@ -1,56 +1,61 @@
 """The family memory as a graph of cards, read straight from the files and git.
 
-Each card (one file of the family memory) is a node: its id, its type, its
-date, the commit that last changed it, and its links to other cards. The
-agent asks for cards by id and follows their links, the way it would walk
-a wiki, instead of reading pages it found by text alone.
+    graph = load_graph(vault, audience=frozenset({"marge"}))
+    graph.card("person-homer")            # one card, by its id or an older name
+    graph.topic("camping")                # a topic, by its id or the id it had
+    graph.find("zelt kaputt")             # the cards that match, best first
 
-**A card is a file in the vault** (ADR-016 §3). What the wiki compiles
-into the brain (a person's or a topic's page, a diary month, an index) is a
-view: never a card, and read only with the cards it names, the one it is
-about (`about`) and those it was compiled from (`derived_from`). A view
-compiled from an older version of a card than the vault holds is behind
-that card, and the card's own text counts.
+Each card is a node.
+It has an id, a type and a date.
+It also has the commit that last changed it and links to other cards.
+The agent asks for cards by id and follows their links.
 
-**Node ids** are the `/go` link names (`stack.links`): a card's own
-`card_id` (`note-7f3a9c21e4`, `person-homer`, ADR-016) when it has one,
-and every link names a card by its node id. A card without one yet is
-named by the rule from before card ids (`stack.cards.card_name`):
-`diary/<entry_id>`, `capture/<capture_id>`, `docs/<paperless_id>`,
-`person/<slug>`, `topic/<slug>`, `list/<name>`, and `page/<path>` for a
-page with none of these. A card that has an id since keeps that name as
-an alias: it opens the card as well as its id does, and so does an id the
-card had before (`former_card_ids`) that no card carries now. Capture ids
-are Matrix event ids, long and random, so they are shown by a unique
-prefix, as git shows a commit.
+**A card is a file in the vault** (ADR-016 §3).
+The pages that the wiki compiles are no cards, and nothing here reads them.
 
-**A topic is a folder of one bucket**, and so is a list's file: the
-family's camping folder and Homer's are two topics (`topic-camping`,
-`topic-camping-2`), though both were `topic/camping` before card ids. A
-card belongs to the topic of the folder it is filed in and to the topic a
-tag of its names by id, and a list's archive to the list beside it, each
-in the card's own bucket.
+**Node ids** are the `/go` link names (`stack.links`).
+A card's own `card_id` is its node id (`note-7f3a9c21e4`, `person-homer`), and every link names the card by it.
+A card without one is named by the rule from before card ids (`stack.cards.card_name`).
+Examples are `diary/<entry_id>`, `capture/<capture_id>`, `docs/<paperless_id>`, `person/<slug>` and `list/<name>`.
+A page with none of these is `page/<path>`.
 
-**History is git.** Every change to the family memory is a person's commit
-(ADR-015), so the vault's log says who changed a card, when, and how; the
-commit that last touched a card is its version (`@a1b2c3d`), and a card
-whose version moved since the agent read it has changed.
+A card that has an id since keeps the older name as an alias.
+An id that the card had before (`former_card_ids`) opens it too, unless another card carries that id now.
+Capture ids are Matrix event ids, long and random.
+They are shown by a unique prefix, as git shows a commit.
 
-**Recent counts more.** Finding cards scores them the way the Generative
-Agents retrieval does (Park et al., 2023): how well a card matches, times
-how recent it is, plus how connected it is. How fast a card ages depends
-on what it is: a list goes stale in days, a diary entry over years, a
-person not at all.
+**A topic is a folder of one bucket**, and a list's file belongs to one bucket too.
+The family's camping folder and Homer's are two topics (`topic-camping`, `topic-camping-2`).
+A card belongs to the topic of its folder and to the topic that one of its tags names by id.
+A list's archive belongs to the list beside it.
+All of these are in the card's own bucket.
+A renamed topic still opens by its old id (`Graph.topic`).
 
-**Who is listening.** What a person keeps in their own bucket
-(`marge/...`) is theirs: it is read only where they are the only one
-listening, their direct chat. The family's bucket and the top level are
-read everywhere. It is the rule that files a note by who is in the room,
-turned around (one person: their bucket; two or more: the family's).
+**A card is about a person** by one rule, `is_about`.
+The search and the memory's pages both use it.
 
-**No index.** Like `stack.cards`, this reads the files each time: a family
-memory is hundreds of small files, and an index would be a second copy of
-the truth that can go stale. One can be added behind `load_graph` later.
+**History is git.**
+Every change to the family memory is a person's commit (ADR-015).
+The vault's log therefore says who changed a card, when and how.
+The commit that last touched a card is its version (`@a1b2c3d`).
+When the version moved since the agent read the card, the card has changed.
+
+**Recent counts more.**
+Finding cards scores them as the Generative Agents retrieval does (Park et al., 2023).
+The score is how well a card matches times how recent it is, plus how connected it is.
+How fast a card ages depends on its type.
+A list goes stale in days and a diary entry over years.
+A person does not go stale at all.
+
+**Who is listening.**
+What a person keeps in their own bucket (`marge/...`) is theirs.
+It is read only where they are the only one listening, their direct chat.
+The family's bucket and the top level are read everywhere.
+The rule is `stack.cards.audience.readable`.
+
+**No index.**
+Like `stack.cards`, this module reads the files each time.
+A family memory is hundreds of small files, and an index would be a second copy that can go stale.
 """
 
 from __future__ import annotations
@@ -66,25 +71,19 @@ from pathlib import Path
 
 from stack import clock
 from stack.cards import (
-    ABOUT,
     ARCHIVE,
     CARD_ID,
     INDEX,
-    VIEW,
-    card_id_from,
     card_kind,
     card_name,
     card_ref,
-    card_version,
-    compiled_versions,
     former_card_ids,
     is_navigation_page,
-    view_names,
 )
 from stack.cards.activity import log_command, parse_log
 from stack.cards.audience import readable
 from stack.cards.commits import is_machine, kind_of
-from stack.cards.lookup import SIDECAR_SUFFIX
+from stack.cards.lookup import SIDECAR_SUFFIX, renamed_topic
 from stack.card_render import Rendered, render, split_body
 from stack.frontmatter import FrontmatterError, parse
 from stack.lists import list_path
@@ -113,26 +112,6 @@ _FILE_LINK = re.compile(r"\]\(([^)\s#]+)\)")
 _MEDIA = "media/"
 _WORD = re.compile(r"[^\W_]+")
 _GENERATED = re.compile(r"<!--\s*(?:begin|end):\s*generated\s*-->")
-# The model's last answer a view keeps for a compile without the model.
-_ANSWER = re.compile(r"^<!-- answer: [A-Za-z0-9+/=]* -->\n?", re.M)
-_FRONTMATTER = re.compile(r"^---\n.*?\n---\n", re.DOTALL)
-
-
-@dataclass(frozen=True)
-class View:
-    """A page the wiki compiles about a card: read with the card, never a card itself.
-
-    `view` says what kind of view it is (`person`, `correspondent`, as
-    ADR-017 §7 names them), `path` where it lives in the brain, `text` its
-    body without the frontmatter. `behind` says the view was compiled from
-    an older version of the card it is read with than the vault holds.
-    """
-
-    view: str
-    title: str
-    path: str
-    text: str
-    behind: bool = False
 
 
 @dataclass(frozen=True)
@@ -179,10 +158,6 @@ class Card:
     changes: list[Change] = field(default_factory=list)
     # The card's frontmatter as written: what a reader shows per type.
     meta: dict = field(default_factory=dict)
-    views: list[View] = field(default_factory=list)
-    # The git blob id of the file as it is: the version a view records of
-    # each card it was compiled from (`stack.cards.card_version`).
-    blob: str = ""
     # What a search finds the card's tags by besides the tags themselves: a
     # topic's id and its label in every language (`stack.tags.tag_words`).
     tag_labels: tuple[str, ...] = ()
@@ -212,16 +187,21 @@ class Card:
 class Graph:
     """Every card of one copy of the family memory, linked.
 
-        graph = load_graph(vault, views=brain)
+        graph = load_graph(vault)
         graph.find("zelt kaputt")      # ranked cards
         graph.card("person-homer")     # one card by its id or its name, or None
+        graph.topic("camping")         # one topic by its id, now or before, or None
         graph.shared_ids               # ids two files claim: {id: [path, ...]}
         graph.ontology                 # the topics its cards' tags name
         graph.lone_sidecars            # sidecars whose card is gone: [path, ...]
+
+    It holds only the cards it was given, which `load_graph` picks for the audience.
     """
 
     def __init__(self, cards: list[Card], ontology: Ontology | None = None,
-                 lone_sidecars: list[str] | None = None):
+                 lone_sidecars: list[str] | None = None, *,
+                 vault: Path | None = None, shared_bucket: str = "family"):
+        self._vault, self._shared_bucket = vault, shared_bucket
         self.lone_sidecars = list(lone_sidecars or [])
         cards, self.shared_ids = _unique(cards)
         self.ontology = ontology or Ontology()
@@ -244,8 +224,46 @@ class Graph:
         path = ref.removeprefix("vault/").lstrip("/")
         if found := self.at(path):
             return found
+        if ref.startswith("topic/") and (found := self.topic(ref.removeprefix("topic/"))):
+            return found
         matches = {i for n, i in self._named.items() if n.startswith(ref) and "/" in ref}
         return self.cards[matches.pop()] if len(matches) == 1 else None
+
+    def topic(self, said: str) -> Card | None:
+        """The topic card that `said` names, or None.
+
+            graph.topic("camping")            # the family's before a person's own
+            graph.topic("homer/camping")      # the one of that bucket, or None
+            graph.topic("nahprojekte")        # the id it had before a rename
+            graph.topic("topic-camping")      # its card id
+
+        An id is matched whole, never by its start.
+        """
+        said = said.strip().lower()
+        card = self.cards.get(said) or self.cards.get(self._named.get(said, ""))
+        if card is not None and card.type == "topic":
+            return card
+        # SAFETY: the old id is read from the files, which know no audience.
+        # Only buckets with a card in this graph are asked.
+        # The answer is a card of this graph, never one that the audience may not read.
+        buckets = sorted({c.path.partition("/")[0] for c in self.cards.values() if "/" in c.path},
+                         key=lambda b: (b != self._shared_bucket, b))
+        named, in_bucket, folder = said.partition("/")
+        if in_bucket:
+            # A bucket that is not in this graph has no topic to open. Another
+            # bucket's topic with the same id is not the one that was asked for.
+            buckets = [b for b in buckets if b == named]
+        else:
+            folder = named
+        for bucket in buckets:
+            if found := self._topic(bucket, folder) or self._renamed(bucket, folder):
+                return self.cards[found]
+        return None
+
+    def _renamed(self, bucket: str, folder: str) -> str:
+        """The id of the topic card in `bucket` that had the id `folder` before, or ""."""
+        now = renamed_topic(bucket, folder, root=self._vault) if self._vault else None
+        return self._topic(bucket, now[0]) if now else ""
 
     def at(self, path: str) -> Card | None:
         """The card of the file at `path` (vault-relative), or None."""
@@ -303,6 +321,7 @@ class Graph:
         about = self.person_id(person) if person else ""
         if person and not about:
             return []
+        slug = person_slug(self.cards[about]) if about else ""
         newest = newest or not terms  # nothing asked: what is new
         scored = []
         for card in self.cards.values():
@@ -314,7 +333,7 @@ class Graph:
                 continue
             if until and (not card.day or card.day > until):
                 continue
-            if about and not self._about(card, about):
+            if about and not is_about(card, slug, about):
                 continue
             match = _match(card, terms)
             if terms and match == 0:
@@ -333,10 +352,6 @@ class Graph:
             if (card := self.cards.get(cid)) is not None and card.type == "person":
                 return card.id
         return self._names.get(said, "")
-
-    def _about(self, card: Card, person: str) -> bool:
-        return card.id == person or person in card.links_out or \
-            any(self._names.get(p.lower()) == person for p in card.persons)
 
     def neighbours(self, ref: str, depth: int = 1) -> list[tuple[int, str, Card]]:
         """(distance, how, card) for every card within `depth` links of `ref`."""
@@ -472,23 +487,21 @@ def _unique(cards: list[Card]) -> tuple[list[Card], dict[str, list[str]]]:
 
 # ── Reading the files ─────────────────────────────────────────────────────
 
-def load_graph(vault: Path, *, views: Path | None = None,
-               audience: frozenset[str] | None = None, shared_bucket: str = "family") -> Graph:
-    """The graph of the cards in `vault`, each with the views `views` holds about it.
+def load_graph(vault: Path, *, audience: frozenset[str] | None = None,
+               shared_bucket: str = "family") -> Graph:
+    """The graph of the cards in `vault`.
 
-    `vault` is the memory repo: every file in it is a card, and its git log
-    is the cards' history, whose commits are the family's. `views` is the
-    brain, where the wiki compiles its pages; they are read only as the
-    views of a card, never as cards.
+    `vault` is the memory repo.
+    Every file in it is a card, and its git log is the cards' history.
 
-    `audience` is who will see what is read (person slugs): only the cards
-    and views they may all read are in the graph, so none can be found,
-    opened or seen as a link. None: everything, for the admin.
+    `audience` is who will see what is read, as person ids.
+    The graph holds only the cards that they may all read.
+    No other card can be found, opened or seen as a link.
+    None is the admin, who reads everything.
     """
     vault = Path(vault)
     changes = git_changes(vault)
     ontology = get_ontology(vault, shared_bucket)
-    compiled = _views(Path(views)) if views is not None else {}
     cards = []
     for path in sorted(vault.rglob("*.md")):
         rel = path.relative_to(vault).as_posix()
@@ -496,18 +509,15 @@ def load_graph(vault: Path, *, views: Path | None = None,
             continue
         if audience is not None and not readable(rel, audience, shared_bucket=shared_bucket):
             continue
-        data = path.read_bytes()
-        card = _card(rel, data.decode("utf-8", errors="replace"))
-        card.blob = card_version(data)
+        card = _card(rel, path.read_bytes().decode("utf-8", errors="replace"))
         card.tag_labels = tuple(w for tag in tags_of(card) for w in tag_words(tag, ontology))
         card.changes = changes.get(rel) or []
         if not card.day and card.changes:
             card.day = card.changes[0].day
-        card.views = [v for v in _views_of(card, compiled)
-                      if audience is None or readable(v.path, audience, shared_bucket=shared_bucket)]
         card.sidecar = _sidecar(path)
         cards.append(card)
-    return Graph(cards, ontology, _lone_sidecars(vault) if audience is None else [])
+    return Graph(cards, ontology, _lone_sidecars(vault) if audience is None else [],
+                 vault=vault, shared_bucket=shared_bucket)
 
 
 def _sidecar(card_file: Path) -> dict | None:
@@ -535,53 +545,6 @@ def _lone_sidecars(vault: Path) -> list[str]:
         if not side.with_suffix(".md").is_file():
             lone.append(rel)
     return lone
-
-
-@dataclass(frozen=True)
-class _Compiled:
-    """A view in the brain, with what it says about the cards it names."""
-
-    view: View
-    about: str
-    versions: dict
-
-
-def _views(brain: Path) -> dict[str, list[_Compiled]]:
-    """Every view in `brain`, by each card id it names (`about`, `derived_from`)."""
-    found: dict[str, list[_Compiled]] = {}
-    for file in sorted(brain.rglob("*.md")):
-        rel = file.relative_to(brain).as_posix()
-        if rel.startswith(".git/"):
-            continue
-        text = file.read_text(encoding="utf-8", errors="replace")
-        if not text.startswith("---"):
-            continue
-        try:
-            meta = parse(text)
-        except FrontmatterError:
-            continue
-        if not str(meta.get(VIEW) or "").strip():
-            continue
-        body = _ANSWER.sub("", _GENERATED.sub("", _FRONTMATTER.sub("", text, count=1))).strip()
-        view = View(view=str(meta[VIEW]), title=str(meta.get("title") or ""), path=rel, text=body)
-        entry = _Compiled(view, str(meta.get(ABOUT) or ""), compiled_versions(meta))
-        for card_id in view_names(meta):
-            found.setdefault(card_id, []).append(entry)
-    return found
-
-
-def _views_of(card: Card, compiled: dict[str, list[_Compiled]]) -> list[View]:
-    """The views that name `card`, the one about it first, each marked when behind it."""
-    card_id = card_id_from(card.meta)
-    if not card_id:
-        return []
-    named = sorted(compiled.get(card_id, []), key=lambda c: (c.about != card_id, c.view.path))
-    out = []
-    for c in named:
-        version = c.versions.get(card_id, "")
-        behind = bool(version) and version != card.blob
-        out.append(View(c.view.view, c.view.title or card.title, c.view.path, c.view.text, behind))
-    return out
 
 
 def git_changes(repo: Path) -> dict[str, list[Change]]:
@@ -638,6 +601,20 @@ def person_slug(person_card: Card) -> str:
     card id for a person card named otherwise."""
     name = person_card.name
     return name.removeprefix("person/") if name.startswith("person/") else person_card.id
+
+
+def is_about(card: Card, person: str, person_card: str = "") -> bool:
+    """Whether `card` is about the person with the id `person` and the card `person_card`.
+
+    It is when it is their person card or links that card.
+    It is also when it names them in `persons` or sits in their own folder.
+    `family/notes/school-play.md` with `persons: [lisa, marge]` is about Marge.
+    `marge/garden/notes/roses.md` is about her too, although it names no one.
+    `person_card` is "" for someone without a person card.
+    """
+    return (bool(person_card) and (card.id == person_card or person_card in card.links_out)
+            or person in (p.lower() for p in card.persons)
+            or card.path.partition("/")[0] == person)
 
 
 def tags_of(card: Card) -> list[str]:

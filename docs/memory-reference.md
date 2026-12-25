@@ -73,7 +73,6 @@ The **card graph** is behind `stack memory find`, `card` and `links`, and the ca
 vault only (ADR-016). It never finds or opens these pages as cards: the navigation pages, and the views that the wiki
 compiles into the brain.
 
-- A card comes with the views that name it, the view about it first.
 - A card is named by its `card_id` when it has one (`stack.cards.card_ref`).
 - A card without one is named by the rule in the [table above](#which-ids-name-a-card) (`card_name`). That name still
   opens a card that got an id since.
@@ -87,11 +86,29 @@ own bucket first.
 Some buckets share a name from before card ids. For example, the family's camping folder and Homer's were both
 `topic/camping`. Such a name opens the card whose id it spells, `topic-camping`.
 
+### What do the commands read?
+
+Every reading command of the memory takes its answer from the vault (`<data>/memory/vault`), where the cards are. The
+brain holds the wiki's pages and a copy of the cards. No command reads it, except those of the wiki. The agent's
+container reads that copy too, for its brief and its lists.
+
+| Command | Prints |
+|---|---|
+| `stack memory search`, `ask` | The cards that hold the words, or an answer from them |
+| `stack memory topic` | The path of each topic card, `<bucket>/<id>/topic.md`. An older memory can have `<bucket>/<id>/about.md`. |
+| `stack memory topic <name>` | The topic's card and its links. The name is an id, `<bucket>/<id>`, or an id from before a rename. |
+| `stack memory person show <name>` | The person's card and its links. The name is any name that the person goes by. |
+
+With `--audience`, a command names only the cards that all these people may read. A topic that they may not read
+answers as an unknown topic, also by an id that it had before.
+
+**Which cards are about a person?** A card is about a person when its `persons` names them or when it links their person
+card. Every card in the person's own folder is about them too. `memory/graph.py` holds this rule (`is_about`).
+
 ### What does `/go/card/<card_id>` open?
 
 `/go/card/<card_id>` opens any card on its page, `/card/<card_id>`. The page is read only, on every device of the home
-network (see [core-reference.md](core-reference.md#what-does-a-card-page-show)). A person's card page and a topic's
-card page link the page that the wiki compiles from it.
+network (see [core-reference.md](core-reference.md#what-does-a-card-page-show)).
 
 **Where bots post it.** Bots post the link wherever they link a card: a filing reply, a search hit, the reply to an
 edit (`go_card`). For a card that has no id yet, they fall back to the link of the kind.
@@ -107,11 +124,13 @@ by another id opens the card's page at its id, in one redirect. These links are 
 - `/go/docs/<paperless_id>`, when a document card has that number;
 - `/go/list/<slug>`.
 
-A link to a topic (`/go/topic/<slug>` for a shared topic, `/go/topic/<member>/<slug>` for a person's own) opens the
-topic's memory page, and its `todo` link opens the list named after it. A shared folder without a topic card, or
-without that list, opens the wiki. A person's link (`/go/person/<slug>`) opens their memory page. The link
-`/go/topic/diary` is the exception: it opens the diary's page, `/memory/diary`. The wiki holds only what the family
-shares, because every paired device reads the same wiki.
+A link to a topic opens the topic's memory page, and its `todo` link opens the list named after it. The link is
+`/go/topic/<slug>` for a shared topic and `/go/topic/<member>/<slug>` for a person's own. An id that the topic had
+before a rename opens the topic. A shared folder without a topic card, or without that list, opens `/memory`. A person's
+own topic that the device may not read is a 404, as an unknown topic is.
+
+A person's link (`/go/person/<slug>`) opens their memory page. The link `/go/topic/diary` is the exception, because it
+opens the diary's page, `/memory/diary`.
 
 **Lists.** A list's name with `*`, `?` or `[` in it names no list. A list's page shows these things:
 
@@ -170,7 +189,7 @@ through the memory's cards API. Opening a link writes nothing.
 The lookups scan the frontmatter of a copy of the vault, with no index that can go stale. For an id that no card
 carries, they answer None and do not guess. Each reader runs them over the copy that it reads from:
 
-- Core's tools server uses the brain, the copy that the wiki's input is made from. Thus a `/go/` link names a card that is there, and 404 otherwise.
+- Core's tools server uses its read-only mount of the vault. Thus a `/go/` link opens a card that is there, and answers 404 otherwise.
 - The archivist uses its own mount, before it applies a correction to a capture. While that copy has not caught up, it
   falls back to the path that the filing message recorded.
 
@@ -205,6 +224,7 @@ name that they go by. The wiki sends a link to a person's, a topic's or a corres
 | `memory/0007` | The diary cards that the compile still owned, signed again (`stack.cards.links.persons_by_id`). A diary card that a person changed kept its names. |
 | `memory/0009` | A correspondent written by hand that named itself in `canonical` gets that name as its `title`. |
 | `memory/0011` | The cards of an instance older than 0.3.0-beta.2 into the format, because the earlier migrations read them wrongly or skip them |
+| `memory/0015` | The texts that people wrote on the wiki's pages, saved as notes for the same readers |
 
 ### How does a card tag a topic?
 
@@ -378,14 +398,9 @@ Views name their cards and follow them (ADR-016 §3 and §5, ADR-017 §7).
 - `stack.cards.is_view` is the one rule that every reader uses to tell a view from a card. It still knows the older
   `generated: true`.
 - A view's versions are `stack.cards.card_version`, the file's git blob id.
-- The card graph attaches to a card every view whose `about` or `derived_from` names its `card_id`.
 
-A view whose `compiled_from` holds another version of the card than the vault does is behind it. Then these things are
-true:
-
-- `stack memory card` says so on the view's line.
-- The cards API gives the view `behind: true`.
-- The card's own text counts.
+A view whose `compiled_from` holds another version of the card than the vault does is behind it. The card's own text
+counts. No command and no card page shows a view. Views are the wiki's pages.
 
 ### Which views does a push compile?
 
@@ -628,6 +643,7 @@ no model call (`stacklets/memory/overview/`). These are the views:
 - `topic/<card_id>`, `sender/<card_id>`;
 - `documents`, `documents/<kind>`, `kind/<type>`, `kind/<type>/<person>` (the cards of that type that the person's
   page counts), `senders`;
+- `tag/<tag>` (the cards with that tag, for example `tag/medical`);
 - `everything` (the menu's counts);
 - `diary`, `diary/<year>-<month>` (one month of the family diary, for example `diary/2026-11`).
 
@@ -651,6 +667,8 @@ not read. A list gives its title and how many items are open, not its items.
 | `person/<id>` | Also the person's topics and the cards about the person |
 | A person, topic or sender that the audience may not read, or that does not exist | `404` |
 | A document kind with no document that the audience may read | `404` |
+| `tag/<tag>` | The cards with the tag, and `tag`: its id and its label in the household's language. A label (`Gesundheit`) and its topic id (`medical`) are one tag. |
+| A tag with no card that the audience may read, or a `Person:` tag | `404` |
 | `diary` | The newest month with an entry. An empty diary answers no entries and no months. |
 | `diary/<month>` | The month's `entries` in full, oldest day first, a day's entries in the order sent. A month with no entry answers its name and no entries. A name that is no month is `404`. |
 
