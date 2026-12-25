@@ -16,6 +16,8 @@ prompt, where Qwen's template puts the tools. It would also grow with every stac
 - Words, not a whole line, because a line asks the model for shell quoting.
   Qwen with thinking on split "Joghurt natur" into two items in 4 of 30
   calls. With an array it was 1 of 30, for 48 more prompt tokens.
+- Qwen3.5-9B writes that array as a text in most calls:
+  `{"args": "[\\"memory\\", \\"list\\"]"}`. Such a text is read as the array.
 - A line break inside a word becomes a space, because a call's command is
   one line. Quotes around a whole word go, because the runtime quotes it.
 - Several commands are several calls in one reply. Changes among them run
@@ -41,6 +43,8 @@ prompt, where Qwen's template puts the tools. It would also grow with every stac
   field without trouble. The tool runs its fields itself. Its call has a
   `stack`-style line for its status line, its sentence and its
   record.
+- A list command with the fields of the `remind` tool runs nothing. The
+  model reads the form to send (`familiar.toolbox.list_form`).
 - A reply whose text is only command lines is the call the model meant
   (`Tools.written`): Qwen writes `stack memory list add ...` as its text
   now and then, instead of sending it.
@@ -75,6 +79,7 @@ says how to get less.
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 from collections.abc import Awaitable, Callable, Sequence
@@ -82,6 +87,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .commands import Command, CommandTable, command_argv
+from .list_form import REMINDER_FIELDS, list_form
 
 if TYPE_CHECKING:
     from ..kernel import CommandRunner, Turn
@@ -201,6 +207,8 @@ class Tools:
             return _failed("Error: the arguments were not valid JSON. Send them again as an object.")
         if name in self.typed:
             return await self._typed(self.typed[name], arguments, turn)
+        if mixed_up := list_form(self._words_without(REMINDER_FIELDS, name, arguments), arguments):
+            return _refused(*mixed_up)
         command = self.line(name, arguments)
         if command is None:
             return _failed(UNCONVERTED)
@@ -209,9 +217,7 @@ class Tools:
             return _failed('Error: an empty command. Send its words, such as '
                            '{"args": ["memory", "list", "show"]}.')
         if len(lines) > 1 and (refused := self._not_commands(lines)):
-            # Told unless repaired, and a repeat ends the turn, as for a failed line.
-            failed = Result(refused, error=True, loose=True)
-            return Result(refused, True, ((self._example(lines), failed),))
+            return _refused(self._example(lines), refused)
         outputs = [await self._line(line, turn) for line in lines]
         error = any(out.error for out in outputs)
         parts = tuple(zip(lines, outputs))
@@ -309,6 +315,9 @@ class Tools:
     def line(self, name: str, arguments: dict) -> str | None:
         """The command line that a call runs, one line for each command.
 
+        A calendar entry the model split after its time is one item again
+        (`CommandTable.whole_entry`).
+
         None when its arguments make no line, or when the call is for no
         `stack` tool. A status line or the voice reads it. A typed tool's
         call is the line that names it."""
@@ -317,10 +326,16 @@ class Tools:
         if not self._commands(name):
             return None
         command = self._command(arguments, name)
-        if command is None or name == self.tool:
-            return command
-        # The command line written as the tool's name ("stack kettle status").
-        return self.table.command_line(name, command)
+        if command is None:
+            return None
+        if name != self.tool:  # the command line written as the tool's name ("stack kettle status")
+            command = self.table.command_line(name, command)
+        return "\n".join(map(self.table.whole_entry, command.splitlines()))
+
+    def _words_without(self, fields: Sequence[str], name: str, arguments: dict) -> list[str]:
+        """The words of the command a call makes when `fields` are left out of it."""
+        rest = {key: value for key, value in arguments.items() if key not in fields}
+        return self.table.words_of(self.line(name, rest) or "")
 
     def _commands(self, name: str) -> bool:
         """Whether a call's name is the command tool's, alone or with words of a command."""
@@ -339,7 +354,8 @@ class Tools:
         - `args`: its words, one per entry, each quoted as the shell would,
           so `["memory", "list", "tick", "groceries", "Joghurt natur"]` is
           `memory list tick groceries 'Joghurt natur'`; a line break inside
-          a word becomes a space; a text instead of a list is the line;
+          a word becomes a space; a text that holds such a list as JSON is
+          the list, any other text is the line;
         - `command`: its value, the line as written (a list: its lines);
         - a command word (`memory`, `voice`) when neither the tool's name
           nor `command` gives the line, or the last word of the tool's name
@@ -470,8 +486,8 @@ def _schema(commands: list[tuple[str, str]], skill_names: list[str], tool: str) 
 
 def _joined(value, texts: list[str], tool: str) -> str:
     """The line an `args` value stands for: its words (`texts`, read by
-    `_texts`) quoted and joined, a leading `tool` left out; a text given
-    instead of a list is the line.
+    `_texts`) quoted and joined, a leading `tool` left out. A text that holds
+    the list as JSON is read as the list, any other text is the line.
 
     >>> words = ["memory", "list", "tick", "groceries", "Joghurt natur"]
     >>> _joined(words, words, "stack")
@@ -486,15 +502,38 @@ def _joined(value, texts: list[str], tool: str) -> str:
     >>> words = ["memory", "list", "add", "groceries", '"Greek yogurt"']
     >>> _joined(words, words, "stack")
     "memory list add groceries 'Greek yogurt'"
+
+    >>> text = '["memory", "list", "tick", "groceries", "Joghurt natur"]'
+    >>> _joined(text, [text], "stack")
+    "memory list tick groceries 'Joghurt natur'"
     """
+    if (written := _written_list(value)) is not None:
+        return _joined(written, _texts(written) or [], tool)
     if not isinstance(value, list):
         return "\n".join(texts)
     words = [_unquoted(" ".join(text.split())) for text in texts]
     return shlex.join(words[1:] if words[:1] == [tool] else words)
 
 
+def _written_list(value) -> list[str] | None:
+    """The words of a text that holds a JSON list of texts; None for anything else."""
+    if not isinstance(value, str) or not value.lstrip().startswith("["):
+        return None
+    try:
+        words = json.loads(value)
+    except ValueError:
+        return None
+    return words if all(isinstance(word, str) for word in words) else None
+
+
 def _failed(text: str) -> Result:
     return Result(text, error=True)
+
+
+def _refused(line: str, text: str) -> Result:
+    """A call that did not run at all, noted as a loose failure of `line`: told
+    unless repaired, and a repeat ends the turn, as for a failed line."""
+    return Result(text, True, ((line, Result(text, error=True, loose=True)),))
 
 
 def _unquoted(word: str) -> str:

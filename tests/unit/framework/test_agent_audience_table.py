@@ -29,7 +29,7 @@ from stack.agent.commands import BUILT_IN
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # The words of the agent's built-in commands, as the API matches them.
-DOMAIN_ALLOW = [list(words) for words, _usage in BUILT_IN]
+DOMAIN_ALLOW = [list(words) for words, *_ in BUILT_IN]
 WORKSPACE = REPO_ROOT / "stacklets" / "agent" / "workspace"
 KEY = "audience-table-key-4b1d"
 

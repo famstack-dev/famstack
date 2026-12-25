@@ -32,6 +32,42 @@ calendar = ['\b(?:kalender|termin\w*)\b']
 document = ['\b(?:dokument\w*|unterlagen|brief|rechnung\w*|vertrag|versicherung\w*|police)\b']
 # A list named by its word in a message: "Einkaufsliste" (the first group).
 list = ['\b(\w*liste)\b']
+# What an answer says when it claims that something changed (`familiar/toolbox/claims.py`).
+# Each pattern is matched against a sentence without its excluded clauses.
+# "Skyr steht noch auf der Liste" is no claim, because it tells what a list holds.
+# "Homer hat das notiert" is no claim either, because it is another person's change.
+claim = [
+    # "Ich habe Skyr gestrichen", "Skyr ist abgehakt"
+    '\b(?:habe?|ist|sind|wurden?)\b.*\b(?:abgehakt|(?:durch|ab)?gestrichen|hinzugefügt|ergänzt|(?:ein|um)getragen|aufgeschrieben|notiert|vermerkt|gemerkt|gespeichert|entfernt|gelöscht|verschoben|umgezogen|\w*gesetzt|gepackt|angelegt|erstellt|markiert|geändert|erledigt)\b',
+    # "Notiert!", "Skyr Vanille abgehakt."
+    '^\W*(?:\w+\W+){0,2}(?:abgehakt|gestrichen|hinzugefügt|eingetragen|notiert|gemerkt|gespeichert|entfernt|gelöscht|verschoben|erledigt)\W*$',
+
+    # "Abgehakt: Eier auf der Einkaufsliste". "Abgehakt sind Eier" tells what a list holds.
+    '^\W*(?:abgehakt|gestrichen|hinzugefügt|eingetragen|notiert|gespeichert|entfernt|gelöscht|verschoben)\b(?!\s+(?:ist|sind|war|waren|hat|haben|von)\b).*(?:liste|kalender)\b',
+
+    # "Eier auf der Einkaufsliste abgehakt", "Eier auf der Liste Groceries abgehakt".
+    # "Homer hat Eier von der Liste entfernt" is another person's change.
+    '^(?!.*\b(?:ist|sind|war|waren|hat|hast|habt|haben|hatten?)\b)\W*\w.*\b(?:auf|von|aus|zur|zum|im|in)\b.*(?:liste|kalender)\b(?:\W+\w+){0,2}\W+(?:abgehakt|gestrichen|hinzugefügt|\w*gesetzt|eingetragen|notiert|gespeichert|entfernt|gelöscht|verschoben)\W*$',
+
+    # "Butter steht jetzt auf der Einkaufsliste", "Jetzt ist der Termin im Kalender"
+    '\b(?:steh(?:t|en)|ist|sind)\b.*\b(?:jetzt|nun|wieder)\b.*\b(?:auf|im|von)\b',
+    '\b(?:jetzt|nun)\s+(?:steh(?:t|en)|ist|sind)\b.*\b(?:auf|im|von)\b',
+]
+# What it says when it promises a change: "Ich setze Butter auf die Liste", "Dann trage
+# ich das ein", "Ich werde dich erinnern".
+promise = [
+    '\b(?:ich\s+(?:setze?|schreibe?|trage?|streiche?|hake?|notiere?|füge?|lösche?|entferne?|verschiebe?)|(?:setze?|schreibe?|trage?|streiche?|hake?|notiere?|füge?|lösche?|entferne?|verschiebe?)\s+ich)\b',
+    '\b(?:ich\s+(?:nehme?|packe?|bringe?|lege?)|(?:nehme?|packe?|bringe?|lege?)\s+ich)\b.*(?:liste|kalender|markt)\b',
+    '\b(?:ich\s+erinnere?|erinnere?\s+ich)\b(?!\s+mich\b)', '\bmerke?\b.*\bmir\b',
+    '\bwerde\b.*\b(?:setzen|schreiben|eintragen|streichen|abhaken|notieren|hinzufügen|löschen|entfernen|verschieben|erinnern|merken)\b',
+]
+# A clause with one of these claims no change made now: "Das ist nicht notiert",
+# "Skyr ist bereits abgehakt".
+no_claim = ['\bnichts?\b', '\bkeine?[mnrs]?\b(?!\s+problem)', '\b(?:bereits|schon)\b']
+# How a condition starts: "Ich trage es ein, sobald ich den Tag weiß".
+condition = ['\b(?:wenn|falls|sobald)\b']
+# How the question starts in a sentence that asks. "Ist notiert, noch etwas?" starts with a claim.
+question = ['^\W*(?:und\s+)?(?:(?:ist|sind)(?!\s+(?:abgehakt|eingetragen|erledigt|gestrichen|notiert)\b)|hast|hat|soll\w*|kannst|darf|möchte\w*|willst|meinst|meintest|brauchst|gibt|steht|stehen|was|wann|wo|wer|wie|welche\w*)\b']
 
 # ── How the runtime puts names into sentences ─────────────────────────────
 [format]
@@ -45,6 +81,10 @@ or = "oder"                       # "Hafermilch oder Soja"
 cap = "Das habe ich nicht rechtzeitig geschafft. Frag mich noch einmal, vielleicht in kleineren Schritten."
 # The question when the stack says several items fit a name (`familiar/toolbox/changes.py`).
 ambiguous = "Was genau meinst du mit {name}: {choices}?"
+# The question when a name is only a part of one item.
+only_inside = "{name} habe ich nicht auf der Liste gefunden. Meinst du {choice}?"
+# Said before either question when the command named several items, because none of them is changed.
+nothing_yet = "Für {items} ist noch nichts geändert."
 # What `!forget` says: the room's conversation is set aside (`familiar/answering/direct_commands.py`).
 forgot = "Ich habe vergessen, was in diesem Raum gesagt wurde. Wir fangen neu an."
 # A reminder, as the house hears it when it is due (`familiar/household/reminders.py`).

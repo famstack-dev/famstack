@@ -17,6 +17,7 @@ person and pulled by the curator, never written into the clone.
 
 from __future__ import annotations
 
+import shlex
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -497,12 +498,12 @@ class TestTickingWithoutNamingTheList:
         run("add", "einkaufsliste", "Milch", "--as", "marge")
 
     def test_an_item_is_found_on_its_list(self, run, store, school):
-        result = run("tick", "permission slip", "--as", "marge")
+        result = run("tick", "sign the permission", "--as", "marge")
         assert result["summary"] == "ticked off Sign the permission slip on Education"
         assert "- [x] Sign the permission slip" in store.text("family/lists/education.md")
 
     def test_items_on_different_lists_are_each_ticked_there(self, run, school):
-        result = run("tick", "trip fee", "Milch", "--as", "homer")
+        result = run("tick", "Pay the trip fee", "Milch", "--as", "homer")
         assert [r["summary"] for r in result["lists"]] == [
             "ticked off Pay the trip fee on Education", "ticked off Milch on Einkaufsliste"]
 
@@ -574,6 +575,82 @@ class TestRemovingAndMoving:
         assert result["error"] == (
             "--to 'baumarkt' names no list and no section of Einkaufsliste. "
             "Lists: einkaufsliste. Sections of Einkaufsliste: Gemüse & Obst; Milchprodukte & Eier")
+
+
+class TestAddingWhatAnotherListHolds:
+    """An add leaves the other list alone and names the move that takes the item off it.
+
+    "I get the eggs at the market" reaches the command as an add. Without
+    the move, the eggs stay on the groceries and somebody buys them twice.
+    """
+
+    MARKET = "family/lists/markt.md"
+
+    @pytest.fixture
+    def market(self, run, groceries):
+        run("create", "markt", "--title", "Wochenmarkt", "--as", "marge")
+        run("add", "einkaufsliste", "Eier", "Äpfel", "Milch", "--as", "marge")
+        return self.MARKET
+
+    def _calls(self, capsys) -> list[list[str]]:
+        """The move calls the command printed, as words after `stack memory list`."""
+        lines = [ln for ln in capsys.readouterr().out.splitlines() if "run: stack memory list" in ln]
+        return [shlex.split(ln.split("run: stack memory list ", 1)[1]) for ln in lines]
+
+    def test_the_answer_names_the_list_and_its_move_which_leaves_each_item_once(
+            self, run, store, market, capsys):
+        capsys.readouterr()
+        result = run("add", "markt", "Eier", "Äpfel", "--as", "marge")
+        assert result["summary"] == "added Eier; Äpfel to Wochenmarkt"
+        assert [other["title"] for other in result["open_elsewhere"]] == ["Einkaufsliste"]
+        assert "- [ ] Eier\n" in store.text(GROCERIES), "an add removes nothing"
+        [call] = self._calls(capsys)
+        assert call == ["move", "einkaufsliste", "Eier", "Äpfel", "--to", "markt"]
+
+        assert "error" not in run(*call, "--as", "marge")
+        for item in ("Eier", "Äpfel"):
+            assert store.text(market).count(f"- [ ] {item}\n") == 1
+            assert f"] {item}\n" not in store.text(GROCERIES)
+        assert "- [ ] Milch\n" in store.text(GROCERIES)
+
+    def test_an_item_already_on_the_list_still_names_the_move(self, run, market, capsys):
+        run("add", "markt", "Eier", "--as", "marge")
+        capsys.readouterr()
+        run("add", "markt", "Eier", "--as", "marge")
+        assert self._calls(capsys) == [["move", "einkaufsliste", "Eier", "--to", "markt"]]
+
+    def test_items_open_on_two_lists_get_one_move_for_each(self, run, market, capsys):
+        run("create", "hofladen", "--title", "Hofladen", "--as", "marge")
+        run("add", "hofladen", "Eier", "--as", "marge")
+        capsys.readouterr()
+        run("add", "markt", "Eier", "Äpfel", "--as", "marge")
+        assert sorted(self._calls(capsys)) == [
+            ["move", "einkaufsliste", "Eier", "Äpfel", "--to", "markt"],
+            ["move", "hofladen", "Eier", "--to", "markt"]]
+
+    @pytest.mark.parametrize("item", ["Honig", "Milch", "Ei"],
+                             ids=["on-no-list", "ticked-there", "part-of-a-name-there"])
+    def test_an_item_not_open_elsewhere_is_answered_as_before(self, run, market, capsys, item):
+        run("tick", "einkaufsliste", "Milch", "--as", "marge")
+        capsys.readouterr()
+        result = run("add", "markt", item, "--as", "marge")
+        assert "open_elsewhere" not in result
+        assert "einkaufsliste" not in capsys.readouterr().out.casefold()
+
+    def test_an_appointment_is_not_offered_for_a_move(self, run, market, capsys):
+        run("add", "calendar", "Zahnarzt", "--due", "2099-12-02", "--as", "marge")
+        capsys.readouterr()
+        run("add", "markt", "Zahnarzt", "--as", "marge")
+        assert self._calls(capsys) == []
+
+    def test_a_list_the_listeners_may_not_read_is_not_named(self, run, store, market, capsys):
+        store.edited_in_forgejo({"marge/lists/geschenke.md":
+                                 "---\ntype: list\ntitle: Geschenke\n---\n\n- [ ] Honig\n"})
+        capsys.readouterr()
+        run("add", "markt", "Honig", "--as", "homer", "--audience", "homer")
+        assert "geschenke" not in capsys.readouterr().out.casefold()
+        run("add", "markt", "Honig", "--as", "marge", "--audience", "marge")
+        assert self._calls(capsys) == [["move", "geschenke", "Honig", "--to", "markt"]]
 
 
 class TestMovingWithinAList:

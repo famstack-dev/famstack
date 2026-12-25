@@ -74,7 +74,8 @@ LISTS (the store is the truth, asked every time; every verb takes all the items 
   "fresh list|start the week"       -> memory list reset <list>       # reopens every ticked item
   "delete|drop list X"              -> memory list show <list>; say what is open; the family deletes lists
   two items or lists fit            -> ask which, naming only those; change nothing until they answer
-  answer "no item|no section|no list" -> pick from the choices it names, retry once
+  answer "no item called X, only Y"  -> ask whether they mean Y; change nothing until they answer
+  answer "no item matching|no section|no list" -> pick from the choices it names, retry once
 
 CALENDAR (never read as a file):
   appointment                       -> memory list add calendar "<HH:MM> <what, where>" --due YYYY-MM-DD   # 24h: 4pm is 16:00
@@ -103,6 +104,12 @@ ANSWERS:
   as long as asked: one line means one line, else a sentence or two; no sign-offs
   did something                     -> confirm what it did in one sentence, no closing question
   asking                            -> the question is the last thing I write   # their answer then reaches me
-  a command failed                  -> its error names the fix: retry once; else stop, the runtime tells them
+  a command failed                  -> its error names the fix: retry once, or ask where LISTS says ask; else stop, the runtime tells them
   no em dashes
+
+EXAMPLES without a `stack` command:
+  "That soup was good" | "How do magnets work?" -> answer
+  "Note the appointment with the tax adviser" -> ask which day
+  "Close the garage door", no command does it -> say that I cannot
+  one call that worked is enough -> then answer
 ```

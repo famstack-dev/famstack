@@ -28,8 +28,10 @@ matrix_events.py  MatrixEvents._on_message
 familiar.loop.run_turn ── plugins: status-line, personality, aloud
    │  ┌───────────────────────────────────────────────────────────┐
    │  │ Prompt.request: tools │ rules+skills+plugins │ history │ msg │
+   │  │   earlier tool results ─▶ a note: they may be old          │
    │  │ Model.reply (profile: sampling, thinking, max_tokens)      │
    │  │ no tool calls ─▶ answer                                    │
+   │  │   claims a change, none made ─▶ back once, with a note     │
    │  │ tool calls ─▶ Tools.run (read-only ones in parallel)       │
    │  │   stack: CLI lines ─▶ core API ─▶ `stack memory …`          │
    │  │          `--as`/`--by` added from the turn, never the model │
@@ -71,7 +73,7 @@ answer posted (thread kept); everything recorded in the room's pi session file
 | `../profiles/stacky/AGENTS.md` | The rules every turn needs (lookups, lists, calendar, how to answer). |
 | `../profiles/stacky/personality.md` | The persona the personality plugin adds. |
 | `../profiles/stacky/skills/*/SKILL.md` | Skills in the Agent Skills format. Stacklets add theirs in `stacklets/<id>/skills/`. |
-| `../phrases/<language>.toml` | The phrases voice mode says before an answer, with their tags. |
+| `../phrases/<language>.toml` | The phrases voice mode says before an answer, with their tags. Also the words the rules read in a message or an answer. |
 
 ## Invariants, each with a test
 

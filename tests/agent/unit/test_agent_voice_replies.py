@@ -259,6 +259,63 @@ class TestARequestForAVoiceMessage:
         assert 'voice "<text>"' in tools and "by itself" not in tools
 
 
+def _voice_line(model_server) -> str:
+    """The `voice` line of the `stack` tool, as the model reads it."""
+    tools = model_server.requests[0]["tools"][0]["function"]["description"]
+    [line] = [line for line in tools.splitlines() if line.strip().startswith("stack voice ")]
+    return line
+
+
+def _voice_result(model_server) -> str:
+    """What the model read back from its `voice` call."""
+    return model_server.requests[1]["messages"][-1]["content"]
+
+
+class TestAVoiceMessageIsNotTheHouseSpeaker:
+    """Asked to say something in the house, the model sent a voice message
+    and told the person that the house had heard it. The line of `voice` and
+    its result both say where the message goes, and name `stack aloud` when
+    the bot has it."""
+
+    async def test_its_line_names_this_chat_only_and_aloud_for_the_house(self, bot, model_server):
+        """Given a bot with `aloud`, then the `voice` line says that the house
+        speaker is another command."""
+        model_server.answers("Hello.")
+
+        await bot.types("Hello")
+
+        line = _voice_line(model_server)
+        assert "this chat only" in line and "house" in line and "`stack aloud`" in line
+
+    async def test_its_result_says_the_house_did_not_hear_it_and_names_aloud(
+            self, bot, homeserver, model_server):
+        """After `voice` sent the message, its result says that only the chat
+        has it. It also names the command that speaks in the house."""
+        model_server.calls(POKER).answers("The voice message is above.")
+
+        await bot.types("Say in the house that poker night is on tonight")
+
+        assert homeserver.sent[0]["msgtype"] == "m.audio"
+        result = _voice_result(model_server)
+        assert "this chat only" in result and "Nobody in the house heard it" in result
+        assert "`stack aloud`" in result
+
+    @pytest.mark.parametrize("bot", [{"plugins": ["personality"]}, {"speech": False}],
+                             indirect=True, ids=["not in its plugins", "no speaker"])
+    async def test_a_bot_without_aloud_reads_no_mention_of_it(self, bot, homeserver,
+                                                              model_server):
+        """Given a bot that cannot speak in the house on request, then neither
+        text sends the model to a command it does not have."""
+        model_server.calls(POKER).answers("The voice message is above.")
+
+        await bot.types("Send me what's on today as a voice message")
+
+        assert homeserver.sent[0]["msgtype"] == "m.audio"
+        assert "aloud" not in _voice_line(model_server)
+        result = _voice_result(model_server)
+        assert "this chat only" in result and "aloud" not in result
+
+
 # ── The voice module: every answer heard in the house ─────────────────────
 
 class TestInAVoiceRoomEveryAnswerIsHeardInTheHouse:

@@ -65,7 +65,7 @@ def rules_of(settings: Settings, skills: Skills) -> str:
     rules = (settings.profile / "AGENTS.md").read_text(encoding="utf-8")
     rules = rules.replace("__AGENT_NAME__", settings.name)
     # The household's language tells the model what to expect, because the
-    # prompts carry no example phrasings of their own.
+    # examples in the prompt are in English.
     rules = rules.replace("__LANGUAGE__", LANGUAGE_NAMES.get(settings.language, settings.language)
                           or "more than one language")
     catalog = skills.catalog()

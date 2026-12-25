@@ -161,7 +161,8 @@ class Change:
     text: tuple[str, ...] = ()
     # The parsed `Command` from the command table, to tell several changes in one sentence.
     command: Any = field(default=None, repr=False, compare=False)
-    # Whether the sentence is the runtime's question for the person (several items fit).
+    # Whether the sentence is the runtime's question for the person. It asks
+    # when the name is not clear: it fits several items, or is only a part of one.
     question: bool = False
 
     def repairs(self, failure: Change) -> bool:

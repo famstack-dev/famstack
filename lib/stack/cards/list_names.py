@@ -1,8 +1,8 @@
 """Which list a name in a list command means.
 
 The memory's list command (`stack memory list`) takes a list's name in
-its arguments: the list itself (`ns.slug`), a list to move to (`ns.to`),
-and for some verbs the first item, which may name a list too. People and
+its arguments. It is the list itself (`ns.slug`) or a list to move to
+(`ns.to`). For some verbs the first item may name a list too. People and
 agents say that name as they speak it, not as the list's slug:
 
     "Wochenmarkt-Liste"  ->  markt         (a list's title)
@@ -10,11 +10,9 @@ agents say that name as they speak it, not as the list's slug:
     "einkauf"            ->  einkauf       (a slug stays)
 
 `name_by_title` rewrites those arguments in place before the command runs.
-`list_name` is the spelling alone, which `create` uses for a new list.
-A name is spelled with `stack.vault.slug`, the rule every list title
-already follows, so a list made from its name and one made from its
-title get the same slug. It lives in `cards`, apart from the command,
-so the command file does not grow.
+`list_name` is the spelling alone. `new_list_slug` is the slug a new list gets.
+A name is spelled with `stack.vault.slug`, the rule for every list title.
+A list made from its name and one made from its title get the same slug.
 """
 from __future__ import annotations
 
@@ -50,6 +48,15 @@ def list_name(name: str | None) -> str:
     spelled = slug(name)
     # `slug` answers "document" for a name with no letter or digit.
     return name if spelled == "document" and "document" not in name.casefold() else spelled
+
+
+def new_list_slug(name: str | None, title: str) -> str:
+    """The slug of a new list: its name as `list_name` spells it, else its title's.
+
+    >>> new_list_slug("", "Wochenmarkt")
+    'wochenmarkt'
+    """
+    return list_name(name) or slug(title)
 
 
 def name_by_title(ns, lists: list[tuple[str, FamilyList]]) -> None:

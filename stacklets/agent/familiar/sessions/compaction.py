@@ -23,7 +23,8 @@ from __future__ import annotations
 import json
 import re
 
-__all__ = ["CHARS_PER_TOKEN", "DIGEST_HEAD", "IMAGE_TOKENS", "digest", "tokens_of", "words_of"]
+__all__ = ["CHARS_PER_TOKEN", "DIGEST_HEAD", "IMAGE_TOKENS", "NOTE_HEAD", "digest", "starts_turn", "tokens_of",
+           "words_of"]
 
 # Rough and deliberately pessimistic: Qwen's tokenizer averaged ~3.9
 # characters per token on our German and English prompts.
@@ -32,6 +33,23 @@ CHARS_PER_TOKEN = 3.5
 IMAGE_TOKENS = 1500
 
 DIGEST_HEAD = "[Earlier in this room, in short."
+# How a note begins that the runtime puts to the model in the middle of a turn. The model
+# reads it in the user role, because a chat template takes no system message there.
+NOTE_HEAD = "(A note from the runtime, not from the person: "
+
+
+def starts_turn(message: dict) -> bool:
+    """Whether a message opens a turn. The digest and a runtime's note have the
+    user role too, but nobody asked something with them.
+
+        >>> starts_turn({"role": "user", "content": "Marge: Hello"})
+        True
+        >>> starts_turn({"role": "user", "content": NOTE_HEAD + "no command ran.)"})
+        False
+    """
+    return message["role"] == "user" and not words_of(message["content"]).startswith(
+        (DIGEST_HEAD, NOTE_HEAD))
+
 
 def tokens_of(message: dict) -> float:
     """A message's tokens, roughly. A photo counts by what it costs, not by its base64.
@@ -74,6 +92,8 @@ def digest(messages: list[dict], tool: str) -> str:
             content = words_of(m["content"])
             if content.startswith(DIGEST_HEAD):
                 lines += content.splitlines()[1:]
+                continue
+            if not starts_turn(m):
                 continue
             close()
             said = content.split("\n\n<context>")[0]

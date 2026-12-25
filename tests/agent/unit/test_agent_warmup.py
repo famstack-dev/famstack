@@ -91,8 +91,8 @@ class TestAtStart:
                        Turn(person="marge", room="!kitchen:simpson"))
         [warmed] = client.probes
         turn = client.requests[-1]["messages"]
-        assert warmed == turn[:-1]
-        assert turn[-1]["content"] == "Marge: And tomorrow?"
+        assert warmed == turn[:len(warmed)]
+        assert turn[len(warmed)]["content"] == "Marge: And tomorrow?"
 
     async def test_a_room_that_did_not_talk_recently_gets_nothing(self, tmp_path):
         client = Recorded()
@@ -165,7 +165,9 @@ class TestWhileItRuns:
         await run_turn(warmer.model, Tools(None, commands=[], skills=Skills([]), table=CommandTable({}, tool="stack")), PROMPT, talk,
                        Turn(person="marge", room="!kitchen:simpson"))
         [warmed] = client.probes
-        assert warmed == client.requests[-1]["messages"][:-1]
+        turn = client.requests[-1]["messages"]
+        assert warmed == turn[:len(warmed)]
+        assert turn[len(warmed)]["content"] == "Marge: And tomorrow?"
 
     async def test_a_room_still_talking_is_not_compacted(self, tmp_path):
         client = Recorded()

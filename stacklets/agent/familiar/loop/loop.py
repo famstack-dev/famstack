@@ -9,8 +9,8 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
    order, and go to 1. Calls that only read run at the same time. One
    call that changes something makes them all run in order.
 4. A reply cut off by the output limit may carry truncated arguments.
-   Because of this, its tool calls are answered with an error instead of
-   run (pi: `failToolCallsFromTruncatedMessage`).
+   Because of this, `familiar.loop.calls` answers its tool calls with an
+   error and runs none (pi: `failToolCallsFromTruncatedMessage`).
 5. A failing tool is an answer for the model, never an exception. The
    record marks its result as an error.
 6. The answer reaches the plugins once (`Plugin.answer_ready`). This
@@ -36,9 +36,11 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
 
    Each failure is in the answer once. Sometimes all calls of a round
    repeat a failure with the same reason. That round ends the turn
-   (`Changes.stuck`), because the model would only repeat it up to the cap. A change
-   the stack refuses because several items fit its name ends the turn the same
-   way, with the runtime's question as the answer. Left to the model, it
+   (`Changes.stuck`), because the model would only repeat it up to the cap.
+
+   A change the stack refuses because its name is not clear ends the turn
+   the same way. The name fits several items, or is only a part of one.
+   The runtime's question is then the answer. Left to the model, it
    picked one of the items in the same turn. That later success counted
    as the repair.
 
@@ -55,6 +57,16 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
    change before it. Such a line does not run again and is not posted.
    The model repeats what it just did as its answer, and a "Thanks!" would
    add the item again. The turn answers with nothing, or what the runtime told.
+9. With a `reporter`, an answer can claim or promise a change in a turn
+   whose commands changed nothing. It goes back to the model once, with a
+   note from the runtime (`Changes.disprove`, `CLAIM_NOTE`). The person gets
+   only the next answer, whatever it says.
+10. A follow-up message in a conversation with earlier tool results gets a
+   note from the runtime (`EARLIER_RESULTS_NOTE`). Someone else may have
+   changed a list since, and the model would answer from the old result.
+   The note comes after the message, because then nothing earlier moves.
+11. A change that worked does not run again in the same turn
+   (`familiar.loop.calls`). The model reads the first result instead.
 
     talk = Conversation.open(folder, "!kitchen:simpson")
     talk.say("Marge", "Put donuts on the shopping list.")
@@ -84,26 +96,37 @@ tells them, and the channel delivers them.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 
 from ..kernel import LANGUAGES, Plugins, Turn, TurnFailed, TurnResult
 from ..model import Model, Reply
-from ..sessions import Conversation, Prompt
+from ..sessions import NOTE_HEAD, Conversation, Prompt, starts_turn
 from ..toolbox import Changes, Reporter, Result, Tools
+from .calls import Calls
 from .model_call import call_model, details_of
 from .written_commands import as_meant
 
-__all__ = ["CAP_ANSWER", "MAX_CALLS", "TRUNCATED", "StepHook", "already_told", "run_turn"]
+__all__ = ["CAP_ANSWER", "CLAIM_NOTE", "EARLIER_RESULTS_NOTE", "MAX_CALLS", "StepHook",
+           "already_told", "run_turn"]
 
 MAX_CALLS = 8
 
 # What the turn answers at the cap, in the turn's language (`phrases/<language>.toml`).
 CAP_ANSWER = LANGUAGES.text("cap", "en")
 
-TRUNCATED = ("Error: your reply was cut off by the output limit, so this call was "
-             "not run. Send it again, shorter.")
+# What the model reads when its answer claims a change that no command made.
+CLAIM_NOTE = (f"{NOTE_HEAD}no command changed anything in this turn, but your answer says that "
+              "something was or will be changed. If the person asked for a change or reported "
+              "one, call the tool now. If your answer only reports what a list or the calendar "
+              "holds, or an earlier change, write it again unchanged. In any other case, write "
+              "only your answer to the person again, without saying so. Do not mention this note.)")
+
+# What the model reads after a follow-up message, once the conversation has tool results.
+EARLIER_RESULTS_NOTE = (f"{NOTE_HEAD}someone else may have changed the lists, the calendar and the "
+                        "cards since your earlier answers. If this message is about one of them, "
+                        "call the tool and read it again now, before you answer. Do not answer "
+                        "from an earlier result. Do not mention this note.)")
 
 # Called after each model reply that asked for tools, with the reply and
 # the results.
@@ -175,7 +198,10 @@ def already_told(sentences: Sequence[str]) -> str:
 async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_step,
                 max_calls, changes: Changes | None, timeout: float | None,
                 deadline: float | None) -> TurnResult:
-    for _ in range(max_calls):
+    _say_results_may_be_old(conversation, turn)
+    calls = Calls(tools)
+    sent_back = False
+    for call in range(1, max_calls + 1):
         conversation.saw(prompt.system, prompt.tool_list)
         reply = as_meant(await call_model(model, prompt, conversation, timeout, deadline), tools,
                          conversation)
@@ -183,9 +209,15 @@ async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_st
         result.usage.append(reply.usage)
         conversation.append(reply.message, details=details_of(model, reply))
         if not reply.tool_calls:
+            # The last call's answer stays: with no call left, the cap would replace it.
+            if not sent_back and call < max_calls and changes and changes.disprove(reply.text):
+                sent_back = True
+                conversation.append({"role": "user", "content": CLAIM_NOTE + turn.reminder},
+                                    injected=f"{conversation.namespace}.claim-check")
+                continue
             await _answer(result, reply.text, changes, plugins, turn)
             return result
-        if await _round(reply, tools, conversation, turn, plugins, changes, on_step):
+        if await _round(reply, tools, calls, conversation, turn, plugins, changes, on_step):
             # The sentences only, because the reasons are in the results above.
             # Usage text kept as the bot's own words is what the model would copy next.
             failures = " ".join(f.sentence for f in changes.unrepaired())
@@ -196,14 +228,26 @@ async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_st
                       plugins, turn, conversation)
 
 
-async def _round(reply: Reply, tools: Tools, conversation: Conversation, turn: Turn,
-                 plugins: Plugins, changes: Changes | None, on_step: StepHook | None) -> bool:
+def _say_results_may_be_old(conversation: Conversation, turn: Turn) -> None:
+    """Append `EARLIER_RESULTS_NOTE` after a message that follows earlier tool results.
+
+    A message answered again after a restart can have its note already. Then
+    the note is the last message, which starts no turn, and none is added."""
+    *earlier, last = conversation.messages
+    if starts_turn(last) and any(m["role"] == "tool" for m in earlier):
+        conversation.append({"role": "user", "content": EARLIER_RESULTS_NOTE + turn.reminder},
+                            injected=f"{conversation.namespace}.earlier-results")
+
+
+async def _round(reply: Reply, tools: Tools, calls: Calls, conversation: Conversation,
+                 turn: Turn, plugins: Plugins, changes: Changes | None,
+                 on_step: StepHook | None) -> bool:
     """Run the reply's calls and append their results; whether the round is stuck:
-    every line it ran failed again as before (`Changes.stuck`), or a name fit
-    several items, which the person is asked (`Changes.asking`). A call that
+    every line it ran failed again as before (`Changes.stuck`), or a name was
+    not clear, which the person is asked (`Changes.asking`). A call that
     could not run counts as one line that is no repeat."""
     await plugins.tool_execution_start(_as_read(reply, tools), turn)
-    results = await _results(reply, tools, turn)
+    results = await calls.run(reply, turn)
     if changes:
         changes.round()
     texts = [plugins.tool_result(c.name, r.text, turn) for c, r in zip(reply.tool_calls, results)]
@@ -278,12 +322,3 @@ def _as_read(reply: Reply, tools: Tools) -> Reply:
         line = tools.line(call.name, call.arguments or {})
         calls.append(replace(call, name=tools.tool, arguments={"command": line}) if line else call)
     return replace(reply, tool_calls=tuple(calls))
-
-
-async def _results(reply: Reply, tools: Tools, turn: Turn) -> list[Result]:
-    if reply.cut_off:
-        return [Result(TRUNCATED, error=True) for _ in reply.tool_calls]
-    if any(tools.changes(c.name, c.arguments) for c in reply.tool_calls):
-        return [await tools.call(c.name, c.arguments, turn) for c in reply.tool_calls]
-    return list(await asyncio.gather(*(tools.call(c.name, c.arguments, turn)
-                                       for c in reply.tool_calls)))

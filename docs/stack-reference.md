@@ -1862,12 +1862,18 @@ commands follow, in the order of `allow`:
 ```json
 [{"usage": "stack memory find <words> [--type <type>] [--since YYYY-MM-DD]",
   "help": "Find the family memory's cards by words, newest weighing most",
-  "doc": "<the docstring of memory's cli/find.py>"}]
+  "example": "\"When was the boiler last serviced?\" -> [\"memory\",\"find\",\"boiler service\"]",
+  "doc": ""}]
 ```
 
-- `help` is the command's `HELP` line and `doc` its docstring. Write
-  `HELP` with its arguments (`HELP = "Boil the water: boil <minutes>"`),
-  because **`HELP` is prompt text**.
+- `example` shows what a person writes and the calls that answer it. Each
+  built-in command has one, and the agent's prompt shows it in place of the
+  documentation.
+- `doc` is the docstring of a command that `allow` added, because it has no
+  example. For a built-in command it is empty.
+- `help` is the command's `HELP` line. Write `HELP` with its arguments
+  (`HELP = "Boil the water: boil <minutes>"`), because **`HELP` is prompt
+  text**.
 - `ai say` is allowed and not offered while nothing speaks: `[ai].speech = false`,
   `[ai].provider = "none"`, or `STACK_AI_NO_VOICE=1` (`stack up ai --no-voice`).
 - `docs show` is neither offered nor allowed, because Paperless has one

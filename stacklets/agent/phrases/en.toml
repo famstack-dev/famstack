@@ -31,6 +31,38 @@ calendar = ['\b(?:calendar|schedule|appointments?)\b']
 document = ['\b(?:documents?|letter|invoice|contract|insurance|policy)\b']
 # A list named by its words in a message: "the groceries list" gives "groceries list".
 list = ['\b(?:the |our |my |a |this |that )?((?:\w+ )?list)\b']
+# What an answer says when it claims that something changed (`familiar/toolbox/claims.py`).
+# Each pattern is matched against a sentence without its excluded clauses.
+# "Skyr is still on the list" is no claim, because it tells what a list holds.
+claim = [
+    # "I've ticked Skyr", "Skyr is ticked off". "Homer noted that" is another person's change.
+    "\\b(?:I|we|I've|we've|is|are|been|it's|they're)\\s+(?:(?:have|just|now|also|all|both)\\s+)*(?:ticked|checked off|crossed|struck|added|put|removed|deleted|taken|moved|noted|saved|marked|set|scheduled|created|changed|updated|done)\\b",
+    # "Done!", "Skyr Vanilla ticked off."
+    '^\W*(?:\w+\W+){0,2}(?:ticked|checked|crossed|added|removed|deleted|moved|noted|saved|marked|done)(?: off)?\W*$',
+
+    # "Ticked eggs on the groceries list", "Added milk and bread". "Ticked items stay on the
+    # list" and "Ticked on the list: eggs" tell what a list holds.
+    '^\W*(?:ticked|checked off|crossed|added|removed|deleted|moved|noted|saved|marked)(?: off)?\s+(?!(?:off|on|in|by|as|is|are|items?|entries|things|ones)\b)\w',
+
+    # "Eggs ticked on the groceries list". "There are eggs ticked on the list" tells what it holds.
+    '^(?!.*\b(?:there|is|are|was|were|has|have|had|see|by)\b)\W*\w.*\b(?:ticked|checked|crossed|added|removed|deleted|moved|noted|saved|marked)(?: off)?\s+(?:on|off|from|to|in)\s+(?:the|your|our)\b.*\b(?:list|calendar)\W*$',
+
+    # "Butter is now on the list", "Donuts are on the shopping list now"
+    "(?:\\b(?:is|are)|'s|'re)\\s+(?:now|back)\\b.*\\b(?:on|off|in)\\s+(?:the|your|our)\\b",
+    "(?:\\b(?:is|are)|'s|'re)\\s+(?:on|off|in)\\s+(?:the|your|our)\\b.*(?<!right )(?<!for )\\bnow\\b",
+]
+# What it says when it promises a change: "I'll add butter to the list", "I'm adding butter".
+promise = [
+    "\\bI(?:'ll| will|'m going to| am going to)\\s+(?:(?:just|also|now|go ahead and)\\s+)*(?:add|put|tick|check off|cross|remove|delete|move|set|note|remember|save|schedule|remind|create|mark|take\\b.*\\boff)\\b",
+    "\\bI(?:'m| am)\\s+(?:(?:just|also|now)\\s+)*(?:adding|putting|ticking|crossing|removing|deleting|moving|setting|noting|saving|scheduling|creating|marking)\\b",
+]
+# A clause with one of these claims no change made now: "I have not added it",
+# "Skyr is already ticked off".
+no_claim = ['\bnot\b', "n't\\b", '\b(?:nothing|never)\b', '\balready\b']
+# How a condition starts: "Once I know the day, I'll add it".
+condition = ['\b(?:if|once)\b']
+# How the question starts in a sentence that asks.
+question = ['^\W*(?:and\s+)?(?:is|are|was|were|do|does|did|have|has|shall|should|can|could|would|will|what|when|where|who|which|how)\b']
 
 # ── How the runtime puts names into sentences ─────────────────────────────
 [format]
@@ -44,6 +76,10 @@ or = "or"                       # "oat milk or soy milk"
 cap = "I could not finish that in time. Ask me again, maybe in smaller steps."
 # The question when the stack says several items fit a name (`familiar/toolbox/changes.py`).
 ambiguous = "Which one do you mean by {name}: {choices}?"
+# The question when a name is only a part of one item.
+only_inside = "I found no {name} on the list. Do you mean {choice}?"
+# Said before either question when the command named several items, because none of them is changed.
+nothing_yet = "Nothing is changed yet for {items}."
 # What `!forget` says: the room's conversation is set aside (`familiar/answering/direct_commands.py`).
 forgot = "I have forgotten what was said in this room. We start afresh."
 # A reminder, as the house hears it when it is due (`familiar/household/reminders.py`).

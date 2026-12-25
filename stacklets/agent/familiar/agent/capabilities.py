@@ -91,7 +91,7 @@ def capabilities_for(settings: Settings, ports: Ports,
     table = CommandTable.discover(list(settings.command_roots), FAMILIAR / "status",
                                   tool=settings.tool)
     aloud = Aloud(say=ports.speaker.say, detect_language=ports.detect_language) \
-        if ports.speaker and "aloud" in settings.plugins else None
+        if ports.speaker and settings.has_aloud(ports) else None
     return Capabilities(skills, table, _tools(settings, ports, skills, table, aloud,
                                               local_commands), aloud)
 

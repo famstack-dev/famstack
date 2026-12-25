@@ -526,6 +526,16 @@ A change that changes nothing makes no commit. An `index` outside the list answe
 
 `stack memory list` names an item by its words instead (`stack.cards.list_pick`).
 
+`tick`, `untick`, `remove` and `move` take the whole text of an item or its start: `Milch` means "Milch (laktosefrei)". They refuse a name that is only inside an item, and change nothing. For example, `eggs` does not tick "pickled eggs". The refusal names that item and the open items.
+
+On a calendar, the time in front of an entry is not part of its name: `Turnen` means "17:00 Turnen Bart".
+
+Stacky does not try again after such a refusal, or after a name that fits several items. It asks the person which item they mean. If the command named several items, Stacky also says that none of them is changed yet.
+
+`stack memory list add` refuses a list name or an item with stray JSON marks, and adds nothing. `[` or `{` at the start and `]` or `}` at the end are such marks. A comma at the end and a `"` anywhere are marks too.
+
+`stack memory list add` removes nothing from another list. When an added item is open on another list, the answer names that list and the `stack memory list move` call for it. With `--json`, these lists are in `open_elsewhere`. Calendars are left out.
+
 The endpoint turns the patch into one change of the card's record (ADR-027). It writes the card and the sidecar in one commit.
 
 ### What does a change need?

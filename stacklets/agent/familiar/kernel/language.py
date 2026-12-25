@@ -84,6 +84,15 @@ class Languages:
         """A text the runtime says, in `language`, else in English. "" when neither has it."""
         return self._value("text", name, language)
 
+    def joined(self, items: tuple[str, ...], word: str, language: str) -> str:
+        """`items` as a sentence names them, with the format `word` before the last.
+
+            LANGUAGES.joined(("Milk", "Bread", "eggs"), "and", "en")   # "Milk, Bread and eggs"
+        """
+        if len(items) <= 1:
+            return "".join(items)
+        return f"{', '.join(items[:-1])} {self.format(word, language)} {items[-1]}"
+
     def _value(self, table: str, name: str, language: str) -> str:
         for code in (language, FALLBACK):
             value = self.tables.get(code, {}).get(table, {}).get(name)

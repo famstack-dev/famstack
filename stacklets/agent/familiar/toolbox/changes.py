@@ -45,6 +45,8 @@ The rules (familiar's `AGENTS.md`, principle 1):
   The turn ends at once. The runtime asks which item is meant and names
   the stack's choices. The model does not pick one (`Changes.asking`). A
   read that fits several things stays as it is.
+- A name found only inside one item is a question too: "eggs" when the list
+  holds "pickled eggs". The runtime asks whether that item is meant.
 - A change is known by its command and what it acts on (`Change.identity`).
   For a list command that is its items, else the words of its free text in
   any order.
@@ -83,6 +85,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from ..kernel import LANGUAGES, Change
+from .claims import claims_change
 from .commands import CommandTable
 
 __all__ = ["REASON_CHARS", "Changes", "Reporter"]
@@ -90,8 +93,14 @@ __all__ = ["REASON_CHARS", "Changes", "Reporter"]
 # The stack's refusal of a name that fits several items, as `stack memory list tick`
 # prints it. famstack pins the text in `tests/memory/unit/test_memory_list_cli.py`
 # (`test_a_name_that_fits_several_items_names_them_all`): change both together.
-_SEVERAL = re.compile(r"'(?P<name>.*)' matches several items: (?P<choices>.*)\. Name the item "
-                      r"more exactly\.")
+# A name with an apostrophe is in double quotes.
+_SEVERAL = re.compile(r"""(?P<q>['"])(?P<name>.*)(?P=q) matches several items: (?P<choices>.*)\. """
+                      r"Name the item more exactly\.")
+
+# Its refusal of a name found only inside one item (`item_for` in `stack.cards.list_pick`).
+# `tests/agent/unit/test_agent_ambiguous_item.py` reads the refusal the stack makes.
+_ONLY_INSIDE = re.compile(r"""no item called (?P<q>['"])(?P<name>.*?)(?P=q) on .*?, only """
+                          r"""(?P<p>['"])(?P<choice>.*?)(?P=p)\. Name the item in full\.""")
 
 # A failure's reason, as the chat shows it, at most this long.
 REASON_CHARS = 300
@@ -188,20 +197,37 @@ class Changes:
 
     @property
     def asking(self) -> bool:
-        """Whether a change was refused because several items fit its name: the turn
-        ends with the question."""
+        """Whether a change was refused because its name is not clear: it fits several
+        items, or is only a part of one. The turn ends with the question."""
         return any(c.question for c in self.failed)
 
+    def disprove(self, answer: str) -> bool:
+        """Whether `answer` claims or promises a change, and no command of the turn
+        tried one. A change that failed is left out, because the runtime tells it
+        in place of the answer.
+
+            changes.disprove("Milk is ticked.")     # True: nothing ran
+        """
+        return not self.worked and not self.failed and claims_change(answer)
+
     def _question(self, change: Change, output: str) -> Change:
-        """`change` as the question it is when the stack names several fitting items,
-        else as it is: the question in the turn's language, the stack's choices in it."""
-        several = _SEVERAL.search(output)
-        if not several:
+        """`change` as the question it is when the stack cannot tell which item is meant,
+        else as it is. The question is in the turn's language and names the stack's choices.
+        For a command with several items, it first says that none of them is changed."""
+        if several := _SEVERAL.search(output):
+            choices = LANGUAGES.joined(tuple(several["choices"].split("; ")), "or", self.language)
+            sentence = LANGUAGES.text("ambiguous", self.language).format(name=several["name"],
+                                                                         choices=choices)
+        elif inside := _ONLY_INSIDE.search(output):
+            sentence = LANGUAGES.text("only_inside", self.language).format(name=inside["name"],
+                                                                           choice=inside["choice"])
+        else:
             return change
-        choices = several["choices"].split("; ")
-        joined = f"{', '.join(choices[:-1])} {LANGUAGES.format('or', self.language)} {choices[-1]}"
-        sentence = LANGUAGES.text("ambiguous", self.language).format(name=several["name"],
-                                                                     choices=joined)
+        # The stack refuses the whole line. The question alone would leave the other items' state open.
+        if change.command and len(change.command.items) > 1:
+            items = LANGUAGES.joined(change.command.items, "and", self.language)
+            unchanged = LANGUAGES.text("nothing_yet", self.language).format(items=items)
+            sentence = f"{unchanged} {sentence}"
         return replace(change, sentence=sentence, command=None, question=True)
 
     def _fail(self, change: Change) -> Change:

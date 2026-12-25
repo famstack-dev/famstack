@@ -23,7 +23,7 @@ import uuid
 from dataclasses import replace
 
 from ..model import Reply, ToolCall
-from ..sessions import Conversation
+from ..sessions import Conversation, starts_turn
 from ..toolbox import Tools
 
 __all__ = ["as_meant"]
@@ -64,7 +64,7 @@ def _ran_before(conversation: Conversation, tools: Tools) -> set[tuple[str, ...]
     echoed: set[tuple[str, ...]] = set()
     in_turn = True
     for message in reversed(conversation.messages):
-        if message.get("role") == "user":
+        if starts_turn(message):
             in_turn = False
         for line in reversed(_called(message, tools)):
             if in_turn:

@@ -320,15 +320,16 @@ class TestTheEngineServesEachRequestFromItsCache:
                                "and every ## heading exactly as written above, without "
                                "translating them.)")
 
-    async def test_qwen_is_asked_to_keep_earlier_turns_as_they_were(self, agent, model_server):
+    async def test_qwen_answers_without_thinking_and_keeps_earlier_turns(self, agent, model_server):
+        """Given Qwen3.6, a turn asks for no thinking and for earlier turns as they were."""
         model_server.answers("Hello.")
 
         await agent.hears("marge", "Hello")
 
         request = model_server.requests[0]
-        assert request["chat_template_kwargs"] == {"enable_thinking": True,
+        assert request["chat_template_kwargs"] == {"enable_thinking": False,
                                                    "preserve_thinking": True}
-        assert request["thinking_budget"] == 128
+        assert "thinking_budget" not in request
         assert request["max_tokens"] == 2048
         assert request["stream"] is True, "every call streams, so the first token is timed"
 
