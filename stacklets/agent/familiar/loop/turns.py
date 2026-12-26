@@ -62,7 +62,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from ..kernel import LANGUAGE_NAMES, Turn, days_ahead, sent_at, when_sent
+from ..kernel import LANGUAGE_NAMES, Turn, days_ahead, sent_at, when_sent, without_receipt
 from ..presence import TO_BE_HEARD
 from .loop import already_told
 
@@ -176,10 +176,10 @@ class Turns:
 
 def _begin_thread(conversation: Conversation, message: Message) -> None:
     """The message the thread hangs off, as the model would have seen it: its own
-    answer, or what someone said."""
+    answer without its receipt, or what someone said."""
     root = message.thread_root
     if root.by_agent:
-        conversation.append({"role": "assistant", "content": root.text},
+        conversation.append({"role": "assistant", "content": without_receipt(root.text)},
                             details={"provider": conversation.namespace, "model": "thread-root"})
     else:
         conversation.say(root.sender.split(":")[0].lstrip("@").capitalize(), root.text)

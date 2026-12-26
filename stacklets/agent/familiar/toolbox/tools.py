@@ -499,7 +499,7 @@ def _joined(value, texts: list[str], tool: str) -> str:
     >>> _joined(text, [text], "stack")
     "memory list tick groceries 'Joghurt natur'"
     """
-    if (written := _written_list(value)) is not None:
+    if isinstance(value, str) and (written := _written_list("\n".join(texts))) is not None:
         return _joined(written, _texts(written) or [], tool)
     if not isinstance(value, list):
         return "\n".join(texts)
@@ -507,12 +507,12 @@ def _joined(value, texts: list[str], tool: str) -> str:
     return shlex.join(words[1:] if words[:1] == [tool] else words)
 
 
-def _written_list(value) -> list[str] | None:
+def _written_list(text: str) -> list[str] | None:
     """The words of a text that holds a JSON list of texts; None for anything else."""
-    if not isinstance(value, str) or not value.lstrip().startswith("["):
+    if not text.startswith("["):
         return None
     try:
-        words = json.loads(value)
+        words = json.loads(text)
     except ValueError:
         return None
     return words if all(isinstance(word, str) for word in words) else None

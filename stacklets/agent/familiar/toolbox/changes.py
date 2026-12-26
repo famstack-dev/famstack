@@ -12,6 +12,10 @@ told it as well at first. Then the model said it again every time, although
 its tool result asked it not to. Confirming after a tool result is what it was trained
 to do.
 
+The chat also shows a receipt under that answer, one line for each change
+(`Changes.receipt`). It comes from the commands, because the model's text can
+claim a change that no command made.
+
     reporter = Reporter(table, names=lambda: {"groceries": "Shopping"})
     changes = reporter.turn("en")
     changes.ran("memory list add groceries Milk", True, "added Milk").sentence
@@ -30,6 +34,10 @@ The rules (familiar's `AGENTS.md`, principle 1):
   it. The runtime tells it only when the model's text is not the answer.
   Three cases are an unrepaired failure, the call cap and a stuck round.
   The other two are an empty model answer and a failed turn.
+- The receipt of a success is its sentence. A command with no sentence of
+  its own shows its words ("memory list reset camping"), because "Done."
+  names nothing. A command without an entry in the table has no line,
+  because it can be a read (`Command.known_change`).
 - A failure is weighed at the end of the turn. The model can repair it
   when the same command on the same items works in a later step. An
   example is a wrong list name, then the right one. A repaired failure is not told, and
@@ -225,6 +233,23 @@ class Changes:
         """The sentences that tell the changes that worked, when no model text
         confirms them: one per command and list (`grouped`)."""
         return [c.sentence for c in self.grouped(self.worked) if c.sentence]
+
+    def receipt(self) -> list[str]:
+        """The changes that worked, as the chat lists them under the model's answer:
+        one entry per command and list (`grouped`). A command that the table does
+        not know as a change is left out.
+
+            changes.receipt()    # ["Eggs and Milk are ticked off.", "memory list reset camping"]
+        """
+        known = [self._named(c) for c in self.worked if c.command.known_change]
+        return [c.sentence for c in self.grouped(known) if c.sentence]
+
+    def _named(self, change: Change) -> Change:
+        """`change` with its command's words as its sentence when it has only the general
+        one. Without its command, it is grouped by these words alone."""
+        if change.command.own_sentence(True, self.language) is not None:
+            return change
+        return replace(change, sentence=" ".join(change.command.words), command=None)
 
     def grouped(self, changes: list[Change]) -> list[Change]:
         """`changes` as they are told, in the order they first came. Changes with

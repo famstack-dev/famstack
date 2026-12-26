@@ -23,7 +23,7 @@ from .clock import DAYS_AHEAD, days_ahead, sent_at, when_sent
 from .language import FALLBACK, LANGUAGE_NAMES, LANGUAGES, PHRASES, Languages
 from .plugins import Plugin, Plugins
 from .ports import Channel, CommandRunner, ContextSource, Model, Ports, Speaker
-from .types import Change, Message, ThreadRoot, Turn, TurnFailed, TurnResult
+from .types import Change, Message, ThreadRoot, Turn, TurnFailed, TurnResult, without_receipt
 
 __all__ = [
     "DAYS_AHEAD",
@@ -49,4 +49,5 @@ __all__ = [
     "days_ahead",
     "sent_at",
     "when_sent",
+    "without_receipt",
 ]

@@ -100,7 +100,7 @@ class TestTheNextMessageAnswersTheQuestion:
                                     talk=talk)
 
         assert stack.lines[-1] == "memory list tick groceries Milk 2% --as marge"
-        assert outcome.failed == [] and outcome.text == SAID
+        assert outcome.failed == [] and outcome.answer == SAID
 
     async def test_an_exact_name_ticks_at_once(self, voice):
         stack = _Milk()
@@ -108,4 +108,4 @@ class TestTheNextMessageAnswersTheQuestion:
         outcome, _, _ = await _turn(Model("$ memory list tick groceries 'Oat milk'", "Done."),
                                     stack, voice=voice, message="Stacky, oat milk is done")
 
-        assert outcome.failed == [] and outcome.text == "Done."
+        assert outcome.failed == [] and outcome.answer == "Done."

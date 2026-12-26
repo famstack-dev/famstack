@@ -1086,7 +1086,7 @@ async def test_a_refused_call_repaired_with_whole_commands_is_not_told(tmp_path)
 
     result = await agent.answer(_from_ann("sort the groceries by aisle"))
 
-    assert result.failed == [] and result.text == "Sorted."
+    assert result.failed == [] and result.answer == "Sorted."
     assert len(runner.lines) == 2
 
 

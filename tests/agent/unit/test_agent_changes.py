@@ -8,7 +8,8 @@ scripted stack, voice on and off. A success is told right after its
 command and opens the answer. A failure the model did not repair is the
 answer, with the command's reason. Then the model's text appears nowhere.
 
-A failure it repaired is not told. An unknown command counts as a change.
+A failure it repaired is not told. An unknown command that fails is told as a
+change. One that works is not in the receipt, because it can be a read.
 A failing read is the model's to handle.
 """
 
@@ -17,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import shlex
+from pathlib import Path
 
 import pytest
 
@@ -32,7 +34,9 @@ from stacklets.agent.familiar.toolbox import Tools  # noqa: E402
 from stacklets.agent.familiar.toolbox.changes import Reporter  # noqa: E402
 from stacklets.agent.familiar.toolbox.skills import Skills  # noqa: E402
 
-LINES = StatusLines.discover([], FAMILIAR / "status", tool="stack")
+# An extension with command data of its own (hue). The kettle has none.
+EXTENSIONS = Path(__file__).parent / "fixtures" / "extensions"
+LINES = StatusLines.discover([EXTENSIONS], FAMILIAR / "status", tool="stack")
 NAMES = {"groceries": "Shopping"}
 PROMPT = Prompt(tools=(), system="You are Stacky.")
 COMMANDS = [("stack memory list show|add|tick|remove ...", "the lists"),
@@ -170,7 +174,7 @@ class TestTheModelConfirmsAChangeThatWorked:
         outcome, said, talk = await _turn(Model(ADD, self.CONFIRMED),
                                           Stack(memory_list_add=("added Coffee", 0)), voice=voice)
 
-        assert outcome.told == [] and outcome.text == self.CONFIRMED
+        assert outcome.told == [] and outcome.answer == self.CONFIRMED
         if voice:
             assert said == [self.CONFIRMED]
         [result] = [m["content"] for m in talk.messages if m["role"] == "tool"]
@@ -183,7 +187,7 @@ class TestTheModelConfirmsAChangeThatWorked:
         outcome, said, _ = await _turn(
             Model("$ memory list add shopping Coffee", ADD, self.CONFIRMED), stack, voice=voice)
 
-        assert outcome.text == self.CONFIRMED and outcome.failed == []
+        assert outcome.answer == self.CONFIRMED and outcome.failed == []
         if voice:
             assert said == [self.CONFIRMED]
 
@@ -339,7 +343,7 @@ class TestAFailureTriedAgain:
             Model(REMIND, "$ remind tomorrow trash 8:00", "$ remind tomorrow 8:00 trash", "Good."), stack,
             voice=voice, message="Remind me tomorrow at 8 to take out the trash")
 
-        assert outcome.text == "Good."
+        assert outcome.text == "Good.\n\n✓ The reminder is set."
         assert [(c["ok"], c.get("repaired", False), c.get("attempts", 1))
                 for c in outcome.changes] == [(False, True, 2), (True, False, 1)]
         if voice:

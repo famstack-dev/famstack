@@ -111,6 +111,20 @@ done = {en = "{items} is off the {list} list.", de = "{items} ist von der Liste 
 done_many = {en = "{items} are off the {list} list.", de = "{items} sind von der Liste {list} gestrichen."}
 failed = {en = "I could not take {items} off the {list} list.", de = "{items} konnte ich nicht von der Liste {list} streichen."}
 
+# These four change a list and have no sentence of their own: the receipt
+# shows their words.
+["list create"]
+takes = "rest"
+
+["list move"]
+takes = "rest"
+
+["list set"]
+takes = "rest"
+
+["list reset"]
+takes = "rest"
+
 ["write"]
 takes = "rest"
 actor = "--by"

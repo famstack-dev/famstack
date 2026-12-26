@@ -54,7 +54,7 @@ class TestALineIsReadOnce:
         assert (command.list, command.items) == ("", ("Milk", "Eggs"))
 
     def test_an_unknown_verb_of_a_known_group_is_a_change(self):
-        command = TABLE.parse("memory list move groceries Eggs --to market", NAMES)
+        command = TABLE.parse("memory list sort groceries --by-name", NAMES)
 
         assert not command.read and command.key == ""
         assert command.actor == "--as"

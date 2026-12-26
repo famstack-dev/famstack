@@ -125,6 +125,31 @@ async def test_a_read_sent_again_runs_again(agent, model_server, stack_api, args
     assert [line[:len(args)] for line in stack_api.lines] == [args, args]
 
 
+async def test_a_read_the_table_does_not_know_runs_again_after_a_change(agent, model_server, stack_api):  # noqa: F811
+    """The second read gives the new state. The first result would say that the lamp is still on."""
+    replies = iter(["lamps: on\n", "Lisa's lamp is off\n", "lamps: off\n"])
+    stack_api.reply = lambda argv: next(replies)
+    status, off = {"args": ["hue", "status"]}, {"args": ["hue", "off", "Lisa"]}
+    model_server.calls(("stack", status)).calls(("stack", off)).calls(("stack", status)).answers("It is off.")
+
+    await agent.hears("marge", "Turn Lisa's light off.")
+
+    assert stack_api.lines == [["hue", "status"], ["hue", "off", "Lisa"], ["hue", "status"]]
+    assert "lamps: off" in _results(model_server)[-1]
+
+
+@pytest.mark.parametrize("args", [
+    pytest.param(["memory", "list", "move", "groceries", "Eggs", "--to", "market"], id="a move"),
+    pytest.param(["memory", "list", "create", "camping"], id="a new list"),
+])
+async def test_a_list_change_without_a_sentence_runs_once(agent, model_server, stack_api, args):  # noqa: F811
+    model_server.calls(("stack", {"args": args})).calls(("stack", {"args": args})).answers("Done.")
+
+    await agent.hears("marge", "Please change the lists.")
+
+    assert stack_api.lines == [[*args, "--as", "marge"]]
+
+
 async def test_the_same_change_in_a_new_message_runs(agent, model_server, stack_api):  # noqa: F811
     model_server.calls(("stack", ADD_MILK)).answers("Done.").calls(("stack", ADD_MILK)).answers("Done again.")
 
@@ -141,4 +166,4 @@ async def test_the_turns_record_keeps_the_change_once():
     outcome, _, _ = await _turn(Model(ADD, ADD, "Coffee is on the list."), stack, voice=False)
 
     assert len(stack.lines) == len(outcome.changes) == 1
-    assert outcome.text == "Coffee is on the list."
+    assert outcome.text == "Coffee is on the list.\n\n✓ Coffee is on the Shopping list."

@@ -1,0 +1,8 @@
+# An extension's command data, as `stacklets/agent/familiar/toolbox/commands.py` reads it.
+# `on` changes something and has no sentence of its own. `status` only reads.
+
+["on"]
+takes = "rest"
+
+["status"]
+read = true

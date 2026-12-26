@@ -10,7 +10,8 @@ that to the channel to deliver.
                       audience=("marge", "homer"), named=True)
     result = await agent.answer(message)
     result.told      # [] : the model confirms a change that worked
-    result.text      # "Milk is on the list now."
+    result.receipt   # ["Milk is on the Groceries list."] : what the commands did
+    result.text      # "Milk is on the list now.\n\n✓ Milk is on the Groceries list."
 
 | Type | What it is | Made by |
 |---|---|---|
@@ -36,7 +37,11 @@ from .language import LANGUAGE_NAMES
 if TYPE_CHECKING:
     from ..model import Usage
 
-__all__ = ["Change", "Message", "ThreadRoot", "Turn", "TurnFailed", "TurnResult"]
+__all__ = ["Change", "Message", "ThreadRoot", "Turn", "TurnFailed", "TurnResult",
+           "without_receipt"]
+
+# Starts each line of the receipt under an answer (`TurnResult.receipt`).
+_RECEIPT_MARK = "✓ "
 
 
 @dataclass(frozen=True)
@@ -268,7 +273,8 @@ class TurnResult:
         result.told      # [] : the model confirms what worked
         result.answer    # "Donuts are on the shopping list now."
         result.failed    # [] : a failure the model did not repair would be the answer
-        result.text      # "Donuts are on the shopping list now."
+        result.receipt   # ["Donuts is on the Shopping list."] : from the command, for the chat only
+        result.text      # "Donuts are on the shopping list now.\n\n✓ Donuts is on the Shopping list."
     """
 
     # The model's answer after every rewrite. "" when a failure is the answer.
@@ -277,6 +283,9 @@ class TurnResult:
     told: list[str] = field(default_factory=list)
     # The changes that failed and were not repaired: they are the answer.
     failed: list[Change] = field(default_factory=list)
+    # The changes that worked, shown under the model's answer. No plugin speaks them
+    # and the conversation does not hold them. Empty when `told` tells the changes.
+    receipt: list[str] = field(default_factory=list)
     calls: int = 0
     usage: list[Usage] = field(default_factory=list)
     # What each change did, as told (`Change.record`).
@@ -292,9 +301,26 @@ class TurnResult:
     @property
     def text(self) -> str:
         """The whole answer as plain paragraphs: what was told, each failure with
-        its reason, the model's answer."""
-        parts = [" ".join(self.told), *(f.paragraph for f in self.failed), self.answer.strip()]
+        its reason, the model's answer, the receipt. Each receipt line is a paragraph,
+        because a single line break is lost when a chat shows the text as markdown."""
+        parts = [" ".join(self.told), *(f.paragraph for f in self.failed), self.answer.strip(),
+                 *(f"{_RECEIPT_MARK}{line}" for line in self.receipt)]
         return "\n\n".join(p for p in parts if p)
+
+
+def without_receipt(text: str) -> str:
+    """An answer as posted (`TurnResult.text`), without the receipt at its end.
+
+    A thread's conversation starts with such an answer. With the receipt in it,
+    the model would learn to write receipts itself.
+
+        >>> without_receipt("Both are done.\\n\\n✓ Eggs is ticked off.\\n\\n✓ hue on kitchen")
+        'Both are done.'
+    """
+    paragraphs = text.split("\n\n")
+    while paragraphs and paragraphs[-1].startswith(_RECEIPT_MARK):
+        paragraphs.pop()
+    return "\n\n".join(paragraphs)
 
 
 class TurnFailed(Exception):
