@@ -42,6 +42,11 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
    picked one of the items in the same turn. That later success counted
    as the repair.
 
+   When the model's text is the answer, the changes that worked stand
+   under it as a receipt (`TurnResult.receipt`). The receipt is made after
+   the answer. The plugins do not speak it and the conversation does not
+   keep it, because the model repeats what it reads there.
+
    Without a reporter, the model's text is the whole answer.
 8. Some replies have no tool calls and their text is only command lines.
    Such text is the call the model meant (`Tools.written`,
@@ -63,6 +68,7 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
     result = await run_turn(model, tools, prompt, talk, Turn(person="marge", room="!kitchen:simpson",
                             language="en"), plugins=plugins, reporter=reporter)
     result.told, result.answer     # ([], "Donuts are on the shopping list now.")
+    result.receipt                 # ["Donuts is on the Shopping list."]: from the command
     result.spoken                  # True with voice mode: the bot marks the chat 🔊
 
 The result is channel-neutral: the Matrix bot builds its message from
@@ -128,7 +134,7 @@ async def run_turn(model: Model, tools: Tools, prompt: Prompt, conversation: Con
 
         talk.say("Marge", "Put donuts on the shopping list.")
         result = await run_turn(model, tools, prompt, talk, turn, reporter=reporter)
-        result.text        # "Donuts are on the shopping list now."
+        result.answer      # "Donuts are on the shopping list now."
     """
     plugins = plugins or Plugins()
     result = TurnResult(answer="", told=list(told))
@@ -247,7 +253,8 @@ def _note(ran: Result, changes: Changes | None) -> None:
 async def _answer(result: TurnResult, text: str, changes: Changes | None, plugins: Plugins,
                   turn: Turn, *, by_model: bool = True) -> None:
     """The turn's answer: the model's text, rewritten and spoken by the plugins.
-    It confirms the changes that worked; the runtime does not tell them.
+    It confirms the changes that worked. The result's receipt lists them for the
+    chat only.
 
     A failure the model did not repair is the answer instead of its text:
     the runtime tells the changes that worked, then each failure's sentence,
@@ -262,6 +269,8 @@ async def _answer(result: TurnResult, text: str, changes: Changes | None, plugin
         for sentence in worked:
             await plugins.told(sentence, turn)
         result.told += worked
+    elif changes:
+        result.receipt = changes.receipt()
     for failure in result.failed:
         await plugins.told(failure.sentence, turn)
     result.answer = await plugins.message_end("" if result.failed else text, turn)

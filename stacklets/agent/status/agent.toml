@@ -1,7 +1,8 @@
 # The status line for the agent's own commands, and "*" for a command that
 # brings no line of its own. Stacklet commands bring theirs in
 # `stacklets/<id>/cli/status.toml`. `done` and `failed` are what the runtime
-# tells the person after a change (`familiar/toolbox/changes.py`).
+# tells the person after a change (`familiar/toolbox/changes.py`). `done` is
+# also the change's line in the receipt under the answer.
 
 ["aloud"]
 read = true

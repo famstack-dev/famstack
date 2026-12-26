@@ -16,7 +16,8 @@ not run. The model reads that the change ran already, with the first result.
 Two changes are the same when their command lines have the same words
 (`Tools.line`). A reminder at another time or for another person thus runs.
 A change that failed can be tried again. A read always runs, because
-its answer can differ after a change.
+its answer can differ after a change. A command that the table does not
+know always runs too, because it can be a read (`Command.known_change`).
 
 The rule for command lines that the model writes as its answer is in
 `familiar.loop.written_commands`.
@@ -85,10 +86,10 @@ class Calls:
         return Result(f"{told}\n\n{ran.text}", ran.error, ran.parts)
 
     def _remember(self, ran: Result) -> Result:
-        """Keep each change of the call that worked. A command that declined
+        """Keep each known change of the call that worked. A command that declined
         (`Result.noop`) changed nothing."""
         for line, part in ran.parts:
-            if not (part.error or part.noop or self._tools.table.parse(line).read):
+            if self._tools.table.parse(line).known_change and not (part.error or part.noop):
                 self._worked[self._words(line)] = part.text[:RESULT_CHARS]
         return ran
 

@@ -46,7 +46,7 @@ in `status/<stacklet>.toml`. A stacklet ships its data in
 | `actor` | the option the runtime adds with the person who asked (`--as`, `--by`) |
 | `refuse` | `{option, reason}`: an option the agent may not pass |
 | `en`, `de`, ... | the status line, with `{rest}` and `{list}` |
-| `done`, `done_many`, `failed` | what the runtime tells after a change (`familiar.toolbox.changes`) |
+| `done`, `done_many`, `failed` | what the runtime tells after a change, and its line in the receipt (`familiar.toolbox.changes`) |
 | `identity = "all"` | a change is known by all its words, not only its free text. Options count too |
 | `whole = true` | a list read: a text room shows the list whole, as written |
 | `exact_with` | the option without which a line names its change only loosely (`familiar.toolbox.changes`) |
@@ -57,14 +57,16 @@ How a line is matched
 A line's words, after `stack`, are matched against the table's keys, the
 longest first: `memory list add groceries Donuts` has the prefixes
 `memory list add` and `memory list`. The **entry** of the command is the
-longest prefix whose `takes` admits what follows it. `memory list` takes
-nothing. Because of this, it is the entry of `memory list` alone, not of
-`memory list move groceries eggs`. Each field is read where it means
-something:
+longest prefix whose `takes` admits what follows it.
+
+`memory list` takes nothing. Because of this, it is the entry of
+`memory list` alone. An unknown verb such as `memory list sort groceries`
+has no entry. Each field is read where it means something:
 
 - `read`, `takes` and the sentences from the entry. A line with no entry
-  (an unknown command, `memory list move`) is a change, told with the
-  general sentences of the `"*"` entry: "Done.".
+  (an unknown command) is run and told as a change, with the general
+  sentences of the `"*"` entry: "Done.". It is no `known_change`,
+  because it can be a read. The receipt leaves it out, and it can run again.
 - `actor` and `refuse` from the longest prefix that declares
   them. Thus `["list"] actor = "--as"` covers every list verb.
 - The status line from the longest prefix whose line can be filled. For
@@ -242,6 +244,18 @@ class Command:
         return bool(self.reading and self.reading.entry.get("read"))
 
     @property
+    def known_change(self) -> bool:
+        """Whether the line changes something for sure: its own entry says so.
+
+        A line without an entry is not a `read` either, because nothing says
+        that it only reads.
+
+            table.parse("memory list tick groceries Milk").known_change   # True
+            table.parse("tv status").known_change                         # False: no entry
+        """
+        return self.reading is not None and not self.read
+
+    @property
     def repairs(self) -> str:
         """The key of the change whose failure this read repairs ("ai say"), or ""."""
         return str(self._entry("repairs") or "")
@@ -324,6 +338,18 @@ class Command:
             table.parse("memory list add groceries milk", names).sentence(True, "en")
             # "Milk is on the Groceries list."
         """
+        own = self.own_sentence(ok, language)
+        if own is not None:
+            return own
+        general = _in(self.general.get("done" if ok else "failed"), language)
+        return _capitalized(general) if isinstance(general, str) else ""
+
+    def own_sentence(self, ok: bool, language: str) -> str | None:
+        """The sentence the command's own entry gives (`sentence`), or None when only
+        the general one fits. The general one names nothing: "Done.".
+
+            table.parse("memory list reset camping").own_sentence(True, "en")      # None
+        """
         kinds = ("failed",) if not ok else ("done_many", "done") if len(self.items) > 1 \
             else ("done",)
         reading = self.reading
@@ -333,8 +359,7 @@ class Command:
                 return ""
             if isinstance(text, str) and reading.fills(text):
                 return _capitalized(reading.format(text, language))
-        general = _in(self.general.get("done" if ok else "failed"), language)
-        return _capitalized(general) if isinstance(general, str) else ""
+        return None
 
     @property
     def identity(self) -> tuple:

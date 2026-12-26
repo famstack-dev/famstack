@@ -1877,6 +1877,57 @@ commands follow, in the order of `allow`:
   An unchanged stack gives the same bytes, because the agent's prompt cache
   needs a prompt that does not change.
 
+### What the agent knows about a command
+
+A command table tells the agent what each command does. Each entry is a TOML
+table, and its key is the command without the stacklet's id:
+
+```toml
+# stacklets/agent/status/kettle.toml
+["status"]
+read = true
+en = "Checking the kettle…"
+
+["boil"]
+takes = "rest"
+en = "Boiling the water"
+done = {en = "The water is hot."}
+failed = {en = "I could not boil the water."}
+```
+
+The table comes from two places:
+
+- `stacklets/agent/status/<id>.toml` holds the entries for the stacklets of
+  the release.
+- `cli/status.toml` in a stacklet's own folder has the same format. The agent
+  reads it only from a folder that its container mounts. The container mounts
+  no other stacklet and no extension. Thus this file has no effect there.
+
+| Key | Meaning |
+|---|---|
+| `read = true` | The command only reads. It can run at the same time as other reads. |
+| `takes` | What can follow the command. `rest` is any words. `list` is a list's name. `list items` is a list's name and then its items. `items` is items alone. Without `takes`, only options can follow. |
+| `timed = true` | An item can start with its time. A time and the words after it are one item. |
+| `en`, `de` | The status line while the command runs. `{rest}` is the words after the command, `{list}` is the list's title. |
+| `done`, `done_many` | The sentence for a change that worked, for one item and for several. `{items}` is the items. |
+| `failed` | The sentence for a change that failed. |
+
+The header of `stacklets/agent/familiar/toolbox/commands.py` describes the
+other keys.
+
+The chat shows a receipt under the agent's answer, with one line for each
+change that worked:
+
+- The line is the `done` sentence, for example "✓ The water is hot.".
+- A change without a `done` sentence shows its words, for example
+  "✓ kettle boil 3".
+- An empty `done` sentence gives no line.
+- A command without an entry gives no line, because it can be a read.
+
+A change with an entry runs once in a turn. When the model sends it again, the
+agent returns the first result. A read runs each time, and so does a command
+without an entry.
+
 ### Scheduled and waiting commands
 
 Core's scheduler runs a stacklet command at a time (`stack core schedule`), and core's devices commands answer a

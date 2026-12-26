@@ -186,8 +186,9 @@ class TestARequestForAVoiceMessage:
         assert voice["msgtype"] == "m.audio" and homeserver.uploads == [SpeechServer.AUDIO]
         assert "org.matrix.msc3245.voice" in voice
         assert voice["info"]["mimetype"] == "audio/ogg"
-        # The model confirms what the command did. The runtime tells only a failure.
-        assert text["body"] == "The voice message is above."
+        # The model confirms what the command did, and the receipt shows it.
+        assert text["body"] == ("The voice message is above.\n\n"
+                                "✓ The voice message is in the chat.")
         assert speech_server.requests == [speech_request(
             "Poker night is on tonight.", voice_for(voices(VOICES), "en"), response_format="opus")]
         assert speech_server.keys == [f"Bearer {SPEECH_KEY}"]
@@ -592,7 +593,8 @@ class TestTheRuntimeTellsAFailureAndTheModelConfirmsTheRest:
         await bot.types("Put donuts on the shopping list.")
         await asyncio.sleep(0.2)
 
-        assert homeserver.sent[-1]["body"].removeprefix("🔊 ") == "Donuts are on it now."
+        assert homeserver.sent[-1]["body"].removeprefix("🔊 ") == (
+            "Donuts are on it now.\n\n✓ Donuts is on the groceries list.")
         assert not [t for t in self._spoken(stack_api) if "groceries list" in t]
         if voice == "on":
             assert self._spoken(stack_api)[-1] == "Donuts are on it now."
@@ -623,7 +625,8 @@ class TestTheRuntimeTellsAFailureAndTheModelConfirmsTheRest:
         await bot.types("Put donuts on the shopping list.")
         await asyncio.sleep(0.2)
 
-        assert homeserver.sent[-1]["body"].removeprefix("🔊 ") == "Donuts are on it now."
+        assert homeserver.sent[-1]["body"].removeprefix("🔊 ") == (
+            "Donuts are on it now.\n\n✓ Donuts is on the groceries list.")
         assert not [t for t in self._spoken(stack_api) if "could not" in t]
 
 

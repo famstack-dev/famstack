@@ -31,6 +31,8 @@ async def _ran(agent, model_server, stack_api, arguments: dict, tool: str = "sta
     pytest.param(json.dumps(TICK), id="the list as a text"),
     pytest.param(f"\n {json.dumps(TICK, indent=2)}\n", id="the list as a text over several lines"),
     pytest.param(json.dumps(["stack", *TICK]), id="the list as a text with the tool's name"),
+    pytest.param(f"<parameter=args>{json.dumps(TICK)}", id="the list as a text behind a leaked tag"),
+    pytest.param(f"<parameter=args>\n{json.dumps(TICK)}", id="a leaked tag on its own line"),
     pytest.param("memory list tick groceries Skyr", id="a command line"),
 ])
 async def test_each_form_of_the_words_runs_the_same_command(agent, model_server, stack_api, args):  # noqa: F811
