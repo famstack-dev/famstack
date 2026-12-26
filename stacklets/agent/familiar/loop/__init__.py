@@ -19,7 +19,8 @@ names listed in `__all__`.
 
 from __future__ import annotations
 
-from .loop import CAP_ANSWER, MAX_CALLS, TRUNCATED, StepHook, already_told, run_turn
+from .calls import TRUNCATED
+from .loop import CAP_ANSWER, MAX_CALLS, StepHook, already_told, run_turn
 from .turns import ANSWER_LANGUAGE, TEXT_ROOM, VOICE_ROOM, Turns
 
 __all__ = [
