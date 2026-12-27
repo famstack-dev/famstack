@@ -6,7 +6,9 @@ into one digest and keeps the last turns word for word. The digest is
 restorable, as Manus puts it. It keeps who asked what and what was
 answered. It also keeps the id and version of each card a turn used
 (`list-groceries@9f8e7d6`), because then any card can be read again.
-What the tools returned is dropped.
+
+What the tools returned is dropped. The reasoning a stored reply can hold
+is dropped too (`familiar.model.answer_in`).
 
     digest(messages, "stack")
     # [Earlier in this room, in short. Open any card again with `stack memory card <id>`; ...]
@@ -22,6 +24,8 @@ from __future__ import annotations
 
 import json
 import re
+
+from ..model import answer_in
 
 __all__ = ["CHARS_PER_TOKEN", "DIGEST_HEAD", "IMAGE_TOKENS", "digest", "tokens_of", "words_of"]
 
@@ -82,7 +86,7 @@ def digest(messages: list[dict], tool: str) -> str:
         elif m["role"] == "tool":
             cards += [f"{cid}@{sha}" for cid, sha in _CARD_LINE.findall(m.get("content", ""))]
         elif m["role"] == "assistant" and m.get("content"):
-            answer = m["content"].strip()
+            answer = answer_in(m["content"])
     close()
     return "\n".join(lines)
 

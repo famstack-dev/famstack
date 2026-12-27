@@ -52,15 +52,16 @@ __all__ = ["Channel", "CommandRunner", "ContextSource", "Model", "Ports", "Speak
 class Model(Protocol):
     """The language model, behind an OpenAI-compatible endpoint.
 
-    `stream` gives the reply as it is written: `TextDelta`s, then one
-    `Done` with the whole `Reply` and the time to its first token. `reply`
-    gives the whole reply from one plain request: the agent loop asks once
-    more with it when a stream breaks off. `probe` reads a prompt and writes
-    one token, to measure it and fill the engine's cache. A failure raises.
-    The agent loop then asks once more, and after that the turn fails.
+    `stream` gives a `TextDelta` with the answer's text, then one `Done`
+    with the whole `Reply` and the time to its first token. No text carries
+    the model's reasoning. `reply` gives the whole reply from one plain
+    request: the agent loop asks once more with it when a stream breaks off.
+    `probe` reads a prompt and writes one token, to measure it and fill the
+    engine's cache. A failure raises. The agent loop then asks once more,
+    and after that the turn fails.
 
         async for event in model.stream(messages, tools):
-            ...                                   # TextDelta("Milk "), ..., Done(reply)
+            ...                                   # TextDelta("Milk is on it."), Done(reply)
         (await model.probe(messages, tools)).usage.cached_tokens     # 17_319
     """
 
@@ -68,7 +69,7 @@ class Model(Protocol):
     profile: ModelProfile
 
     def stream(self, messages: list[dict], tools: list[dict]) -> AsyncIterator[Event]:
-        """The reply as it is written. The last event is `Done`."""
+        """The answer's text, then `Done` as the last event."""
         ...
 
     async def reply(self, messages: list[dict], tools: list[dict], *,

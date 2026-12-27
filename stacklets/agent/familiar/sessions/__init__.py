@@ -12,8 +12,9 @@ record type sit next to the conversations for tuning and analysis.
     records.keep(turn, conversation, result, sent=["$answer"])
 
 This package exists because storage, compaction and records share one file
-format. It depends only on `familiar.kernel` for type annotations. Other
-packages import only the names listed in `__all__`.
+format. It depends on `familiar.model` for what counts as the answer in a
+stored reply, and on `familiar.kernel` for type annotations. Other packages
+import only the names listed in `__all__`.
 """
 
 from __future__ import annotations
