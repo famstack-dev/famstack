@@ -620,6 +620,8 @@ UNLISTED = {
     "a docs command": (["docs", "show"], "docs show 7 --content"),
     "a memory command of no table": (["memory", "reprocess"], "memory reprocess"),
     "a page write": (["memory", "write"], "memory write bart/notes/x.md --by bart"),
+    "a full-text search": (["memory", "search"], "memory search gift"),
+    "a person's page": (["memory", "person", "show"], "memory person show bart"),
 }
 
 

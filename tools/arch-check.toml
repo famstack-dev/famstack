@@ -96,7 +96,6 @@ units = [
     "media",
     "media_dates",
     "ontology",
-    "page_patch",
     "people",
     "tags",
     "topics",

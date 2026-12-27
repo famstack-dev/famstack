@@ -1,35 +1,25 @@
-"""`stack memory write` — the seam that lets a caller change a page.
+"""`stack memory write`: a caller changes a page, and hears what that did.
 
-Reading the vault has always been fs-shaped. Writing had no counterpart, so
-callers reached for per-item verbs and a model that could describe the right
-list perfectly still could not perform twenty string-matched calls to produce
-it. This command is the write counterpart: a page in, and a sentence back
-saying what that did.
+One finished page goes in. One sentence comes back.
 
-Two shapes go in. The default is the finished page, for a real rewrite. With
-`--patch` it is the edit list `apply_patch` produces, applied *here*, against
-whatever the store hands back at this instant. That is the difference these
-tests exist to pin: when two writers hit one page two seconds apart, the
-second silently reverts the first, because a whole-page write cannot
-tell that the page moved. A patch can, and must say so rather than guess.
+Each write runs the whole way an instance runs it, in this process. It goes
+through core's card door to the curator's API. The curator's card store
+commits to its clone and pushes to Forgejo, a bare repository here
+(`running_memory`, memory's test instance).
 
-Each write runs the whole way an instance runs it, in this process:
-through core's card door to the curator's API, whose card store commits
-to the curator's clone and pushes to Forgejo, a bare repository here
-(`running_memory`, memory's test instance). `store.page` is the page a test writes:
-set it, and the page holds that when the command runs, as Marge left it in
-Forgejo; read it, and it is what Forgejo has afterwards.
+`store.page` is the page a test writes. Set it to say what the page holds
+when the command runs, as Marge left it in Forgejo. Read it to see what
+Forgejo has afterwards.
 
-A new note is not written here at all: it is filed by the capture pipeline
-in the bot runner, as a note sent in the chat is. The bot runner is
-substituted too (`bot_runner`), for every test, so no test can reach a
-container. The stand-in answers with the receipt `stack memory capture`
-prints, and records what it was asked to file.
+A new note is not written here at all. The capture pipeline in the bot
+runner files it, as it files a note sent in the chat. `bot_runner` stands in
+for the bot runner in every test, because no test may reach a container. It
+answers with the receipt `stack memory capture` prints and records what it
+was asked to file.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
@@ -178,62 +168,6 @@ def test_a_rewrite_that_drops_an_item_is_refused(store, tmp_path):
     assert store.commits == [], "a refused write commits nothing"
 
 
-# ── patching a page ──────────────────────────────────────────────────────
-
-def _edits(*pairs):
-    return json.dumps([{"path": "vault/family/camping/todos.md", "action": "replace",
-                        "old_text": old, "new_text": new} for old, new in pairs])
-
-
-def test_a_patch_changes_only_what_it_names(store, tmp_path):
-    """Everything the patch did not mention comes back untouched."""
-    result = _run(store, _edits(("- [ ] Wetter checken", "- [ ] Wetterbericht checken")),
-                  "--patch", tmp=tmp_path)
-
-    assert result["committed"] is True
-    assert store.page == PAGE.replace("- [ ] Wetter checken", "- [ ] Wetterbericht checken")
-    assert "reworded" in result["summary"]
-
-
-def test_a_patch_is_matched_against_the_page_as_it_is_now(store, tmp_path):
-    """Not against the copy the caller read. This is why patches go to the store.
-
-    Somebody else edited the line in between, as the archivist does when
-    it files two seconds before the agent writes. The patch no longer
-    fits, and saying so is what stops their change being reverted.
-    """
-    store.page = PAGE.replace("- [ ] Wetter checken", "- [x] Wetter checken (Homer)")
-
-    result = _run(store, _edits(("- [ ] Wetter checken", "- [x] Wetter checken")),
-                  "--patch", tmp=tmp_path)
-
-    assert "error" in result
-    assert "not found" in result["error"]
-    assert "family/camping/todos.md" in result["error"], "name the page"
-    assert "read it again" in result["error"], "and say how to recover"
-    assert store.commits == [], "a patch that does not fit must not commit"
-
-
-def test_an_ambiguous_patch_is_refused_rather_than_guessed(store, tmp_path):
-    """Two identical lines under different headings is an ordinary list."""
-    store.page = "## A\n- [ ] Milch\n\n## B\n- [ ] Milch\n"
-
-    result = _run(store, _edits(("- [ ] Milch", "- [x] Milch")), "--patch",
-                  tmp=tmp_path)
-
-    assert "more than once" in result["error"]
-    assert store.commits == []
-
-
-def test_a_malformed_patch_is_rejected_before_anything_is_written(store, tmp_path):
-    """`--patch` wants JSON; a page body under that flag is a caller bug."""
-    result = _run(store, "# Camping\n\n- [ ] Wetter checken\n", "--patch",
-                  tmp=tmp_path)
-
-    assert "JSON" in result["error"]
-    assert store.commits == []
-
-
 # ── previewing ───────────────────────────────────────────────────────────
 
 def test_a_preview_reports_the_change_without_making_it(store, tmp_path):
@@ -242,8 +176,8 @@ def test_a_preview_reports_the_change_without_making_it(store, tmp_path):
     A dropped flag turns "show me what this would do" into a change to
     the family's list.
     """
-    result = _run(store, _edits(("- [ ] Wetter checken", "- [ ] Wetterbericht checken")),
-                  "--patch", "--dry-run", tmp=tmp_path)
+    result = _run(store, PAGE.replace("Wetter checken", "Wetterbericht checken"), "--dry-run",
+                  tmp=tmp_path)
 
     assert result["preview"] is True
     assert result["committed"] is False
@@ -252,17 +186,17 @@ def test_a_preview_reports_the_change_without_making_it(store, tmp_path):
     assert store.commits == []
 
 
-def test_a_preview_still_refuses_a_patch_that_does_not_fit(store, tmp_path):
-    """Otherwise a preview reports a change the real write could not make."""
-    store.page = "# Camping\n\n- [x] Kühlbox mitbringen\n"
-
-    result = _run(store, _edits(("- [ ] Wetter checken", "- [x] Wetter checken")),
-                  "--patch", "--dry-run", tmp=tmp_path)
-
-    assert "not found" in result["error"]
-
-
 # ── the ordinary refusals ────────────────────────────────────────────────
+
+@pytest.mark.parametrize("flags", [("--patch",), ("--audience", "bart"), ("--audience=bart",)])
+def test_an_option_it_does_not_know_writes_nothing(store, tmp_path, flags):
+    """An unknown option stops the write, because the file replaces the page whole."""
+    result = _run(store, PAGE.replace("Wetter checken", "Wetterbericht checken"), *flags,
+                  tmp=tmp_path)
+
+    assert result["error"].startswith("usage: stack memory write")
+    assert store.commits == []
+
 
 # ── what the history ends up saying ──────────────────────────────────────
 
@@ -273,8 +207,7 @@ def test_the_commit_says_what_the_edit_did(store, tmp_path):
     anyone actually asks. What changed is already known at the moment of
     writing, so it costs nothing to record it where it lasts.
     """
-    _run(store, _edits(("- [ ] Wetter checken", "- [ ] Wetterbericht checken")),
-         "--patch", tmp=tmp_path)
+    _run(store, PAGE.replace("Wetter checken", "Wetterbericht checken"), tmp=tmp_path)
 
     assert "reworded 1: Wetter checken -> Wetterbericht checken" in store.last_subject
 
@@ -309,19 +242,19 @@ def test_a_page_that_is_not_a_list_still_says_something_true(store, tmp_path):
 
 
 def test_a_long_description_moves_below_the_subject_intact(store, tmp_path):
-    """A removal names every item, so it is the case that overflows.
+    """A rewrite that rewords several long items overflows the subject.
 
-    Truncating would drop exactly the detail worth keeping, so the long
-    form moves into the commit body, which git and Forgejo both show.
+    The long form moves into the commit body, because a cut subject loses
+    the detail. Git and Forgejo both show the body.
     """
     items = [f"Ausruestungsgegenstand Nummer {n}" for n in range(1, 6)]
     store.page = "# Camping\n\n" + "".join(f"- [ ] {item}\n" for item in items)
-    _run(store, _edits(*[(f"- [ ] {item}\n", "") for item in items]), "--patch", tmp=tmp_path)
+    result = _run(store, store.page.replace("Nummer", "Nr."), tmp=tmp_path)
 
     subject, _, body = store.last_subject.partition("\n\n")
     assert len(subject) <= 72, "the subject line stays readable"
     assert TODOS in subject
-    assert all(item in body for item in items), "every lost item survives in the body"
+    assert body.strip() == result["summary"], "the whole description is in the body"
 
 
 def test_a_path_that_is_not_a_page_is_refused(store, tmp_path):
@@ -437,8 +370,7 @@ def test_adding_or_ticking_items_through_a_page_write_is_refused(store, tmp_path
     twice and another under the wrong section.
     """
     added = _run(store, PAGE + "- [ ] Joghurt\n", tmp=tmp_path)
-    ticked = _run(store, _edits(("- [ ] Wetter checken", "- [x] Wetter checken")),
-                  "--patch", tmp=tmp_path)
+    ticked = _run(store, PAGE.replace("[ ] Wetter", "[x] Wetter"), tmp=tmp_path)
 
     assert "Joghurt" in added["error"] and "stack memory list" in added["error"]
     assert "Wetter checken" in ticked["error"]
@@ -560,16 +492,6 @@ def test_an_existing_note_is_changed_as_today(store, bot_runner, tmp_path):
     assert bot_runner.filed == []
     assert result["committed"] is True
     assert store.last_subject == "chore(memory): homer changed +1/-1 lines in 08"
-
-
-def test_a_patch_to_a_missing_note_is_not_filed(store, bot_runner, tmp_path):
-    store.page = ""
-
-    result = _run(store, _edits(("old words", "new words")), "--patch",
-                  path="homer/notes/grill.md", by="homer", tmp=tmp_path)
-
-    assert bot_runner.filed == []
-    assert "not found" in result["error"]
 
 
 def test_a_preview_of_a_new_note_files_nothing(store, bot_runner, tmp_path):

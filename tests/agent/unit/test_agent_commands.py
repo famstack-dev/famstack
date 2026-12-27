@@ -22,6 +22,7 @@ import pytest
 
 from .paths import FAMILIAR, FAMSTACK as _REPO  # noqa: E402,F401
 
+from stack.agent_audience import reads_of  # noqa: E402
 import stacklets.agent.familiar.toolbox.commands as commands  # noqa: E402
 from stacklets.agent.familiar.toolbox import Tools, command_argv  # noqa: E402
 from stacklets.agent.familiar.toolbox.commands import CommandTable  # noqa: E402
@@ -85,8 +86,7 @@ READS = {
     "aloud", "skill", "ai voices", "core schedule", "core schedule list",
     "docs find", "docs search", "docs show",
     "memory card", "memory find", "memory history", "memory links", "memory list",
-    "memory list show", "memory list show calendar", "memory person show", "memory search",
-    "memory topic",
+    "memory list show", "memory list show calendar", "memory topic",
 }
 
 
@@ -140,6 +140,15 @@ class TestTheKindSaysWhetherACommandReads:
 
         assert table.entries == TABLE.entries
         assert [str(granted) in r.getMessage() for r in caplog.records] == [True]
+
+
+def test_every_memory_row_is_for_a_command_a_grant_can_reach():
+    """The host refuses a memory command that `reads_of` does not name, also
+    when `[agent] allow` names it. A sentence about one is never said."""
+    rows = [key for key in TABLE.entries if key.startswith("memory ")]
+
+    assert rows
+    assert [key for key in rows if reads_of(key.split()) is None] == []
 
 
 ACTORS = TABLE.actor_options()

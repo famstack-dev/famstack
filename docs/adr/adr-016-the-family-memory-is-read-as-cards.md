@@ -338,8 +338,8 @@ HTML layout per card type is where they start.
 ### Which commands read for an audience?
 
 More `memory` commands take `--audience` now: `search`, `person show`,
-`history`, every `list` verb, `topic` and `write`. They use the same rule as
-`find`, `card` and `links`.
+`history`, every `list` verb and `topic`. They use the same rule as `find`,
+`card` and `links`.
 
 - A person's page (`<id>/about.md`) is read for that person alone. The same
   applies to the lists and the topic pages in a person's folder.
@@ -348,9 +348,8 @@ More `memory` commands take `--audience` now: `search`, `person show`,
   card.
 - `history` answers a scope that the audience may not read as a scope that
   does not exist.
-- A list change and a `write` reply with what they changed. Because of this,
-  they refuse a list or a page that the audience may not read. The refusal
-  names none of its items.
+- A list change replies with what it changed. Because of this, it refuses a
+  list that the audience may not read. The refusal names none of its items.
 - Nobody may read a path with a `.`, `..` or empty segment, for example
   `family/../marge/x.md`. The reason is that the rule takes the first folder
   of the path as the folder that the path means.
