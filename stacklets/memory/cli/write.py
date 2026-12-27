@@ -11,28 +11,14 @@ WHERE THE CONTENT COMES FROM
     A file on the Mac, named by `--from`. The agent may not run this command,
     because its lines name no path on the host.
 
-TWO WAYS TO SAY WHAT THE PAGE SHOULD BECOME
-    By default the file holds the finished page. With `--patch` it holds a
-    JSON list of the edits that `apply_patch` produces. They are applied here,
-    to the document as Forgejo returns it now. The copy the caller read some
-    seconds ago does not matter.
-
-    That difference is the reason `--patch` exists. A whole-page write asserts
-    "the page is now this" and cannot tell that somebody changed it in the
-    meantime: when the archivist files three items and the agent then
-    replaces the same page from an older read two seconds later, the
-    archivist's work vanishes with nothing reported. A patch applied against
-    the current text either fits or says which line it could not find, and a
-    caller that is told which line is a caller that can read the page again
-    and retry. Whole-page writes stay for the cases that really are a rewrite
-    (splitting one list into two), where there is no smaller thing to say.
+    The file holds the finished page.
 
 WHAT COMES BACK
     Not "ok". For a list page, `stack.list_doc` compares before and after. It
-    reports the items that were ticked off, added, moved or reworded. It
-    always names the removed items in full. A caller that dropped six items
-    by accident learns so at once. For this reason a model can be given a
-    primitive write.
+    reports the items that were moved or reworded. The command refuses a
+    write that adds, ticks off, reopens or removes an item. The refusal
+    names the items. A caller that dropped six items by accident learns so
+    at once.
 
     Any other page gets the general answer: how many lines went each way.
 
@@ -67,26 +53,16 @@ A NEW NOTE IS FILED, NOT WRITTEN
     When the pipeline cannot be reached or files nothing, the command fails
     with its message and writes nothing. A plain page in its place would be
     a note without sources, reported as filed. A page that exists already,
-    a `--patch`, and any page that is not a note are written as above.
-
-FOR WHOM IT WRITES
-    `--audience bart` (or `bart,homer`) names who will see the reply, as
-    `search` and `find` take it. A page they may not all read
-    (`stack.cards.audience.readable`) is refused before it is read, because a
-    write's reply says what the write changed. The refusal names nothing the
-    page holds.
-    Without it, any page is written, as the admin does on the Mac.
+    and any page that is not a note, are written as above.
 """
 
 HELP = "Replace a page in the family memory vault, or file a new note"
 
 import difflib
-import json
 import re
 from pathlib import Path
 
 from ..lib import body_only
-from ._graph import may_read, take_audience
 from ._update import still_to_follow, update_memory
 
 from stack.bot_runner import call
@@ -97,7 +73,6 @@ from stack.links import go_card, go_page, public
 from stack.people import PEOPLE_DIR, PersonError, read_person
 from stack.list_doc import diff
 from stack.lists import LISTS_DIR
-from stack.page_patch import apply_edits
 
 # The diary's months are shown from the cards under `diary/entries/`. A file
 # elsewhere under `diary/` is on no page of the diary. A write there would
@@ -114,7 +89,7 @@ _CAPTURED = re.compile(r"^Captured: (.*)$", re.MULTILINE)
 _FILED_AT = re.compile(r"^\s+(vault|card):\s*(\S+)\s*$", re.MULTILINE)
 
 _USAGE = ("usage: stack memory write <vault-path> --by <person> "
-          "--from <file> [--patch] [--dry-run] [--audience <people>]\n"
+          "--from <file> [--dry-run]\n"
           "  e.g. stack memory write family/camping/todos.md --by marge --from todos.md")
 
 
@@ -174,14 +149,15 @@ def _check_person(after: str, page: str) -> None:
 
 
 def run(args, stacklet, config):
-    argv, audience = take_audience(args)
-    actor, argv = _opt(argv, "--by")
+    actor, argv = _opt(args, "--by")
     source, argv = _opt(argv, "--from")
-    as_patch = "--patch" in argv
     preview = "--dry-run" in argv
     paths = [a for a in argv if not a.startswith("-")]
+    # An unknown option is refused, because the file replaces the page whole
+    # whatever the option meant.
+    unknown = [a for a in argv if a.startswith("-") and a != "--dry-run"]
 
-    if len(paths) != 1 or not actor or not source:
+    if len(paths) != 1 or unknown or not actor or not source:
         return {"error": _USAGE}
 
     if not (config and config.get("data_dir")):
@@ -193,10 +169,6 @@ def run(args, stacklet, config):
     repo_path = paths[0].strip().removeprefix("vault/").lstrip("/")
     if not repo_path.endswith(".md"):
         return {"error": f"{repo_path!r} is not a page (expected a .md path)"}
-    # SAFETY: checked before the page is read, because the reply of a write
-    # says what it changed: the items it took away or kept.
-    if not may_read(repo_path, audience, config):
-        return {"error": f"{repo_path} is read only in its owner's own chat, so it is not written here"}
     if _DIARY_PAGE.match(repo_path):
         return {"error": (
             f"{repo_path} is not an entry, and the diary shows only its entries, so a "
@@ -214,21 +186,11 @@ def run(args, stacklet, config):
 
     actor = actor.strip().split(":")[0].lstrip("@") or "someone"
 
-    edits = None
-    if as_patch:
-        try:
-            edits = json.loads(content)
-        except json.JSONDecodeError as e:
-            return {"error": f"--patch expects a JSON list of edits ({e})"}
-
     # What this page would file as a note, if there is no page here yet.
-    note = None if as_patch else _note(repo_path, content)
+    note = _note(repo_path, content)
 
     # Captured from inside the transform so the comparison is against the
-    # canonical file Forgejo hands back, not a local clone that may lag. For
-    # a patch that is not merely bookkeeping: `prior` is the text the edits
-    # are matched against, which is what makes a concurrent write visible
-    # instead of silently overwritten.
+    # canonical file Forgejo hands back, not a local clone that may lag.
     seen: dict[str, str] = {}
 
     def _replace(prior: str) -> str:
@@ -239,8 +201,7 @@ def run(args, stacklet, config):
         if note and not seen["before"]:
             seen["new_note"] = "yes"
             return seen["before"]
-        after = apply_edits(prior or "", edits) if as_patch else content
-        seen["after"] = after if after.endswith("\n") else after + "\n"
+        seen["after"] = content if content.endswith("\n") else content + "\n"
         # A page whose frontmatter does not parse is no card, and a bad
         # write would drop the page from the family's view without a word.
         # The check lives here because every mutation passes through this
@@ -250,23 +211,17 @@ def run(args, stacklet, config):
         seen["after"] = _keep_card_id(seen["before"], seen["after"], repo_path)
         _check_person(seen["after"], repo_path)
         if _is_list(repo_path):
-            _check_list_write(diff(seen["before"], seen["after"]), as_patch=as_patch)
+            _check_list_write(diff(seen["before"], seen["after"]))
         # A preview still wants the *current* page to compare against, so it
         # takes the same trip and then hands back what was already there:
         # an unchanged file is a no-op, and a no-op does not commit.
         return seen["before"] if preview else seen["after"]
 
-    # `update_memory` turns a transform's ValueError into an error envelope,
-    # and PatchError is one -- so a patch that no longer fits arrives here as
-    # a message, not an exception. Name the page it was meant for; the rest of
-    # the sentence already says which line and what to do.
     result = update_memory(
         config, repo_path, _replace, actor=actor, kind=KIND,
         describe=lambda before, after: _said(actor, repo_path, describe(before, after, repo_path)),
     )
     if "error" in result:
-        if as_patch and isinstance(result.get("error"), str):
-            result = {"error": f"could not patch {repo_path}: {result['error']}"}
         return result
     if note and seen.get("new_note"):
         words, bucket = note
@@ -397,7 +352,7 @@ def _filed(receipt: str) -> dict[str, str]:
     return {"title": captured[1].strip(), **dict(_FILED_AT.findall(receipt[captured.end():]))}
 
 
-def _check_list_write(change, *, as_patch: bool) -> None:
+def _check_list_write(change) -> None:
     """Refuse a write to a list page that does what only `stack memory list` should.
 
     Writing a list page is for restructuring it: rewording an item, moving
@@ -407,7 +362,7 @@ def _check_list_write(change, *, as_patch: bool) -> None:
     route put Joghurt on a list twice and its coffee under bread. A whole-
     page rewrite also never legitimately reopens or removes an item
     (measured 2026-09-15: rewrites drop [x] marks, and prompt rules do not
-    reliably repair them); a patch may, on purpose.
+    reliably repair them).
     """
     items = [i.text for i in change.added] + list(change.struck)
     if items:
@@ -417,7 +372,7 @@ def _check_list_write(change, *, as_patch: bool) -> None:
             "sections and finds duplicates. Write a list page only to "
             "restructure it.")
     lost = list(change.reopened) + list(change.removed)
-    if lost and not as_patch:
+    if lost:
         raise ValueError(
             f"this rewrite reopens or removes items: {'; '.join(lost)}. A "
             "restructure keeps every item and every [x]. Resend the full "
@@ -478,9 +433,8 @@ def _where(repo_path: str) -> str:
 def _said(actor: str, repo_path: str, told: str) -> tuple[str, str]:
     """The commit's title, with the detail moved below it when it is long.
 
-    A removal names every item it lost, deliberately, so this is exactly the
-    case that overflows a subject line. Nothing is dropped: the long form
-    moves into the body, where git and Forgejo both still show it.
+    Several reworded items overflow a subject line. Nothing is dropped: the
+    long form moves into the body, where git and Forgejo both still show it.
     """
     title = f"{actor} {told} in {_where(repo_path)}"
     if len(commit_subject(KIND, title)) <= _SUBJECT_MAX:

@@ -75,7 +75,6 @@
     "lib/stack/links.py",
     "lib/stack/list_doc.py",
     "lib/stack/lists.py",
-    "lib/stack/page_patch.py",
     "lib/stack/people",
     "stacklets/memory/lib.py",
 ]

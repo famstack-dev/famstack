@@ -1,4 +1,4 @@
-"""`--audience` on `history`, `list`, `topic` and `write`: only what the listeners may read.
+"""`--audience` on `history`, `list` and `topic`: only what the listeners may read.
 
 The agent runs each memory read for the people in its room (`--audience`,
 added by the host API). A person's own folder (`marge/...`) is written for
@@ -8,7 +8,6 @@ anyone else in it, these commands show nothing from it:
 - `history` shows no change to it, because a commit's subject names the card.
 - `list` shows no list in it, and no list verb names its items.
 - `topic` shows no topic in it, also not by name in a refusal.
-- `write` refuses a page in it without reading it back.
 
 Without `--audience` the commands read everything, as the admin does on the Mac.
 
@@ -156,21 +155,6 @@ def test_in_barts_chat_a_taken_name_is_refused_alike_for_a_private_and_a_shared_
 def test_in_her_own_chat_marge_ticks_her_list(run):
     assert "Bowling pins" in run("list", "tick", "geschenke", "Bowling pins", "--as", "marge",
                                  *IN_MARGES_CHAT)
-
-
-# ── write ────────────────────────────────────────────────────────────
-
-def test_in_barts_chat_a_page_in_marges_folder_is_not_written(run, store, tmp_path):
-    """The refusal reads nothing of the page back: no item it held is named."""
-    page = tmp_path / "page.md"
-    page.write_text("---\ntype: list\ntitle: Geschenke\n---\n\n- [ ] Socks\n", encoding="utf-8")
-    before = list(store.commits)
-
-    shown = run("write", "marge/lists/geschenke.md", "--by", "bart", "--from", str(page),
-                *IN_BARTS_CHAT)
-
-    assert "pins" not in shown and "Bowling" not in shown and "read only in" in shown
-    assert store.commits == before
 
 
 # ── topic ────────────────────────────────────────────────────────────

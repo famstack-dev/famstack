@@ -126,20 +126,6 @@ takes = "rest"
 ["list reset"]
 takes = "rest"
 
-["write"]
-takes = "rest"
-actor = "--by"
-done = {en = "The page is saved.", de = "Die Seite ist gespeichert."}
-failed = {en = "I could not save the page.", de = "Die Seite konnte ich nicht speichern."}
-
-["search"]
-kind = "memory"
-takes = "rest"
-
-["person show"]
-kind = "memory"
-takes = "rest"
-
 ["topic"]
 kind = "memory"
 takes = "rest"
