@@ -1488,6 +1488,14 @@ You can also put a folder into `~/famstack-extensions/` yourself, for example a 
 - `./stack extensions list` shows it as **installed by hand**.
 - `./stack extensions` never changes it.
 
+### Extensions that famstack replaces
+
+A new release can include the function of an extension in a stacklet. For example, since 0.6 the agent stacklet replaces the `familiar` extension.
+
+`./stack list` and `./stack doctor` then name the extension and the stacklet that replaces it. They also name the folder. You can remove the folder. famstack does not delete it, because it is source code. If you changed the code, keep a copy first.
+
+`./stack doctor` also names a setting in [`stack.toml`](#stacktoml) that a release no longer reads. You can remove that line.
+
 ### Backups of extensions
 
 > **Note:** the backup does not include `~/famstack-extensions/`. See [Backups](#everything-else).

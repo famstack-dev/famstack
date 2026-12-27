@@ -73,6 +73,11 @@ behave identically wherever it lives. `stack list` and `stack status`
 group extensions in their own section, and every stacklet in the JSON
 output carries `source` (`repo` or `extension`) and `path`.
 
+A release can replace an extension with a stacklet. The JSON output lists
+each copy that is still installed in `replaced_extensions`. An entry has
+the extension's `id` and `path`, the stacklet (`by`) and the release
+(`since`). `lib/stack/retired/` holds the table.
+
 One asymmetry: a compose file cannot iterate a list, so the bot runner
 bind-mounts the **first** extension dir only. A stacklet that ships a bot
 belongs there, and `stack up` says so when it is somewhere else. While
