@@ -1494,6 +1494,16 @@ A new release can include the function of an extension in a stacklet. For exampl
 
 `./stack list` and `./stack doctor` then name the extension and the stacklet that replaces it. They also name the folder. You can remove the folder. famstack does not delete it, because it is source code. If you changed the code, keep a copy first.
 
+The `familiar` extension kept the agent's chats in `~/famstack-data/familiar/stacky/`. The first start of the agent stacklet copies them to `~/famstack-data/agent/stacky/`, and says how many files it copied. The old folder stays as it is. If the new folder already has files, the start copies nothing and says so.
+
+To use the earlier chats instead of the new ones:
+
+1. Run `./stack down agent`.
+2. Move `~/famstack-data/agent/stacky/` to a different place.
+3. Run `./stack up agent`.
+
+`./stack destroy agent` does not remove the old folder. If the old folder is still there, the next `./stack up agent` copies the chats again.
+
 `./stack doctor` also names a setting in [`stack.toml`](#stacktoml) that a release no longer reads. You can remove that line.
 
 ### Backups of extensions

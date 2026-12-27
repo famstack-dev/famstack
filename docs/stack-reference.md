@@ -1796,6 +1796,10 @@ line from an earlier release is ignored.
   created. The agent's records (conversations, calibration) are in
   `<data_dir>/agent/stacky/`. A snapshot of the agent holds both, and
   `stack destroy agent` removes both.
+- The agent's `on_start` hook copies the records of the `familiar`
+  extension from `<data_dir>/familiar/stacky/`. It copies them only when
+  `<data_dir>/agent/stacky/` is empty or missing. It never changes the
+  old folder.
 - The container mounts three folders: the agent stacklet, the framework
   (`lib/stack`) and the agent's data folder. The container mounts no
   other stacklet, because their `.env` files hold their secrets. It
