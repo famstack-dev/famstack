@@ -15,7 +15,7 @@ one person alone may read.
 The brief points at a list and never repeats its items or their number.
 It stays in the room's history, where a number would soon be wrong.
 
-`room_topic` also serves the greeting of a new room (`bot.room_greeting`).
+`room_topic` also serves the greeting of a new room (`bot.join_greeting`).
 """
 
 from __future__ import annotations

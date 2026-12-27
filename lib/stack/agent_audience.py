@@ -11,8 +11,8 @@ This module is the one home of three rules:
 - which reads are refused.
 
     the runtime, for a command        sign(["marge", "bart"], key, now=t)
-                                      "bart,marge:1763900120:9f2c..."  (STACK_AUDIENCE)
-    line from the agent's shim        audience bart,marge:1763900120:9f2c... memory find gift
+                                      "bart,marge:1763900120:9f2c..."
+    the agent's line to the API       audience bart,marge:1763900120:9f2c... memory find gift
     take_signed_audience(args)        ("bart,marge:1763900120:9f2c...", ["memory", "find", "gift"])
     signed_audience(signed, key, now) "bart,marge"
     with_audience(args, audience)     ["memory", "find", "--audience", "bart,marge", "gift"]
@@ -21,8 +21,8 @@ The table. Every `memory` and `docs` command the agent runs is in one of two
 lists. A command in neither list is refused, whatever allows it. Neither the
 agent's command table (`stack.agent.commands`) nor `[agent] allow` can open it.
 
-    AUDIENCE_COMMANDS   read for the audience       memory find, card, list, write, ...
-    NO_PRIVATE_READS    read no person's own card   memory lookup, correspondents, capture
+    AUDIENCE_COMMANDS   read for the audience       memory find, card, list, topic, ...
+    NO_PRIVATE_READS    read no person's own card   memory capture
     neither             refused                     memory ask, docs show, ...
 
 `memory ask` answers from the whole memory. `docs show` answers from
@@ -33,17 +33,15 @@ person's own notes, in any room. A document's text is in its card
 Where it fits:
 
 1. The agent's runtime knows the room's members. For each command of a
-   turn, it signs them with the agent's audience key. A tool's command and
-   an exec command are the same here.
-2. The runtime puts the result on the command (`STACK_AUDIENCE`,
-   `room_people.audience_env`). The agent's `stack` shim sends it after its
-   token as `audience <signed>`.
+   turn, it signs them with the agent's audience key.
+2. The runtime's client (`stacklets/agent/bot/stack_api.py`) sends the
+   result after its token as `audience <signed>`.
 3. The host API (`famstack-api.py`, `agent_command`) takes it off the line
    and checks it with the same key. Then it asks this module, and runs the
    command with `--audience`.
 
-The runtime imports this file too, because compose mounts it into the
-agent's container. Both ends thus sign and check with one definition. The
+The runtime imports this file too, because compose mounts the framework
+into the agent's container. Both ends thus sign and check with one definition. The
 admin's own `./stack` on the Mac never passes through the API. It keeps the
 admin's view, which reads every card.
 
@@ -53,18 +51,14 @@ holds in each of these cases:
 
 - outside a turn,
 - in a room whose members nobody could tell,
-- with a value the shell set itself,
+- with a value nobody signed,
 - with a signature for other people,
 - with a signature that is over.
 
-The key is a secret of the agent stacklet. The runtime holds it. The exec
-tool's environment never does, because nanobot builds that environment from
-an allowlist. The model's shell thus cannot sign people of its own choice.
-An `--audience` in the agent's own line is refused too.
-
-The agent's exec shell runs only plain `stack` lines (`allow_patterns` in
-the agent's config). It cannot read the key from the runtime's environment.
-It cannot keep a command's signature or run this file to sign.
+The key is a secret of the agent stacklet, and only the runtime holds it.
+The model has no shell and no file tool. It names a `stack` line, and the
+runtime signs the people. The model thus cannot sign people of its own
+choice. An `--audience` in its line is refused too.
 """
 
 from __future__ import annotations
@@ -78,30 +72,23 @@ __all__ = ["AUDIENCE_COMMANDS", "NO_PRIVATE_READS", "AUDIENCE_KEY", "SIGNED_FOR_
            "audience_of", "sign", "signed_audience", "take_signed_audience", "audience_takes",
            "outside_the_table", "audience_refusal", "with_audience"]
 
-# The memory commands that take `--audience`, by their leading words, as the
-# API's allowlist matches them. Each one shows cards, a person's page, a
-# list, a topic's page or what changed in a folder. Every `list` verb and
-# `write` are here too: a change's reply reads the list or page back (the
-# items it ticked, the ones to choose from).
+# The memory commands that take `--audience`. Each entry holds the leading
+# words, which the API's allowlist matches. A command here shows cards, a
+# list or a topic's page. `history` shows what changed in a folder. Every
+# `list` verb is here too, because a change's reply reads the list back.
 AUDIENCE_COMMANDS = [
-    ["memory", "search"],
     ["memory", "find"],
     ["memory", "card"],
     ["memory", "links"],
-    ["memory", "person", "show"],
     ["memory", "history"],
     ["memory", "list"],
     ["memory", "topic"],
-    ["memory", "write"],
 ]
 
-# The memory commands that read no person's own card, so they run without
-# an audience: `lookup` reads the ontology, `correspondents` the shared
-# folder, and `capture` files a note through the archivist and reads nothing
-# back.
+# The memory commands that run without an audience, because they read no
+# person's own card. `capture` files a note through the archivist and reads
+# nothing back.
 NO_PRIVATE_READS = [
-    ["memory", "lookup"],
-    ["memory", "correspondents"],
     ["memory", "capture"],
 ]
 
@@ -119,10 +106,10 @@ AUDIENCE, NO_PRIVATE_CARD, NO_MEMORY = "audience", "no private card", "no memory
 AUDIENCE_KEY = "STACK_AUDIENCE_KEY"
 
 # How long a signature holds. The runtime signs when a command starts and the
-# shim sends it at once, so this only bounds what a kept signature is worth.
+# client sends it at once. This only bounds what a kept signature is worth.
 SIGNED_FOR_SECONDS = 120
 
-# The word in front of the signed audience on the shim's line, after its token.
+# The word in front of the signed audience on the agent's line, after its token.
 AUDIENCE_WORD = "audience"
 
 AUDIENCE_OPTION = "--audience"
@@ -179,7 +166,7 @@ def take_signed_audience(args: list[str]) -> tuple[str, list[str]]:
     """What the line names after `audience` (the signed audience, unchecked),
     and the command without it.
 
-    "" when the line names nobody: the shim sends no `audience` word then.
+    "" when the line names nobody: the client sends no `audience` word then.
 
         take_signed_audience(["audience", "marge:1763900120:9f2c", "memory", "find", "gift"])
         # ("marge:1763900120:9f2c", ["memory", "find", "gift"])
@@ -193,7 +180,7 @@ def audience_takes(args: list[str]) -> bool:
     """Whether `args` is a command that reads for an audience (`AUDIENCE_COMMANDS`).
 
         audience_takes(["memory", "find", "gift"])        # True
-        audience_takes(["memory", "lookup", "school"])    # False
+        audience_takes(["memory", "capture", "tent"])     # False
     """
     return any(args[:len(command)] == command for command in AUDIENCE_COMMANDS)
 
@@ -206,7 +193,7 @@ def reads_of(args: list[str]) -> str | None:
     container imports this file alone.
 
         reads_of(["memory", "find", "gift"])     # AUDIENCE
-        reads_of(["memory", "lookup", "school"]) # NO_PRIVATE_CARD
+        reads_of(["memory", "capture", "tent"])  # NO_PRIVATE_CARD
         reads_of(["kettle", "status"])           # NO_MEMORY
         reads_of(["memory", "ask", "gift"])      # None
     """

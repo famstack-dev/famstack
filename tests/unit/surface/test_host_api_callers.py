@@ -16,12 +16,11 @@ CLI would. The tokens are in the instance's secret store (`STACK_DIR`), as
 
 from __future__ import annotations
 
+import asyncio
 import importlib.machinery
 import importlib.util
 import json
-import os
 import socket
-import subprocess
 import sys
 import textwrap
 import threading
@@ -32,6 +31,7 @@ import pytest
 from tests.host_api_tokens import AGENT_TOKEN, AUDIENCE_SECRET, CORE_TOKEN, give_tokens, signed
 from stack.agent_audience import AUDIENCE_KEY, sign
 from stack.secrets import TomlSecretStore
+from stacklets.agent.bot.stack_api import StackAPI
 from tests.loopback import serving
 
 from .conftest import STACKLETS
@@ -163,18 +163,18 @@ def test_no_token_is_valid_before_its_stacklet_made_one(api, instance, tmp_path)
 def test_a_plaintext_command_with_the_agents_token_is_answered(api, tmp_path):
     """Given the agent, when it sends a command of its allowlist after its
     token, then the API runs exactly that command and answers in text."""
-    reply = send(api, f"token {AGENT_TOKEN} audience {signed('marge')} memory search tent\n")
+    reply = send(api, f"token {AGENT_TOKEN} audience {signed('marge')} memory find tent\n")
 
     assert exit_code(reply) == 0
     assert json.loads((tmp_path / "called").read_text()) == [
-        "memory", "search", "--audience", "marge", "tent"]
+        "memory", "find", "--audience", "marge", "tent"]
 
 
 @pytest.mark.parametrize("line", [
-    "memory search tent\n",
-    "token memory search tent\n",
-    "token agent-token-7b21e memory search tent\n",
-    f"token {CORE_TOKEN} memory search tent\n",
+    "memory find tent\n",
+    "token memory find tent\n",
+    "token agent-token-7b21e memory find tent\n",
+    f"token {CORE_TOKEN} memory find tent\n",
 ], ids=["no token", "token without value", "wrong", "core's"])
 def test_a_plaintext_command_without_the_agents_token_is_refused(api, tmp_path, line):
     """Given another container, when it sends a plaintext command without
@@ -204,66 +204,54 @@ def listening(api):
 
 
 def agent_runs(address: str, *argv: str, token: str | None,
-               audience: str | None = None) -> subprocess.CompletedProcess:
-    """`stack <argv>` in the agent's container: its shim as a process, with
-    the environment the exec tool gives it in a turn (`STACK_AUDIENCE`, the
-    people in the room as the runtime signs them; Marge's own chat unless
-    `audience` says otherwise, "" for none)."""
-    env = {"PATH": os.environ["PATH"], "STACK_API_ADDR": address}
-    if token is not None:
-        env["STACK_API_TOKEN"] = token
-    audience = signed("marge") if audience is None else audience
-    if audience:
-        env["STACK_AUDIENCE"] = audience
-    return subprocess.run([sys.executable, str(STACKLETS / "agent" / "client" / "stack"), *argv],
-                          capture_output=True, text=True, env=env, timeout=30)
+               people: tuple[str, ...] = ("marge",)) -> tuple[str, int]:
+    """What the agent's own client gets back for `stack <argv>` in a room of
+    `people`: the text and the exit code."""
+    host, port = address.split(":")
+    client = StackAPI(host, int(port), token=token, sign=lambda names: signed(*names))
+    return asyncio.run(client.run(list(argv), audience=people))
 
 
-def test_the_agents_shim_sends_its_token_and_is_answered(listening, tmp_path):
-    """Given the agent's container with its token, when its shell runs
-    `stack memory search`, then the answer comes back as before."""
-    run = agent_runs(listening, "memory", "search", "school run", token=AGENT_TOKEN)
+def test_the_agents_client_sends_its_token_and_is_answered(listening, tmp_path):
+    """The agent's container sends its token with `stack memory find` and
+    gets the answer back."""
+    _, code = agent_runs(listening, "memory", "find", "school run", token=AGENT_TOKEN)
 
-    assert run.returncode == 0, run.stderr
+    assert code == 0
     assert json.loads((tmp_path / "called").read_text()) == [
-        "memory", "search", "--audience", "marge", "school run"]
+        "memory", "find", "--audience", "marge", "school run"]
 
 
-def test_the_agents_shim_without_a_token_is_refused(listening, tmp_path):
-    """Given a container without the agent's token, when it runs the same
-    shim, then the API refuses it and nothing runs."""
-    run = agent_runs(listening, "memory", "search", "tent", token=None)
+def test_the_agents_client_with_a_wrong_token_is_refused(listening, tmp_path):
+    """The API refuses the same client with another token, and nothing runs."""
+    _, code = agent_runs(listening, "memory", "find", "tent", token="a-guess")
 
-    assert run.returncode == REFUSED_PLAINTEXT
+    assert code == REFUSED_PLAINTEXT
     assert not ran_stack(tmp_path)
 
 
 # ── The agent reads the memory for the people in the room ─────────────────
 #
-# The shim sends who is listening after the token, from the turn's room, as
-# the runtime signed it with the agent's audience key (`audience
-# bart,marge:<expiry>:<mac>`). The API adds the signed people as `--audience`
-# to every memory read that takes one, and refuses such a read without a
-# valid signature: no audience is the admin's view, which the agent never
-# gets. The admin's own `./stack` on the Mac does not pass through here and
-# keeps that view.
+# The client sends who is listening after the token. The runtime signed those
+# people of the turn's room with the agent's audience key (`audience
+# bart,marge:<expiry>:<mac>`). The API adds them as `--audience` to every
+# memory read that takes one. It refuses such a read without a valid
+# signature, because no audience is the admin's view. The agent never gets
+# that view. The admin's own `./stack` on the Mac does not pass through here
+# and keeps it.
 
 # Each read, and the command the API runs for it in a room of Bart and Marge.
 READS_FOR_THE_ROOM = {
-    "memory search gift": ["memory", "search", "--audience", "bart,marge", "gift"],
     "memory find gift": ["memory", "find", "--audience", "bart,marge", "gift"],
     "memory card capture/Marge00000":
         ["memory", "card", "--audience", "bart,marge", "capture/Marge00000"],
     "memory links capture/Family0000":
         ["memory", "links", "--audience", "bart,marge", "capture/Family0000"],
-    "memory person show marge": ["memory", "person", "show", "--audience", "bart,marge", "marge"],
     "memory history marge": ["memory", "history", "--audience", "bart,marge", "marge"],
     "memory list show geschenke":
         ["memory", "list", "--audience", "bart,marge", "show", "geschenke"],
     "memory list tick geschenke zzz --as bart":
         ["memory", "list", "--audience", "bart,marge", "tick", "geschenke", "zzz", "--as", "bart"],
-    "memory write family/notes/tent.md --by bart":
-        ["memory", "write", "--audience", "bart,marge", "family/notes/tent.md", "--by", "bart"],
     "memory topic camping": ["memory", "topic", "--audience", "bart,marge", "camping"],
 }
 
@@ -339,10 +327,10 @@ def test_a_command_that_is_not_a_memory_read_runs_as_before(api, tmp_path):
     assert json.loads((tmp_path / "called").read_text()) == ["ai", "say", "dinner"]
 
 
-def test_the_agents_shim_outside_a_room_sends_no_audience_and_is_refused(listening, tmp_path):
-    run = agent_runs(listening, "memory", "find", "gift", token=AGENT_TOKEN, audience="")
+def test_the_agents_client_outside_a_room_sends_no_audience_and_is_refused(listening, tmp_path):
+    _, code = agent_runs(listening, "memory", "find", "gift", token=AGENT_TOKEN, people=())
 
-    assert run.returncode == REFUSED_PLAINTEXT
+    assert code == REFUSED_PLAINTEXT
     assert not ran_stack(tmp_path)
 
 
@@ -353,7 +341,7 @@ def test_a_refusal_is_logged_without_the_token(api, capsys):
     refusal and never the token, since the log is a file anyone at the
     Mac reads."""
     ask(api, {"cmd": "list", "token": "a-guess-at-the-token"})
-    send(api, "token another-guess memory search tent\n")
+    send(api, "token another-guess memory find tent\n")
 
     log = capsys.readouterr().err
     assert len(log.strip().splitlines()) == 2
@@ -364,7 +352,7 @@ def test_a_reply_never_carries_a_token(api):
     """Given a refused request, then its reply names no token, its own or
     the one that would have opened the surface."""
     replies = json.dumps(ask(api, {"cmd": "list", "token": AGENT_TOKEN}))
-    replies += send(api, f"token {CORE_TOKEN} memory search tent\n")
+    replies += send(api, f"token {CORE_TOKEN} memory find tent\n")
 
     assert CORE_TOKEN not in replies and AGENT_TOKEN not in replies
 

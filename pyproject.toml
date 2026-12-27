@@ -55,11 +55,6 @@ test = [
     "fastapi>=0.135",
     # The setup page's QR code (tools-server/qr_code.py), same pin as there.
     "segno>=1.6,<2",
-    # The agent's harness, at the exact version its image pins
-    # (stacklets/agent/Dockerfile). The tests drive nanobot's own file tools
-    # and exec guard with the agent's config, so what one chat may read is
-    # proven against the code that runs, not a stand-in.
-    "nanobot-ai==0.3.5",
     # The agent's engine (stacklets/agent/familiar) takes `override` from it,
     # because Python 3.11 has no `typing.override`.
     "typing_extensions",
@@ -145,7 +140,7 @@ select = ["E4", "E7", "E9", "F"]
 # only core and the tests keep `stacklets/core/bot-runner`, for the runner's
 # own `main` and `accounts`.
 #
-# What stays unresolved is what genuinely is not here: `nanobot`, `fastapi`
+# What stays unresolved is what genuinely is not here: `uvicorn`
 # and friends live only inside their containers. Install them into `.venv`
 # only if you want those files checked too.
 
@@ -183,7 +178,7 @@ extraPaths = ["lib", "stacklets/ai"]
 
 [[tool.basedpyright.executionEnvironments]]
 root = "stacklets/agent"
-extraPaths = ["lib", "stacklets/agent", "stacklets/agent/bot", "stacklets/agent/runtime", "stacklets"]
+extraPaths = ["lib", "stacklets/agent", "stacklets/agent/bot", "stacklets"]
 
 [[tool.basedpyright.executionEnvironments]]
 root = "stacklets/ai"

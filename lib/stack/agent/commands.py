@@ -14,7 +14,7 @@ both because the agent's container has no command files.
 A row has a usage line when the agent is offered it. A row without one is
 allowed and not offered:
 
-    the commands that only nanobot's skills name
+    `memory topic`, which the brief of a topic's room names
     the bare stacklet of a whole-stacklet grant
     `ai say` while nothing speaks
 
@@ -61,13 +61,9 @@ BUILT_IN: tuple[tuple[tuple[str, ...], str], ...] = (
     (("memory", "capture"), 'stack memory capture "<text>"'),
     (SPEECH, 'stack ai say "<text>"'),
     (("core", "schedule"), "stack core schedule list|remove <name>"),
-    # Allowed and not offered: only nanobot's own skills name these.
-    (("memory", "search"), ""),
-    (("memory", "person", "show"), ""),
+    # Allowed and not offered: the brief names it in the room of a topic
+    # with a card (`stacklets/agent/bot/room_brief.py`).
     (("memory", "topic"), ""),
-    (("memory", "lookup"), ""),
-    (("memory", "correspondents"), ""),
-    (("memory", "write"), ""),
 )
 
 

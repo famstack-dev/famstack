@@ -23,8 +23,8 @@ from loguru import logger
 from ..familiar import Message
 
 from .cards_api import CardsAPI, RoomCards, shared_context
+from .join_greeting import greeting_for
 from .room_brief import room_brief, room_topic
-from .room_greeting import greeting_for
 
 __all__ = ["MemoryContext"]
 

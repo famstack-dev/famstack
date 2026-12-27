@@ -28,6 +28,7 @@ from .stand_ins import SPEECH_KEY, VOICES, Homeserver, SpeechServer  # noqa: F40
 from stack.ai.voice import speech_request, voice_for, voices
 from .test_agent_own_runtime import StackServer
 
+from stacklets.agent.bot.matrix_channel import quoted
 from stacklets.agent.familiar.sessions import Prompt
 
 
@@ -648,3 +649,8 @@ async def test_the_status_line_reads_a_call_written_as_fields_as_the_line_it_run
 
     notice = next(sent for sent in homeserver.sent if sent["msgtype"] == "m.notice")
     assert notice["body"] == "Looking for “moe”…"
+
+
+def test_what_was_heard_is_quoted_line_by_line_above_the_answer():
+    assert quoted("Stacky, Milch\nund Eier", "Erledigt.") == "> Stacky, Milch\n> und Eier\n\nErledigt."
+    assert quoted("", "Erledigt.") == "Erledigt."

@@ -22,7 +22,6 @@ from contextvars import ContextVar
 from dataclasses import replace
 
 from loguru import logger
-from voice_trigger import quoted
 
 from ..familiar import Message, ThreadRoot, TurnResult, as_data_url
 
@@ -45,6 +44,16 @@ PHOTO_UNREADABLE = "[A photo came with this message, in a format I cannot open.]
 
 # Event ids sent in the active turn (answers, status notices, voice messages).
 _SENT: ContextVar[list[str] | None] = ContextVar("agent_sent", default=None)
+
+
+def quoted(heard: str, answer: str) -> str:
+    """The answer to a voice message, after what was heard as a quote.
+
+    The quote is what the agent acted on. A word Whisper got wrong is then
+    visible next to what it caused.
+    """
+    quote = "\n".join(f"> {line}" for line in heard.splitlines() if line.strip())
+    return f"{quote}\n\n{answer}" if quote and answer else answer
 
 
 @contextmanager

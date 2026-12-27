@@ -125,10 +125,10 @@ def test_up_agent_starts_the_agents_program_in_its_container(checkout, tmp_path)
             in started.stderr), started.stderr
 
 
-def test_the_container_mounts_its_stacklet_the_framework_its_data_and_the_brain(checkout):
+def test_the_container_mounts_its_stacklet_the_framework_and_its_data(checkout):
     """The container mounts only what the agent runs and reads. It mounts
-    no other stacklet, because their `.env` files hold their secrets. The
-    brain is read-only, because familiar has no file tool."""
+    no other stacklet, because their `.env` files hold their secrets. It
+    mounts no part of the memory. The agent reads that through the cards API."""
     assert stack("up", "agent") == 0
 
     data = (checkout / "data").resolve()
@@ -136,7 +136,6 @@ def test_the_container_mounts_its_stacklet_the_framework_its_data_and_the_brain(
         ((checkout / "stacklets" / "agent").resolve(), True),
         ((checkout / "lib" / "stack").resolve(), True),
         (data / "agent", False),
-        (data / "memory" / "brain", True),
     }
 
 
@@ -151,7 +150,7 @@ def test_the_records_stay_in_the_agents_data_folder(checkout, tmp_path):
     assert records.is_dir()
 
 
-@pytest.mark.parametrize("runtime", ["nanobot", "familiar"])
+@pytest.mark.parametrize("runtime", ["older", "familiar"])
 def test_a_runtime_line_from_an_older_release_changes_nothing(checkout, runtime):
     """Given an `[agent] runtime` line from an earlier release. When
     `stack up agent` runs, then it starts as without the line. The

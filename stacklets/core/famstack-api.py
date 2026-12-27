@@ -1,45 +1,49 @@
-"""famstack API — the host's single CLI bridge for containers.
+"""famstack API: the host's single CLI bridge for containers.
 
 Runs on the host as a launchd service (core owns it). It is the one bridge
-between Docker containers and the host CLI, and its output mirrors the request,
-so every consumer gets back what it speaks:
+between Docker containers and the host CLI. Its output has the format of the
+request:
 
   * JSON object in  → runs `./stack <cmd> --json`  → JSON out.
     A lifecycle surface (status/list/up/down/logs, and the family) for
     trusted core tools: the stacker bot and the tools-server.
   * plaintext line in → runs `./stack <args>` in text mode → plaintext out.
-    A curated read/domain surface (memory, docs, and the stacklet commands
-    in stack.toml `[agent] allow`) for the agent, which wants a token-lean
-    answer, not JSON, and must never reach lifecycle ops.
+    A curated read/domain surface for the agent: memory, docs and what
+    `[agent] allow` in stack.toml adds. The agent wants a token-lean answer,
+    not JSON. It must never reach lifecycle ops.
 
 Format is auto-detected: a request that begins with `{` is JSON, anything else
 is a plaintext command line. One service, two allowlists scoped by trust.
 
-Every container that reaches the Mac reaches this port, so the format alone
-says nothing about who sent a request. Each calling stacklet therefore has a
-token of its own, generated like its other secrets (`[env] generate =
-["STACK_API_TOKEN"]`) and given to its containers as `STACK_API_TOKEN`.
-Core's opens the JSON surface, the agent's the plaintext one. `admit` checks
-it where a request is read, before any command is chosen; nothing else here
-knows about tokens. A request with no token, an unknown one or the other
-surface's is refused and runs nothing, `discover` included.
+The format alone says nothing about who sent a request, because every
+container that reaches the Mac reaches this port. Each calling stacklet
+therefore has a token of its own, generated like its other secrets (`[env]
+generate = ["STACK_API_TOKEN"]`) and given to its containers as
+`STACK_API_TOKEN`. Core's opens the JSON surface, the agent's the plaintext
+one. `admit` checks it where a request is read, before any command is chosen.
+Nothing else here knows about tokens. A request without the surface's own
+token is refused and runs nothing, `discover` included.
 
     {"cmd": "list", "token": "<core's token>"}          core's tools server
-    token <the agent's token> audience <marge, signed> memory search tent   the agent's shim
+    token <the agent's token> audience <marge, signed> memory find tent   the agent
 
-The agent's line names the people in its room after the token, signed by
-its runtime with the agent's audience key; a memory read runs for them
+The agent's line names the people in its room after the token. Its runtime
+signs them with the agent's audience key. A memory read runs for those people
 alone, and only with a valid signature (`stack.agent_audience`).
 
-Protocol (JSON):  client sends a JSON object + newline; server replies JSON + newline.
-                  With `"stream": true` (`up`, `follow`, `runs`) the server
-                  sends each event line of a run as the run writes it to its
-                  log, then closes after the final `result` (ADR-020); `runs`
-                  goes on until the client hangs up.
-Protocol (text):  client sends a command line; server replies plaintext, then closes.
+Protocol (JSON):  client sends a JSON object + newline.
+                  Server replies JSON + newline.
 
-The tokens are read from the instance's secret store on every request, so
-a token `stack up agent` makes after the API started works at once.
+                  With `"stream": true` (`up`, `follow`, `runs`) the server
+                  sends each event line of a run when the run logs it. It
+                  closes after the final `result` (ADR-020). `runs` goes on
+                  until the client hangs up.
+
+Protocol (text):  client sends a command line.
+                  Server replies plaintext, then closes.
+
+The tokens are read from the instance's secret store on every request. A
+token that `stack up agent` makes after the API started works at once.
 """
 
 import hmac
@@ -879,8 +883,8 @@ def agent_command(line, domain_allow, audience_key, now=None):
     # command gets. The CLI takes `--json` out wherever it stands, so a
     # `--json` between a command's words would hide them from the rules.
     args = plugin_words(args)
-    # SAFETY: the audience comes from the runtime's signature alone; a value
-    # the agent's shell made up, changed or kept past its time names nobody.
+    # SAFETY: the audience comes from the runtime's signature alone. A value
+    # that the agent's line made up, changed or kept too long names nobody.
     audience = signed_audience(signed, audience_key, now=now)
     if not args:
         return None, _with_exit("error: empty command\n", 2)
@@ -896,7 +900,7 @@ def agent_command(line, domain_allow, audience_key, now=None):
     # SAFETY: a memory read without the room's people would be the admin's
     # view, which reads every person's own notes.
     # SAFETY: a list with open items goes only after the person said yes,
-    # which the runtime's list_edit signs; the shell cannot.
+    # which only the agent's runtime can sign.
     refusal = (audience_refusal(args, audience) or sender_refusal(args)
                or schedule_refusal(args, domain_allow)
                or delete_refusal(args, confirmation, audience_key, now=now))
@@ -922,19 +926,20 @@ TOKEN_REFUSAL = "the host API answers only a caller that sends its own token"
 
 
 def admit(data):
-    """The request's surface and the request without its token, when the
-    token opens that surface; None, after a line in the log, when not.
+    """The request's surface and the request without its token.
 
-    The format decides the surface once, here: a JSON object carries the
-    token in its field `token`, a plaintext line starts with `token <value> `
-    before the command. What comes back no longer holds the token, so no
-    reply and no log line can repeat it. The comparison takes constant time,
-    and a token the secret store does not have matches nothing.
+    None when the token does not open that surface. The log then has a line.
+
+    The format decides the surface once, here. A JSON object carries the
+    token in its field `token`. A plaintext line starts with `token <value> `
+    before the command. No reply and no log line can repeat the token,
+    because what comes back no longer holds it. The comparison takes constant
+    time, and a token the secret store does not have matches nothing.
 
         admit('{"cmd": "list", "token": "<core\'s>"}')    ("JSON", {"cmd": "list"})
-        admit("token <the agent's> memory search tent")   ("plaintext", "memory search tent")
+        admit("token <the agent's> memory find tent")     ("plaintext", "memory find tent")
         admit('{"cmd": "list"}')                           None
-        admit("token <core's> memory search tent")        None
+        admit("token <core's> memory find tent")          None
     """
     if data.startswith("{"):
         surface, request = JSON, _json_object(data)

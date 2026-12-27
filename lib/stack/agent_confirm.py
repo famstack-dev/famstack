@@ -1,34 +1,30 @@
 """agent_confirm: the agent deletes a list with open items only after the person said yes.
 
 The list store deletes a list that still has open items only with `--yes`
-(`stack memory list delete <list> --yes`). The agent's `list_edit` tool
-passes it after the person said yes in a later message. The model's exec
-shell runs `stack` lines too, so a `--yes` on the line alone says nothing
-about who said yes. The runtime therefore signs each confirmation for the
-one list, and the host API runs a `--yes` only with that signature.
+(`stack memory list delete <list> --yes`). The model writes the agent's
+`stack` lines. A `--yes` on the line alone says nothing about who said
+yes. The host API therefore runs a `--yes` only with a confirmation that
+the agent's runtime signed for the one list.
 
     the runtime, after the yes      confirm_delete("partyliste", key, now=t)
-                                    "1763900060:4be1..."             (STACK_CONFIRMED)
-    line from the agent's shim      confirmed 1763900060:4be1... memory list delete partyliste --yes
+                                    "1763900060:4be1..."
+    the agent's line to the API     confirmed 1763900060:4be1... memory list delete partyliste --yes
     take_confirmation(args)         ("1763900060:4be1...", ["memory", "list", "delete", ...])
     delete_refusal(args, c, key, now)   None, or why the line may not run
 
-Where it fits: `list_edit` (`runtime/list_tool.py`) puts the confirmation
-into the environment of its own command as `STACK_CONFIRMED`. The agent's
-`stack` shim sends it after the audience as `confirmed <value>`. The host
-API (`famstack-api.py`, `agent_command`) takes it off the line and asks
-`delete_refusal`. The key is the agent's audience key
-(`stack.agent_audience.AUDIENCE_KEY`), and the signature is the same
-HMAC-SHA256, over other words, so a signed audience is never a
-confirmation. Compose mounts this file into the agent's container, so both
-ends sign and check with one definition.
+Where it fits: a confirmation goes on the line after the audience, as
+`confirmed <value>`. The host API (`famstack-api.py`, `agent_command`)
+takes it off the line and asks `delete_refusal`. The agent's runtime signs
+none today. The agent therefore deletes no list with open items. The key is
+the agent's audience key (`stack.agent_audience.AUDIENCE_KEY`). A signed
+audience is never a confirmation, because the same HMAC-SHA256 signs other
+words.
 
 SAFETY: the refusal reads the line as argparse reads it, after
 `shlex.split`: `'--yes'`, `--ye` and `--y` are `--yes`, and a quoted
-`'list'` is `list`. A pattern over the shell text could not see that. The
-exec tool's environment never holds the key or a confirmation
-(`room_people.audience_env` removes both), so the model's shell cannot sign
-one. A confirmation holds for one list and one minute.
+`'list'` is `list`. A pattern over the line's text could not see that. The
+model cannot sign a confirmation, because only the runtime holds the key. A
+confirmation holds for one list and one minute.
 """
 
 from __future__ import annotations
@@ -36,16 +32,13 @@ from __future__ import annotations
 import hashlib
 import hmac
 
-__all__ = ["CONFIRM_ENV", "CONFIRM_WORD", "CONFIRMED_FOR_SECONDS", "confirm_delete",
+__all__ = ["CONFIRM_WORD", "CONFIRMED_FOR_SECONDS", "confirm_delete",
            "take_confirmation", "delete_refusal"]
 
-# The variable the runtime puts the confirmation into for its own command.
-CONFIRM_ENV = "STACK_CONFIRMED"
-
-# The word in front of the confirmation on the shim's line.
+# The word in front of the confirmation on the agent's line.
 CONFIRM_WORD = "confirmed"
 
-# The tool signs right before its command starts, so a minute only bounds
+# The runtime signs right before the command starts. A minute only bounds
 # what a kept confirmation is worth.
 CONFIRMED_FOR_SECONDS = 60
 
@@ -53,8 +46,8 @@ DELETE = ["memory", "list", "delete"]
 YES_OPTION = "--yes"
 AS_OPTION = "--as"
 
-ASK_FIRST = ("only the list_edit tool deletes a list with open items, after the person "
-             "said yes; use it and ask them")
+ASK_FIRST = ("a list with open items is deleted only by its family; "
+             "tell them what is still open")
 
 
 # ── Signing a confirmation ────────────────────────────────────────────
@@ -84,14 +77,14 @@ def take_confirmation(args: list[str]) -> tuple[str, list[str]]:
 
 
 def delete_refusal(args: list[str], confirmation: str, key: str, *, now: float) -> str | None:
-    """Why the agent may not run `args`; None when it may.
+    """Why the agent may not run `args`, or None when it may.
 
-    Refuses a list delete with `--yes`, in any spelling argparse reads as
-    it, unless `confirmation` is valid now for the one list the line names.
-    Every other line passes.
+    Refuses a list delete with `--yes`, in any spelling that argparse reads
+    as `--yes`. It passes when `confirmation` is valid now for the one list
+    that the line names. Every other line passes.
 
         delete_refusal(["memory", "list", "delete", "partyliste", "--ye"], "", key, now=t)
-        # "only the list_edit tool deletes a list with open items, ..."
+        # "a list with open items is deleted only by its family; ..."
         delete_refusal(["memory", "list", "delete", "partyliste", "--yes"],
                        confirm_delete("partyliste", key, now=t), key, now=t)
         # None

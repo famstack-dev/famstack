@@ -96,14 +96,15 @@ def setup_bot_accounts(bots, homeserver, server_name, admin_user, admin_password
             continue
 
         full_user = f"@{bot_id}:{server_name}"
-        # Only set the password when *creating* the account. Re-sending it to an
-        # existing account resets the password, which soft-logs-out that bot's
-        # live session (e.g. the agent's nanobot, which holds its own token) and
-        # makes it go deaf on M_UNKNOWN_TOKEN. Provision-only bots have no session
-        # file to skip them here, so this ran every startup. Create with a
-        # password; leave an existing account's password (and tokens) untouched.
+        # Only set the password when *creating* the account. Sending it to an
+        # existing account resets the password. The bot's live session is then
+        # logged out (the agent's, for example, which holds its own token) and
+        # goes deaf on M_UNKNOWN_TOKEN. This code runs at every startup for a
+        # provision-only bot, because it has no session file to skip it here.
+        # An existing account therefore keeps its password and tokens.
+        #
         # Only a 404 says the account is missing. Any other answer (a 5xx, a
-        # timeout) leaves it unknown, so nothing is sent for this bot.
+        # timeout) leaves it unknown, and nothing is sent for this bot.
         existing, resp = _api("GET", f"{base}/_synapse/admin/v2/users/{full_user}", token=token)
         body = {"displayname": bot_name, "admin": False}
         if existing == 404:

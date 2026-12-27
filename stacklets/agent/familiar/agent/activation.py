@@ -9,11 +9,9 @@ Each rule for that is a trigger, asked in order. The first trigger with an opini
 decides. With no opinion the agent stays quiet. A decision model (one that weighs the message, the
 room and who is talking) plugs in as one more trigger.
 
-The triggers are the ones the nanobot agent learned in daily use
-(`stacklets/agent/runtime/`: `name_trigger`, `thread_trigger`,
-`open_question`, `voice_trigger`). This module holds them without Matrix
-in it. The adapter hands in a `Message` (`familiar.kernel.types`). The
-`Channel` says whether an event was the bot's own (`familiar.kernel.ports`).
+This module holds the triggers without Matrix in it. The adapter hands in
+a `Message` (`familiar.kernel.types`). The `Channel` says whether an event was
+the bot's own (`familiar.kernel.ports`).
 The conversations say whether the bot is part of a thread
 (`familiar.sessions.conversations`).
 

@@ -360,14 +360,14 @@ ADD = 'core schedule add remind-x "in 10m" '
     "-- photos import --source /no/such/dir",
     "-- photos import --sou /no/such/dir",
     "-- messages upload family /no/such/file",
-    "-- memory search tent --vault /no/such/dir",
-    "-- memory search tent --vau /no/such/dir",
+    "-- memory find tent --vault /no/such/dir",
+    "-- memory find tent --vau /no/such/dir",
     "-- memory capture --file /no/such/file --by marge",
     # `--` is optional to `core schedule add`: without it the command starts
     # at the first word that is no option, and a later `--` is part of it.
     "memory write family/notes.md --by marge --from /no/such/file",
-    "memory write family/notes.md --by marge --from /no/such/file -- memory search tent",
-    "--title Tidy memory write family/notes.md --by marge --from /no/such/file -- memory search tent",
+    "memory write family/notes.md --by marge --from /no/such/file -- memory find tent",
+    "--title Tidy memory write family/notes.md --by marge --from /no/such/file -- memory find tent",
 ])
 def test_a_reminder_names_no_path_on_the_host(instance, api, command):
     """Given a reminder whose command names a path on the host, even with the
@@ -388,7 +388,7 @@ def test_a_reminder_runs_the_command_the_check_read(instance, api):
     """Given a command the agent may not run, with an allowed one after a later
     `--`, when the agent adds it, then it is refused: the entry would run the
     first command, so that is the one the check has to read."""
-    text, code = ask(api, ADD + "kettle boil 3 -- memory search tent")
+    text, code = ask(api, ADD + "kettle boil 3 -- memory find tent")
 
     assert code == 126, text
     listed, _ = ask(api, "core schedule list")
@@ -429,7 +429,7 @@ def test_asking_an_allowed_stacklet_for_its_help_still_works(instance, api):
 
 
 @pytest.mark.parametrize("command", [
-    "-- memory lookup schule",
+    "-- memory capture Schule",
     "-- messages send chat hi --as agent",
     # An album, not a path: `--from` is a path only to `memory write`.
     "-- photos album holiday --from summer",

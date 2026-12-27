@@ -1,17 +1,18 @@
 """A date a person asks Stacky for just for themselves stays theirs.
 
 Homer tells Stacky: "put my dentist appointment on the 2nd at 9, just for
-me". The date goes on Homer's own calendar, in his own folder of the
-memory, and on no shared list. A person's own folder is read only by that
-person alone (`stack.cards.audience.readable`), so the date shows on
-Homer's devices, next to the family's dates, and on none of Marge's: not
-on the Dates list, not in Up next, not in a search.
+me". The date goes on the calendar in Homer's own folder of the memory. No
+shared list gets it.
 
-Driven from the person's side. Stacky's calendar tool runs as the agent
-runs it, through the real `stack` shim and the host API's own checks
-(`stacky_in_a_room`), on a fabricated memory (the Simpsons,
-`running_memory`). What a device shows is the curator's overview API, which
-core's pages render for the paired person (`GET /overview/<view>?audience=`).
+Only Homer may read that folder (`stack.cards.audience.readable`). The date
+therefore shows on Homer's devices, next to the family's dates. Marge's
+devices show it nowhere: the Dates list, Up next and the search leave it out.
+
+Driven from the person's side, on a fabricated memory (the Simpsons,
+`running_memory`). Stacky's `memory list` lines run through the agent's own
+client and the host API's own checks (`stacky_in_a_room`). What a device shows
+is the curator's overview API, which core's pages render for the paired person
+(`GET /overview/<view>?audience=`).
 
 What holds:
 
@@ -20,10 +21,11 @@ What holds:
   3. The person's own device and chat: the date next to the family's,
      marked private, with the family's count unchanged.
   4. For the whole family, and without such words: the shared list, as
-     before; the reply names the list the date went on.
-  5. When it goes wrong: a room with others in it, a date already on the
-     shared list, a speaker outside the room's people, an own calendar
-     that does not read. None of them puts the date on a shared list.
+     before. The reply names the list the date went on.
+  5. When it goes wrong, no shared list gets the date. The cases are a room
+     with others in it and a date already on the shared list. A speaker
+     outside the room's people and an own calendar that does not read are
+     the other two.
 """
 
 from __future__ import annotations
@@ -66,6 +68,7 @@ SEED = {**{f"family/people/{slug}.md": _person(slug, f"{slug.title()} Simpson")
 
 DENTIST = "dentist appointment"
 HOMERS_CALENDAR = "homer/lists/dates-homer.md"
+SHOW = "memory list show calendar --days 30"
 
 
 @pytest.fixture
@@ -77,8 +80,14 @@ def memory(tmp_path):
 
 def homer_keeps_his_dentist(stacky, room: Room = HOMERS_CHAT) -> str:
     """Homer, in `room`, asks Stacky for the dentist just for him; Stacky's answer."""
-    return stacky.in_room(room).asks_calendar(op="add", what=DENTIST, day=IN_TEN_DAYS,
-                                              time="09:00", just_for_me=True)
+    return stacky.in_room(room).runs(
+        f'memory list add calendar "09:00 {DENTIST}" --due {IN_TEN_DAYS} --as homer --private')
+
+
+def the_familys_barbecue(stacky) -> str:
+    """Homer asks for a date in his own chat and does not say it is just for him."""
+    return stacky.in_room(HOMERS_CHAT).runs(
+        f"memory list add calendar Barbecue --due {IN_TEN_DAYS} --as homer")
 
 
 def holding(memory, words: str, under: str) -> list[str]:
@@ -143,22 +152,21 @@ def test_marges_device_shows_the_date_in_no_up_next(stacky, memory):
         assert not any(DENTIST in title for title in titles)
 
 
-@pytest.mark.parametrize("line", ["memory find dentist", "memory search dentist",
-                                  "memory list show calendar --days 30"])
+@pytest.mark.parametrize("line", ["memory find dentist", "memory list show calendar --days 30"])
 def test_in_marges_chat_no_read_finds_the_date(stacky, memory, line):
     """Given Homer's private dentist date, when Stacky reads for Marge (a
     search, the calendar), then the answer does not hold it."""
     homer_keeps_his_dentist(stacky)
 
-    assert DENTIST not in stacky.in_room(MARGES_CHAT).execs(line)
+    assert DENTIST not in stacky.in_room(MARGES_CHAT).runs(line)
 
 
-def test_in_marges_chat_the_calendar_tool_shows_the_fair_without_homers_date(stacky, memory):
+def test_in_marges_chat_the_calendar_shows_the_fair_without_homers_date(stacky, memory):
     """Given Homer's private dentist date, when Marge asks Stacky what is
     planned, then she hears the family's fair and not Homer's dentist."""
     homer_keeps_his_dentist(stacky)
 
-    answer = stacky.in_room(MARGES_CHAT).asks_calendar(op="show", days=30)
+    answer = stacky.in_room(MARGES_CHAT).runs(SHOW)
     assert "Springfield fair" in answer
     assert DENTIST not in answer
 
@@ -175,12 +183,12 @@ def test_homers_device_shows_his_date_next_to_the_familys(stacky, memory):
     assert any(DENTIST in title for title in titles)
 
 
-def test_in_homers_chat_the_calendar_tool_shows_his_date_next_to_the_familys(stacky, memory):
+def test_in_homers_chat_the_calendar_shows_his_date_next_to_the_familys(stacky, memory):
     """Given Homer's private dentist date, when Homer asks Stacky what is
     planned, then he hears his dentist and the family's fair."""
     homer_keeps_his_dentist(stacky)
 
-    answer = stacky.in_room(HOMERS_CHAT).asks_calendar(op="show", days=30)
+    answer = stacky.in_room(HOMERS_CHAT).runs(SHOW)
     assert "Springfield fair" in answer
     assert DENTIST in answer
 
@@ -206,19 +214,18 @@ def test_in_homers_chat_he_removes_his_private_date(stacky, memory):
     again, then his own calendar no longer holds it."""
     homer_keeps_his_dentist(stacky)
 
-    stacky.in_room(HOMERS_CHAT).asks_calendar(op="remove", what=DENTIST, just_for_me=True)
+    stacky.in_room(HOMERS_CHAT).runs(
+        f'memory list remove calendar "{DENTIST}" --as homer --private')
 
     assert holding(memory, DENTIST, "homer/lists") == []
 
 
 # ── 4. and 5. Family dates, and dates without such words ─────────────
 
-@pytest.mark.parametrize("just_for_me", [False, None], ids=["for the family", "no such words"])
-def test_a_date_not_asked_for_one_person_goes_on_the_familys_calendar(stacky, memory, just_for_me):
+def test_a_date_not_asked_for_one_person_goes_on_the_familys_calendar(stacky, memory):
     """Given Homer asks for a date for the family, or names nobody, then it
     goes on the family's calendar, as before, and nothing into his folder."""
-    stacky.in_room(HOMERS_CHAT).asks_calendar(op="add", what="Barbecue", day=IN_TEN_DAYS,
-                                              just_for_me=just_for_me)
+    the_familys_barbecue(stacky)
 
     assert holding(memory, "Barbecue", "family/lists") == ["family/lists/dates.md"]
     assert holding(memory, "Barbecue", "homer") == []
@@ -228,7 +235,7 @@ def test_the_reply_names_the_list_each_date_went_on(stacky, memory):
     """Given Homer adds one date for himself and one for the family, then
     each reply names the list it went on, so he can correct a wrong place."""
     private = homer_keeps_his_dentist(stacky)
-    family = stacky.in_room(HOMERS_CHAT).asks_calendar(op="add", what="Barbecue", day=IN_TEN_DAYS)
+    family = the_familys_barbecue(stacky)
 
     assert title_of(memory, HOMERS_CALENDAR) in private
     assert title_of(memory, "family/lists/dates.md") in family
@@ -246,7 +253,7 @@ def test_in_the_family_room_a_private_date_goes_to_his_folder_and_is_not_read_ba
 
     assert holding(memory, DENTIST, "homer/lists")
     assert holding(memory, DENTIST, "family") == []
-    assert DENTIST not in stacky.in_room(FAMILY_ROOM).asks_calendar(op="show", days=30)
+    assert DENTIST not in stacky.in_room(FAMILY_ROOM).runs(SHOW)
 
 
 def test_a_date_already_on_the_shared_list_for_homer_stays_where_it_is(stacky, memory):
@@ -263,7 +270,7 @@ def test_in_barts_chat_no_date_goes_into_homers_folder(stacky, memory):
     """Given Bart alone with Stacky, when a line asks for a private date as
     Homer, then it is refused and nothing is written: a private date goes
     only into the folder of someone in the room."""
-    answer = stacky.in_room(BARTS_CHAT).execs(
+    answer = stacky.in_room(BARTS_CHAT).runs(
         f"memory list add calendar Moe --due {IN_TEN_DAYS} --as homer --private")
 
     assert "Moe" not in "".join(memory.pages("homer").values())
@@ -291,7 +298,7 @@ def test_when_his_own_calendar_does_not_read_his_chat_says_so(stacky, memory):
     own from showing, instead of silently missing them."""
     memory.edited_in_forgejo({HOMERS_CALENDAR: "not a list\n"}, by="homer")
 
-    answer = stacky.in_room(HOMERS_CHAT).asks_calendar(op="show", days=30)
+    answer = stacky.in_room(HOMERS_CHAT).runs(SHOW)
 
     assert "Springfield fair" in answer
     assert HOMERS_CALENDAR in answer

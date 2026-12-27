@@ -58,7 +58,7 @@ services:
       STACK_AUDIENCE_KEY: ${STACK_AUDIENCE_KEY}
     volumes:
       # The agent's data: the account's login state in bot/, the records in
-      # stacky/. nanobot's files from earlier releases stay here, unread.
+      # stacky/. Files of earlier releases stay here, unread.
       - ${AGENT_DATA_DIR}:/data/agent
       # The stacklet itself, read-only, under its package name. The
       # program imports `stacklets.agent.bot`, as the tests do. No other

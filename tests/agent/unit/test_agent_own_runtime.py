@@ -1429,8 +1429,8 @@ def _sent(data_url: str) -> Image.Image:
 
 
 class TestAPhotoIsSeenWithItsWords:
-    """A photo goes to the model with the words that came with it, as the
-    nanobot agent sends one (an `image_url` block before the text). It
+    """A photo goes to the model with the words that came with it: an
+    `image_url` block before the text. It
     stays in the room's conversation. A later question about it then still
     has it to look at. The engine's cache keeps the history as sent."""
 

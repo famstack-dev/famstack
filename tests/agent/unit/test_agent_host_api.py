@@ -2,8 +2,8 @@
 
 The host API answers only a caller that sends its own token
 (`stacklets/core/famstack-api.py`, `admit`). The agent's token opens the
-plaintext surface. It goes first on the line, as the agent stacklet's
-shim sends it (`stacklets/agent/client/stack`, `with_token`):
+plaintext surface. It goes first on the line, as the agent's client
+sends it (`stacklets/agent/bot/stack_api.py`):
 `token <value> memory list show groceries`.
 
 familiar runs in the agent stacklet's own container. Compose gives it the

@@ -269,7 +269,7 @@ Want to add your own? [Creating a stacklet](docs/creating-stacklets.md) takes ab
 
 ### 0.6 (Next)
 
-- **New agent runtime for Stacky (leaving beta):** replacing nanobot with an agent engine built for oMLX prompt caching and a first-class voice mode. Already running at our house as a beta test with snappy turn times.
+- **New agent runtime for Stacky (leaving beta):** an agent engine built for oMLX prompt caching and a first-class voice mode. Already running at our house as a beta test with snappy turn times.
 - **Memory pages fully replace the LLM wiki:** deterministic, privacy-aware card pages for every person, topic and document, without model-written wiki hallucinations.
 - **Reworked card corrections:** simpler, reliable fixes when you reply to a card in chat.
 - **Faster multi-document retrieval:** quicker answers when Stacky combines facts across several letters and emails.
