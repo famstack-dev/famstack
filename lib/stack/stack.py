@@ -22,7 +22,7 @@ import tomllib
 import urllib.parse
 from pathlib import Path
 
-from . import caddy
+from . import caddy, listing
 from .ai.voice import speech_server, transcription_server, voice_table
 from .ai.server import openai_key
 from .config_file import read_stack_toml
@@ -1008,7 +1008,7 @@ class Stack:
             # Every entry carries its own `source` and `path`; these are
             # the directories the extension ones were loaded from, for a
             # caller that wants to name them without deriving them.
-            "extension_dirs": [str(d) for d in self.extension_dirs],
+            **listing.extension_facts(self.extension_dirs),
         }
 
     def _mark_stale(self, stacklets: list[dict]) -> None:

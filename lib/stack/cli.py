@@ -50,6 +50,8 @@ from .plugins import plugin_help, plugin_words, stacklet_commands
 from .migrations import MigrationError
 from .secrets import SecretsUnreadable
 from . import runs
+from . import listing
+from . import retired
 from . import run_log
 from . import stopped
 from .stopped.down import handle_down
@@ -1306,39 +1308,12 @@ def _short_path(path) -> str:
     return text.replace(home, "~", 1) if text.startswith(home) else text
 
 
-def _split_by_origin(stacklets: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Stacklets the release ships, then the ones loaded from elsewhere.
-
-    Two lists rather than one, because where a stacklet came from decides
-    who supports it. Mixing them into a single column asks the reader to
-    remember which of eleven names is not ours.
-    """
-    shipped = [s for s in stacklets if s.get("source") != "extension"]
-    extensions = [s for s in stacklets if s.get("source") == "extension"]
-    return shipped, extensions
-
-
-def print_extensions_section(extensions: list[dict], dirs: list) -> None:
-    """The extensions half of `list` and `status`. Silent when empty."""
-    from .prompt import status_list
-    if not extensions:
-        return
-    where = ", ".join(_short_path(d) for d in dirs)
-    print(f"  {BOLD}Extensions{RESET}  {DIM}{where}{RESET}" if where
-          else f"  {BOLD}Extensions{RESET}")
-    status_list(extensions)
-
-
 def print_list(result: dict, stck=None) -> None:
     """Stacklet list with status colors."""
-    from .prompt import DIM, RESET, status_list
-    stacklets = result.get("stacklets", [])
-    if not stacklets:
+    if not result.get("stacklets"):
         print("\n  No stacklets found.\n")
         return
-    shipped, extensions = _split_by_origin(stacklets)
-    status_list(shipped)
-    print_extensions_section(extensions, result.get("extension_dirs", []))
+    listing.print_rows(result)
     version_info = f"  {DIM}{running_version_of(stck)}{RESET}" if stck else ""
     print(f"  {result.get('online', 0)}/{result.get('total', 0)} online{version_info}")
     stale = result.get("stale", [])
@@ -1351,8 +1326,6 @@ def print_list(result: dict, stck=None) -> None:
 
 def print_status(result: dict) -> None:
     """Rich status overview: system info + stacklet list."""
-    from .prompt import status_list
-
     name = result.get("name", "stack")
     version = result.get("version", "?")
     commit = result.get("commit", "")
@@ -1394,12 +1367,9 @@ def print_status(result: dict) -> None:
     print()
 
     # Stacklet list
-    stacklets = result.get("stacklets", [])
-    if stacklets:
-        shipped, extensions = _split_by_origin(stacklets)
+    if result.get("stacklets"):
         print(f"  {BOLD}Stacklets{RESET}")
-        status_list(shipped)
-        print_extensions_section(extensions, result.get("extension_dirs", []))
+        listing.print_rows(result)
         online = result.get("online", 0)
         total = result.get("total", 0)
         print(f"  {online}/{total} online")
@@ -1784,6 +1754,13 @@ def handle_status(stck, args):
     print_status(result)
 
 
+def _language_findings(stck) -> list:
+    """Doctor's word on the stack's language and the AI's, as findings."""
+    found = doctor.check_language(stck._cfg("core", "language", ""),
+                                  stck._cfg("ai", "language", ""))
+    return [found] if found else []
+
+
 def _speech_findings(stck) -> list:
     """Doctor's word on speech for this Mac's memory profile, as findings.
 
@@ -1860,7 +1837,7 @@ def handle_doctor(stck, args):
             return [], {f"{stacklet_id}/migrations": str(e)}, []
         return ([(m.key, m.summary) for m in status.pending], status.failed, status.newer)
 
-    listing = stck.list()
+    listed = stck.list()
     taken_down = [sid for sid in stopped.read(stck.instance_dir) if sid in stacklets]
     findings = doctor.diagnose(
         stacklets,
@@ -1868,8 +1845,8 @@ def handle_doctor(stck, args):
         docker.containers_for,
         docker.container_env,
         missing_secrets=missing_secrets,
-        stale=listing.get("stale", []),
-        stale_host_api=listing.get("host_api_stale", False),
+        stale=listed.get("stale", []),
+        stale_host_api=listed.get("host_api_stale", False),
         migrations=migrations,
         stopped=frozenset(taken_down),
     )
@@ -1883,11 +1860,8 @@ def handle_doctor(stck, args):
         running={sid for sid in stacklets if docker.containers_for(sid)},
     )
 
-    language = doctor.check_language(stck._cfg("core", "language", ""),
-                                     stck._cfg("ai", "language", ""))
-    if language:
-        findings.append(language)
-
+    findings += _language_findings(stck)
+    findings += retired.findings(stck.config, listed["replaced_extensions"])
     findings += _speech_findings(stck)
     findings += _ai_key_findings(stck)
     findings += _scheduler_findings(stck)
