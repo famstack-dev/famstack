@@ -142,7 +142,7 @@ async def run_turn(model: Model, tools: Tools, prompt: Prompt, conversation: Con
     """
     plugins = plugins or Plugins()
     result = TurnResult(answer="", told=list(told))
-    changes = reporter.turn(turn.language) if reporter else None
+    changes = reporter.turn(turn.language, turn.list_titles) if reporter else None
     await plugins.agent_start(turn)
     for sentence in told:
         await plugins.told(sentence, turn)

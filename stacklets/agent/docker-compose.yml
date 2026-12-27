@@ -66,11 +66,10 @@ services:
       - .:/app/stacklets/agent:ro
       # The framework (`stack.bot`, `stack.ai`, `stack.agent_audience`).
       - ../../lib/stack:/app/stack:ro
-      # The memory's brain, read-only. The model cannot read these files,
-      # because familiar has no file tool. Its commands run in the host
-      # API, for the room's people. The adapter reads the brain for a
-      # message's brief.
-      - ${AGENT_BRAIN_DIR}:/data/memory/brain:ro
+      # SAFETY: mount no part of the memory here. A process in this container
+      # could read every person's files, around the rule of who may read
+      # what. The agent reads the memory through the cards API and the host
+      # API's commands, for the people in the room.
     restart: unless-stopped
 
 networks:

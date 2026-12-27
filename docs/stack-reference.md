@@ -1796,14 +1796,15 @@ line from an earlier release is ignored.
   created. The agent's records (conversations, calibration) are in
   `<data_dir>/agent/stacky/`. A snapshot of the agent holds both, and
   `stack destroy agent` removes both.
-- The container mounts four folders: the agent stacklet, the framework
-  (`lib/stack`), the agent's data folder and the memory's brain. The
-  brain is read-only. The container mounts no other stacklet, because their `.env` files hold their secrets. It
-  mounts nothing under `.stack`. Its host API token and its audience key
+- The container mounts three folders: the agent stacklet, the framework
+  (`lib/stack`) and the agent's data folder. The container mounts no
+  other stacklet, because their `.env` files hold their secrets. It
+  mounts nothing of the memory and nothing under `.stack`. Its host API token and its audience key
   come through its environment.
 - familiar has no file tool. The model reads the memory only through
   the commands the host API runs for the room's people. The adapter
-  reads the brain for a message's brief.
+  reads the memory's cards API for the same people, for a message's
+  brief.
 - An extension stacklet's skills and status lines are not seen, because
   the container mounts no extension folder.
 - `stack down agent` stops the agent. `stack restart agent` applies a

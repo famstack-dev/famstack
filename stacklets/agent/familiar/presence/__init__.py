@@ -9,7 +9,7 @@ adds a persona section.
     from familiar.presence import Aloud, Courtesy, Personality, StatusLines, VoiceMode
 
     voice_mode = VoiceMode(say=speaker.say, lines=StatusLines(table),
-                           line_of=tools.line, names=titles)
+                           line_of=tools.line)
     courtesy = Courtesy()
 
 This package exists because these components all shape how the agent presents

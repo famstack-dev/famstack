@@ -14,7 +14,7 @@ they live together.
 
     offer = capabilities_for(settings, ports, local_commands={"voice": voice_command})
     offer.tools.schemas        # what the model is offered
-    plugins_for(settings, ports, offer, titles=lambda: {"groceries": "Shopping"})
+    plugins_for(settings, ports, offer)
     # [Personality, Aloud, VoiceMode]
 
 Voice rooms need no setting: a bot with a `Speaker` has voice mode, and
@@ -37,7 +37,7 @@ Elsewhere, the answer is to use `stack aloud`.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -97,15 +97,12 @@ def capabilities_for(settings: Settings, ports: Ports,
                                               local_commands), aloud)
 
 
-def plugins_for(settings: Settings, ports: Ports, offer: Capabilities, *,
-                titles: Callable[[], dict[str, str]]) -> list[Plugin]:
+def plugins_for(settings: Settings, ports: Ports, offer: Capabilities) -> list[Plugin]:
     """The plugins that `Settings.plugins` names, then voice mode with a speaker.
 
     The plugins keep the order of `Settings.plugins`. An unknown name and the old `voice` name are skipped with a warning.
-    `titles` gives the family's list names, which voice mode's fillers read.
 
-        plugins_for(Settings(..., plugins=("personality", "aloud")), ports_with_speaker, offer,
-                    titles=lambda: {})
+        plugins_for(Settings(..., plugins=("personality", "aloud")), ports_with_speaker, offer)
         # [Personality, Aloud, VoiceMode]
     """
     chosen: list[Plugin] = []
@@ -123,7 +120,7 @@ def plugins_for(settings: Settings, ports: Ports, offer: Capabilities, *,
             _log.warning("unknown plugin %r; skipped", name)
     if ports.speaker:
         chosen.append(VoiceMode(say=ports.speaker.say, lines=StatusLines(offer.table),
-                                line_of=offer.tools.line, names=titles,
+                                line_of=offer.tools.line,
                                 detect_language=ports.detect_language))
     return chosen
 

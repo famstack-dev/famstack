@@ -139,10 +139,14 @@ class ContextSource(Protocol):
     is down. `greeting` gives the instruction for the bot's first words in a
     room it was just invited to.
 
+    All three take the message, because they may give only what everyone in
+    `Message.audience` may read. An empty audience is a room whose people
+    are not known. It gets nothing that belongs to a person.
+
         await source.shared_context()     # ["- person-homer: Homer Simpson, also Homie, Dad", ...]
         await source.message_context(message)     # ["You are speaking with marge (@marge). ..."]
-        await source.list_titles()        # {"groceries": "Groceries", "todos": "Todos"}
-        await source.greeting("Kitchen")  # "Say in two sentences what you can do in this room."
+        await source.list_titles(message)         # {"groceries": "Groceries", "todos": "Todos"}
+        await source.greeting(message)            # "Say in two sentences what you can do in this room."
     """
 
     async def shared_context(self) -> Sequence[str]:
@@ -153,12 +157,15 @@ class ContextSource(Protocol):
         """The facts about this message's sender, one per line, or [] for none."""
         ...
 
-    async def list_titles(self) -> dict[str, str]:
-        """Each list's title by its name, or `{}` while the source is down."""
+    async def list_titles(self, message: Message) -> dict[str, str]:
+        """The titles of the lists the message's room may read, by name.
+
+        `{}` while the source is down."""
         ...
 
-    async def greeting(self, room_name: str) -> str:
-        """The instruction for the bot's first words in the room `room_name`."""
+    async def greeting(self, message: Message) -> str:
+        """The instruction for the bot's first words in the message's room. The
+        message has no sender and no text."""
         ...
 
 

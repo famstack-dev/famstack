@@ -25,7 +25,7 @@ The agent stacklet holds both parts:
    modules, the standard library, `openai`, `yaml`, `PIL` and `typing_extensions`. The test
    `tests/agent/unit/test_engine_imports_no_famstack.py` checks this direction and names each file that breaks it.
 2. **The agent runs in its own container.** It reaches the stack through two HTTP contracts: the host API for
-   commands, and the memory's cards API for cards. It also reads the wiki's files through one read-only mount.
+   commands, and the memory's cards API for cards. No file of the memory is mounted.
 3. **One table says which commands the agent may run.** The table is `stack.agent.commands`. The host API checks each
    line of the agent against it. `stack up agent` writes the offered rows from the same table into the agent's list
    file, with usage, help and documentation. The adapter offers what the list holds and keeps no table of its own. A

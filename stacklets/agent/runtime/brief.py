@@ -7,16 +7,13 @@ When the room maps to a known topic, they also say WHAT that topic is.
 A family room holds several people, and nanobot's USER.md knows only one.
 With these lines, Homer's turn is primed with Homer and Marge's with Marge.
 
-Two runtimes read the memory two ways:
+    brief_lines(msg)          read with `stack memory` commands, for the room's people
 
-    brief_lines(msg)          nanobot: `stack memory` commands, for the room's people
-    brief_for(msg, vault)     a runtime with the memory on disk (the bot runner)
-
+familiar has a brief of its own (`stacklets/agent/bot/room_brief.py`).
 No part of the memory is mounted into nanobot's container.
 Its file tools and exec would read every file there, around every audience rule.
 `brief_lines` therefore reads through `room_reads.RoomReads`: the speaker's card, the topic and its lists.
 It gets each of them only as the room's people may all read it.
-`brief_for` and `topic_for_room_label` keep their names and arguments, because the bot runner's agent imports them.
 
 Design constraints that shaped this:
 - **Compact.** These lines are recomputed on every turn. They sit past the
@@ -32,24 +29,15 @@ Design constraints that shaped this:
 from __future__ import annotations
 
 import re
-import subprocess
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from pathlib import Path
 
 from turn import person_of
 
 # Strip footnote/citation markers the curator leaves in generated pages, e.g.
 # "Safety Inspector [8]" -> "Safety Inspector". They are noise in a briefing.
 _CITE = re.compile(r"\s*\[\d+(?:,\s*\d+)*\]")
-
-
-def _lead(path: Path, maxwords: int = 32) -> str:
-    """A one-line essence of an about.md: its tagline plus the 'About' opener."""
-    if not path.exists():
-        return ""
-    return _essence(path.read_text(errors="ignore"), maxwords)
 
 
 def _essence(txt: str, maxwords: int = 32) -> str:
@@ -74,48 +62,11 @@ def _essence(txt: str, maxwords: int = 32) -> str:
     return " ".join(words[:maxwords]) + ("..." if len(words) > maxwords else "")
 
 
-def _lists_with_open_items(vault: Path, topic: str) -> list[str]:
-    """Slugs of the lists that name `topic` and have an open item."""
-    return [path.stem for path in _lists_naming(vault, topic)
-            if re.search(r"^\s*[-*+] \[ \] ", path.read_text(errors="ignore"), re.M)]
-
-
-def _lists_naming(vault: Path, topic: str) -> list[Path]:
-    """The list files (`family/lists/<slug>.md`) whose `topics:` name `topic`.
-
-    Read without the framework, which this container does not carry: the
-    `topics:` block of the frontmatter is all it needs.
-    """
-    found = []
-    for path in sorted((vault / "family" / "lists").glob("*.md")):
-        head = path.read_text(errors="ignore").partition("\n---\n")[0]
-        block = re.search(r"^topics:\n((?:  - .*\n?)+)", head, re.M)
-        named = [ln.strip()[2:].strip().strip('"') for ln in block[1].splitlines()] if block else []
-        if topic in named:
-            found.append(path)
-    return found
-
-
-def _recent(vault: Path, topic: str, n: int = 3) -> list[str]:
-    """Recent *human* activity in a topic, from git — skipping the curator's
-    own 'refresh' regen commits, which are noise, not news."""
-    try:
-        out = subprocess.run(
-            ["git", "-C", str(vault), "log", "--pretty=%s", "-n", "15", "--", f"family/{topic}/"],
-            capture_output=True, text=True, timeout=5,
-        ).stdout.splitlines()
-    except Exception:
-        return []
-    return [s for s in out if "docs(memory): refresh" not in s][:n]
-
-
 # The archivist binds a room named "Thema: <Name>" or "Topic: <Name>" to the
 # topic it derives from the name (stacklets/docs/bot/topic_rooms.py). This
-# container cannot import that module, so the rule is restated here, and a
-# unit test holds the two to the same answers. A room renamed after it was
-# bound keeps its first slug, which a name cannot tell; such a room is missed.
-# A topic renamed with `stack memory topic rename` is found: its card lists
-# the id the room's name still derives (`_renamed`).
+# container cannot import that module. The rule is therefore restated here, and
+# a unit test holds the two to the same answers. A room renamed after it was
+# bound keeps its first slug. A name cannot tell that, and the room is missed.
 _TOPIC_ROOM = re.compile(r"^\s*(?:thema|topic)\s*:\s*(?P<body>\S.*?)\s*$", re.IGNORECASE)
 _MAX_SLUG_CHARS = 40
 
@@ -146,57 +97,6 @@ def _slug_candidates(raw: str) -> list[str]:
     alias = re.sub(r"^topic[-\s]+", "", label.lstrip("#").strip(), flags=re.I)
     candidates.append(topic_slug(re.sub(r"\s+Room$", "", alias, flags=re.I)))
     return [c for c in dict.fromkeys(candidates) if c]
-
-
-def _topic_known(vault: Path, slug: str) -> bool:
-    """A topic the vault knows: it has a card, or a list belongs to it.
-
-    A room kept only for lists, such as a shopping room, has no topic card until something is filed there.
-    It is still the place where its lists belong.
-    """
-    return (vault / "family" / slug / "topic.md").exists() or bool(_lists_naming(vault, slug))
-
-
-def _renamed(vault: Path, slug: str) -> str:
-    """The family topic's id now, when a rename gave the topic `slug` another; else "".
-
-    The topic card, `family/<id>/topic.md`, lists the ids it had before in
-    `former_topic_ids`. The rule of `stack.cards.lookup.renamed_topic`,
-    restated because this container does not carry the framework.
-    """
-    family = vault / "family"
-    # A folder with no file in it is no topic: git keeps files, not folders.
-    if (family / slug).is_dir() and any(p.is_file() for p in (family / slug).rglob("*")):
-        return ""
-    for card in sorted(family.glob("*/topic.md")):
-        head = card.read_text(errors="ignore").partition("\n---\n")[0]
-        block = re.search(r"^former_topic_ids:\n((?:  - .*\n?)+)", head, re.M)
-        former = [ln.strip()[2:].strip().strip('"') for ln in block[1].splitlines()] if block else []
-        if slug in former:
-            return card.parent.name
-    return ""
-
-
-def topic_for_room_label(raw: str, vault: Path) -> str:
-    """The vault topic a room label maps to, or "" when it maps to none.
-
-    Exposed (rather than folded into `_topic_slug`) because joining a
-    room needs the same answer before there is any message to derive it
-    from: a room with a topic gets a different greeting from a DM, and
-    guessing wrong produces a bot that promises to describe a topic
-    that does not exist.
-    """
-    for candidate in _slug_candidates(raw):
-        if _topic_known(vault, candidate):
-            return candidate
-        if renamed := _renamed(vault, candidate):
-            return renamed
-    return ""
-
-
-def _topic_slug(msg, vault: Path) -> str:
-    raw = (getattr(msg, "metadata", {}) or {}).get("room", "")
-    return topic_for_room_label(raw, vault)
 
 
 def when_sent(now: datetime) -> str:
@@ -237,8 +137,7 @@ def brief_lines(msg) -> list[str]:
     memory.
     """
     # Imported here, not above: `room_reads` needs `agent_audience`, which is
-    # on the path in nanobot's container only, and the bot runner's agent
-    # imports this module for `brief_for` and `topic_for_room_label`.
+    # on the path in nanobot's container only.
     from room_reads import RoomReads
 
     metadata = getattr(msg, "metadata", None) or {}
@@ -278,7 +177,6 @@ def room_topic(raw: str, reads) -> str:
 
     Only a topic that the room's people may read is found.
 
-    It is `topic_for_room_label` for a runtime without the memory on disk.
     `reads` is a `room_reads.RoomReads`.
     A topic is known by its card or by a list that belongs to it.
     A topic renamed since the room was named is not followed, because the list of topics names no former ids.
@@ -292,50 +190,3 @@ def room_topic(raw: str, reads) -> str:
         if candidate in pages or reads.lists_of(candidate):
             return candidate
     return ""
-
-
-def brief_for(msg, vault: Path) -> list[str]:
-    """The briefing for a message, read from the family memory at `vault`,
-    for a runtime that has the memory on disk (the bot runner's agent).
-
-    `msg` needs `sender_id` (the Matrix id) and `metadata["room"]` (the
-    room's display name).
-    """
-    vault = Path(vault)
-    if not vault.exists():
-        return []
-    lines: list[str] = []
-
-    # WHO — the speaker. sender_id is an mxid like "@homer:simpson"; the localpart
-    # is the vault person slug. This is the reliable, high-value part: it fixes
-    # multi-user rooms where "me/my" must resolve to whoever actually spoke.
-    localpart = person_of(getattr(msg, "sender_id", ""))
-    if localpart:
-        essence = _lead(vault / localpart / "about.md")
-        head = f"You are speaking with {localpart} (@{localpart})."
-        lines.append(f"{head} {essence}" if essence else head)
-        lines.append(f"(Their full profile: vault/{localpart}/about.md)")
-
-    # WHAT — the topic, when the room maps to one. Best-effort.
-    topic = _topic_slug(msg, vault)
-    if topic:
-        # Pointers, not data: name the topic and how to fetch its overview, so the
-        # model reads the real page instead of reciting a stale snippet (the trap
-        # the todo list was). Consistent with the todos pointer just below.
-        overview = (vault / "family" / topic / "topic.md").exists()
-        lines.append(f"This room's topic is '{topic}'"
-                     + (f"; run `stack memory topic {topic}` for its overview." if overview else "."))
-        lists = _lists_with_open_items(vault, topic)
-        if lists:
-            # Presence, not the data, and not even the count: a number is still
-            # recitable and still goes stale. Just which lists have open items
-            # and how to fetch one when someone actually asks.
-            lines.append(f"This topic's lists with open items: {', '.join(lists)}; run "
-                         f"`stack memory list show <list>` to see one.")
-        recent = _recent(vault, topic)
-        if recent:
-            lines.append("Recently: " + "; ".join(recent))
-        if overview:
-            lines.append(f"(Full topic: vault/family/{topic}/)")
-
-    return lines

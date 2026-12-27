@@ -67,10 +67,8 @@ def build_agent(settings: Settings, ports: Ports, *, plugins: Sequence[Plugin] =
     records = Records(settings.records, settings.namespace)
     conversations = Conversations(settings.records / "conversations", settings.namespace)
     turns = turns_for(settings, ports)
-    def titles() -> dict[str, str]:
-        return turns.list_titles
     offer = capabilities_for(settings, ports, local_commands or {})
-    plugin_set = Plugins([*plugins_for(settings, ports, offer, titles=titles), *plugins])
+    plugin_set = Plugins([*plugins_for(settings, ports, offer), *plugins])
     cache = prompt_cache_for(settings, ports, offer, plugin_set, conversations)
     return Agent(activation=_activation(settings, ports, conversations),
                  conversations=conversations, cache=cache, turns=turns,

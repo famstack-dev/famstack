@@ -373,9 +373,10 @@ class TestABotWithoutASpeaker:
 
 # ── Fillers that fit the message and the wait ─────────────────────────────
 
-def _asked(text: str, language: str = "en", *, uncached: int = 0) -> Turn:
+def _asked(text: str, language: str = "en", *, uncached: int = 0,
+           lists: dict[str, str] | None = None) -> Turn:
     return Turn(person="marge", room="!dm:simpson", language=language, message=text, voice_room=True,
-                uncached_tokens=uncached)
+                uncached_tokens=uncached, list_titles=lists or {})
 
 
 async def _heard(voice: VoiceMode, speaker: Speaker, turn: Turn) -> list[str]:
@@ -415,8 +416,8 @@ class TestTheFillerFitsTheMessage:
                  ("What does the insurance letter say?", "en", "I'll find that document.")]
         for text, language, expected in cases:
             speaker = Speaker()
-            voice = _voice(speaker, names=lambda: {"groceries": "Groceries"})
-            assert await _heard(voice, speaker, _asked(text, language)) == [expected], text
+            turn = _asked(text, language, lists={"groceries": "Groceries"})
+            assert await _heard(_voice(speaker), speaker, turn) == [expected], text
 
     async def test_never_the_same_phrase_twice_in_a_row_across_turns(self):
         speaker = Speaker()
@@ -535,9 +536,10 @@ class TestTheReviewedTable:
         """A thank-you's courtesy comes from the runtime (`familiar.presence.courtesy`): the
         whole answer, or told first; every other message hears the voice module."""
         speaker, courtesy = Speaker(), Courtesy()
-        voice = _voice(speaker, names=lambda: {"groceries": "Groceries", "todos": "Todos"})
+        voice = _voice(speaker)
         for row in self.TABLE:
-            turn = _asked(row["message"], row["language"], uncached=uncached)
+            turn = _asked(row["message"], row["language"], uncached=uncached,
+                          lists={"groceries": "Groceries", "todos": "Todos"})
             said = (courtesy.reply(row["message"], row["language"])
                     or courtesy.preface(row["message"], row["language"]))
             heard = [said] if said else await _heard(voice, speaker, turn)

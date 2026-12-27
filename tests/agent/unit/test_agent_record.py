@@ -33,6 +33,8 @@ from nio import AsyncClient, Event, MatrixRoom
 from werkzeug.wrappers import Response
 
 from .command_list import start_agent
+from tests.loopback import a_closed_port
+
 from .paths import BOT, FAMILIAR, FAMSTACK as _REPO, MODEL, STACKY, load_bot  # noqa: E402,F401
 
 from stacklets.agent.familiar.sessions import Prompt  # noqa: E402
@@ -168,6 +170,7 @@ def model_server(httpserver):
 @pytest.fixture
 async def bot(module, homeserver, model_server, tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_URL", model_server.url)
+    monkeypatch.setenv("MEMORY_API_URL", f"http://127.0.0.1:{a_closed_port()}")
     monkeypatch.setenv("STACK_COMMIT", "9a5bdc9")
     bot = Bot(module, homeserver, tmp_path)
     yield bot
@@ -268,6 +271,7 @@ class TestATurnNamesTheVersionThatAnsweredIt:
                                                                 model_server, tmp_path,
                                                                 monkeypatch):
         monkeypatch.setenv("OPENAI_URL", model_server.url)
+        monkeypatch.setenv("MEMORY_API_URL", f"http://127.0.0.1:{a_closed_port()}")
         monkeypatch.setenv("STACK_COMMIT", "unknown")
         bot = Bot(module, homeserver, tmp_path)
         model_server.answers.append("Hello.")

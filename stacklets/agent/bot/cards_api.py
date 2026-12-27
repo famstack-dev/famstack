@@ -1,7 +1,15 @@
-"""The shared context: who is who, for the part of the prompt every room shares.
+"""The agent's reads of the memory's cards API: for the shared prompt, and for one room.
 
-Calibration fills the static part of the prompt with stable facts the
-whole family shares: who is who, the family's lists, its topics. The model
+    shared_context(CardsAPI.from_env())                  # the lines every room shares
+    CardsAPI.from_env().for_room(("homer", "marge"))     # `RoomCards`: what these two may read
+
+Each read for a room says who will see the answer (`audience=homer,marge`).
+The API leaves out what they may not all read. Without an audience it answers as
+for the admin, who reads everything. Only the shared context asks so, and
+it keeps the family's own folder alone.
+
+Calibration fills the static part of the prompt with the shared context.
+These are stable facts the whole family shares: who is who, the family's lists, its topics. The model
 passes those names on to the `stack` commands. Because of this, each is the
 name that a command takes. A card goes by its id (`person-homer`), a list
 by its name (`stack memory list show market`).
@@ -40,10 +48,15 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterable
+from functools import cached_property
 
-__all__ = ["CARDS_URL", "EVERY", "SHARED", "TIMEOUT", "CardsAPI", "shared_context"]
+from stack.agent_audience import audience_of
+
+__all__ = ["CARDS_URL", "EVERY", "SHARED", "TIMEOUT", "CardsAPI", "RoomCards", "shared_context"]
 
 # Where the agent's container reaches memory's API, as famstack's own
 # bots do: `MEMORY_API_URL`, else the curator on the stack network.
@@ -74,22 +87,94 @@ class CardsAPI:
 
     def people(self) -> list[dict]:
         """`GET /people`: every person card, as `{"id", "title", "path", ...}`."""
-        return self._get("people")["people"]
+        return self.get("people")["people"]
 
     def card(self, card_id: str) -> dict:
         """`GET /card/<id>`: one card with its `meta`, such as its `aliases`."""
-        return self._get(f"card/{urllib.parse.quote(card_id)}")
+        return self.get(f"card/{urllib.parse.quote(card_id)}")
 
     def of_type(self, kind: str) -> list[dict]:
         """`GET /find?type=<kind>`: up to `EVERY` cards of a type, such as "list"."""
-        return self._get("find", type=kind, limit=EVERY)["cards"]
+        return self.get("find", type=kind, limit=EVERY)["cards"]
+
+    def for_room(self, people: Iterable[str]) -> RoomCards | None:
+        """The memory as `people` may all read it, or None when nobody is named.
+
+        The names are written as the host API's commands get them
+        (`stack.agent_audience`), because a brief and a command must read
+        the same cards.
+        """
+        audience = audience_of(people)
+        return RoomCards(self, audience) if audience else None
 
     # ── Requests ──
 
-    def _get(self, route: str, **query) -> dict:
+    def get(self, route: str, **query) -> dict:
         url = f"{self.url}/{route}" + (f"?{urllib.parse.urlencode(query)}" if query else "")
         with urllib.request.urlopen(url, timeout=self.timeout) as answer:
             return json.loads(answer.read())
+
+
+class RoomCards:
+    """The memory as the people of one room may read it, for one message.
+
+        room = api.for_room(("homer", "marge"))
+        room.lists              # {"groceries": {"title": "Groceries", "topics": [], "open_items": 3, ...}}
+        room.topic("camping")   # "camping"
+        room.person("homer")    # Homer's card, with its `meta`
+
+    Raises `OSError` for a request the API does not answer.
+    """
+
+    def __init__(self, api: CardsAPI, audience: str):
+        # SAFETY: without an audience the API answers as for the admin, with
+        # every person's own cards.
+        if not audience:
+            raise ValueError("a room's cards are read for the people in it, and nobody is named")
+        self._api, self._audience = api, audience
+
+    @cached_property
+    def lists(self) -> dict[str, dict]:
+        """The lists by the name `stack memory list` takes. Read once.
+
+        They are sorted by name and hold no archived list. A name that two
+        folders share is left out, because the command refuses it."""
+        answer = self._api.get("find", type="list", limit=EVERY, audience=self._audience)
+        named: dict[str, list[dict]] = {}
+        for card in answer["cards"]:
+            if not _archived(card):
+                named.setdefault(card["name"].split("/", 1)[1], []).append(card)
+        return {name: cards[0] for name, cards in sorted(named.items()) if len(cards) == 1}
+
+    def topic(self, topic_id: str) -> str:
+        """The id that the topic `topic_id` has now, or "" for no such topic."""
+        card = self._card(f"topic/{topic_id}")
+        if card is None or card["type"] != "topic":
+            return ""
+        folder = card["path"].split("/")[1]
+        # The API also opens a card by the start of its name, such as
+        # `gartenhaus` for `garten`. That is another topic.
+        former = card["meta"].get("former_topic_ids") or []
+        return folder if topic_id == folder or topic_id in former else ""
+
+    def person(self, name: str) -> dict | None:
+        """The person card of the account `name`, or None. A card whose name
+        only starts like it is another person's."""
+        card = self._card(f"person/{name}")
+        return card if card and card.get("person_page") == name.lower() else None
+
+    def _card(self, ref: str) -> dict | None:
+        """The card `ref` opens for the room, or None for one it has not."""
+        try:
+            return self._api.get(f"card/{urllib.parse.quote(ref)}", audience=self._audience)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise
+
+
+def _archived(card: dict) -> bool:
+    return "/archive/" in card["path"]
 
 
 def shared_context(api: CardsAPI, shared: str = SHARED) -> list[str]:
@@ -107,7 +192,7 @@ def shared_context(api: CardsAPI, shared: str = SHARED) -> list[str]:
         #  "- list groceries: Groceries", "- topic-school: School"]
     """
     def ours(card: dict, under: str = "") -> bool:
-        return card["path"].startswith(f"{shared}/{under}") and "/archive/" not in card["path"]
+        return card["path"].startswith(f"{shared}/{under}") and not _archived(card)
 
     people = sorted(api.people(), key=lambda c: c["id"])
     lines = [_person(card, api.card(card["id"]).get("meta") or {}) for card in people]

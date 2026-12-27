@@ -170,22 +170,20 @@ class VoiceMode(Plugin):
 
     `clock` and `sleep` are the plugin's sense of time. A test passes a
     scripted clock. `line_of` gives the command line a tool call runs
-    (`Tools.line`). `names` gives the family's lists as slug -> title.
+    (`Tools.line`). A list is named by its title, from the turn (`Turn.list_titles`).
 
     `detect_language` tells an answer's language (`Ports.detect_language`).
     Every utterance goes with a language: the answer's own when it can be
     told, else the turn's. The reason is that `ai say` cannot tell the
     language of a short sentence.
 
-        voice = VoiceMode(say=speak, lines=lines, line_of=tools.line,
-                          names=lambda: {"groceries": "Shopping"})
+        voice = VoiceMode(say=speak, lines=lines, line_of=tools.line)
     """
 
     name = "voice"
 
     def __init__(self, say: Say, lines: StatusLines, *,
                  line_of: Callable[[str, dict], str | None] | None = None,
-                 names: Callable[[], dict[str, str]] | None = None,
                  filler_after: float = FILLER_AFTER,
                  status_after_turn: float = STATUS_AFTER_TURN,
                  status_after_command: float = STATUS_AFTER_COMMAND,
@@ -195,10 +193,10 @@ class VoiceMode(Plugin):
                  sleep: Callable[[float], Awaitable[object]] = asyncio.sleep):
         self._speaker = Speaker(say)
         self._detect = detect_language or (lambda text: "")
-        self._lines, self._line_of, self._names = lines, line_of, names
+        self._lines, self._line_of = lines, line_of
         self._filler_after = filler_after
         self._after_turn, self._after_command = status_after_turn, status_after_command
-        self._fillers = FillerChoices(book, selector, names=names)
+        self._fillers = FillerChoices(book, selector)
         self._clock, self._sleep = clock, sleep
         self._turns: dict[int, TurnVoice] = {}
 
@@ -237,7 +235,7 @@ class VoiceMode(Plugin):
             return
         voice.round += 1
         voice.running = True
-        line = self._status(reply.tool_calls[-1], voice.language)
+        line = self._status(reply.tool_calls[-1], voice.language, turn.list_titles)
         voice.waits.append(keep(asyncio.create_task(
             self._status_when_due(id(turn), voice, voice.round, line, self._clock()))))
 
@@ -292,15 +290,14 @@ class VoiceMode(Plugin):
         """Sentences of the answer, as `Speech` hands them over, to the speaker."""
         self._utter(key, voice, text, answer=True)
 
-    def _status(self, call, language: str) -> str:
+    def _status(self, call, language: str, names: dict[str, str]) -> str:
         """A tool call's status line, as said: no quotation marks, no trailing dots."""
         arguments = call.arguments or {}
         if self._line_of and (line := self._line_of(call.name, arguments)):
             name, arguments = self._lines.table.tool, {"command": line}
         else:
             name = call.name
-        return _spoken(self._lines.line(name, arguments, language,
-                                        self._names() if self._names else None))
+        return _spoken(self._lines.line(name, arguments, language, names))
 
     def _general(self, line: str) -> bool:
         return line in {_spoken(t) for t in self._lines.general()}

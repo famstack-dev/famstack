@@ -401,7 +401,7 @@ def test_in_barts_chat_a_write_through_the_shared_folder_into_marges_is_refused(
     assert memory.new_commits() == before
 
 
-# ── 10. The memory's brain only, read-only, in the container ────────
+# ── 10. Nothing of the memory in the container ──────────────────────
 
 AGENT_DIR = REPO_ROOT / "stacklets" / "agent"
 
@@ -440,23 +440,17 @@ AGENT_NEEDS = {
     REPO_ROOT / "lib" / "stack",
 }
 
-# The one part of the memory the adapter reads for a message's brief.
-BRAIN = DATA_DIR / "memory" / "brain"
-
 
 def _mount_refusals(compose_text: str) -> list[str]:
     """Why each mount of `compose_text` may not be in the agent's container.
 
     SAFETY: a mount outside what the agent needs is refused, and so, by
     name, are the memory, every folder above it (the data dir) and the
-    stack's own folder, whose `.stack/` holds the secrets. The brain is
-    the one exception, and only read-only.
+    stack's own folder, whose `.stack/` holds the secrets.
     """
     memory = DATA_DIR / "memory"
     refused = []
-    for host, container, read_only in _agent_mounts(compose_text):
-        if host == BRAIN and read_only:
-            continue
+    for host, container, _ in _agent_mounts(compose_text):
         if host == memory or host in memory.parents or memory in host.parents:
             refused.append(f"{host} -> {container}: the memory or a folder that holds it")
         elif host == REPO_ROOT:
@@ -469,19 +463,16 @@ def _mount_refusals(compose_text: str) -> list[str]:
 AGENT_COMPOSE = (AGENT_DIR / "docker-compose.yml").read_text()
 
 
-def test_only_the_brain_of_the_memory_is_in_the_agents_container():
+def test_nothing_of_the_memory_is_in_the_agents_container():
     """Given the agent's compose file as `stack up agent` renders it. Then
-    the agent needs each mount. Of the memory, only the brain is there,
-    read-only.
+    the agent needs each mount, and none is a part of the memory.
 
     Why it matters: a file tool in the container would reach every file
     mounted there, around every audience rule. With the memory mounted,
     such a tool once returned Marge's private note word for word in Bart's
-    chat. familiar has no file tool: the model reads the memory only
-    through the commands, for the room's people. The adapter reads the
-    brain for a message's brief, and cannot change it.
+    chat. The model reads the memory through the commands. The adapter
+    reads it through the cards API. Both read for the room's people.
     """
-    assert (BRAIN, "/data/memory/brain", True) in _agent_mounts(AGENT_COMPOSE)
     assert _mount_refusals(AGENT_COMPOSE) == []
 
 
@@ -494,6 +485,7 @@ def _with_mount(volume: str) -> str:
 
 @pytest.mark.parametrize("volume", [
     "${AGENT_DATA_DIR}/../memory/brain:/data/brain",
+    "${AGENT_DATA_DIR}/../memory/brain:/data/memory/brain:ro",
     "${AGENT_DATA_DIR}/..:/data:ro",
     "${AGENT_DATA_DIR}/../memory:/memory:ro",
     "../..:/stack:ro",
@@ -502,7 +494,7 @@ def _with_mount(volume: str) -> str:
 def test_the_mount_check_refuses_a_mount_that_reaches_the_memory_or_the_stack(volume):
     """Given one of these mounts, then the check above refuses it:
 
-    - a writable mount of the brain
+    - the brain, writable or read-only
     - the memory, or the data dir above it
     - the stack's own folder
     - anything the agent does not need

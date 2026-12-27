@@ -90,7 +90,7 @@ Some buckets share a name from before card ids. For example, the family's campin
 
 Every reading command of the memory takes its answer from the vault (`<data>/memory/vault`), where the cards are. The
 brain holds the wiki's pages and a copy of the cards. No command reads it, except those of the wiki. The agent's
-container reads that copy too, for its brief and its lists.
+container mounts no file of the memory. It reads the [cards API](#what-does-the-cards-api-say-of-a-list).
 
 | Command | Prints |
 |---|---|
@@ -372,6 +372,18 @@ Every surface shows that markdown:
 | The chat | `stack.card_render.for_chat` turns media into a link. It turns a link into the memory repo into its label. The reason: the chat shows neither. |
 
 The renderer reads the file and never changes it.
+
+### What does the cards API say of a list?
+
+The line of a list in `/find` has two more fields than the line of another card:
+
+| Field | What it holds |
+|---|---|
+| `topics` | The ids of the topics that the list serves, as its frontmatter names them |
+| `open_items` | How many of its items are open |
+
+The agent reads them for its brief. The brief names the topic of a room and the topic's lists with open items. Each of
+these requests carries the people in the room as `audience`. The API leaves out what they may not all read.
 
 ### How does the cards API serve media?
 
