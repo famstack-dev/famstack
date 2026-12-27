@@ -54,15 +54,11 @@ import urllib.request
 from collections.abc import Iterable
 from functools import cached_property
 
+from stack import memory, vault
 from stack.agent_audience import audience_of
 
-__all__ = ["CARDS_URL", "EVERY", "SHARED", "TIMEOUT", "CardsAPI", "RoomCards", "shared_context"]
+__all__ = ["EVERY", "TIMEOUT", "CardsAPI", "RoomCards", "shared_context"]
 
-# Where the agent's container reaches memory's API, as famstack's own
-# bots do: `MEMORY_API_URL`, else the curator on the stack network.
-CARDS_URL = "http://stack-memory-curator:8090"
-# The family's shared folder, famstack's `[core] shared_bucket` by default.
-SHARED = "family"
 TIMEOUT = 10.0
 # Every card of a type: the most `/find` hands out in one answer.
 EVERY = 200
@@ -74,16 +70,20 @@ class CardsAPI:
         api = CardsAPI("http://stack-memory-curator:8090")
         api.people()        # [{"id": "person-homer", "title": "Homer Simpson", ...}]
 
+    `shared` is the family's shared folder in the memory (`[core] shared_bucket`).
     A request the API does not answer raises `OSError` (`urllib.error.URLError`).
     """
 
-    def __init__(self, url: str, *, timeout: float = TIMEOUT):
-        self.url, self.timeout = url.rstrip("/"), timeout
+    def __init__(self, url: str, *, shared: str = vault.DEFAULT_SHARED_BUCKET, timeout: float = TIMEOUT):
+        self.url, self.shared, self.timeout = url.rstrip("/"), shared, timeout
 
     @classmethod
     def from_env(cls, environ=os.environ) -> CardsAPI:
-        """The API at `MEMORY_API_URL`, else at `CARDS_URL` on the stack network."""
-        return cls(environ.get("MEMORY_API_URL") or CARDS_URL)
+        """The API at `MEMORY_API_URL`, else at `CURATOR_URL` on the stack network.
+
+        `SHARED_BUCKET` names the shared folder."""
+        return cls(environ.get("MEMORY_API_URL") or memory.CURATOR_URL,
+                   shared=environ.get("SHARED_BUCKET") or vault.DEFAULT_SHARED_BUCKET)
 
     def people(self) -> list[dict]:
         """`GET /people`: every person card, as `{"id", "title", "path", ...}`."""
@@ -177,13 +177,13 @@ def _archived(card: dict) -> bool:
     return "/archive/" in card["path"]
 
 
-def shared_context(api: CardsAPI, shared: str = SHARED) -> list[str]:
+def shared_context(api: CardsAPI) -> list[str]:
     """One line per person, family list and family topic, in that order.
 
     The lines are sorted by id. The reason is that the engine serves the
     prompt from its cache only while it stays the same, byte for byte.
 
-    Only cards under `shared` count, and none under an `archive/` folder.
+    Only cards under `api.shared` count, and none under an `archive/` folder.
     A request the API does not answer raises `OSError`.
 
         shared_context(CardsAPI("http://stack-memory-curator:8090"))
@@ -192,7 +192,7 @@ def shared_context(api: CardsAPI, shared: str = SHARED) -> list[str]:
         #  "- list groceries: Groceries", "- topic-school: School"]
     """
     def ours(card: dict, under: str = "") -> bool:
-        return card["path"].startswith(f"{shared}/{under}") and not _archived(card)
+        return card["path"].startswith(f"{api.shared}/{under}") and not _archived(card)
 
     people = sorted(api.people(), key=lambda c: c["id"])
     lines = [_person(card, api.card(card["id"]).get("meta") or {}) for card in people]

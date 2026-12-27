@@ -10,7 +10,7 @@ builds an Agent with fake ports. A new channel or engine is a new adapter,
 not a change to the Agent.
 
     ports = Ports(model=OpenAIModel(client, "Qwen3.6-35B-A3B"), commands=StackAPI(token=token),
-                  context=MemoryContext.from_env(vault), channel=MatrixChannel(bot),
+                  context=MemoryContext.from_env(), channel=MatrixChannel(bot),
                   speaker=MacSpeaker(api))
     agent = build_agent(settings, ports)
 
