@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""ingest.py — file the rendered demo documents into a running stack.
+"""ingest.py: file the rendered demo documents into a running stack.
 
-Posts each rendered document into the Matrix `documents` room as the
-family member who would plausibly have uploaded it, by driving the real
-`stack messages upload` CLI. The archivist watches that room, so each
-document flows through the exact path a family uses: upload to Matrix ->
-OCR -> classify -> mirror to the memory wiki. Matrix stays the ledger;
+Posts each rendered document into the Matrix `documents` room as the family
+member who would plausibly have uploaded it. It drives the real `stack
+messages upload` CLI. The archivist watches that room. Each document
+therefore flows through the exact path a family uses: upload to Matrix ->
+OCR -> classify -> a card in the memory. Matrix stays the ledger, and
 nothing here talks to Paperless or the pipeline directly.
 
     # see what would be posted, by whom (no network)
@@ -18,9 +18,9 @@ nothing here talks to Paperless or the pipeline directly.
     python tools/family-docs/ingest.py --delay 12
 
 Requires the stack to be up (`stack up messages docs`) and the family
-accounts to exist with passwords in the secrets store. Only Homer,
-Marge, Bart and Lisa have accounts; documents that belong to Maggie (or
-the household) are uploaded by Marge, the same as in real life.
+accounts to exist with passwords in the secrets store. Only Homer, Marge,
+Bart and Lisa have accounts. Documents that belong to Maggie (or the
+household) are uploaded by Marge, the same as in real life.
 """
 
 from __future__ import annotations

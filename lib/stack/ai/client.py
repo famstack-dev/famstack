@@ -1,23 +1,22 @@
 """OpenAI-compatible AI capabilities for famstack stacklets.
 
-Container-only: this module imports the `openai` SDK, so it is **not**
-imported from `stack/__init__` or `stack.ai.__init__` — the host `./stack`
-CLI stays stdlib. Any stacklet's container code uses it directly:
+Container-only: this module imports the `openai` SDK, and the host `./stack`
+CLI stays stdlib. It is therefore **not** imported from `stack/__init__` or
+`stack.ai.__init__`. Any stacklet's container code uses it directly:
 
     from stack.ai.client import LLM, Transcriber
     llm = LLM.from_env(namespace="archivist-bot")
     text = await llm.complete("classifier", prompt, json_mode=True)
-    window = await llm.context_window("classifier")   # tokens, or None
 
     transcriber = Transcriber.from_env(namespace="archivist-bot")
     transcript = await transcriber.transcribe(audio_bytes, filename="voice.ogg")
 
 Both classes wrap `AsyncOpenAI`, which speaks to any provider serving the
-OpenAI Audio + Chat APIs via `base_url`. They are deliberately separate
-classes because chat and speech-to-text live behind different services
-(``OPENAI_URL`` vs ``WHISPER_URL``) — folding them into one client would
-force a single base URL onto two unrelated endpoints. They do share the
-typed error hierarchy so callers can handle "AI is down" uniformly.
+OpenAI Audio + Chat APIs via `base_url`. They are separate classes because
+chat and speech-to-text live behind different services (``OPENAI_URL`` vs
+``WHISPER_URL``). One client would force a single base URL onto two
+unrelated endpoints. They share the typed error hierarchy, because callers
+handle "AI is down" the same way for both.
 """
 
 from __future__ import annotations
@@ -35,7 +34,6 @@ import openai
 from loguru import logger
 from openai import AsyncOpenAI
 
-from stack.ai.context_window import reported_window
 from stack.ai.models import resolve_model
 
 
@@ -57,15 +55,15 @@ class LLMPromptTooLongError(LLMUnavailableError):
     """The server refused the prompt as longer than the model's context window.
 
     `prompt_tokens` and `context_window` are the server's own counts. A
-    shorter prompt or a larger window helps; waiting for the server does not.
+    shorter prompt or a larger window helps. Waiting for the server does not.
 
         except LLMPromptTooLongError as e:
             print(e.prompt_tokens, e.context_window)   # 130010 90000
 
-    A subclass of `LLMUnavailableError`, because for the callers that catch
-    only that error this is the same event: the model gave no answer, and they
-    carry on without one. A caller with something better to say catches this
-    error first.
+    It is a subclass of `LLMUnavailableError`, because its callers handle both
+    the same way: the model gave no answer, and they carry on without one. No
+    caller catches this error on its own today. Its text names both sizes,
+    because callers write it to the log.
     """
 
     def __init__(self, message: str, *, prompt_tokens: int, context_window: int) -> None:
@@ -80,15 +78,6 @@ class LLMModelNotFoundError(LLMError):
 
 class LLMTimeoutError(LLMError):
     """Request timed out — a cold model start or a large input can cause it."""
-
-
-class LLMRepeatingError(LLMError):
-    """The answer began to repeat itself, and the call was stopped
-    (`stop_on_repeat`). `chars` is how much of it had arrived."""
-
-    def __init__(self, message: str, *, chars: int) -> None:
-        super().__init__(message)
-        self.chars = chars
 
 
 # ── Vision-capability cache ────────────────────────────────────────────────
@@ -113,7 +102,6 @@ class ModelCapabilities:
     def _load(self) -> None:
         if self._loaded:
             return
-        import json
         from pathlib import Path
         p = Path(self.path) if self.path else None
         if p and p.exists():
@@ -128,7 +116,6 @@ class ModelCapabilities:
     def _save(self) -> None:
         if not self.path:
             return
-        import json
         from pathlib import Path
         p = Path(self.path)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -276,27 +263,6 @@ class LLM:
         """The model a call for `role` goes to, as `complete` resolves it."""
         return resolve_model(self._full_role(role))
 
-    def request_key(self, role: str) -> tuple[str, ...]:
-        """What decides a call for `role` besides its prompt and settings:
-        the endpoint, the model and the request shape this client always
-        sends (`REQUEST_SHAPE`).
-
-        A caller that keeps answers (the wiki compile) compares it, so a
-        switch to another AI server or model, or a change to the shape,
-        asks again.
-        """
-        return (str(self._client.base_url), self.model_for(role), REQUEST_SHAPE)
-
-    async def context_window(self, role: str) -> int | None:
-        """How many prompt tokens the model for `role` accepts, as the AI
-        server reports it now, or `None` when that is unknown.
-
-        Asks the server on every call and keeps nothing, because the admin
-        can change the limit at any time: a caller asks once per job and
-        holds the number for that job. See `stack.ai.context_window`.
-        """
-        return await reported_window(self._client, self.model_for(role))
-
     async def complete(self, role: str, prompt: str, *,
                        images: "list | None" = None,
                        json_mode: bool = False,
@@ -304,43 +270,34 @@ class LLM:
                        temperature: float | None = None,
                        max_tokens: int | None = None,
                        timeout: float | None = None,
-                       stop_on_repeat: bool = False,
                        on_cost: "Callable[[CallCost], None] | None" = None) -> str:
         """Run a single chat completion and return the response text.
 
         ``role`` resolves to a concrete model via `resolve_model`. Pass
-        ``images`` (objects with ``.data``/``.mime``) for a multimodal
-        call, and ``json_mode=True`` to ask for a JSON object back.
-        ``temperature`` pins sampling when output stability matters
-        (the wiki generator regenerates pages and wants the same
-        evidence to yield the same page); None keeps the server
-        default. SDK errors are translated to the typed LLM errors
-        above.
+        ``images`` (objects with ``.data``/``.mime``) for a multimodal call,
+        and ``json_mode=True`` to ask for a JSON object back.
+        ``temperature`` pins sampling when output stability matters. For
+        example, a text written again wants the same evidence to yield the
+        same words. None keeps the server default. SDK errors are translated
+        to the typed LLM errors above.
 
-        ``max_tokens`` caps the generation. Set it whenever the size of
-        a valid answer is known in advance. Without a cap, a model that
-        enters a repetition loop generates until the client timeout,
-        which on a local endpoint means the host is busy for that whole
-        time. ``timeout`` overrides the client default for one call and
-        should accompany a cap that is much smaller than the default
-        budget allows for.
+        ``max_tokens`` caps the generation. Set it whenever the size of a
+        valid answer is known in advance. Without a cap, a model that enters
+        a repetition loop generates until the client timeout. On a local
+        endpoint the host is then busy for that whole time. ``timeout``
+        overrides the client default for one call. It should accompany a cap
+        that is much smaller than the default budget allows for.
 
-        ``stop_on_repeat=True`` streams the answer and stops the call as
-        soon as it repeats itself (`repetition`), raising
-        `LLMRepeatingError`. A loop then costs seconds instead of the
-        whole cap. Off by default: only the wiki asks for it so far.
-
-        ``on_cost`` receives what the call cost (`CallCost`), once, for an
-        answer and for a call that failed. Nothing it does, nor building
-        the record, can fail the call: an error there is logged and the
-        answer returned. Without it, nothing more happens.
+        ``on_cost`` receives what the call cost (`CallCost`). It is called
+        once, for an answer and for a call that failed. Neither the callback
+        nor building the record can fail the call. An error there is logged
+        and the answer returned. Without it, nothing more happens.
         """
         content = prompt if not images else _content_parts(prompt, images)
         return await self.converse(role, [{"role": "user", "content": content}],
                                    json_mode=json_mode, model_override=model_override,
                                    temperature=temperature, max_tokens=max_tokens,
-                                   timeout=timeout, stop_on_repeat=stop_on_repeat,
-                                   on_cost=on_cost)
+                                   timeout=timeout, on_cost=on_cost)
 
     async def converse(self, role: str, messages: list[dict], *,
                        json_mode: bool = False,
@@ -348,7 +305,6 @@ class LLM:
                        temperature: float | None = None,
                        max_tokens: int | None = None,
                        timeout: float | None = None,
-                       stop_on_repeat: bool = False,
                        on_cost: "Callable[[CallCost], None] | None" = None) -> str:
         """A chat completion over `messages` (system, user and assistant
         turns), returning the response text; otherwise as `complete`.
@@ -371,16 +327,13 @@ class LLM:
 
         # The seconds include the SDK's retries (`max_retries`), not one attempt.
         started = time.monotonic()
-        usage = finish_reason = error = completion_tokens = None
+        usage = finish_reason = error = None
         try:
-            if stop_on_repeat:
-                text, finish_reason, usage = await self._streamed(model, messages, kwargs)
-            else:
-                resp = await self._create(model, messages, kwargs)
-                usage = getattr(resp, "usage", None)
-                choice = resp.choices[0]
-                finish_reason = getattr(choice, "finish_reason", None)
-                text = choice.message.content or ""
+            resp = await self._create(model, messages, kwargs)
+            usage = getattr(resp, "usage", None)
+            choice = resp.choices[0]
+            finish_reason = getattr(choice, "finish_reason", None)
+            text = choice.message.content or ""
             # A capped call that stops on length rather than on a stop token
             # did not finish its answer. Every caller treats a truncated
             # reply as a failure of some kind, and without this line the only
@@ -392,14 +345,6 @@ class LLM:
                     model, kwargs.get("max_tokens", "default"),
                 )
             return text
-        except LLMRepeatingError as e:
-            # A stopped stream has no usage block, and a chunk is not a
-            # token (oMLX sends several per chunk), so the count is
-            # estimated from the characters, as the prompt's is.
-            finish_reason = REPEATING
-            completion_tokens = e.chars // _ESTIMATE_CHARS_PER_TOKEN
-            error = f"{type(e).__name__}: {e}"
-            raise
         # Any failure is recorded, not only the translated ones: a reply
         # without `choices`, a malformed one, a cancelled call.
         except BaseException as e:
@@ -412,8 +357,7 @@ class LLM:
                 prompt_tokens=_count(usage, "prompt_tokens"),
                 cached_tokens=_count(getattr(usage, "prompt_tokens_details", None),
                                      "cached_tokens"),
-                completion_tokens=(completion_tokens if completion_tokens is not None
-                                   else _count(usage, "completion_tokens")),
+                completion_tokens=_count(usage, "completion_tokens"),
                 finish_reason=finish_reason, max_tokens=max_tokens,
                 temperature=temperature, error=error))
 
@@ -426,44 +370,6 @@ class LLM:
                 extra_body=_NO_THINKING,
                 **kwargs,
             )
-
-    async def _streamed(self, model: str, messages: list[dict],
-                        kwargs: dict) -> tuple[str, str | None, object]:
-        """The chat completion as a stream, read until it ends or repeats
-        itself: its text, finish reason and usage block (None when the
-        server sent none).
-
-        The text is checked each time it has grown by
-        `_REPEAT_CHECK_CHARS`. A repeating answer closes the stream, which
-        ends the generation on the server, and raises `LLMRepeatingError`.
-        """
-        stream = await self._create(model, messages, {
-            **kwargs, "stream": True, "stream_options": {"include_usage": True}})
-        parts: list[str] = []
-        size = checked = 0
-        finish_reason = usage = None
-        with _translated(model):
-            async for chunk in stream:
-                usage = getattr(chunk, "usage", None) or usage
-                if not chunk.choices:
-                    continue
-                choice = chunk.choices[0]
-                finish_reason = choice.finish_reason or finish_reason
-                piece = choice.delta.content if choice.delta else None
-                if not piece:
-                    continue
-                parts.append(piece)
-                size += len(piece)
-                if size - checked < _REPEAT_CHECK_CHARS:
-                    continue
-                checked = size
-                if (why := repetition("".join(parts), words=_ANSWER_PHRASE_WORDS,
-                                      repeats=_ANSWER_REPEATS)) is not None:
-                    await stream.close()
-                    raise LLMRepeatingError(
-                        f"{model}: the answer repeats itself ({why}) after "
-                        f"{size} characters; the call was stopped", chars=size)
-        return "".join(parts), finish_reason, usage
 
     async def has_vision(self, *, role: str = "classifier",
                          model_override: str | None = None) -> bool:
@@ -519,39 +425,8 @@ class LLM:
 # because there is no famstack prompt that wants the other behaviour.
 _NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
 
-# How often a streamed answer is checked for repetition, in characters.
-# Checking every 256 costs a scan of the text so far, a few hundred times
-# for the longest page, and finds a loop within a sentence or two of
-# where the phrase count reaches the threshold.
-_REPEAT_CHECK_CHARS = 256
-
-# When a model's streamed answer counts as repeating itself: one phrase
-# of 8 words, 4 times. A page lists items that start alike ("Went on a
-# trip to the ..."), so the transcripts' 6 words x3 is too tight here.
-# Measured 2026-10-29 over the 742 answers the compile quality eval kept
-# (366 at 50 filings, 326 at 500, 50 at 2,000) and the full looping
-# answer behind famstack#374 (35,351 characters at temperature 0):
-#
-#     threshold     false stops   loop caught at (exact / streamed)
-#     6 words x3    3 of 742      2,053 / 2,304 chars
-#     6 words x4    0             2,112 / 2,304
-#     8 words x3    0             2,063 / 2,304
-#     8 words x4    0             2,122 / 2,304
-#     10 words x3   0             2,400 / 2,560
-#
-# No valid answer repeats an 8-word phrase more than twice (34 of 742
-# do it twice), so 4 leaves a margin of two; 8 x3 and 6 x4 leave one.
-# Streamed, every candidate up to 8 x4 stops the loop at the same check.
-_ANSWER_PHRASE_WORDS = 8
-_ANSWER_REPEATS = 4
-
-# The finish reason a call stopped for repeating itself is recorded with
-# (`CallCost`). Not one a server sends: the client ended the call.
-REPEATING = "repeating"
-
-
-# How oMLX words its refusal of a prompt over the window. The sizes are the
-# prompt's, then the window's, in both of the wordings it has used:
+# How oMLX words its refusal of a prompt over the window. Both wordings it
+# has used give the prompt's size first and the window's second:
 #
 #     0.6.4  Prompt too long: 130010 tokens exceeds max context window of 90000 tokens
 #     0.7.3  Prompt is too long: 130010 tokens > 90000 maximum context length
@@ -590,17 +465,11 @@ def _translated(model: str) -> Iterator[None]:
         raise _status_error(model, e) from e
 
 
-# The part of every chat request that is the same for every call, as
-# `LLM.request_key` names it. Change it with anything `_create` adds to
-# every request, so answers kept from the previous shape are asked again.
-REQUEST_SHAPE = json.dumps(_NO_THINKING, sort_keys=True)
-
-
 # ── What a call cost ─────────────────────────────────────────────────────
 #
-# A caller that measures its prompts (the wiki compile) gets one record
-# per call. The estimate is what a caller can know before the call, so it
-# sits beside the server's count to show how far apart the two are.
+# A caller that measures its prompts gets one record per call. The estimate
+# is what a caller can know before the call. It sits beside the server's
+# count to show how far apart the two are.
 
 # Characters per token for the record's estimate. Separate on purpose
 # from `_CLEANUP_CHARS_PER_TOKEN`: that one is hashed into the polish
@@ -613,15 +482,12 @@ _ESTIMATE_CHARS_PER_TOKEN = 3
 class CallCost:
     """What one chat completion cost, for a caller that keeps the record.
 
-    The token counts are the server's, each None when it did not send it,
-    except for a call stopped for repeating itself (`finish_reason`
-    `REPEATING`): its completion count is estimated from the characters
-    that had arrived, as `estimated_tokens` is.
+    The token counts are the server's, each None when it did not send it.
     `temperature` is the one the call asked for, None for the server's
-    default. `error` is set for a call that failed (a timeout, a refusal, no
-    endpoint, a reply without an answer, a cancellation); a call that
-    stopped at its `max_tokens` cap (`finish_reason` "length") answered,
-    but not in full. Neither is `ok`.
+    default. `error` is set for a call that failed: a timeout, a refusal, no
+    endpoint, a reply without an answer, a cancellation. A call that stopped
+    at its `max_tokens` cap (`finish_reason` "length") answered, but not in
+    full. Neither is `ok`.
 
         llm.complete("overview", prompt, on_cost=costs.append)
     """
@@ -738,9 +604,8 @@ _CLEANUP_TOKEN_FLOOR = 256
 
 # Hallucination signatures, thresholds measured on the recordings that
 # triggered the September 2026 runaway (see looks_degenerate). Real
-# loops repeated a phrase 5-147x; legitimately repetitive speech never
+# loops repeated a phrase 5-147x. Legitimately repetitive speech never
 # exceeded 2x. Three keeps a child singing the same line twice.
-# A model's answer has its own threshold (`_ANSWER_REPEATS`).
 _DEGENERATE_REPEATS = 3
 _DEGENERATE_PHRASE_WORDS = 6
 _DEGENERATE_CJK_FRACTION = 0.3
@@ -748,12 +613,8 @@ _DEGENERATE_CJK_FRACTION = 0.3
 
 def repetition(text: str, *, words: int, repeats: int) -> str | None:
     """Why `text` repeats itself, or None: one phrase of `words` words
-    that occurs `repeats` times or more.
-
-    One check for two kinds of loop, each with its own measured
-    threshold: a transcript whisper invented
-    (`Transcriber.looks_degenerate`) and a model's answer that runs on
-    (`stop_on_repeat`).
+    that occurs `repeats` times or more. It finds a transcript that whisper
+    invented (`Transcriber.looks_degenerate`).
     """
     tokens = text.split()
     if len(tokens) < 2 * words:

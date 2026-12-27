@@ -128,8 +128,8 @@ WORDS = {
                               "or a server on another computer.",
                               "Enter a server"),
                    "none": ("No AI for now",
-                            "Documents are filed and searchable, photos are backed up. Tags, "
-                            "the wiki and the diary come with the AI.",
+                            "Documents are filed and searchable, photos are backed up. Tags "
+                            "and the diary come with the AI.",
                             "Go on without an AI")},
         "recommended": "Recommended",
         "server_instead": "Use your own AI server instead",
@@ -195,7 +195,7 @@ WORDS = {
         "answer_again": "Check again", "other_again": "Enter another server",
         "install_instead": "Let famstack install oMLX instead",
         "none_heading": "Without an AI",
-        "none": "Documents are filed and searchable, photos are backed up. Tags, the wiki and "
+        "none": "Documents are filed and searchable, photos are backed up. Tags and "
                 "the diary come with the AI.",
         "set_up_now": "Set up the AI now",
         "can": {"reads": "Reads letters and answers questions",
@@ -215,7 +215,7 @@ WORDS = {
                               "Server eintragen"),
                    "none": ("Erst einmal ohne KI",
                             "Dokumente werden abgelegt und sind durchsuchbar, Fotos werden "
-                            "gesichert. Schlagwörter, Wiki und Tagebuch kommen mit der KI.",
+                            "gesichert. Schlagwörter und Tagebuch kommen mit der KI.",
                             "Ohne KI weitermachen")},
         "recommended": "Empfohlen",
         "server_instead": "Stattdessen eigenen KI-Server nutzen",
@@ -287,7 +287,7 @@ WORDS = {
         "install_instead": "Stattdessen famstack oMLX installieren lassen",
         "none_heading": "Ohne KI",
         "none": "Dokumente werden abgelegt und sind durchsuchbar, Fotos werden gesichert. "
-                "Schlagwörter, Wiki und Tagebuch kommen mit der KI.",
+                "Schlagwörter und Tagebuch kommen mit der KI.",
         "set_up_now": "KI jetzt einrichten",
         "can": {"reads": "Liest Briefe und beantwortet Fragen",
                 "hears": "Versteht Sprachnachrichten",

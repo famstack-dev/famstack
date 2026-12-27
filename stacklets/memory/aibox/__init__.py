@@ -7,27 +7,28 @@
     shown = aibox.kept_of(aibox.DIARY_MONTH, month_entries, store)   # from entries already read
     # Shown(text="Bart turned eleven, ...", written="2026-11-26", newer=2), or None
 
-A box is a short text famstack's AI writes about what a page shows, for
-now the diary month's opening paragraph. `write_due` runs in the curator's
-quiet periods and never when a page opens: it goes through the kinds'
-boxes, and for each one whose entries moved asks the AI, as one
-conversation (`turns`). New entries are one more turn; new instructions
-start the conversation again. A changed or removed entry drops the box
-(text and conversation) so the words of what was deleted do not stay; the
-next writing makes it again. The text
-is kept in the `BoxStore`, outside the family's memory, with the day it was
-written.
+A box is a short text famstack's AI writes about what a page shows, for now
+the diary month's opening paragraph. `write_due` runs in the curator's quiet
+periods and never when a page opens. It goes through the kinds' boxes. For
+each one whose entries moved it asks the AI, as one conversation (`turns`).
 
-The entries are the ones the whole family may read (`kinds.diary_entries`),
-so a text never quotes what one person keeps to themselves, and `kept`
-counts no such entry as newer. A month with fewer entries than the kind's
-`least` has no box, and a kept one is dropped. A month the wiki already wrote a paragraph for, from
-the same entries, takes that paragraph over without a call.
+New entries are one more turn, and new instructions start the conversation
+again. A changed or removed entry drops the box (text and conversation),
+because the words of what was deleted must not stay. The next writing makes
+it again. The text and the day it was written are kept in the `BoxStore`,
+outside the family's memory.
 
-The AI failing is no error: the kept text stays as it was and the next
-quiet period tries again. The package knows no page and no HTTP, and no
-kind: a new `BoxKind` with its own instructions file is the whole change
-for a new sort of box.
+The entries are the ones the whole family may read (`kinds.diary_entries`).
+A text therefore never quotes what one person keeps to themselves, and
+`kept` counts no such entry as newer. A month with fewer entries than the
+kind's `least` has no box, and a kept one is dropped. A release up to 0.5
+may have written a paragraph for the month from the same entries. The month
+takes that paragraph over without a call.
+
+The AI failing is no error. The kept text stays as it was and the next quiet
+period tries again. The package knows no page, no HTTP and no kind. A new
+`BoxKind` with its own instructions file is the whole change for a new sort
+of box.
 """
 
 from __future__ import annotations
@@ -57,7 +58,7 @@ __all__ = ["BoxKind", "BoxStore", "DIARY_MONTH", "Shown", "forget_stale", "kept"
 # A text of a few sentences; the cap stops a model that loops.
 _MAX_TOKENS = 600
 _TIMEOUT_S = 180.0
-# The AI role of the wiki's own writing.
+# The AI role that writes texts for people.
 _ROLE = "writer"
 
 
@@ -176,7 +177,8 @@ async def _write(kind: BoxKind, key: str, entries: list, instructions: str, mode
 
 def _taken_over(kind: BoxKind, key: str, entries: list, system: str, digest: str,
                 store: BoxStore) -> Kept | None:
-    """The box made from the wiki's paragraph for `key`, when the month is the one it was written from."""
+    """The box made from an older release's paragraph for `key`, when the month is the one it was
+    written from."""
     if store.summaries is None or store.get(kind.name, key) is not None:
         return None
     text, written = wiki_paragraph(store.summaries, key, month_digest(entries))

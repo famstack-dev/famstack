@@ -164,7 +164,7 @@ stage       = "incubating"
 |---|---|---|---|
 | `port` | int | none | LAN port for port mode. All ports live in the `42xxx` range. |
 | `ports` | table | none | Additional named ports: `[ports]` → `element = 42030`, `synapse = 42031`. |
-| `subdomain` | string | the `id` | The stacklet's name under the domain in domain mode: `{url}` is `<subdomain>.<domain>`. The memory stacklet sets `"wiki"`, because it serves the family wiki and `memory.<domain>` opens the memory pages. The stacklet's `caddy.snippet` must serve the same name. |
+| `subdomain` | string | the `id` | The stacklet's name under the domain in domain mode: `{url}` is `<subdomain>.<domain>`. The memory stacklet sets `"wiki"`, a name that redirects to the memory pages on core's home. The stacklet's `caddy.snippet` must serve the same name. |
 | `always_on` | bool | false | If true, `stack destroy` refuses to remove it (only `core` uses this). `stack down` still works. |
 | `type` | string | `"docker"` | `"docker"` (default) or `"host"`. Host stacklets install native macOS software (brew, compiled binaries) alongside optional Docker containers. |
 | `requires` | list | `[]` | Stacklet IDs that must be set up before this one. `stack up` starts a requirement that is not set up first, in the same run, when its first start asks no questions and has no `attended_setup`; it refuses for any other. `stack destroy` refuses to remove a requirement. |
@@ -174,7 +174,7 @@ stage       = "incubating"
 | `dashboard` | bool | true | If false, the dashboard and the setup page show the stacklet nowhere: no row, no tile, no step. `stack list` (`dashboard` in its JSON) and the command line show it as before. Code sets it, because the memory's start sets Code up. |
 | `secure_context` | bool | false | Its web app runs only in a secure context, HTTPS or localhost, as Element does for WebCrypto. In port mode only a browser on this Mac opens it, at `{browser_url}`; screens offer other devices no link to it. |
 | `attended_setup` | bool | false | Its setup needs a person at this Mac: macOS asks for permission along the way (a dialog, a grant in System Settings). `stack list` reports it, and a screen offers its terminal command for this Mac, never a button, whatever its questions are. The backup stacklet sets it. |
-| `ai_waits` | bool | false | It runs without the AI, but parts of it wait for the AI. While `[ai] provider = "none"`, `stack list` marks it `ai_waits` and its service card says what waits. The memory sets it: its wiki texts and its diary wait. |
+| `ai_waits` | bool | false | It runs without the AI, but parts of it wait for the AI. While `[ai] provider = "none"`, `stack list` marks it `ai_waits` and its service card says what waits. The memory sets it: its diary and the month texts wait. |
 | `is_the_ai` | bool | false | The stacklet is the AI. While `[ai] provider = "none"`, `stack list` marks its row `ai_off` and screens say there is no AI. While the AI server's kept answer is a lasting refusal (401, 403, 404, 507), `stack list` shows its row degraded with the server's error. The ai stacklet sets it. |
 | `needs_ai` | bool | false | It does nothing useful without the AI. While `[ai] provider = "none"`, `stack up` refuses it, `stack list` marks it `waits_for_ai` and a screen shows "Waits for the AI" instead of a Start. The agent and ChatAI set it. |
 | `required_secrets` | list | `[]` | Secret names (unprefixed, as `ctx.secret()` reads them) the stacklet cannot work without. `stack doctor` reports any that are absent and points at `stack setup <id>`. Declare a secret here when it is minted by `on_install_success`, since that hook never runs again on an instance that is already installed. |
@@ -1694,7 +1694,7 @@ Check a new command, or a changed one, against them.
    component that does the work (`curator`, `archivist`) and never when
    it usually runs (`nightly`): those change, the admin's intent does not.
 2. **A thing with more than one action is a noun with verbs.**
-   `stack memory wiki update`, `stack memory wiki clean`,
+   `stack core schedule add`, `stack core schedule list`,
    `stack messages room list`. The bare noun lists its verbs, and the
    noun leaves room for a later verb such as `show`.
 3. **Flags narrow or modify, and one word means one thing everywhere.**

@@ -6,6 +6,8 @@ Amended by ADR-018 (2026-10-22): §2 and §5 (a record's source ids move to
 its sidecar), §6 (a note with a sidecar is a record), §9 (who changes
 what), §11 (`resource`) and §12 (media by hash).
 
+Amended by ADR-028: famstack compiles no views and has no brain (§7, §11).
+
 ## Context
 The family memory is two git repos (ADR-011). The **memory repo**
 (`family/memory`, cloned at `<data>/memory/vault`) is the source, written by

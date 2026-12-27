@@ -32,15 +32,13 @@ from ..vault import DEFAULT_SHARED_BUCKET
 # ─── People ──────────────────────────────────────────────────────────────
 
 # Skip set for `load_persons_from_vault`: top-level directories that
-# carry an `about.md` but are not a member. Keep in sync
-# with the `stack memory wiki` command's own skip set; both walk the
-# same vault structure.
+# carry an `about.md` but are not a member.
 _NON_MEMBER_DIRS = {".git", ".obsidian", "wiki", "private", "templates", "_shared"}
 
 
 @dataclass
 class PersonPage:
-    """A person's wiki page (`<vault>/<id>/about.md`): the names it lists for one member.
+    """A person's own page (`<vault>/<id>/about.md`): the names it lists for one member.
 
     A declared person is a `stack.people.Person`.
     """
@@ -71,7 +69,7 @@ def load_persons_from_vault(
     Each bucket directly under the vault root can be a member.
     The reader skips the reserved buckets (the `shared_bucket`, `wiki/`, `.git/`) by name.
     The reader skips a bucket without an `about.md`,
-    because a member can have notes before the wiki writes their page.
+    because a member can have notes and no such page.
     The reader skips a page whose `kind:` is not `person`,
     because other kinds of page can share the directory shape.
     """

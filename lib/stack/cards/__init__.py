@@ -82,10 +82,10 @@ def card_id_of(fields: Mapping[str, object]) -> tuple[str, str] | None:
 # link reaches it.
 
 # The kinds a card can be, besides what its `type` says: a list's monthly
-# archive, and a page the wiki generates to navigate (a diary month, an index).
+# archive, and a page to navigate by (an index).
 ARCHIVE = "list-archive"
 INDEX = "index"
-# Navigation pages for Forgejo and the wiki, wherever they are: never cards
+# Navigation pages for Forgejo, wherever they are: never cards
 # (ADR-017 §6).
 NAVIGATION_PAGES = frozenset({"README.md", "index.md"})
 # Records that carry the id of the message they were filed from, when they do.
@@ -336,19 +336,20 @@ def with_card_id(text: str, path: str, card_id: str = "", *,
 
     A card that carries an id keeps it, and one without gets a new one
     (`new_card_id`, clear of `taken`). Given `card_id`, the card gets that
-    one in place of any it carries: how a copy is told apart from the card
-    it was copied from, and how a rewrite that dropped the id gets it back.
+    one in place of any it carries. This is how a copy is told apart from
+    the card it was copied from. It is also how a rewrite that dropped the
+    id gets it back.
 
-    A file that says nothing of what it is, with no frontmatter or no
-    `type`, was written by hand and is a note (ADR-017 §6). It gets
-    `type: note`, the id, and a `title` from its first heading or else its
-    file name when it has none. Only the lines added are new; every other
-    byte of the file stays as it was.
+    A file with no frontmatter or no `type` was written by hand and is a
+    note (ADR-017 §6). It gets `type: note`, the id and a `title`. The title
+    is its first heading, or its file name when it has none. Only the lines
+    added are new. Every other byte of the file stays as it was.
 
-    A page that is no card comes back as it is: a navigation page, a file
-    in a hidden folder, a view the wiki compiled. `CardIdError` when the
-    rule cannot place the file without guessing: its frontmatter does not
-    parse, its `type` is no card type, or it has a `kind` and no `type`.
+    A page that is no card comes back as it is: a navigation page, a file in
+    a hidden folder, a view. `CardIdError` is raised when the rule cannot
+    place the file without guessing. That is the case when its frontmatter
+    does not parse or its `type` is no card type. It is also the case when
+    it has a `kind` and no `type`.
     """
     if not _may_be_card(path):
         return text
@@ -436,17 +437,12 @@ def _may_be_card(path: str) -> bool:
 
 # ── Views ─────────────────────────────────────────────────────────────
 #
-# A view is what the curator compiles from cards into the brain: a
+# A view is a page that famstack compiled from cards up to release 0.5: a
 # person's page, a topic's, a diary month, the home page. It is never a
-# card (ADR-016 §3): it carries `view` instead of a `type`, and names the
-# cards it was compiled from (ADR-017 §7).
+# card (ADR-016 §3): it carries `view` instead of a `type`. An old memory can
+# still hold one.
 
 VIEW = "view"
-ABOUT = "about"
-DERIVED_FROM = "derived_from"
-# Each card of `derived_from` with the version it was compiled from,
-# `<card id>@<version>`, so a reader can tell a card that changed since.
-COMPILED_FROM = "compiled_from"
 
 # How many hex digits of a git blob id name a card's version.
 _VERSION_DIGITS = 10
@@ -455,9 +451,8 @@ _VERSION_DIGITS = 10
 def is_view(fields: Mapping[str, object]) -> bool:
     """Whether a file with `fields` is a view, never a card.
 
-    `generated: true` and `type: index` are how the brain marked its pages
-    before views had their own fields; a brain that has not been compiled
-    again since still carries them.
+    `generated: true` and `type: index` marked these pages before views had
+    their own fields.
 
     >>> is_view({"view": "person", "about": "person-homer"})
     True
@@ -468,34 +463,6 @@ def is_view(fields: Mapping[str, object]) -> bool:
     return (bool(str(fields.get(VIEW) or "").strip())
             or generated is True or str(generated).strip().lower() == "true"
             or fields.get("type") == "index")
-
-
-def view_names(fields: Mapping[str, object]) -> set[str]:
-    """Every card id a view names: what it is about and what it was compiled from.
-
-    >>> sorted(view_names({"view": "topic", "about": "topic-camping",
-    ...                    "derived_from": ["topic-camping", "note-7f3a9c21e4"]}))
-    ['note-7f3a9c21e4', 'topic-camping']
-    """
-    derived = fields.get(DERIVED_FROM) or []
-    names = {str(v).strip() for v in (derived if isinstance(derived, list) else [derived])}
-    names.add(str(fields.get(ABOUT) or "").strip())
-    return {n for n in names if n}
-
-
-def compiled_versions(fields: Mapping[str, object]) -> dict[str, str]:
-    """The version of each card a view was compiled from, by card id.
-
-    >>> compiled_versions({"compiled_from": ["note-7f3a9c21e4@1a2b3c4d5e"]})
-    {'note-7f3a9c21e4': '1a2b3c4d5e'}
-    """
-    value = fields.get(COMPILED_FROM) or []
-    found: dict[str, str] = {}
-    for item in value if isinstance(value, list) else [value]:
-        card_id, sep, version = str(item).strip().rpartition("@")
-        if sep and card_id:
-            found[card_id] = version
-    return found
 
 
 def blob_id(data: bytes) -> str:
@@ -511,8 +478,8 @@ def blob_id(data: bytes) -> str:
 def card_version(data: bytes) -> str:
     """A card's version: the git blob id of its bytes, shortened.
 
-    The same bytes give the same id in the memory repo, in the brain's
-    copy of it and in a view that names it, with no git history to read.
+    The same bytes give the same id wherever the file is, with no git
+    history to read.
 
     >>> card_version(b"")
     'e69de29bb2'

@@ -1193,15 +1193,14 @@ class TestSpokenMessagesAreDeliberate:
 
 
 class TestAnUploadKeepsItsFile:
-    """A capture entry pointed at an mxc URL and nothing else, which is
-    a pointer into the homeserver's media store and no promise that the
-    file is still there in ten years. An upload into a capture room now
-    also lands in the media archive the wiki serves, and the pipeline
-    is told where it went so the entry can name it.
+    """An mxc URL is a pointer into the homeserver's media store. It is no
+    promise that the file is still there in ten years. An upload into a
+    capture room therefore also lands in the media archive the memory pages
+    show. The pipeline is told where it went, because the entry names it.
 
-    The bytes are kept here rather than in the pipeline because this is
-    the layer that has the event: the room, the sender and the moment,
-    which is what the archive records beside the file.
+    The bytes are kept here rather than in the pipeline because this is the
+    layer that has the event. The archive records the event's room, sender
+    and moment beside the file.
     """
 
     # 2026-03-14 09:30 UTC, which is the folder the file lands in.
@@ -1241,7 +1240,7 @@ class TestAnUploadKeepsItsFile:
             ctx=context_for(bot._client.rooms["!r:server"],
                             bot_user_id=bot.user_id, config={}), **args)
 
-    async def test_the_file_lands_where_the_wiki_will_serve_it(
+    async def test_the_file_lands_where_the_memory_pages_serve_it(
             self, tmp_path, monkeypatch):
         store = tmp_path / "media"
         monkeypatch.setenv("MEDIA_ARCHIVE_DIR", str(store))
@@ -1249,8 +1248,8 @@ class TestAnUploadKeepsItsFile:
 
         await self._upload(bot)
 
-        # The link is site-rooted and the bytes are not under the site:
-        # the wiki container mounts the store at that same name.
+        # The link names the file from the store's root, wherever the
+        # store is mounted.
         assert calls[0]["kept_media"]["original"] == "/media/2026/03/upload.pdf"
         assert (store / "2026" / "03" / "upload.pdf").read_bytes() == \
             b"%PDF-1.4 anmeldung"
@@ -1337,4 +1336,3 @@ class TestTheReplyPointsAtThePage:
         bot = _build_bot(tmp_path)
 
         assert bot._captures.capture_link(self._outcome()) == ""
-

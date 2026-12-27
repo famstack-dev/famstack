@@ -31,7 +31,8 @@ def _load_check_format():
 
 check_format = _load_check_format()
 
-# Navigation pages for Forgejo and the wiki: never cards, so never a finding (ADR-017 §6).
+# Navigation pages for Forgejo: never cards, and never a finding (ADR-017
+# §6).
 NAVIGATION = {"README.md": "# Our memory\n", "index.md": "# Start here\n",
               "family/correspondents/README.md": "Who writes to us.\n"}
 HOMER = "---\ntype: person\ntitle: Homer Simpson\naccount: homer\n---\n# Homer Simpson\n"
@@ -63,10 +64,8 @@ def unfinished(tmp_path):
     """A memory as the stack writes it today, with one of each fault."""
     m = Memory(tmp_path)
     m.write("family/people/homer.md", HOMER, by="homer", message="chore(people): homer")
-    # Records link the page the wiki compiles on a person, which only the brain has.
+    # An older card links a page on Homer that the memory does not have.
     m.write("homer/notes/2026/10/donut.md", DONUT, by="homer", message="feat(notes): donuts")
-    m.compile("homer/about.md", "---\ntype: person\ntitle: Homer Simpson\ngenerated: true\n---\n"
-              "Homer works at the plant.\n")
     # A note copied by hand before card ids: two cards, each still without an id.
     m.write("homer/notes/2026/10/kopie.md", DONUT.replace("Two dozen", "Three dozen")
             .replace("> **About** [Homer](../../../../homer/about.md)\n", ""),
@@ -120,9 +119,9 @@ class TestWhatIsNotThereYet:
         assert report["shared_ids"] == [{"id": "note-0b6e2d91aa", "paths": [
             "homer/notes/2026/10/moe-kopie.md", "homer/notes/2026/10/moe.md"]}]
 
-    def test_a_link_to_a_page_only_the_brain_has_points_at_nothing(self, unfinished):
-        """The wiki compiles Homer's page; the memory repo has his file only.
-        A record linking the page links nothing there (ADR-017 §3)."""
+    def test_a_link_to_a_page_the_memory_does_not_have_points_at_nothing(self, unfinished):
+        """An older card links a page on Homer. The memory has his file only,
+        and the link leads nowhere (ADR-017 §3)."""
         report = _from_the_page(unfinished)
 
         assert report["links_to_nothing"] == [{
@@ -226,14 +225,12 @@ class TestOneReportTwoSurfaces:
         assert "capture/Donut00000  ../../../../homer/about.md  (homer/about.md is not there)" in out
 
     def test_reading_it_changes_nothing(self, unfinished):
-        before = sorted(p.read_text() for p in unfinished.brain.rglob("*.md"))
         _from_the_command(unfinished)
         _from_the_page(unfinished)
 
         status = subprocess.run(["git", "-C", str(unfinished.vault), "status", "--porcelain"],
                                 capture_output=True, text=True, check=True).stdout
         assert status == ""
-        assert sorted(p.read_text() for p in unfinished.brain.rglob("*.md")) == before
 
 
 def test_a_field_no_schema_names_is_listed_with_its_card(tmp_path):

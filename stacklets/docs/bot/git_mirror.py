@@ -1,23 +1,23 @@
-"""Git mirror — files classified documents and captures into the family memory.
+"""Git mirror: files classified documents and captures into the family memory.
 
-The memory is read and written through its curator, the memory's one
-writer (`stack.memory`, ADR-019): every filing is one commit there, on
-the version of each file it was made from, and kept while Forgejo is down.
+The memory is read and written through its curator, the memory's one writer
+(`stack.memory`, ADR-019). Every filing is one commit there, on the version
+of each file it was made from. The commit is kept while Forgejo is down.
 
-The vault layout is entity-rooted. Every entity — each family member
-(`homer/`, `marge/`, …) and the shared institutional bucket
-(`family/` by default, slug configurable via `stack.toml [core]
-shared_bucket`) — sits at the vault root with the same shape.
+The vault layout is entity-rooted. An entity is a family member (`homer/`,
+`marge/`, …) or the shared institutional bucket. That bucket is `family/` by
+default, with its slug configurable via `stack.toml [core] shared_bucket`.
+Every entity sits at the vault root with the same shape.
 
 Documents go to the shared bucket:
 
     <shared_bucket>/documents/YYYY/MM/YYYY-MM-DD-<slug>-p<id>.md
     <shared_bucket>/documents/_unfiled/p<id>.md            (no date)
 
-Filename uses a title slug when AI classification produced one,
-falls back to the Paperless id otherwise. The filename is stable
-after the first AI pass — a later reprocess updates content but
-doesn't chase title tweaks across the URL space.
+The filename uses a title slug when AI classification produced one, and
+falls back to the Paperless id otherwise. It is stable after the first AI
+pass. A later reprocess updates content but does not rename the file for a
+changed title.
 
 Captures (URL bookmarks, pasted notes) route to the sender's entity:
 
@@ -26,31 +26,28 @@ Captures (URL bookmarks, pasted notes) route to the sender's entity:
     <sender>/notes/_unfiled/<slug>-<hash>.md         (no date)
 
 A note's and a bookmark's card, path and commit are the filing core's
-(`stack.filing.cards`, `stack.filing.write`); this mirror fills it with
-the people, the topics and the after-steps (`after_filing`), and keeps
+(`stack.filing.cards`, `stack.filing.write`). This mirror fills it with the
+people, the topics and the after-steps (`after_filing`). It keeps
 `publish_capture` and `capture_entry` as the archivist's entry points.
 
-Debt: `tests/unit/stacklets/test_git_mirror.py`
-imports `_filer_localpart` from here; it is the core's `filer_of`. Trigger:
-the next change to that test imports `stack.filing.cards.filer_of`.
-
-The deriver compiles a per-entity wiki by globbing the entity's own
-tree and grepping the others for cross-references (`persons:`).
+Debt: `tests/unit/stacklets/test_git_mirror.py` imports `_filer_localpart`
+from here, which is the core's `filer_of`. Trigger: the next change to that
+test imports `stack.filing.cards.filer_of`.
 
 The document body is the best representation we have:
   - AI available → LLM-cleaned markdown from `_reformat`
   - AI unavailable → raw Paperless OCR text
 
-Metadata rides in YAML frontmatter (Obsidian/Dataview compatible) plus
-a commit trailer `Paperless-Id: N` that enables git-native lookups. A
-document whose title changed moves in that same commit, its old path
-removed, so its history follows it.
+Metadata rides in YAML frontmatter (Obsidian/Dataview compatible) plus a
+commit trailer `Paperless-Id: N` that enables git-native lookups. A document
+whose title changed moves in that same commit, with its old path removed.
+Its history therefore follows it.
 
-Delete handling is deferred to a future `stack docs reconcile` job —
-v1 leaves deleted Paperless docs as stale markdown in git history.
+Delete handling is deferred to a future `stack docs reconcile` job. v1
+leaves deleted Paperless docs as stale markdown in git history.
 
 The repo itself (description, README, `<shared_bucket>/`,
-`ontology.toml`, `wiki/`) is owned by the memory stacklet's install
+`ontology.toml`) is owned by the memory stacklet's install
 pipeline. The archivist writes only to the document and capture
 paths above.
 """
@@ -789,11 +786,10 @@ class GitMirror:
     #   <entity>/bookmarks/YYYY/MM/<slug>-<hash>.md   (kind=bookmark)
     #
     # `<entity>` is the Matrix localpart of the sender (lowercased):
-    # @homer:test.local → `homer/`. Routing by sender matches intent —
-    # Homer chose to save this — and makes per-entity wiki compilation
-    # a single recursive glob. Cross-mentions (a Homer-authored note
-    # about Bart) stay under Homer; the `persons:` frontmatter indexes
-    # them for Bart's wiki compile.
+    # @homer:test.local → `homer/`. Routing by sender matches intent,
+    # because the sender chose to save this. Cross-mentions (a
+    # Homer-authored note about Bart) stay under Homer. The `persons:`
+    # frontmatter puts them on Bart's page.
     #
     # The hash is a short prefix of sha256(hash_key). Two purposes:
     #   - Re-paste the same source → same path → idempotent update,

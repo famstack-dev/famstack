@@ -15,7 +15,6 @@ import json
 import os
 from dataclasses import dataclass, replace
 
-from stack.ai import transcripts
 from stack.ai.client import LLMError
 from stack.cards.record import change_between, replies_read
 from stack.cards.sources import now, sidecar_path
@@ -23,7 +22,6 @@ from stack.filing.topic_list import prompt_section
 from stack.memory import CuratorDown, MemoryAPI, Refused, put, remove
 from stack.people import Person as DeclaredPerson
 
-from ... import diary_store
 from ...diary.card import card_path, fields_of
 from ...diary.card import correct as corrected
 from ...diary.card import files as card_files
@@ -33,11 +31,9 @@ from .entry_reading import EXTRACT_TIMEOUT_S, report_unknown, sure_quotes
 from .household_files import household_language, topic_labels, bucket_vocabulary
 from .options import opt
 from .progress import err
-from .projection import project
 from .report import card_json
 from .room import remembered_room
 from .store import SOURCE, cards_in, commit_parts, read_diary_tree
-from .summary import SUMMARY_PROMPT
 
 # ── Correcting a card ─────────────────────────────────────────────────
 #
@@ -147,15 +143,13 @@ async def correct(llm, argv: list[str]) -> int:
     change = change_between(fields_of(card), fields_of(fixed), by=asked.by, at=now(), via="chat",
                             said=asked.words, source=asked.event_id)
     fixed = replace(fixed, changes=(*card.changes, change))
-    records = _commit_correction(memory, tree, old_path, fixed, asked, bucket=bucket)
-    if records is None:
+    if not _commit_correction(memory, tree, old_path, fixed, asked, bucket=bucket):
         return 1
     new_path = card_path(fixed, bucket=bucket)
-    rc = await _pages_after(records, llm, room_id=room_id, bucket=bucket)
     print(json.dumps({**card_json(fixed, path=new_path, room_id=room_id),
                       "changed": True, "moved_from": old_path if new_path != old_path else ""},
                      ensure_ascii=False))
-    return rc
+    return 0
 
 
 # ── The steps of a correction ─────────────────────────────────────────
@@ -226,10 +220,9 @@ async def _read_correction(llm, card, asked: _Asked, *, bucket: str) -> "Extract
 
 
 def _commit_correction(memory, tree, old_path: str, fixed, asked: _Asked, *,
-                       bucket: str) -> "dict[str, str] | None":
+                       bucket: str) -> bool:
     """Commit the corrected card as the person who corrected it, moved when
-    its day changed. Returns the diary records after the commit; None, and
-    said why, when the curator refused it."""
+    its day changed. False, and said why, when the curator refused it."""
     new_path = card_path(fixed, bucket=bucket)
     written = card_files(fixed, bucket=bucket)
     old_files = [p for p in (old_path, sidecar_path(old_path)) if p in tree]
@@ -242,16 +235,6 @@ def _commit_correction(memory, tree, old_path: str, fixed, asked: _Asked, *,
         memory.commit(changes, by=asked.by, kind=kind, title=title, body=body, trailers=SOURCE)
     except (Refused, CuratorDown) as e:
         err(f"could not write the corrected card: {e}")
-        return None
+        return False
     err(f"  corrected {new_path}" + (f" (moved from {old_path})" if new_path != old_path else ""))
-    records = {p: t for p, (_, t) in tree.items() if p not in old_files}
-    records.update(written)
-    return records
-
-
-async def _pages_after(records, llm, *, room_id: str, bucket: str) -> int:
-    """The pages again, from the diary records with the corrected card."""
-    _, summaries_cache = diary_store.open_stores(
-        summary_fingerprint=transcripts.fingerprint(SUMMARY_PROMPT))
-    return await project(records, llm, summaries_cache, room_id=room_id,
-                          bucket=bucket, rebuild=False, dry_run=False)
+    return True

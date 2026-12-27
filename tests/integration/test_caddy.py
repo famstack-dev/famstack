@@ -10,6 +10,7 @@ would.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -176,32 +177,15 @@ def _first_response_headers(caddyfile: Path, host: str, path: str) -> str:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=30)
 
 
-def test_the_memory_name_opens_the_memory_pages(plain_caddyfile):
+@pytest.mark.parametrize("name, path", [("memory", "/"), ("wiki", "/"), ("wiki", "/family/camping?view=todo")])
+def test_both_names_of_the_memory_open_its_pages(plain_caddyfile, name, path):
     """`memory.<domain>` is the name people type for the family memory, and
-    its pages are on core's home. The redirect is temporary: browsers keep
-    a permanent one for good, which would get in the way if the names
-    change again."""
-    headers = _first_response_headers(plain_caddyfile, f"memory.{DOMAIN}", "/")
+    old bookmarks name a page under `wiki.<domain>`. The memory pages are on
+    core's home. The redirect is temporary: browsers keep a permanent one for
+    good, which would get in the way if the names change again."""
+    headers = _first_response_headers(plain_caddyfile, f"{name}.{DOMAIN}", path)
     assert "HTTP/1.1 302" in headers
-    assert f"Location: http://{DOMAIN}/memory" in headers
-
-
-def test_a_wiki_page_saved_under_the_memory_name_opens_in_the_wiki(plain_caddyfile):
-    """A saved link to a wiki page at `memory.<domain>` goes on to the
-    same page at `wiki.<domain>`, because the wiki was served at
-    `memory.<domain>` before."""
-    headers = _first_response_headers(
-        plain_caddyfile, f"memory.{DOMAIN}", "/family/camping?view=todo")
-    assert "HTTP/1.1 302" in headers
-    assert f"Location: http://wiki.{DOMAIN}/family/camping?view=todo" in headers
-
-
-def test_the_wiki_name_goes_to_cores_door_for_the_wiki(plain_caddyfile):
-    """`wiki.<domain>` is forwarded to core's wiki door, which opens the
-    wiki for paired devices only. The forwarded request answers 502,
-    because no tools server runs here."""
-    headers = _first_response_headers(plain_caddyfile, f"wiki.{DOMAIN}", "/family/camping")
-    assert "HTTP/1.1 502" in headers
+    assert re.search(rf"Location: http://{re.escape(DOMAIN)}/memory\s", headers)
 
 
 def test_the_bare_domain_forwards_only_the_pages_for_paired_devices(plain_caddyfile):

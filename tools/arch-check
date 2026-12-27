@@ -114,7 +114,7 @@ def matches(path: str, pattern: str) -> bool:
     `**` spans any number of them.
 
         matches("stacklets/memory/cli/find.py", "stacklets/*/cli/**")      # True
-        matches("stacklets/memory/bot/cli/wiki.py", "stacklets/*/cli/**")  # False
+        matches("stacklets/memory/bot/cli/topic.py", "stacklets/*/cli/**")  # False
     """
     return _match(path.split("/"), pattern.split("/"))
 

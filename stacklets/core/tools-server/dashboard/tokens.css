@@ -4,7 +4,7 @@
    like famstack wherever it is placed. Custom properties inherit into a
    shadow root too, so a widget that uses one still gets them.
 
-   The faces are the card browser's, the files the wiki serves, read
+   The faces are the card pages', the memory's own files, read
    through the memory's cards API: nothing is loaded from outside the
    house. Relative URLs, so the dashboard's path is said in one place. */
 

@@ -199,7 +199,7 @@ def _format_block(r: dict, link_base: str = "", show_matches: bool = False) -> s
     on the capture id, never on `rel`: the path carries the bucket,
     the topic slug and the title slug, and a re-scope, a rename or a
     corrected title moves it. A page with no capture id (a
-    hand-written wiki entry) gets no line rather than a link that
+    hand-written page) gets no line rather than a link that
     would break quietly.
 
     `show_matches` adds which of several keywords the page contains,

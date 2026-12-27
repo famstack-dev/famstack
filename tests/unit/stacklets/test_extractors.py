@@ -559,7 +559,7 @@ class TestParseEmailAttachments:
 
 class TestNoiseDetection:
     """Automated/marketing mail is flagged at parse time so `filter_noise`
-    can drop it before it reaches the brain."""
+    can drop it before it reaches the memory."""
 
     def _eml(self, extra="", from_addr="alice@example.org"):
         return (

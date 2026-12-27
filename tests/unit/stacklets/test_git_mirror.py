@@ -203,7 +203,7 @@ class TestRender:
         assert "**About:** [Homer](../../../people/homer.md)" in out
         assert "Policy number: KFZ-2024-XXX" in out
 
-    def test_no_wiki_header_when_no_entities(self, mirror):
+    def test_no_link_header_when_no_entities(self, mirror):
         out = mirror._render(
             from_path="family/documents/2026/03/entry.md",
             frontmatter={"title": "t"}, body="body",
@@ -344,14 +344,15 @@ class TestBriefingBlock:
 # ── Captures ─────────────────────────────────────────────────────────────
 #
 # A capture is a non-Paperless source (today: a pasted URL processed by
-# trafilatura, or pasted text the user typed). It routes under the
-# sender's own entity bucket — `<entity>/notes/...` for kind=note,
-# `<entity>/bookmarks/...` for kind=bookmark — so per-entity wiki
-# compilation is a single recursive glob. Cross-mentions stay with the
-# author; the frontmatter `persons:` field indexes them for other
-# entities' wiki compiles. The hash suffix disambiguates re-pastes of
-# different sources resolving to the same slug, and makes a re-paste
-# of the same source idempotent (same path → update, not duplicate).
+# trafilatura, or pasted text the user typed). It routes under the sender's
+# own entity bucket: `<entity>/notes/...` for kind=note,
+# `<entity>/bookmarks/...` for kind=bookmark. One person's captures are
+# therefore a single recursive glob. Cross-mentions stay with the author.
+# The frontmatter `persons:` field indexes them for other people's pages.
+#
+# The hash suffix disambiguates re-pastes of different sources resolving to
+# the same slug. It also makes a re-paste of the same source idempotent
+# (same path → update, not duplicate).
 
 
 class TestCapturePath:
@@ -537,10 +538,10 @@ class TestCaptureFrontmatter:
 
 
 class TestCaptureRender:
-    """The captures use the same _render() as Paperless docs — same
-    briefing block, same wiki-link header — but no document-shaped
-    fields. Bookmarks drop the body section (the LLM summary IS the
-    content); notes keep the body."""
+    """The captures use the same _render() as Paperless docs, with the same
+    briefing block and link header but no document-shaped fields. Bookmarks
+    drop the body section (the LLM summary IS the content). Notes keep the
+    body."""
 
     def test_bookmark_renders_without_body(self, mirror):
         # When the caller passes an empty body, the file ends at the
@@ -591,5 +592,3 @@ class TestCaptureRender:
         assert "> [!summary]" in out
         assert "Comment thread comparing" in out
         assert "Top comment quotes 60 tok/s" in out
-
-

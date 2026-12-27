@@ -4,12 +4,12 @@
     room_id = await resolve_room(session, homeserver, token, "memories")
     events = await history(session, homeserver, token, room_id, limit=0)
     messages, kept = await keep_files(messages, events, session=session, ...)
-    remember_room(room_id)          # for `diary pages` and `diary correct`
+    remember_room(room_id)          # for `diary correct`
 
-The command reads the room through the homeserver's admin API, page by
-page, and downloads each file once into the media store. A photo's
-capture day comes from the copy kept there (`stack.media_dates`), so the
-messages leave this module with the day their photos were taken.
+The command reads the room page by page through the homeserver's admin API.
+It downloads each file once into the media store. A photo's capture day
+comes from the copy kept there (`stack.media_dates`). The messages therefore
+leave this module with the day their photos were taken.
 """
 
 from __future__ import annotations
@@ -127,11 +127,11 @@ async def download(session, homeserver, token, mxc: str) -> bytes | None:
 
 # ── Keeping the originals ─────────────────────────────────────────────
 #
-# The room is the only copy of everything a family posts into it. The
-# pages compiled below describe those recordings and photographs and
-# link back to them, which is worth nothing on the day the homeserver's
-# media store is not there any more. So the compile keeps the file too,
-# in the archive the wiki serves, and the page embeds what it kept.
+# The room is the only copy of everything a family posts into it. The cards
+# describe those recordings and photographs and link back to them. Such a
+# link is worth nothing once the homeserver's media store is gone. The
+# compile therefore keeps the file too, in the media archive. The card
+# embeds what it kept.
 
 # What `stack.media` calls each kind of message the compiler
 # recognises. `text` is absent on purpose: it carries no file.
@@ -145,8 +145,7 @@ async def _archive_media(messages, events, *, session, homeserver, token,
 
     Keyed by artifact id: the event id of an upload, and for each file of
     a gallery its event id and place (`messages.gallery_artifact_id`), in the
-    site-rooted form a page embeds, which is what `pages_for` takes. The value is the copy meant to be
-    shown: the AAC version of a recording, the bounded version of a
+    form a card embeds. The value is the copy meant to be shown: the AAC version of a recording, the bounded version of a
     photograph, the original for everything else.
 
     Nothing here is allowed to stop a compile. An unreachable

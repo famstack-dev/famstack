@@ -23,7 +23,7 @@ from collections.abc import Iterator
 import pytest
 
 from stack.frontmatter import parse
-from stacklets.memory.lib import BOT_EMAIL, BOT_USERNAME, declare_cards, name_people_by_id
+from stacklets.memory.lib import BOT_USERNAME, declare_cards, name_people_by_id
 from stack.memory import Refused
 from tests.memory.unit.instance import RunningMemory, git, running_memory
 from tests.springfield import REPO
@@ -111,7 +111,7 @@ class TestPeopleByIdOnce:
     def test_one_commit_by_the_memory_bot(self, found, memory):
         assert len(memory.written) == 1
         assert git(memory.forgejo.repo, "log", "-1", "--format=%an <%ae>|%B").strip() == \
-            f"{BOT_USERNAME} <{BOT_EMAIL}>|cards: name people by id in 3 card(s)\n\n{self.TRAILER}"
+            f"{BOT_USERNAME} <memory-bot@local>|cards: name people by id in 3 card(s)\n\n{self.TRAILER}"
 
     def test_a_name_a_person_goes_by_becomes_their_id(self, found, memory):
         assert parse(memory.page(LETTER))["persons"] == ["bart", "Mr. Burns"]
@@ -165,7 +165,7 @@ class TestDeclareCardsOnce:
     def test_one_commit_by_the_memory_bot(self, found, memory):
         assert len(memory.written) == 1
         assert git(memory.forgejo.repo, "log", "-1", "--format=%an <%ae>|%B").strip() == \
-            f"{BOT_USERNAME} <{BOT_EMAIL}>|cards: declare 3 correspondent and topic card(s)\n\n{self.TRAILER}"
+            f"{BOT_USERNAME} <memory-bot@local>|cards: declare 3 correspondent and topic card(s)\n\n{self.TRAILER}"
 
     def test_a_correspondent_a_document_names_gets_its_card(self, found, memory):
         assert parse(memory.page(SCHOOL)) == {

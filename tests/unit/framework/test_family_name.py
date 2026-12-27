@@ -1,9 +1,9 @@
 """Behavior tests for how the household is named back to itself.
 
 stack.toml's [core] stack_owner holds whatever surname the installer
-asked for. Two surfaces render it: the installer's closing line ("The
-Simpsons are online") and the family wiki's title. Both go through these
-helpers so the household is spelled the same way in both places.
+asked for. The installer's closing line ("The Simpsons are online") and
+the pages name the household. They go through these helpers so it is
+spelled the same way everywhere.
 
 The awkward part is that "Family name" is a question people answer two
 different ways. One person types "Simpson", the next types "Simpsons",

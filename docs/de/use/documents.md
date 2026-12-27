@@ -126,11 +126,11 @@ sich die Autoversicherung?“ Mehr unter [Fragen stellen](../../use/ask.md).
 ## 6. Je mehr du ablegst, desto wertvoller wird es
 
 Ein abgelegtes Dokument hilft dir weiter. Seine Fakten kommen ins
-Familiengedächtnis. Die Gedächtnis-Seiten und das Familien-Wiki zeigen es bei jeder
-Person und jedem Thema, die es nennt. Beim nächsten Schreiben von der Schule, der
-Versicherung oder der Hausarztpraxis erkennt der Archivist den Absender wieder,
-auch wenn der Name anders geschrieben ist. So landet alles unter dem richtigen
-Namen, und jede Antwort kann auf mehr zurückgreifen.
+Familiengedächtnis. Die Gedächtnis-Seiten zeigen es bei jeder Person und jedem
+Thema, die es nennt. Der Archivist erkennt beim nächsten Schreiben von der Schule
+oder der Versicherung den Absender wieder. Das gelingt auch, wenn der Name anders
+geschrieben ist. Alles landet unter dem richtigen Namen, und jede Antwort kann
+auf mehr zurückgreifen.
 
 ## Wo deine Dokumente liegen
 

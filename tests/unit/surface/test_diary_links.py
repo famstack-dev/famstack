@@ -2,11 +2,11 @@
 
     side menu         "Diary" right after "The family", opening /memory/diary
     month page        that menu link is the page shown
-    a diary card      "In the diary: November 2026 ›" to /memory/diary/2026/11#<card id>,
-                      in place of "Read it in the wiki"
+    a diary card      "In the diary: November 2026 ›" to /memory/diary/2026/11#<card id>
 
-Driven through the tools server's FastAPI app (the Browser DSL), read the way a browser
-without JavaScript reads the page, over memory's test instance holding diary cards.
+Driven through the tools server's FastAPI app (the Browser DSL), over memory's test
+instance holding diary cards. The page is read the way a browser without JavaScript
+reads it.
 """
 
 # ruff: noqa: F811  (a fixture imported from the month page tests is used as a parameter)
@@ -82,12 +82,11 @@ def test_the_month_page_marks_the_diary_as_shown(diary):
 
 
 def test_the_diary_card_links_back_to_its_month(diary):
-    """Given a diary card's page, then it reads "In the diary: November 2026 ›" and not the wiki."""
+    """Given a diary card's page, then it reads "In the diary: November 2026 ›"."""
     page = opens(diary, f"/card/{ENTRY}")
     links = page.links("diary-line")
 
     assert links == [("In the diary: November 2026 ›", f"/memory/diary/2026/11#{ENTRY}")]
-    assert "Read it in the wiki" not in page.text
 
 
 def test_german_reads_tagebuch_and_the_german_month(german):

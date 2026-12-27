@@ -395,8 +395,8 @@ def _with_mount(volume: str) -> str:
 
 
 @pytest.mark.parametrize("volume", [
-    "${AGENT_DATA_DIR}/../memory/brain:/data/brain",
-    "${AGENT_DATA_DIR}/../memory/brain:/data/memory/brain:ro",
+    "${AGENT_DATA_DIR}/../memory/vault:/data/vault",
+    "${AGENT_DATA_DIR}/../memory/vault:/data/memory/vault:ro",
     "${AGENT_DATA_DIR}/..:/data:ro",
     "${AGENT_DATA_DIR}/../memory:/memory:ro",
     "../..:/stack:ro",
@@ -405,8 +405,8 @@ def _with_mount(volume: str) -> str:
 def test_the_mount_check_refuses_a_mount_that_reaches_the_memory_or_the_stack(volume):
     """Given one of these mounts, then the check above refuses it:
 
-    - the brain, writable or read-only
-    - the memory, or the data dir above it
+    - the memory's clone, writable or read-only
+    - the memory's folder, or the data dir above it
     - the stack's own folder
     - anything the agent does not need
 

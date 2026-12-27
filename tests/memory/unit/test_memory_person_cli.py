@@ -1,21 +1,21 @@
 """`stack memory person`: show a person, or add one the family knows.
 
 Every person the family knows has a file, `family/people/<id>.md`
-(`stack.people`). Account holders get theirs from `stack up memory`;
-everyone else, a baby, a grandparent, the family doctor, is added with
-`stack memory person add`, so an admin never writes frontmatter by hand.
+(`stack.people`). Account holders get theirs from `stack up memory`.
+Everyone else (a baby, a grandparent, the family doctor) is added with
+`stack memory person add`. An admin therefore never writes frontmatter by
+hand.
 
-A name is how every reader finds a person: the classifier, the
-transcription vocabulary, the wiki. So a name that already belongs to
-someone is refused with whose it is, rather than splitting one person
-into two files.
+A name is how every reader finds a person: the classifier, the transcription
+vocabulary, the memory pages. A name that already belongs to someone is
+refused with whose it is, because one person must not be split into two
+files.
 
-Each command runs the whole way an instance runs it, in this process:
-through core's card door to the curator's API, whose card store commits
-to the curator's clone and pushes to Forgejo, a bare repository here
-(`running_memory`, memory's test instance). A page a test needs first is edited in
-Forgejo by a person and pulled by the curator, never written into the
-clone.
+Each command runs the whole way an instance runs it, in this process. It goes
+through core's card door to the curator's API. The curator's card store commits to
+its clone and pushes to Forgejo, a bare repository here (`running_memory`,
+memory's test instance). A page a test needs first is edited in Forgejo by a
+person and pulled by the curator, never written into the clone.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ class TestAddingAPerson:
         assert store.commits == [(MAGGIE, "marge", "people: marge added Maggie Simpson")]
 
     def test_every_reader_then_knows_them_by_each_name(self, run, store):
-        """The file is in the format the classifier, the diary and the wiki read."""
+        """The file is in the format the classifier, the diary and the memory pages read."""
         run("add", "Maggie Simpson", "--alias", "Margaret", "--alias", "Mags", "--as", "marge")
 
         people = load_people(store.vault)

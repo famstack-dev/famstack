@@ -42,7 +42,7 @@ class TestStore:
     def test_the_link_is_rooted_at_the_site_not_at_the_archive(self, archive):
         """Pages sit at every depth and are read for years. A link from
         the site root is the one form that resolves the same in the
-        rendered wiki and in a local vault client."""
+        memory pages and in a local vault client."""
         link = media.store(archive, "$abc", b"bytes", ext="png", when=MARCH)
 
         assert link == "/media/2026/03/abc.png"
@@ -54,10 +54,9 @@ class TestStore:
         assert kept.read_bytes() == b"bytes"
 
     def test_an_artifact_already_kept_is_not_written_again(self, archive):
-        """Re-running a compile must not touch files it kept on an
-        earlier pass: the identifier is the promise that the bytes are
-        the same ones, and a rewrite is churn the wiki would rebuild
-        over."""
+        """Re-running a compile must not touch files it kept on an earlier pass.
+        The identifier is the promise that the bytes are the same ones, and a
+        rewrite would change its file times for nothing."""
         first = media.store(archive, "$abc", b"original", ext="png", when=MARCH)
         kept = archive.parent / first.lstrip("/")
         before = kept.stat().st_mtime_ns
@@ -282,9 +281,9 @@ class TestKnowingWhatIsAlreadyThere:
 
 
 class TestNamingAnArtifact:
-    """The extension is not cosmetic: the wiki turns an embed into an
-    audio player, a video player or an image by reading it off the
-    path, so getting it wrong loses the player."""
+    """The extension decides the player. A page reads it off the path to
+    turn an embed into an audio player, a video player or an image. A wrong
+    extension loses the player."""
 
     @pytest.mark.parametrize("filename, mime, expected", [
         ("voice-message.ogg", "audio/ogg", "ogg"),

@@ -115,9 +115,8 @@ services:
       # and the host's writes to the memory (/cards/api), so no other
       # device may reach it.
       - "127.0.0.1:42002:8002"
-      # The family wiki's address (the memory stacklet's port): core's door,
-      # which opens the wiki for paired devices only and forwards them to
-      # stack-memory-wiki:8080 (tools-server/wiki_door.py).
+      # The old address of the family wiki (the memory stacklet's port).
+      # Every path is a redirect to the memory pages (tools-server/wiki_door.py).
       - "${PORT_BIND_IP:-127.0.0.1}:42070:8070"
     volumes:
       # Live like the bot-runner: the Dockerfile COPYs these so the image

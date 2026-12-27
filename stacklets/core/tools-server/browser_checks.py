@@ -8,17 +8,17 @@ One ASGI middleware, added once in `server.py`, around every listener:
 It does three things, in this order:
 
 1. **Host.** Each listener answers only the names it is reached by
-   (`allowlist`). A page on another site can point its own name at the
-   Mac's address (DNS rebinding); its requests then carry that name, and
-   are refused with 400 before any route runs.
-2. **Origin.** A write (any method but GET, HEAD and OPTIONS) that a
-   browser sends from a page of another origin is refused with 403. A
-   browser sends `Origin` with every write; a program such as `./stack`
-   sends none, and passes.
-3. **Headers.** Every answer carries `X-Content-Type-Options: nosniff` and
-   `Referrer-Policy: no-referrer` (the allow page's and the phone page's
-   addresses carry a code, which a link must not pass on), and every HTML page a Content Security Policy (`POLICY`) that runs only
-   core's own script files, in no frame (`frame-ancestors 'none'`).
+   (`allowlist`). A page on another site can point its own name at the Mac's
+   address (DNS rebinding). Its requests then carry that name, and are
+   refused with 400 before any route runs.
+2. **Origin.** A write (any method but GET, HEAD and OPTIONS) that a browser
+   sends from a page of another origin is refused with 403. A browser sends
+   `Origin` with every write. A program such as `./stack` sends none, and
+   passes.
+3. **Headers.** Every answer carries `X-Content-Type-Options: nosniff` and `Referrer-Policy:
+   no-referrer`. The allow page's and the phone page's addresses carry a code, which a link must not
+   pass on. Every HTML page also carries a Content Security Policy (`POLICY`). It runs only core's
+   own script files, in no frame (`frame-ancestors 'none'`).
 
 Worked example, a phone on the home network and a page on the internet:
 
@@ -29,8 +29,8 @@ Worked example, a phone on the home network and a page on the internet:
 
 Why a middleware of its own and not `access.py`: the listener decides who a
 request is (`access.here`), and these checks never grant anything. A header
-is what the caller says about itself, so it may only refuse: a request that
-passes here is still only as trusted as its listener makes it.
+is what the caller says about itself, and it may therefore only refuse. A
+request that passes here is still only as trusted as its listener makes it.
 
 The names of each listener:
 
@@ -38,26 +38,27 @@ The names of each listener:
                                name core's links use (`LINK_BASE_URL`: the
                                `[core] host` or the domain), `localhost`, any
                                IP address, and any `.local` name
-    the wiki's door (42070)    the names of the home address, and in domain
-                               mode the wiki's name, `wiki.<domain>`
-                               (`wiki_door.py`)
+    the wiki's old address     the names of the home address (`wiki_door.py`)
+    (42070)
     the Mac's address (42002)  localhost, 127.0.0.1, [::1]
     the internal listener      stack-core-tools, the container's name on the
                                stack's network
 
-The home address takes any IP address and any `.local` name. Rebinding
-needs a name its owner controls; an address is no name, and `.local` names
-are answered only on the home network (Bonjour). The container cannot know
-the Mac's Bonjour name, and the Mac's address on the Wi-Fi can change
-before core is started again, so an exact list would refuse the family's
-own phones. `localhost` stays on the home address because core's health
-check (`stacklet.toml`, `[health]`) and old bookmarks on the Mac use it;
+The home address takes any IP address and any `.local` name. Rebinding needs
+a name its owner controls. An address is no name, and `.local` names are
+answered only on the home network (Bonjour). An exact list would refuse the
+family's own phones, because the container cannot know the Mac's Bonjour
+name. The Mac's address on the Wi-Fi can also change before core is started
+again.
+
+`localhost` stays on the home address because core's health check
+(`stacklet.toml`, `[health]`) and old bookmarks on the Mac use it.
 `access.here` stays false for it there.
 
-`cookie_flags` is the one place that says how core sets a cookie:
-HttpOnly and SameSite=Lax always, Secure when the browser reached core
-over HTTPS, and in domain mode `Domain=<domain>`, so the wiki's names get
-the device key too (ADR-023 D11). No script of core reads a cookie.
+`cookie_flags` is the one place that says how core sets a cookie. HttpOnly
+and SameSite=Lax are always set. Secure is set when the browser reached core
+over HTTPS, and `Domain=<domain>` in domain mode. No script of core reads a
+cookie.
 
 The cap on open event streams is next to the streams (`live_routes.py`).
 """
@@ -70,7 +71,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from access import CARDS_PORT, INTERNAL_PORT, WIKI_PORT
+from access import CARDS_PORT, INTERNAL_PORT
 
 __all__ = ["BrowserChecks", "Allowlist", "allowlist", "POLICY", "cookie_flags"]
 
@@ -157,13 +158,12 @@ class Allowlist:
 
 
 def allowlist(listener: int | None, home_url: str) -> Allowlist:
-    """The names `listener` answers to; `home_url` is core's link base,
+    """The names `listener` answers to. `home_url` is core's link base,
     whose host names the home address.
 
         allowlist(CARDS_PORT, "")                                  # localhost, 127.0.0.1, ::1
         allowlist(PUBLIC_PORT, "https://simpson.family/go").names  # simpson.family, localhost
         allowlist(INTERNAL_PORT, "").names                         # stack-core-tools
-        allowlist(WIKI_PORT, "https://simpson.family/go").names    # also wiki.simpson.family
 
     Any listener but the Mac's address and the internal one counts as the
     home address, as `access.serves` counts it as the network.
@@ -173,10 +173,7 @@ def allowlist(listener: int | None, home_url: str) -> Allowlist:
     if listener == INTERNAL_PORT:
         return Allowlist(INTERNAL_NAMES)
     linked = urlsplit(home_url).hostname or ""
-    names = set(HOME_NAMES) | ({linked} if linked else set())
-    if listener == WIKI_PORT and linked:
-        names |= {f"{sub}.{linked}" for sub in WIKI_NAMES}
-    return Allowlist(frozenset(names), addresses_and_local=True)
+    return Allowlist(HOME_NAMES | ({linked} if linked else set()), addresses_and_local=True)
 
 
 # ── Cookies ──────────────────────────────────────────────────────────────
@@ -190,13 +187,14 @@ def cookie_flags(request, home_url: str = "") -> dict:
         response.set_cookie("fs-setup-phone", "signed", path="/", **cookie_flags(request))
 
     In domain mode (the link base is a name without a port, and the
-    browser came by that name) the cookie names the family's domain, so
-    the wiki's name, `wiki.<domain>`, gets it too:
+    browser came by that name) the cookie names the family's domain.
+    Paired browsers hold a cookie with that domain. A cookie without it
+    would be a second one beside theirs:
 
         cookie_flags(request at simpson.family, "https://simpson.family/go")
         # {..., "domain": "simpson.family"}
 
-    The forwarded scheme is a header, and a header may only take away: a
+    The forwarded scheme is a header, and a header may only take away. A
     caller that claims HTTPS gets a cookie its browser keeps for HTTPS.
     """
     over_https = (request.url.scheme == "https"
@@ -234,9 +232,6 @@ MAC_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
 INTERNAL_NAMES = frozenset({"stack-core-tools"})
 # The home address: the health check and the Mac's browser use localhost.
 HOME_NAMES = frozenset({"localhost"})
-# The wiki's names under the family's domain (memory's `caddy.snippet`).
-# `memory.<domain>` is a redirect in the proxy and never reaches core.
-WIKI_NAMES = ("wiki",)
 
 
 def _hostname(host: str) -> str:

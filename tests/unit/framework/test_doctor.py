@@ -166,10 +166,10 @@ def test_a_deliberate_compose_override_is_not_drift():
     as drift forever, through any number of recreates."""
     findings = diagnose(
         ["memory"],
-        lambda container: {"BRAIN_REPO_DIR": "/data/memory/brain",
+        lambda container: {"MEMORY_VAULT_DIR": "/data/memory/vault",
                            "CODE_URL": "http://stack-code:3000"},
         lambda s: _running("stack-memory-curator"),
-        lambda n: {"BRAIN_REPO_DIR": "/data/memory/brain",
+        lambda n: {"MEMORY_VAULT_DIR": "/data/memory/vault",
                    "CODE_URL": "http://stack-code:3000"},
     )
     assert findings == []
@@ -313,7 +313,7 @@ def test_a_stacklet_that_declares_no_secrets_is_never_flagged():
 def test_diagnose_finds_a_missing_declared_secret():
     # End to end through the walk: this is the production symptom doctor
     # was silent about.
-    containers = [{"name": "stack-memory-wiki", "state": "running",
+    containers = [{"name": "stack-memory-curator", "state": "running",
                    "exit_code": 0, "since": "Up 2 days"}]
     findings = diagnose(
         ["memory"], lambda container: {}, lambda s: containers, lambda n: {},

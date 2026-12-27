@@ -1,7 +1,7 @@
 # stacklet.toml — the agent stacklet (the famstack family agent)
 #
 # The agent lives in the family's Matrix rooms. It answers from the family's own
-# notes and wiki and can act through the stack CLI. Its program (`bot/main.py`)
+# memory and can act through the stack CLI. Its program (`bot/main.py`)
 # runs familiar, the engine in `familiar/`, in this stacklet's own container. It
 # logs in as the agent account that the core bot-runner provisions from
 # bot/bot.toml, and talks to the AI server configured in stack.toml [ai]: the

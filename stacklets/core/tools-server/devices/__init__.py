@@ -84,7 +84,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 import browser_checks
 import discovery
 import family_view
-from access import CARDS_PORT, DASHBOARD_PREFIX, PUBLIC_PORT, WIKI_PORT, mac_only
+from access import CARDS_PORT, DASHBOARD_PREFIX, PUBLIC_PORT, mac_only
 from stack import clock
 from stack.devices import HOUSEHOLD, hash_of
 
@@ -114,15 +114,16 @@ _OPEN_UNDER = (f"{DASHBOARD_PREFIX}/static/", f"{DASHBOARD_PREFIX}/fonts/")
 
 
 async def gate(request: Request, call_next):
-    """The middleware of the home address: a request with a paired
-    device's key goes on as that device; one with a pairing code
-    (`?pair=<code>`) pairs the browser first, as does a browser whose
-    join request a paired device allowed (`joining`); any other gets the
-    unknown page with its join code (401), or "famstack is being set up" while the family is empty
-    (503), as JSON for a path under `/api/`. The wiki's door
-    (`wiki_door`) is behind the same gate; other listeners pass as before.
-    Sets `request.state.who`, and `request.state.paired_now` for the
-    request that paired.
+    """The middleware of the home address:
+
+    - A request with a paired device's key goes on as that device.
+    - One with a pairing code (`?pair=<code>`) pairs the browser first. A browser whose join
+      request a paired device allowed (`joining`) is paired the same way.
+    - Any other gets the unknown page with its join code (401), or "famstack is being set up"
+      while the family is empty (503). A path under `/api/` gets the answer as JSON.
+
+    Other listeners pass as before. Sets `request.state.who`, and `request.state.paired_now` for
+    the request that paired.
 
         GET simpson.local:42000/dashboard               # no key: 401, "This browser does not know you yet"
         GET simpson.local:42000/go/app?pair=q0JbZ3...   # 200 as Homer, cookie stack-device=<key>
@@ -133,7 +134,7 @@ async def gate(request: Request, call_next):
         # SAFETY: the Mac's rights need the admin key as well as the Mac's
         # listener, which every container reaches too (`admin_key`).
         return await admin_key.door(request, call_next)
-    if listener not in (PUBLIC_PORT, WIKI_PORT):
+    if listener != PUBLIC_PORT:
         request.state.who = NOBODY
         return await call_next(request)
     path = request.url.path

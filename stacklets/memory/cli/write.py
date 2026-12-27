@@ -44,9 +44,10 @@ WHAT COMES BACK
 
 A NEW NOTE IS FILED, NOT WRITTEN
 
-    A new page in a `notes/` folder is filed when it is a note (`type: note`,
-    or no type at all). The archivist's capture pipeline files it, as it files
-    a note sent in the chat. `stack memory capture` runs the same pipeline.
+    A new page in a folder named `notes` is filed when it is a note
+    (`type: note`, or no type at all). The archivist's capture pipeline files
+    it, as it files a note sent in the chat. `stack memory capture` runs the
+    same pipeline.
 
     The pipeline writes the clean version of the words and quotes them under
     `## Sources`. It keeps the sidecar (ADR-018), from which the note can be
@@ -98,11 +99,9 @@ from stack.list_doc import diff
 from stack.lists import LISTS_DIR
 from stack.page_patch import apply_edits
 
-# The diary builds its index, year and month pages from the cards under
-# `diary/entries/` into the wiki's copy of the vault (`diary.pages_for`). A
-# write to one of those paths lands in the family's own files instead. It
-# would replace the diary's page for good, because the build skips a page it
-# did not make.
+# The diary's months are shown from the cards under `diary/entries/`. A file
+# elsewhere under `diary/` is on no page of the diary. A write there would
+# look done and change nothing the family sees.
 _DIARY_PAGE = re.compile(r"^[^/]+/diary/(?!entries/).+\.md$")
 
 # The capture pipeline runs in the bot runner, beside the archivist, and is
@@ -200,8 +199,8 @@ def run(args, stacklet, config):
         return {"error": f"{repo_path} is read only in its owner's own chat, so it is not written here"}
     if _DIARY_PAGE.match(repo_path):
         return {"error": (
-            f"{repo_path} is a page the diary builds from its entries, and a write "
-            "here would cover it. An appointment goes on the calendar with "
+            f"{repo_path} is not an entry, and the diary shows only its entries, so a "
+            "write here would show nowhere. An appointment goes on the calendar with "
             "`stack memory list add` (with --due); a diary entry is changed in its "
             "own card under diary/entries/.")}
 
@@ -242,10 +241,11 @@ def run(args, stacklet, config):
             return seen["before"]
         after = apply_edits(prior or "", edits) if as_patch else content
         seen["after"] = after if after.endswith("\n") else after + "\n"
-        # The wiki refuses a page whose frontmatter does not parse, so a
-        # bad write silently drops the page from the family's view. This
-        # seam sees every mutation, so the check lives here. ValueError
-        # becomes the error message the caller relays to the model.
+        # A page whose frontmatter does not parse is no card, and a bad
+        # write would drop the page from the family's view without a word.
+        # The check lives here because every mutation passes through this
+        # function. ValueError becomes the error message the caller relays
+        # to the model.
         _check_frontmatter(seen["before"], seen["after"], repo_path)
         seen["after"] = _keep_card_id(seen["before"], seen["after"], repo_path)
         _check_person(seen["after"], repo_path)
@@ -291,11 +291,11 @@ def run(args, stacklet, config):
         print(f"{repo_path} was already exactly this; nothing to commit")
         return {"ok": True, "committed": False, "path": repo_path}
 
-    pending, mirrored = bool(result.get("pending")), bool(result.get("mirrored"))
-    lag = still_to_follow(pending=pending, mirrored=mirrored)
-    # The touched page's wiki link, so the reply can cite it. A card is
-    # linked by the card id in its frontmatter, which `_replace` has
-    # already checked parses.
+    pending = bool(result.get("pending"))
+    lag = still_to_follow(pending=pending)
+    # The touched page's link, which the reply can cite. A card is linked by
+    # the card id in its frontmatter, which `_replace` has already checked
+    # parses.
     home_url = (config or {}).get("home_url", "")
     url = public(go_page(repo_path, parse_frontmatter(after)),
                  f"{home_url}/go" if home_url else "")
@@ -303,7 +303,7 @@ def run(args, stacklet, config):
     print(f"Wrote {repo_path} (by {actor})\n  {told}{link}{lag}")
     return {
         "ok": True, "committed": True, "path": repo_path, "by": actor,
-        "summary": told, "pending": pending, "mirrored": mirrored,
+        "summary": told, "pending": pending,
         "destructive": bool(change and change.destructive()),
         "removed": list(change.removed) if change else [],
     }
@@ -380,13 +380,12 @@ def _file_note(repo_path: str, words: str, bucket: str, actor: str, config) -> d
     link = f"\n  {url}" if url else ""
     told = f"filed a new note: {title}"
     # The caller hears where the note went, because the pipeline named the file
-    # and not the caller. `stack memory` reads the new card at once. The wiki
-    # shows it when the curator has mirrored it.
+    # and not the caller. `stack memory` and the memory pages read it at once.
     print(f"Filed a new note: {title} (by {actor})\n  {path} ({card_id or 'no card id'})"
-          f"{link}\n  The wiki catches up shortly.")
+          f"{link}")
     return {
         "ok": True, "committed": True, "path": path, "card_id": card_id, "by": actor,
-        "summary": told, "mirrored": False, "destructive": False, "removed": [],
+        "summary": told, "destructive": False, "removed": [],
     }
 
 

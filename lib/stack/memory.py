@@ -1,9 +1,9 @@
 """The memory's API, as every part of the stack outside the curator calls it.
 
 The memory stacklet's curator holds the memory's clone and is the memory's
-only writer (ADR-019). Memory's host commands, hooks and migrations, memory's
-code in the bot runner, and the archivist read and write through the
-curator's HTTP API with this one client:
+only writer (ADR-019). Every other part reads and writes through the
+curator's HTTP API with this one client. These are the archivist and
+memory's own code on the host and in the bot runner:
 
     memory = MemoryAPI.from_host(config)              # a host command's config
     memory = MemoryAPI.from_hook(ctx)                 # one of memory's hooks or migrations
@@ -14,7 +14,7 @@ curator's HTTP API with this one client:
     memory.filed_from("$grill", under="marge/notes")   # the note filed from that message, or None
     written = memory.commit([put(camping.path, new_text, base=camping.version)],
                             by="marge", kind="chore(lists)", title="marge changed Camping")
-    written.commit, written.pending, written.mirrored
+    written.commit, written.pending
 
     memory.sync()                       # the curator pulls Forgejo now: an edit made there
     memory.card("person-bart")          # (the card as the editor shows it, its version)
@@ -26,21 +26,22 @@ through a bot's account (`via`, its committer, ADR-015): `memory-bot`
 unless the caller names its own, as the archivist does.
 
 From the host it reaches the curator through core's card door on this Mac
-(`[core] cards_port`, 42002 unless stack.toml names another), with the card
-write token from the instance's secrets. In a container it reaches the
-curator on the stack network, `stack-memory-curator:8090`, with the token
-from the environment.
+(`[core] cards_port`, 42002 unless stack.toml names another). It sends the
+card write token from the instance's secrets. In a container it reaches the
+curator at `stack-memory-curator:8090` on the stack network. The token then
+comes from the environment.
 
 What the curator refuses raises `Refused`, whose text is the curator's own
-sentence: `reason` is one word for code (`changed`, `refused`, `missing`,
-`unauthorised`, ...), `paths` the files that moved, `errors` the fields a
-card change got wrong. No answer at all raises `CuratorDown`, which says
-what to start. Standard library and the framework's JSON client only,
-because the host CLI imports it.
+sentence. Its `reason` is one word for code (`changed`, `refused`,
+`missing`, `unauthorised`, ...). Its `paths` are the files that moved, and
+its `errors` the fields a card change got wrong. No answer at all raises
+`CuratorDown`, which says what to start. This module uses the standard
+library and the framework's JSON client only, because the host CLI imports
+it.
 
-A caller that tells a person why a change was not written words a code,
-not the curator's sentence, because that sentence is English and may carry
-paths or git's output:
+A caller that tells a person why a change was not written words a code, not
+the curator's sentence. That sentence is English and may carry paths or
+git's output:
 
     try:
         memory.commit(...)
@@ -48,9 +49,9 @@ paths or git's output:
         log(e)                        # the curator's own words
         code = why_not_written(e)     # 'changed', 'unreachable', ... or 'unknown'
 
-It lives in the framework, like `stack.forgejo`, because more than one
-stacklet calls the curator and no stacklet imports another's code
-(ADR-019 §2).
+It lives in the framework because more than one stacklet calls the curator.
+`stack.forgejo` lives there for the same reason. No stacklet imports
+another's code (ADR-019 §2).
 """
 
 from __future__ import annotations
@@ -88,14 +89,11 @@ class File:
 
 @dataclass(frozen=True)
 class Written:
-    """What a write did: its commit ("" when nothing changed), whether it
-    still waits for Forgejo, and whether the trees people read (the wiki,
-    the agent's mount) had it when the curator answered. A write not yet
-    mirrored is made all the same; the readers catch up."""
+    """What a write did: its commit ("" when nothing changed), and whether
+    it still waits for Forgejo."""
 
     commit: str
     pending: bool = False
-    mirrored: bool = False
 
     @property
     def changed(self) -> bool:
@@ -246,7 +244,7 @@ class MemoryAPI:
             "kind": kind, "title": title, "body": body, "trailers": dict(trailers or {}),
             "by": by, "via": via, "changes": changes}, timeout=COMMIT_TIMEOUT_S)
         sent = self._ok(answer)
-        return Written(sent["commit"], bool(sent["pending"]), bool(sent.get("mirrored")))
+        return Written(sent["commit"], bool(sent["pending"]))
 
     def sync(self) -> Synced:
         """Ask the curator to pull Forgejo and push what waits, now."""

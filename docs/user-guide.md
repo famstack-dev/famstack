@@ -43,7 +43,7 @@ famstack is a small project. Stop by and say hi:
 
 > **Stacky is in beta.** In this version, Stacky can still make mistakes and answer slowly. Stacky gets a major update in the 0.6.0 releases and leaves beta then.
 
-**The memory pages and the family wiki.** Open your **memory page** in the browser on any paired device. It shows everything that matters to your family: upcoming dates, open lists, topics and recent changes. The **family wiki** is the older browser view of shared cards, and the memory pages will replace it.
+**The memory pages.** Open your **memory page** in the browser on any paired device. It shows everything that matters to your family: upcoming dates, open lists, topics and recent changes.
 
 Read the full walkthrough of rooms, visibility rules and bots in [How famstack works](use/how-it-works.md).
 

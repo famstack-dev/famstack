@@ -3,26 +3,25 @@
     entry_html = entry(item, context, media=records,
                        zone=ZoneInfo("Europe/Berlin"))
 
-The month's answer gives each entry with its gist, the verified quotes, the
-whole body, the replies and the sources (the files). This module reads them
-as the mock draws an entry:
+The month's answer gives each entry with its gist, the verified quotes and
+the whole body. It also gives the replies and the sources (the files). This
+module reads them as the mock draws an entry:
 
 | Part | Shows |
 |---|---|
-| head | who, "for Bart", "FOR YOU" on the addressee's phone, the kind with its length, the time, the day it was recorded on |
+| head | who and "for Bart" ("FOR YOU" on the addressee's phone). The kind with its length, the time and the day it was recorded on |
 | unknown-day box | when the AI could not tell the day: why, and how to fix it |
-| recording | the player, photos or video, before the words; another file as the card page's file row (name, kind, Open) after them |
-| words | a long recording: the gist with ✦, the quotes and the transcript folded; any other entry: the whole body alone, with no gist |
+| recording | the player, photos or video, before the words. Another file follows them as the card page's file row (name, kind, Open) |
+| words | a long recording: the gist with ✦, the quotes and the transcript folded. Any other entry: the whole body alone, with no gist |
 | replies | each reply after the entry, as the card page draws it: who added it and the day |
 | foot | the link to the card only |
 
 The frame (title, card link, `<article>`) is `memory_ui.entry.article`, which
 the topic page uses as well. The files are drawn by `memory_ui.entry.draw`.
 
-The memory's answer decides two rules, as the wiki's month page does: `distilled`
-(a long recording with a gist and no addressee shows the gist, the quotes and the
-folded transcript) and `addressee` (empty when it is the sender). This module only draws
-them.
+The memory's answer decides two rules, and this module only draws them. `distilled`
+marks a long recording with a gist and no addressee. The page then shows the gist,
+the quotes and the folded transcript. `addressee` is empty when it is the sender.
 
 Pure: no I/O. `media` is the media store's record of each file path.
 """

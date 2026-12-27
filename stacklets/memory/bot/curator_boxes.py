@@ -1,31 +1,33 @@
 """curator_boxes: when the curator writes the AI boxes (`stacklets.memory.aibox`).
 
     boxes = Boxes(vault, shared_bucket, with_model=True)
-    await boxes.when_quiet(head)    # in a turn with nothing left to compile
-    await boxes.at_night(head)      # in the nightly sweep, after the wiki
-    boxes.busy                      # a quiet-window writing is running
+    await boxes.when_quiet(head)    # in a turn after the quiet period
+    await boxes.at_night(head)      # in the night, after the diary's compile
+    boxes.busy                      # a writing of the quiet period is running
 
-The AI boxes are texts famstack's AI writes about what a page shows. They
-use the same AI server as the wiki's compile, and a question to the agent
-uses it too, so they are written only while nobody asks for it. Two
-moments are quiet. The quiet window: the head has stood still, the wiki's
-own compile with the model has ended, and the curator is not in its night.
-The night: the sweep has rebuilt the wiki and nothing else runs.
+The AI boxes are texts famstack's AI writes about what a page shows. A
+question to the agent uses the same AI server, and they are therefore
+written only in two quiet moments. In the quiet period, the memory's head
+has stood still for a while and the curator is not in its night
+(`curator.Cycle`). In the night, the diary is compiled and nothing else
+runs.
 
-The quiet window writes in the background, one box at a time, and does not
-hold the loop. A filing that arrives meanwhile moves the memory's head;
-the writer sees it before it starts the next box and stops, and the boxes
-that are left wait for the next quiet window. The curator starts no
-compile with the model while a writing runs (`busy`), so the two never ask
-the AI together. The night writes inline, because the sweep already holds
-the loop, and does not stop for a filing.
+The quiet period writes one box at a time in the background. It does not
+hold the loop. A filing that arrives meanwhile moves the memory's head. The
+writer sees it before it starts the next box and stops. The boxes that are
+left wait for the next quiet period.
+
+The night does not start while a writing runs (`busy`), because the diary and
+the boxes must never ask the AI together. The night writes inline, because it
+already holds the loop. It does not stop for a filing.
 
 Only a head that has not been written yet starts a writing. `write_due`
-makes no AI call for a box that is current, so a head with no new entry
-costs a read of the cards and nothing else. A writing that fails keeps the
-text it had; the AI is asked again at the next head or the night, not in
-every turn. After a restart the first quiet turn writes at once, so a
-changed instruction text rewrites the boxes when the curator starts.
+makes no AI call for a box that is current. A head with no new entry
+therefore costs a read of the cards and nothing else. A writing that fails
+keeps the text it had. The AI is asked again at the next head or the night,
+not in every turn. After a restart the first quiet period writes, which
+means that a changed instruction text rewrites the boxes soon after the
+curator starts.
 """
 
 from __future__ import annotations
@@ -63,7 +65,7 @@ class Boxes:
 
     @property
     def busy(self) -> bool:
-        """A quiet-window writing is running."""
+        """A writing of the quiet period is running."""
         return self._task is not None and not self._task.done()
 
     async def when_quiet(self, head: str) -> None:
@@ -78,7 +80,7 @@ class Boxes:
         self._task = asyncio.create_task(self._write(lambda: self._head_is(head)))
 
     async def at_night(self, head: str) -> None:
-        """Write the due boxes now, to the end, in the nightly sweep."""
+        """Write the due boxes now, to the end, in the night."""
         self._written = head
         await self._write(self._always)
 

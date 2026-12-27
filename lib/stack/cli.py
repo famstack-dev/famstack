@@ -453,8 +453,8 @@ Sprich mit eurer lokalen KI. Stell Fragen, lass dir etwas zusammenfassen oder sa
         "memory": """\
 🧠 **{name}** ist bereit.
 
-- Das Familien-Wiki liest du unter {url}.
-- Seiten bearbeitest du in Forgejo (Repository `family/memory`). Jedes Speichern ist ein Commit.""",
+- Das Gedächtnis eurer Familie liest du unter {url}.
+- Karten bearbeitest du auf ihrer Seite oder in Forgejo (Repository `family/memory`). Jedes Speichern ist ein Commit.""",
     },
 }
 

@@ -13,9 +13,9 @@ meets it, in the same layout for every service:
     guides     a place for famstack's guides on using the service well,
                empty until the guides exist
 
-Always the full name, "service card": a card alone is a file in the
-family memory. The setup page (`setup_page.py`) shows them in its steps
-and under "Your stack"; the dashboard behind its status pills
+Always use the full name "service card". A card alone is a file in the
+family memory. The setup page (`setup_page.py`) shows them in its steps and
+under "Your stack". The dashboard shows them behind its status pills
 (`status_pills.py`).
 
     sc = view(tile, stacklet, homer, language="en", who=MAC, device="mac",
@@ -25,35 +25,38 @@ and under "Your stack"; the dashboard behind its status pills
     html(sc)                     # '<article class="service-card" data-service="photos" ...'
 
 **Built on the tile.** A service card reads the stacklet's tile
-(`stack_widget.tile`): its state, its job and the job's steps, its link,
-its Start and its command. So a start from any surface (the dashboard,
-the terminal, this page) shows on the service card as it shows on the
-tile, and the page's script follows it live with the dashboard's
-machinery (`dashboard/setup-page.js` extends `FsStack`). For that the
-service card keeps the tile's markup where the script reads it: Start is
-a `tile-add` button, the steps a `tile-steps` list.
+(`stack_widget.tile`): its state, its job and the job's steps, its link, its
+Start and its command. A start from any surface (the dashboard, the
+terminal, this page) therefore shows on the service card as it shows on the
+tile. The page's script follows it live with the dashboard's machinery
+(`dashboard/setup-page.js` extends `FsStack`). For that the service card
+keeps the tile's markup where the script reads it. Start is a `tile-add`
+button, and the steps are a `tile-steps` list.
 
 **Who has an account follows the service.** Every family member has an
-account in the chat and in Photos; only admin-role people have one in
-Documents (its install hook makes no other); the family memory has none
-(its wiki opens on a paired device without one). A person without an
-account gets no "Open" and no sign-in. Nobody named (`person` None: a
-shared device, or a device whose person the page does not know) gets
-"Open" and no sign-in. The stack's own accounts (Immich's `stackadmin`)
-are never shown: the service card names only the person who looks.
+account in the chat and in Photos. Only admin-role people have one in
+Documents (its install hook makes no other). The family memory has none (its
+pages open on a paired device without one). A person without an account gets
+no "Open" and no sign-in.
 
-**The password is the stored one,** which the caller reads through the
-host API (`stack.passwords.stored`) and passes as `password`; a person
-who changed it in a service knows the new one. A card shows it only on
-the Mac that runs famstack (`who.here`), because a page on another device
-can be read over a shoulder or kept in a browser's cache.
+`person` is None for a shared device, or a device whose person the page does
+not know. It gets "Open" and no sign-in. The stack's own accounts (Immich's
+`stackadmin`) are never shown, because the service card names only the
+person who looks.
+
+**The password is the stored one.** The caller reads it through the host API
+(`stack.passwords.stored`) and passes it as `password`. A person who changed
+it in a service knows the new one. A card shows it only on the Mac that runs
+famstack (`who.here`). On another device, a page can be read over a shoulder
+or kept in a browser's cache.
 
 **The AI's key is named on the Mac only.** The oMLX the stack installed
-before keys were generated takes the key `local`, which every device at
-home can send. While it does, the AI's service card on the Mac that runs
-famstack says so, with "Make a new key" (`placeholder_key`, from `stack
-ai key show`); the page's script posts it and shows the new key. Anywhere
-else the card shows neither: a key read on a phone can be read over a
+before keys were generated takes the key `local`, which every device at home
+can send. While it does, the AI's service card on the Mac that runs famstack
+says this. It offers "Make a new key" (`placeholder_key`, from `stack ai key
+show`). The page's script posts it and shows the new key.
+
+Anywhere else the card shows neither. A key on a phone can be read over a
 shoulder, and only the Mac changes the server.
 
 **The app follows the device** (`device_of`): the browser's user agent
@@ -101,7 +104,7 @@ class Service:
     apps: tuple[tuple[str, str], ...] = ()
 
 
-# Memory opens on its own pages, which core serves, not on the wiki.
+# Memory opens on its own pages, which core serves.
 MEMORY_PAGE = "/memory"
 
 # The services a person uses, in the order "Your stack" lists them. Code is
@@ -143,7 +146,7 @@ WORDS = {
         "app": "App", "apps": {"iphone": "{app} on the App Store", "android": "{app} on Google Play"},
         "guides": "Guides", "guides_later": "famstack's guides on using {name} well come here later.",
         # What of a stacklet waits while the stack runs without an AI.
-        "ai_waits": {"memory": "The wiki texts and the diary wait for the AI."},
+        "ai_waits": {"memory": "The diary and its month texts wait for the AI."},
         "in_terminal": "In the terminal",
         "key_placeholder": "Key: local. Every device at home can use the AI with it.",
         "new_key": "Make a new key",
@@ -167,7 +170,7 @@ WORDS = {
         "app": "App", "apps": {"iphone": "{app} im App Store", "android": "{app} bei Google Play"},
         "guides": "Anleitungen",
         "guides_later": "Hier findest du später Anleitungen, wie ihr {name} am besten nutzt.",
-        "ai_waits": {"memory": "Wiki-Texte und Tagebuch warten auf die KI."},
+        "ai_waits": {"memory": "Das Tagebuch und seine Monatstexte warten auf die KI."},
         "in_terminal": "Im Terminal",
         "key_placeholder": ("Schlüssel: local. Jedes Gerät bei euch zu Hause kann die KI "
                             "damit nutzen."),

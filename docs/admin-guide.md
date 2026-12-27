@@ -204,7 +204,7 @@ famstack uses the 420xx range to avoid conflicts with anything you might already
 | 42050 | chatai (Open WebUI) |
 | 42060 | ai (oMLX) |
 | 42062 | ai (Whisper) |
-| 42070 | core (the family wiki's door: paired devices only) |
+| 42070 | core (the old address of the family wiki, redirects to the memory pages) |
 
 If a port is taken, stop the offender or switch to `domain` mode (see [stack-reference.md](stack-reference.md)).
 
@@ -400,7 +400,7 @@ famstack trusts three things:
 | A [paired device](#how-does-a-device-get-paired) | As much as its person | Open the family's pages and its own person's sign-in |
 | Every other device on the home network | No | Nothing but the page **This browser does not know you yet** |
 
-A **paired device** is a phone, a laptop or a screen that famstack knows. It belongs to a person, or to the household as a shared device. A paired device opens these pages without a password: the dashboard, the card pages, the family wiki and every `/go` link. Its lock screen protects it. It never asks for a password or a PIN.
+A **paired device** is a phone, a laptop or a screen that famstack knows. It belongs to a person, or to the household as a shared device. A paired device opens these pages without a password: the dashboard, the memory pages and every `/go` link. Its lock screen protects it. It never asks for a password or a PIN.
 
 A guest's phone on your Wi-Fi is not paired. A web page in a family member's browser is not paired either. famstack is not reachable from outside the home network. Keep it that way (see the warning at the top of this guide).
 
@@ -771,7 +771,7 @@ With the `code` stacklet up, every filed document also lands as a Markdown file 
 - Documents and correspondents live under the shared bucket. The default is `family/`. You can change it with `stack.toml [core] shared_bucket`.
 - Personal captures go to the sender's own bucket. Homer's pastes end up under `homer/notes/` or `homer/bookmarks/`. Marge's end up under hers.
 
-Paperless stays the canonical store. The memory vault is the human view that you can browse and that git versions. To seed the ontology and render the vault as the family wiki, install the [`memory` stacklet](#memory-memory-optional).
+Paperless stays the canonical store. The memory vault is the human view that you can browse and that git versions. To seed the ontology and read the vault on the memory pages, install the [`memory` stacklet](#memory-memory-optional).
 
 #### Which address opens Paperless?
 
@@ -838,7 +838,7 @@ famstack gets its AI in one of two ways. It can also run without an AI for now. 
 |-----|------------|-----------------|
 | **famstack installs oMLX** (recommended) | famstack installs oMLX from Homebrew and runs it on port 42060. It looks after the models of oMLX. | Select **Install oMLX** on the setup page. Or, in the terminal of the Mac, run `./stack ai switch managed`. The install takes 20 to 30 minutes. |
 | **Your own AI server** | Any server with the OpenAI API: the oMLX app, an oMLX on another Mac, Ollama, LM Studio or a hosted service. famstack changes nothing on that server. | Enter the address and the key on the setup page. Or run `./stack ai switch <address> --key <key>`. |
-| **No AI for now** | Documents and photos work. Tags, the wiki and the diary wait for the AI. See [Can famstack run without an AI?](#can-famstack-run-without-an-ai) | Select **Go on without an AI** on the setup page. |
+| **No AI for now** | Documents and photos work. Tags and the diary wait for the AI. See [Can famstack run without an AI?](#can-famstack-run-without-an-ai) | Select **Go on without an AI** on the setup page. |
 
 famstack is tested and tuned for local models with oMLX. We recommend it.
 
@@ -855,7 +855,7 @@ provider = "none"
 
 Without an AI, famstack files documents and you can search them. It backs up photos. A letter gets no tags, and the archivist's reply says why.
 
-The wiki pages and the diary wait for the AI. The memory shows the cards without the model's texts. The agent waits for the AI too, and `./stack up agent` refuses to start it.
+The diary and its month texts wait for the AI. The memory shows the cards without the model's texts. The agent waits for the AI too, and `./stack up agent` refuses to start it.
 
 The setup page shows the AI step as done, with **Set up the AI now**. That link opens the two ways in the table above. To turn on the AI in the terminal, use one of these commands:
 
@@ -1213,13 +1213,13 @@ famstack downloads no model onto your own server, because the server is yours.
 
 #### What is memory?
 
-`memory` is the persistent layer of the household brain. It is a curated knowledge vault that famstack renders as a browsable family wiki. It needs the `code` stacklet.
+`memory` keeps what the family files. It is a store of plain Markdown cards. famstack shows them on the memory pages. It needs the `code` stacklet.
 
-**Why a wiki?** Filed documents are answers that wait for questions. The `memory` stacklet turns what the archivist files into a wiki of your family life. The wiki has a home page, topic pages and correspondents.
+**What are the memory pages?** They are on the dashboard's address, under `/memory`. Each person has a page of their own. The family, each topic and each sender have one too. A new card shows at once, because the pages read the cards when you open them.
 
-The wiki shows only what the family shares, because every paired device reads the same wiki. Each person's own notes, private topics and page are on the memory pages. These pages check who asks.
+The pages know whose device asks. Each person sees their own notes and private topics, and what the family shares.
 
-Everything lives as Markdown in the `family/memory` Forgejo repo. Every change is a git commit that you can review or revert. If you prefer Obsidian, clone the repo and open it as a vault. The wiki shows the same files.
+Everything lives as Markdown in the `family/memory` Forgejo repo. Every change is a git commit that you can review or revert. If you prefer Obsidian, clone the repo and open it as a vault.
 
 #### How do I start memory?
 
@@ -1235,19 +1235,32 @@ Setup seeds the vault with three things:
 
 The aliases make "Springfield Insurance" and "Springfield Ins. Co." resolve to the same page. They do not become duplicates.
 
-#### How does the wiki update itself?
+#### What does the curator do?
 
-A curator sidecar (`stack-memory-curator`) watches the vault. When new filings settle, it regenerates the topic pages involved a few minutes after the burst. Each topic page takes one LLM call.
+The curator (`stack-memory-curator`) keeps the memory and Forgejo in step. It is the only program that writes the memory. It also does this work on its own:
 
-The curator updates the cards on the home page and the person pages within seconds, without the model. A change to a family list updates its topic pages within seconds. It also updates the pages of the people that the items are for.
+| When | What |
+|---|---|
+| About 3 minutes after the last change | It writes the short texts of the AI on the memory pages, such as the top of a diary month. |
+| Once a night | It moves ticked items to the archive of their list. It compiles the diary and writes the texts that are due. |
 
-Once a night, the curator rebuilds everything with the model. This covers the home page, the person pages, the topic pages and the cross-references. It runs at night because the GPU is free then. For that reason, the text of the home page and the person pages can be up to a day old. The cards themselves are searchable at once.
+The AI works at night because the GPU is free then. `[memory]` in `stack.toml` holds the times (see [Configuration](#configuration)).
 
-To update the wiki now, run `./stack memory wiki update`. It regenerates what the filings since the last night touched, including the home page and their person pages. `./stack memory wiki update --all` runs the whole nightly rebuild. Both commands return when the pages are written.
+You can edit a card in Forgejo. The commit log is therefore also the household's learning history.
 
-`--member`, `--topic` and `--home` regenerate only those pages now. `[memory]` in `stack.toml` holds the settings (see [Configuration](#configuration)).
+#### What happened to the family wiki?
 
-Edits happen in Forgejo, and every wiki page links to its source. The commit log is therefore also the household's learning history.
+Releases up to 0.5 also showed the memory as a wiki on port 42070. The memory pages replace it. An old bookmark of the wiki opens the memory pages.
+
+famstack does not delete the files of the wiki. You can delete them yourself when you do not need them:
+
+| What | Where |
+|---|---|
+| The pages and their working copy | `~/famstack-data/memory/brain/` and `~/famstack-data/memory/wiki/` |
+| The repository | `family/brain` in Forgejo |
+
+- **Start the new release once before you delete them.** The first start saves the texts that people wrote on the wiki's pages as notes.
+- **Do not delete `~/famstack-data/memory/vault/` or `~/famstack-data/memory/media/`.** These folders hold the memory and its files.
 
 #### Who is in the family?
 
@@ -1275,13 +1288,11 @@ To add someone without an account, such as a baby, run:
 - The command refuses a name that already belongs to someone.
 - Add further names that a person goes by to their file.
 
-A person with an account is a member of the household. The memory pages give every person a page under the names that their file gives. The home page of the wiki lists the members.
+A person with an account is a member of the household. The memory pages give every person a page under the names that their file gives.
 
 The archivist files a document under a person by any of their names. For example, "Margaret" on a birth certificate is Maggie. The first time a document names a person without an account, the archivist creates a `Person:` tag for them. Transcription and the diary listen for every name in the files.
 
-The curator leaves out a file that the wiki cannot read and names it in its log (`docker logs stack-memory-curator`). It removes no page until the file reads again.
-
-A change to any file rebuilds the person pages within a few minutes. To rebuild them right away, run `./stack memory wiki update --home --members`.
+A file that famstack cannot read is left out until it reads again. `./stack memory check-format` names it. A change to a file shows on the pages at once.
 
 You can edit the files in Forgejo or in Obsidian. You can also run `./stack memory write family/people/<id>.md --by <you> --from <file>`.
 
@@ -1291,12 +1302,11 @@ Everything that people post in the Memories room becomes a diary entry. What one
 
 An entry that is already on a card keeps its messages. A later run never regroups it. A go that has not ended when the curator runs is filed on the next run. A go has not ended when there is no pause of 5 minutes yet and no "--".
 
-Each night, the curator does these steps:
+Each night, the curator does these steps. The diary pages show the new cards at once:
 
 1. It transcribes the new recordings.
 2. It has the AI read each entry. The AI writes a title and a summary. It also names the people, the topics from the ontology and the facts.
 3. It writes one card for each entry to the vault under `family/diary/entries/`.
-4. It rebuilds the diary pages in the wiki from those cards.
 
 At 07:30 local time, the archivist posts each new card as a quiet notice in the thread under its memory. `diary_job_at` in the archivist's `bot.toml` sets the time. The job catches up after a night that the Mac slept through.
 
@@ -1354,7 +1364,7 @@ The archivist names a topic after its room. For example, the room "Thema: Nähpr
 
 | | |
 |---|---|
-| Wiki port | `42070` (domain mode: `wiki.<your-domain>`) |
+| Address | `/memory` on the dashboard's address (domain mode: `memory.<your-domain>`) |
 | Data | `~/famstack-data/memory/vault/` (a checkout of Forgejo `family/memory`) |
 
 #### Which commands does memory have?
@@ -1363,9 +1373,6 @@ The archivist names a topic after its room. For example, the room "Thema: Nähpr
 ./stack memory search <term>      # full-text query over the vault
 ./stack memory topic              # list the topics; with a name, show the topic's card
 ./stack memory person show <name> # a person's card and what links to it
-./stack memory wiki update             # bring the latest filings into the wiki, and wait
-./stack memory wiki update --all       # the nightly rebuild now: diary, sources, every page
-./stack memory wiki update --member homer   # regenerate one page
 ./stack memory ontology           # sync the vault ontology with the shipped seed
 ./stack memory lookup <text>      # which topic or doctype does a term resolve to?
 ./stack memory topic rename <old> <new> [<title>]   # give a topic another id
@@ -1547,9 +1554,8 @@ default = "mlx-community/Qwen3.5-9B-MLX-4bit"   # change to match your RAM
 language = "en"                                   # the voice that reads answers aloud; can differ from [core]
 
 [memory]
-wiki_auto_rebuild = true         # curator refreshes member pages after filings
-wiki_rebuild_quiet_secs = 180    # how long the vault must stay quiet first
-wiki_nightly = "03:30"           # nightly full rebuild, local time ("" disables)
+wiki_rebuild_quiet_secs = 180    # how long the memory must stay quiet before the AI writes its texts
+wiki_nightly = "03:30"           # lists' archive, diary and AI texts, local time ("" disables)
 ```
 
 Key things to know:

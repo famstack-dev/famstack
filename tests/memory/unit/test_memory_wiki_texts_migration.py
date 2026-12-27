@@ -39,6 +39,11 @@ def _page(view: str, title: str, *, above: str = "", below: str = "") -> str:
     return f"---\ntitle: {title}\nview: {view}\n---\n{ANSWER}\n{above}\n\n{REGION}\n{below}\n"
 
 
+# The welcome the install of releases up to 0.5 wrote into a new memory.
+WELCOME = ("---\ntitle: Family Memory\n---\n\n# Family Memory\n\n"
+           "Welcome to your family's memory, a living wiki built from the documents\n"
+           f"you file and the notes you save.\n\n{BEGIN}\n## Your family overview\n\n"
+           f"Nothing has been summarised yet.\n{END}\n")
 HOMERS_PAGE = _page("person", "Homer", below=BOWLING)
 
 
@@ -46,18 +51,23 @@ HOMERS_PAGE = _page("person", "Homer", below=BOWLING)
 
 @pytest.fixture
 def memory(tmp_path) -> Iterator[RunningMemory]:
-    """A memory with the shipped seed and the Simpsons' person files,
-    and no wiki yet."""
-    files = {**seed_files(), **missing_people(ACCOUNTS, [])}
+    """A memory with the seed of an older release and the Simpsons' person
+    files, and no wiki yet."""
+    files = {**seed_files(), "index.md": WELCOME, **missing_people(ACCOUNTS, [])}
     with running_memory(tmp_path / "data", files, seeded_by="memory-bot",
                         seeded_as="seed") as running:
         yield running
 
 
+def _old_wiki(memory: RunningMemory) -> Path:
+    """The wiki's working copy, as an install from a release with a wiki has it."""
+    return memory.root / "memory" / "brain"
+
+
 def _wiki(memory: RunningMemory, pages: dict[str, str | bytes]) -> None:
     """Put `pages` into the wiki's working copy, byte for byte."""
     for path, text in pages.items():
-        at = memory.brain / path
+        at = _old_wiki(memory) / path
         at.parent.mkdir(parents=True, exist_ok=True)
         at.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
 
@@ -70,11 +80,11 @@ def _hashes(brain: Path) -> dict[str, str]:
 
 def _run(memory: RunningMemory, records: Path) -> list[str]:
     """Run the memory's migrations; what they said. No wiki file may change."""
-    before = _hashes(memory.brain)
+    before = _hashes(_old_wiki(memory))
     outcome, steps, _ = _migrate(memory, records)
     assert "failed" not in outcome, _failure(outcome, steps)
     assert "memory/0015" in outcome["applied"]
-    assert _hashes(memory.brain) == before
+    assert _hashes(_old_wiki(memory)) == before
     return steps
 
 
@@ -120,7 +130,7 @@ def test_a_text_on_a_persons_page_is_a_note_only_they_find(memory, tmp_path):
 def test_a_changed_welcome_is_a_note_the_whole_family_finds(memory, tmp_path):
     """Given a welcome the family changed, then the migration makes it a note
     that everyone finds."""
-    welcome = seed_files()["index.md"].replace("Welcome to your family's memory",
+    welcome = WELCOME.replace("Welcome to your family's memory",
                                                "Welcome to Evergreen Terrace")
     _wiki(memory, {"index.md": welcome})
     _run(memory, tmp_path / "records")
@@ -208,8 +218,8 @@ def test_a_page_with_one_marker_is_saved_whole(memory, tmp_path, lost):
     pytest.param({}, id="no wiki"),
     pytest.param({"homer/about.md": _page("person", "Homer"),
                   "family/diary/about.md": _page("diary", "Diary")}, id="generated only"),
-    pytest.param({"index.md": seed_files()["index.md"]}, id="the shipped welcome"),
-    pytest.param({"index.md": seed_files()["index.md"].replace("\n", "\r\n")},
+    pytest.param({"index.md": WELCOME}, id="the shipped welcome"),
+    pytest.param({"index.md": WELCOME.replace("\n", "\r\n")},
                  id="the shipped welcome with windows line endings"),
     pytest.param({"family/notes/tent.md": "---\ntype: note\ntitle: Tent\n---\n\n# Tent\n",
                   "README.md": "# The wiki\n",
@@ -227,7 +237,7 @@ def test_without_a_persons_text_nothing_is_committed(memory, tmp_path, pages):
 def test_the_first_welcome_counts_after_the_memory_dropped_it(memory, tmp_path):
     """Given a memory without its `index.md`, then the shipped welcome in the
     wiki is still no note. An older release removed that file."""
-    _wiki(memory, {"index.md": seed_files()["index.md"]})
+    _wiki(memory, {"index.md": WELCOME})
     memory.edited_in_forgejo({}, removed=("index.md",))
     _run(memory, tmp_path / "records")
     assert _notes(memory) == {}

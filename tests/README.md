@@ -198,33 +198,12 @@ AI_DEFAULT_MODEL=<model id> EVAL_AI_URL=<base url, /v1> EVAL_AI_KEY=<key> \
   uv run --extra test python tests/e2e/eval/correction_matrix.py --runs 3
 ```
 
-It prints tables per field, per path (document, note and summary), per
-card kind and per correction kind, then each failing case with its
-reason. `--smoke` runs 6 cases (2 per path), `--path`, `--card-kind`,
-`--correction-kind` and `-k <words>` pick cases, and `--show` prints
-the passing cases too. Cost: one or two model calls per case and run,
-about 210 calls for `--runs 3`.
+It prints a table per field and per path (document, note and summary). It
+also prints one per card kind and per correction kind. Each failing case
+follows with its reason. `--smoke` runs 6 cases (2 per path).
 
+`--path`, `--card-kind`, `--correction-kind` and `-k <words>` pick cases.
+`--show` prints the passing cases too.
 
-### What the wiki pages lose
-
-`tests/e2e/eval/wiki_compile.py` scores the wiki pages a real model writes
-for the fabricated family of the prompt measurement
-(`tests/memory/unit/fabricated_family.py`). It plays the same eight
-scenarios at 50, 500 or 2,000 filings through the curator's code. It
-checks each planted fact: is it on the home page, in its section, with a
-citation of a card that states it? It also checks that every citation on
-every page resolves. It needs only a model server, no rig.
-
-```bash
-AI_DEFAULT_MODEL=<model id> EVAL_AI_URL=<base url, /v1> EVAL_AI_KEY=<key> \
-  uv run --extra test python tests/e2e/eval/wiki_compile.py [--sizes 50,500] [--runs 2]
-uv run --extra test python tests/e2e/eval/wiki_compile.py --compare <run a> <run b>
-```
-
-Each run writes `tests/e2e/eval/runs/<stamp>_<model>_<commit>/`: every
-prompt, answer and page, `calls.jsonl` (the compile's record of each call,
-with size, repeat and scenario) and `score.json`. `--compare` prints one
-table per scenario and size, with the difference between the two runs.
-Run it before and after a change to the compile. The 2,000-filing size
-takes hours on a shared server, so run it once and outside busy hours.
+Cost: one or two model calls per case and run, about 210 calls for `--runs
+3`.

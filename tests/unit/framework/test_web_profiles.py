@@ -1,10 +1,10 @@
 """Tier 0: the free step, and the one that changes the most outcomes.
 
-Canonicalization runs before any request. It costs nothing, and it does
-two jobs — it stops the vault accumulating four URLs for one page, and
-it keeps the person who shared a link out of the link. A campaign tag
-says "Marge clicked this from a newsletter", and that ends up in chat
-and in the wiki alongside the entry.
+Canonicalization runs before any request. It costs nothing, and it does two
+jobs. It stops the vault accumulating four URLs for one page, and it keeps
+the person who shared a link out of the link. A campaign tag says "Marge
+clicked this from a newsletter", and that ends up in chat and on the memory
+pages alongside the entry.
 """
 
 from __future__ import annotations

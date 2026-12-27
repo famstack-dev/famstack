@@ -614,8 +614,7 @@ class Stack:
         In port mode: http://{ip}:{port} (LAN-reachable)
 
         `subdomain` is the manifest's `subdomain`, the stacklet's id unless it names
-        another: the memory stacklet serves the family wiki at `wiki`,
-        because `memory.<domain>` opens the memory pages on core's home.
+        another: the memory stacklet's name is `wiki`, which older links use.
         A caller that has the stacklet's entry passes it; without it, the
         manifest is looked up.
         """

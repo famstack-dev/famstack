@@ -86,9 +86,9 @@ class TestOntologyAware:
 
 
 class TestCorrespondentsBlock:
-    """When a correspondents section is supplied (canonical + aliases
-    from the wiki), it replaces the flat `Existing correspondents:`
-    json line and teaches the LLM canonical names + their aliases."""
+    """A correspondents section (canonical + aliases from the memory)
+    replaces the flat `Existing correspondents:` json line when it is
+    supplied. It teaches the LLM canonical names and their aliases."""
 
     def test_embeds_section_verbatim(self):
         section = (
@@ -112,7 +112,7 @@ class TestCorrespondentsBlock:
 
 class TestNewSchemaFields:
     """The schema gained correspondent_aliases and correspondent_facts.
-    The strip-suffix examples and the wiki-aware rule need to be
+    The strip-suffix examples and the rule about known names need to be
     visible in the prompt so the LLM is teachable."""
 
     def test_schema_advertises_correspondent_aliases(self):
@@ -193,8 +193,8 @@ class TestDocumentPromptSpeaksOneLanguage:
 class TestTheLanguageADocumentIsFiledIn:
     """Title, summary, facts and action items are written in the household
     language. A Spanish invoice from the holiday is filed with a German
-    summary in a German household: the wiki the family reads is compiled
-    from them. The document itself, the PDF and its text, is untouched."""
+    summary in a German household: the family reads them on
+    the memory pages. The document itself, the PDF and its text, is untouched."""
 
     COMMON = dict(
         ocr_text="Factura n.º 2026-118, Hotel Playa Sol, total 412,80 EUR",

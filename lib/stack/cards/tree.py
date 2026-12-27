@@ -1,12 +1,10 @@
 """The folders of a copy of the family memory on disk.
 
-Git keeps files, not folders: a folder exists in the memory while a file
-is in it. A copy on disk keeps a folder after its last file went, unless
-whatever removed the file removes the folder too. Every writer of a copy
-(the curator's card store, its mirror into the brain, the wiki's compile)
-removes files with `remove_file`, and every reader that asks whether a
-folder is there asks `holds_a_file`, so an empty folder left behind by an
-older release reads as gone as well.
+Git keeps files, not folders: a folder exists in the memory while a file is in it. A copy on disk
+keeps a folder after its last file went, unless whatever removed the file removes the folder too.
+Every writer of a copy (the curator's card store) removes files with `remove_file`. Every reader
+that asks whether a folder is there asks `holds_a_file`. An empty folder left behind by an older
+release therefore reads as gone as well.
 
     remove_file(repo, "family/nahprojekte/notes/2026/10/tent.md")   # and the empty folders
     holds_a_file(repo / "family" / "nahprojekte")                    # False once it is empty

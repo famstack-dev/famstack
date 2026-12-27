@@ -119,21 +119,7 @@ class TestPrompt:
 class TestTopicReaderRouting:
     """`stack memory topic` reads the topic's card."""
 
-    def test_a_topic_is_read_from_its_card_and_not_from_its_wiki_page(self, tmp_path, capsys):
-        for tree, text in (("vault", "---\ntype: topic\ntitle: Camping\n---\n\nThe tent is in the garage.\n"),
-                           ("brain", "---\nview: topic\ntitle: Camping\n---\n\nThe wiki's overview.\n")):
-            folder = tmp_path / "memory" / tree / "family" / "camping"
-            folder.mkdir(parents=True)
-            (folder / ("topic.md" if tree == "vault" else "about.md")).write_text(text, encoding="utf-8")
-
-        result = topic_cli.show_topic("camping", config={"data_dir": str(tmp_path)})
-
-        assert result == {"ok": True, "topic": "topic/camping", "path": "family/camping/topic.md"}
-        out = capsys.readouterr().out
-        assert "The tent is in the garage." in out and "The wiki's overview." not in out
-
     def test_the_old_todo_verb_points_at_the_topics_list(self, tmp_path):
         """`topic <slug> todo` was the way to a topic's todos; it says where they went."""
         result = topic_cli.run(["camping", "todo"], None, {"data_dir": str(tmp_path)})
         assert result == {"error": "a topic's todos are a list now: stack memory list show camping"}
-

@@ -16,7 +16,7 @@ from stacklets.memory.bot.diary.card import files as card_files
 from stacklets.memory.bot.diary.plan import plan
 from tests.memory.unit.diary_cards import diary_card_of
 from tests.memory.unit.test_memory_diary_compile import (  # noqa: F401  (fixtures)
-    ENTRIES, LISA, SKATEBOARD, TREEHOUSE, bot_command, bot_runner, brain, commits_since,
+    ENTRIES, LISA, SKATEBOARD, TREEHOUSE, bot_command, bot_runner, commits_since,
     diary, head, memory, model, room,
 )
 
@@ -27,15 +27,14 @@ def broken_by_hand(text: str) -> str:
 
 
 def test_a_diary_card_that_does_not_parse_is_named_and_the_diary_goes_on(
-        memory, room, diary, brain, model):
-    """Given two diary cards, one of them with a header a person broke by
-    hand, and a new entry since, when the diary compiles, then the new
-    entry gets its card, the progress names the broken card's path, and
-    the broken file keeps its bytes. `diary pages` then writes the month
-    without the broken card, and a correction to the other entry is filed.
+        memory, room, diary, model):
+    """Given two diary cards and a new entry since. A person broke the
+    header of one card by hand. When the diary compiles, then the new entry
+    gets its card. The progress names the broken card's path, and the broken
+    file keeps its bytes. A correction to the other entry is then filed.
 
     One broken file used to stop every diary run until a person repaired
-    it: no new cards, no corrections, no month pages."""
+    it: no new cards and no corrections."""
     room.says("marge", LISA)
     room.says("homer", TREEHOUSE)
     diary.runs()
@@ -51,13 +50,6 @@ def test_a_diary_card_that_does_not_parse_is_named_and_the_diary_goes_on(
     assert any(SKATEBOARD in text for text in memory.pages(ENTRIES).values())
     assert lisa_path in diary.progress
     assert memory.forgejo.file(lisa_path) == broken
-
-    diary.runs("pages", "--fast")
-
-    assert diary.answer.get("exit") in (None, 0), diary.progress
-    month = "\n".join(text for path, text in brain.pages().items() if "/diary/" in path)
-    assert "skateboard" in month and "treehouse" in month
-    assert "saxophone" not in month
 
     entry_id = treehouse_path.removesuffix(".md").rsplit("-", 1)[-1]
     mark = head(memory)

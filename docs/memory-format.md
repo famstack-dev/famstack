@@ -417,10 +417,10 @@ or named the way an old id was derived, finds the topic by it.
 `> **About** [Marge](../../../family/people/marge.md)` under its title.
 A program reads the frontmatter; people and link graphs read the body.
 
-- **Links are relative markdown links ending in `.md`**, pointing at the
-  file of the thing linked: a person at `<shared>/people/<id>.md`, a
-  correspondent at `<shared>/correspondents/<name>.md`, any other card at
-  its path. Obsidian, a git server's web view and the wiki all follow them.
+- **Links are relative markdown links ending in `.md`**, pointing at the file of
+  the thing linked. A person is at `<shared>/people/<id>.md` and a correspondent at
+  `<shared>/correspondents/<name>.md`. Any other card is linked at its path.
+  Obsidian, a git server's web view and the memory pages all follow them.
 - **The only other link form is a media embed**, `![[/media/...]]`,
   because markdown has no embed for audio.
 - **`persons` holds person ids.** A name nobody in `people/` goes by is
@@ -628,58 +628,19 @@ copies made for showing it (audio a browser plays, a smaller image). A
 clone of the repository on another computer has the links without the
 files.
 
-## Views: pages that are not cards
+## Views: pages of older releases
 
-The wiki shows pages compiled from the cards: a person's page, a
-correspondent's, a topic's, the diary's front, year and month pages, the
-home page and folder listings. They live in a second repository, the
-brain, never in the memory, and are never cards.
+Older releases compiled pages from the cards for a wiki: a person's page, a
+topic's, the diary's month pages and the home page. Such a page is a
+**view**, not a card. famstack writes no views any more (ADR-028).
 
-A view reads only the cards its readers may read. A card in a person's
-bucket is on that person's page and in their own topics. It is not on the
-home page, on another person's page, on a correspondent's page or on a page
-of the shared bucket. The wiki has no login, so a person's cards still open
-by their link.
+A view has `view` in its frontmatter instead of `type`, and no `card_id`.
+Older views say `generated: true` instead of `view`. A reader leaves out a
+file with one of these fields.
 
-A view has `view` in its frontmatter instead of `type`, and no `card_id`:
-
-```markdown
----
-view: person
-title: Bart Simpson
-about: person-bart
-derived_from:
-  - person-bart
-  - note-967b020f7e
-compiled_from:
-  - person-bart@6d1f0e2a9c4b7d3e8f1a2b3c4d5e6f7a8b9c0d1e
-  - note-967b020f7e@0a1b2c3d4e5f60718293a4b5c6d7e8f901234567
----
-```
-
-| Field | Meaning |
-|---|---|
-| `view` | `person`, `correspondent`, `topic`, `diary-front`, `diary-year`, `diary-month`, `home` or `folder` |
-| `about` | the card it is about, when it is about one |
-| `derived_from` | the cards it was compiled from |
-| `compiled_from` | each of them with the version compiled, `<card id>@<git blob id>`; a card whose file has another blob id now is one the view is behind |
-
-In the brain, a person's view is `<id>/about.md`, a topic's is `about.md`
-in the topic's folder, a correspondent's is `about.md` in a folder named
-after its card, beside it (`correspondents/duff-insurance/about.md`), the
-diary's are `diary/about.md`, `diary/<year>/about.md` and
-`diary/<year>/<month>.md` in the shared bucket, and a folder's listing is the
-folder's `index.md` (`notes/index.md`); the home page is the root
-`index.md`. A card keeps its own path in the brain, as the memory holds it.
-A correspondent's view shows what its card says below the title, above
-the documents from the correspondent.
-
-A person's view also carries `canonical` and `synonyms`. A view a model
-wrote keeps the model's last answer in a comment below the compiled part
-(`<!-- answer: ... -->`). Older views say `generated: true` instead of
-`view`. The home page shares its path with the welcome the memory is
-seeded with, keeps that text and fills only what is between
-`<!-- begin: generated -->` and `<!-- end: generated -->`.
+The views lived in a second repository, `family/brain`, and its working
+copy `memory/brain`. An updated install still has both. A memory from before
+0.4 can also hold a few views in its history.
 
 ## History
 

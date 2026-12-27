@@ -1,72 +1,16 @@
-# stacklets/memory/docker-compose.yml — the family wiki
+# stacklets/memory/docker-compose.yml: the family memory's one container
 #
-# Two services. The "wiki" is a Quartz v4 site that renders the
-# family memory vault as a browsable wiki: graph view, backlinks,
-# full-text search, mobile-friendly. The container runs `quartz
-# build --serve`, which watches the bind-mounted vault and rebuilds
-# whenever files change. The "curator" is the vault keeper: it owns
-# the `git pull` that keeps the working copy in sync with Forgejo,
-# and regenerates wiki pages when filings land (see bot/curator.py).
-#
-# Forgejo stays the canonical source of truth; the wiki mounts the
-# vault read-only and never touches git. Both images are built
-# locally and Watchtower is told to ignore them (no upstream images
-# to track).
+# The curator holds the clone of the memory and is its one writer (ADR-019).
+# It syncs the clone with Forgejo, serves the cards API, and does the
+# night's work (see bot/curator.py). The pages people read are core's.
+# The image is built locally, and Watchtower is told to ignore it.
 
 name: stack-memory
 
 services:
-  stack-memory-wiki:
-    container_name: stack-memory-wiki
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: stack-memory-wiki:local
-    # Locally-built image — nothing for Watchtower to pull. The Quartz
-    # version is pinned in the Dockerfile and bumped by hand.
-    labels:
-      - "com.centurylinklabs.watchtower.enable=false"
-      - "stack.commit=${STACK_COMMIT:-unknown}"
-    networks:
-      - stack
-    # Read-only: the wiki is a pure view. Quartz renders the family's
-    # shared part of the brain: the top level, the shared bucket, and the
-    # files of the media archive their cards show. The curator copies it
-    # out of the brain whenever the brain moved (bot/wiki_input.py). Each person's
-    # own bucket is not in it, because every paired device reads the same
-    # static site; their cards are on the memory pages, which check who
-    # asks. Edits round-trip through the memory repo (see the "edit on
-    # Forgejo" link in quartz.layout.ts).
-    volumes:
-      - ${WIKI_INPUT_DIR}:/vault:ro
-    environment:
-      # Used by quartz.config.ts to build "edit on Forgejo" links and
-      # absolute URLs. Resolved by the runtime from stack.toml.
-      CODE_URL: ${CODE_URL}
-      WIKI_HOST: ${WIKI_HOST}
-      WIKI_IP: ${WIKI_IP}
-      WIKI_PORT: "42070"
-      # The household's own name for the site. Blank is expected on
-      # instances predating stack_owner, and quartz.config.ts falls back.
-      WIKI_TITLE: ${WIKI_TITLE:-}
-      # The instance language: labels in the navigation and Quartz's own
-      # strings (dates, "Backlinks") follow it.
-      WIKI_LANGUAGE: ${LANGUAGE:-en}
-      # The household's timezone: a calendar page's "last 7 days" end today.
-      TZ: ${TIMEZONE:-UTC}
-    # No port of its own: the wiki shows every document and diary entry,
-    # so core stands at its door. Core publishes the wiki's address
-    # (42070) and forwards a paired device's request to this container's
-    # Quartz server, stack-memory-wiki:8080 (core's tools-server/wiki_door.py).
-    restart: unless-stopped
-
-  # Curator — the vault keeper. Owns the `git pull` from Forgejo
-  # (woken by Forgejo's push webhook, polling as the fallback), compiles
-  # the views a push touched (at once without the model, with it once
-  # filings settle), plus a nightly full sweep as the self-healing
-  # catch-all. Own slim image (python + git + the LLM client deps) —
-  # see curator.Dockerfile; code arrives by bind mount like the
-  # bot-runner's, the env is memory's own. See `bot/curator.py`.
+  # Own slim image (python + git + the LLM client deps), see
+  # curator.Dockerfile. Code arrives by bind mount like the bot-runner's,
+  # the env is memory's own.
   stack-memory-curator:
     container_name: stack-memory-curator
     # PID 1 is famstack's own program; an init reaps the orphans it inherits.
@@ -84,16 +28,10 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
-      # In-container paths: the memory source clone (the curator pulls
-      # it and reads source), the brain projection working copy (the
-      # curator mirrors source + generated pages into it, commits, and
-      # pushes; Quartz renders it), and the curator's state files — all
-      # under the /data/memory mount below.
+      # In-container paths: the memory's clone, the media archive and the
+      # curator's state files, all under the /data/memory mount below.
       MEMORY_VAULT_DIR: /data/memory/vault
-      BRAIN_REPO_DIR: /data/memory/brain
       MEDIA_ARCHIVE_DIR: /data/memory/media
-      # The family's shared part, which the wiki container renders.
-      WIKI_INPUT_DIR: /data/memory/wiki
       CURATOR_STATE_DIR: /data/memory/curator
       DIARY_STATE_DIR: /data/memory/diary
       AIBOX_STATE_DIR: /data/memory/aibox
@@ -114,8 +52,8 @@ services:
       # core's door, the bot runner and the host CLI hold, and no other
       # container does.
       CARDS_WRITE_TOKEN: ${CARDS_WRITE_TOKEN}
-      # LLM endpoint (docker-side URL) + model config for the wiki
-      # generation the curator subprocesses.
+      # LLM endpoint (docker-side URL) + model config for the diary and
+      # the AI boxes.
       OPENAI_URL: ${OPENAI_URL}
       OPENAI_KEY: ${OPENAI_KEY}
       AI_OFF: ${AI_OFF}
@@ -124,14 +62,13 @@ services:
       LANGUAGE: ${LANGUAGE}
       SHARED_BUCKET: ${SHARED_BUCKET}
       # Behavior — rendered from stack.toml [memory].
-      WIKI_AUTO_REBUILD: ${WIKI_AUTO_REBUILD:-true}
       WIKI_REBUILD_QUIET_SECS: ${WIKI_REBUILD_QUIET_SECS:-180}
       WIKI_NIGHTLY: ${WIKI_NIGHTLY:-03:30}
       # Local time for WIKI_NIGHTLY.
       TZ: ${TIMEZONE:-UTC}
     volumes:
-      # Code mounts, same shape as the bot-runner's: curator.py + the
-      # wiki module from /stacklets, the framework from /app/stack.
+      # Code mounts, same shape as the bot-runner's: memory's code from
+      # /stacklets, the framework from /app/stack.
       - ../../stacklets:/stacklets:ro
       - ../../lib/stack:/app/stack:ro
       # Vault working copy (the curator pulls it) + state dir.

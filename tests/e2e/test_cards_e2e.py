@@ -142,7 +142,7 @@ def _page(path: str, phone: str) -> int:
 
 
 async def _go_until(card_id: str, status: int, phone: str, timeout: int = 120) -> tuple[int, str]:
-    """`_go` until it answers `status` (the brain takes a push to follow)."""
+    """`_go` until it answers `status` (the clone takes a push to follow)."""
     deadline = time.monotonic() + timeout
     answer = _go(card_id, phone)
     while answer[0] != status and time.monotonic() < deadline:

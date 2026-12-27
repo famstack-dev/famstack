@@ -182,7 +182,6 @@ def stop(server) -> None:
 
 @contextlib.contextmanager
 def curator_serving(store, token: str, *,
-                    on_write: Callable[[str], bool] | None = None,
                     sync: Callable | None = None,
                     media: Path | None = None, language: str = "en") -> Iterator[str]:
     """The curator's HTTP API over `store` on a free port, as the curator
@@ -198,7 +197,7 @@ def curator_serving(store, token: str, *,
 
     server = serve(CardsAPI(vault=store.repo, media=media, language=language), host="127.0.0.1", port=0,
                    editor=CardEditor(store=store, token=token),
-                   store_api=StoreAPI(store, token=token, on_write=on_write, sync=sync))
+                   store_api=StoreAPI(store, token=token, sync=sync))
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}"
     finally:
@@ -290,12 +289,9 @@ class RunningMemory:
     """
 
     def __init__(self, root: Path, forgejo: Forgejo, vault: Path, store, *,
-                 server_name: str | None, mirrored: bool):
+                 server_name: str | None):
         self.root, self.forgejo, self.vault, self.store = root, forgejo, vault, store
         self.server_name = server_name
-        # What the curator's mirror answers for each write: whether the wiki
-        # and the agent's mount show it yet.
-        self.mirrored = mirrored
         self.history = Memory(forgejo.repo)
         self.curator = ""
         # The answers core's door turns into a server fault (`history_fails`).
@@ -323,13 +319,14 @@ class RunningMemory:
 
     @property
     def calls_log(self) -> Path:
-        """Where the compile records what each model call cost
-        (`WIKI_CALLS_LOG`): the file core renders for the bot runner and the
-        curator names for its own compiles, in the curator's state dir."""
+        """Where memory's commands record what each model call cost
+        (`WIKI_CALLS_LOG`). It is a file in the curator's state dir. Core
+        renders it for the bot runner, and the curator names it for its own
+        commands."""
         return self.root / "memory" / "curator" / "wiki-calls.jsonl"
 
     def calls(self) -> list[dict]:
-        """The compile's records of its model calls, oldest first."""
+        """The records of the model calls, oldest first."""
         if not self.calls_log.exists():
             return []
         return [json.loads(ln) for ln in self.calls_log.read_text(encoding="utf-8").splitlines()]
@@ -447,67 +444,35 @@ class RunningMemory:
             self.store.sync()
         return self.forgejo.head()
 
-    @property
-    def brain(self) -> Path:
-        """The wiki's working copy, as the curator and the bot runner find it."""
-        return self.root / "memory" / "brain"
+    def curators_loop(self, step: str, *, timeout: float = 600, quiet_secs: str = "0") -> str:
+        """Run `step` of the curator's loop (`curator.Cycle`) in a process of
+        its own, with the environment its container has. Returns what it
+        logged.
 
-    def for_the_curators_loop(self) -> None:
-        """What the curator's loop needs beside its API: the wiki's repository
-        in Forgejo (a bare repository) with the curator's clone of it at
-        `brain`, and the curator's remote on both clones, named as the
-        curator names it. Each part is made when it is missing, so a setup
-        that stopped halfway is finished by the next call."""
+        The steps:
+
+        - `boot` is its start.
+        - `turns` is turn after turn until it is quiet: the memory pulled,
+          the AI boxes written, nothing running.
+        - `night` makes the night due, then turns until quiet. It fails
+          unless the night ran.
+
+        The quiet period is nothing unless a test sets `quiet_secs`, as
+        `[memory]` can set it. A step that takes longer than `timeout`
+        seconds fails."""
         from stacklets.memory.bot.curator import CURATOR_REMOTE
 
-        bare = self.forgejo.repo.parent / "brain.git"
-        if not (bare / "HEAD").exists():
-            git(bare.parent, "init", "-q", "--bare", "-b", "main", bare.name)
-        if not (self.brain / ".git").exists():
-            self.brain.mkdir(parents=True, exist_ok=True)
-            git(self.brain, "init", "-q", "-b", "main")
-        if not git(self.brain, "rev-list", "-n1", "--all"):
-            git(self.brain, "-c", "user.name=memory-curator", "-c", "user.email=curator@local",
-                "commit", "-q", "--allow-empty", "-m", "brain")
-        for clone, remote in ((self.brain, bare), (self.vault, self.forgejo.repo)):
-            if CURATOR_REMOTE not in git(clone, "remote").split():
-                git(clone, "remote", "add", CURATOR_REMOTE, str(remote))
-        if subprocess.run(["git", "-C", str(bare), "rev-parse", "--verify", "--quiet", "main"],
-                          capture_output=True).returncode != 0:
-            git(self.brain, "push", "-q", CURATOR_REMOTE, "main")
-
-    def curators_loop(self, step: str, *, timeout: float = 600, quiet_secs: str = "0") -> str:
-        """The curator's loop (`curator.Cycle`) taking `step` in a process of
-        its own, with the environment its container has; what it logged.
-
-        `boot` is its start; `turns` is turn after turn until it is quiet:
-        the memory mirrored, its views compiled to the head with the model,
-        nothing running; `forced` is `turns` where the turns taken while boxes are written ask for
-        a compile at once; `night` asks for the nightly sweep, as `stack
-        memory wiki update --all` does, then turns until quiet, and fails
-        unless the night worked. The quiet window is set to nothing, as
-        `[memory]` can set it, and the nightly sweep runs only when asked.
-        A step that takes longer than `timeout` seconds fails; a real model
-        takes minutes per page."""
-        self.for_the_curators_loop()
+        if CURATOR_REMOTE not in git(self.vault, "remote").split():
+            git(self.vault, "remote", "add", CURATOR_REMOTE, str(self.forgejo.repo))
         environ = {**_curator_environ(self.root, self, model=self.model),
-                   "WIKI_REBUILD_QUIET_SECS": quiet_secs, "WIKI_NIGHTLY": "",
+                   "WIKI_REBUILD_QUIET_SECS": quiet_secs,
+                   "WIKI_NIGHTLY": "00:00" if step == "night" else "",
                    **({"STACK_TODAY": self.today} if self.today else {})}
         done = subprocess.run([sys.executable, "-s", str(_CURATORS_LOOP), str(_REPO), step],
                               env=environ, capture_output=True, text=True, timeout=timeout)
         if done.returncode != 0:
             raise AssertionError(f"the curator's {step} failed:\n{done.stdout}{done.stderr}")
         return done.stdout + done.stderr
-
-    def on_day(self, day: str) -> None:
-        """The curator and the bot runner's commands read today as `day`
-        (`2026-10-01`) from now on: the clock is the one stand-in for time
-        (`STACK_TODAY`, `stack.clock`)."""
-        settings = self.root / "bot-runner" / "settings.json"
-        values = json.loads(settings.read_text(encoding="utf-8"))
-        values["environ"]["STACK_TODAY"] = day
-        settings.write_text(json.dumps(values), encoding="utf-8")
-        self.today = day
 
     @contextlib.contextmanager
     def history_fails(self) -> Iterator[None]:
@@ -579,14 +544,14 @@ def _curator_environ(root: Path, host: RunningMemory, *, model: str) -> dict[str
     return {**{k: v for k, v in host.environ.items() if v},
             "PATH": os.environ.get("PATH", os.defpath), "HOME": str(home), "LANG": "C.UTF-8",
             "PYTHONPATH": str(_REPO / "lib"),
-            "BRAIN_REPO_DIR": str(data / "brain"), "MEDIA_ARCHIVE_DIR": str(data / "media"),
+            "MEDIA_ARCHIVE_DIR": str(data / "media"),
             "CURATOR_STATE_DIR": str(data / "curator"), "DIARY_STATE_DIR": str(data / "diary"),
             "AIBOX_STATE_DIR": str(data / "aibox"),
             "TRANSCRIPT_DIR": str(root / "core" / "transcripts"),
             "MATRIX_HOMESERVER": NOWHERE, "WHISPER_URL": NOWHERE, "TIMEZONE": "UTC", "TZ": "UTC",
             "CODE_URL": NOWHERE, "OPENAI_URL": model, "OPENAI_KEY": "k",
             "AI_DEFAULT_MODEL": "stand-in", "LANGUAGE": "en", "SHARED_BUCKET": "family",
-            "WIKI_AUTO_REBUILD": "true", "STACK_COMMIT": "9a5bdc9"}
+            "STACK_COMMIT": "9a5bdc9"}
 
 
 def _bot_runner_environ(root: Path, host: RunningMemory, *, model: str,
@@ -594,9 +559,7 @@ def _bot_runner_environ(root: Path, host: RunningMemory, *, model: str,
     """What core renders into the bot runner's environment for the
     archivist and memory, every service a test does not stand in for at
     an address where nothing answers; `PYTHONPATH` is the framework, which
-    core mounts at `/app`; `BRAIN_REPO_DIR` the wiki's working copy under
-    the data dir, where the curator mirrors the memory (`RunningMemory.brain`);
-    `WIKI_CALLS_LOG` the compile's record of its model calls
+    core mounts at `/app`; `WIKI_CALLS_LOG` the record of the model calls
     (`RunningMemory.calls_log`)."""
     home = root / "bot-runner" / "home"
     home.mkdir(parents=True)
@@ -607,37 +570,28 @@ def _bot_runner_environ(root: Path, host: RunningMemory, *, model: str,
             "LANGUAGE": "en", "SHARED_BUCKET": "family", "TIMEZONE": "UTC",
             "PAPERLESS_URL": paperless, "PAPERLESS_TOKEN": "t",
             "MATRIX_HOMESERVER": NOWHERE, "STACK_COMMIT": "9a5bdc9",
-            "BRAIN_REPO_DIR": str(host.brain),
             "WIKI_CALLS_LOG": str(host.calls_log)}
-
-
-# ── The brain ────────────────────────────────────────────────────────────
-
-def views(brain: Path) -> dict[str, str]:
-    """Every view the wiki compile wrote into `brain`, by path, as written."""
-    return {p.relative_to(brain).as_posix(): p.read_text(encoding="utf-8")
-            for p in sorted(brain.rglob("*.md"))
-            if p.read_text(encoding="utf-8").startswith("---\nview:")}
 
 
 # ── The instance ─────────────────────────────────────────────────────────
 
 @contextlib.contextmanager
 def running_memory(root: Path, files: dict[str, str], *, server_name: str | None = "simpson",
-                   mirrored: bool = True, seeded_by: str = "homer",
+                   seeded_by: str = "homer",
                    seeded_as: str = "the Simpsons", model: str = NOWHERE,
                    paperless: str = NOWHERE, seeded_at: str | None = None,
                    history: Path | None = None) -> Iterator[RunningMemory]:
-    """Forgejo holding `files`, committed by `seeded_by` as `seeded_as` (at
-    `seeded_at`, when given), or the history of a git bundle (`history`) in
-    place of them; the curator's
-    clone under `root` as the data dir has it (`<root>/memory/vault`), the
-    curator's API over its card store, core's door to it on this Mac, and
-    the bot runner.
+    """Memory running over a Forgejo that holds `files`, committed by
+    `seeded_by` as `seeded_as`.
+
+    `seeded_at` sets the time of that commit, and `history` gives the
+    history of a git bundle in place of `files`. The curator's clone is
+    under `root` as the data dir has it (`<root>/memory/vault`). The
+    curator's API runs over its card store. Core's door to it on this Mac
+    and the bot runner run too.
 
     `server_name` is the Matrix server's name, None for an instance whose
-    stack.toml names none; `mirrored` is what the curator's mirror answers
-    for each write. `model` is the chat completions API the bot runner's
+    stack.toml names none. `model` is the chat completions API the bot runner's
     commands ask (its `/v1` address), `paperless` Paperless's address."""
     from stacklets.memory.card_check import CardCheck
     from stacklets.memory.cards import CardStore
@@ -650,9 +604,8 @@ def running_memory(root: Path, files: dict[str, str], *, server_name: str | None
     (root / "memory").mkdir(parents=True, exist_ok=True)
     vault = clone_of(forgejo, root / "memory" / "vault")
     store = CardStore(vault, remote="origin", server_name=server_name or "", check=CardCheck())
-    host = RunningMemory(root, forgejo, vault, store, server_name=server_name, mirrored=mirrored)
-    with curator_serving(store, TOKEN, on_write=lambda commit: host.mirrored,
-                         media=host.media) as curator, \
+    host = RunningMemory(root, forgejo, vault, store, server_name=server_name)
+    with curator_serving(store, TOKEN, media=host.media) as curator, \
             door_serving(curator, host.door_faults) as port:
         host.curator = curator
         forgejo.before_read = host.wait_until_pushed

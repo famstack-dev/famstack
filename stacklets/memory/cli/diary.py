@@ -2,11 +2,12 @@
 
 The memories room is where a family records things for its future self.
 Examples are voice notes to a child or a photo with a caption. The command reads the whole room back and files one card
-per entry in the memory vault. It publishes the diary pages in the wiki
-from those cards, in the words it was recorded in.
+per entry in the memory vault. The diary on the memory pages shows those
+cards, in the words they were recorded in.
 
-    stack memory diary                   compile and publish
-    stack memory diary --dry-run         print the pages, write nothing
+    stack memory diary                   compile
+    stack memory diary --dry-run         name the cards it would write, write
+                                         nothing
     stack memory diary letters           read a different room
     stack memory diary --group-window 1  a pause of 1 s starts a new entry
     stack memory diary --force           read it all again from scratch
@@ -19,11 +20,11 @@ from those cards, in the words it was recorded in.
                                          entry on file; removes no card
     stack memory diary --limit 20        only the newest 20 messages; always
                                          a dry run, it writes and removes
-                                         no card and publishes no page
+                                         no card
 
 WHEN IT RUNS
-    The curator compiles the diary on its nightly sweep. New recordings
-    therefore reach the wiki overnight without anyone asking. Running it
+    The curator compiles the diary every night. New recordings therefore
+    reach the diary overnight without anyone asking. Running it
     by hand does the same thing sooner. A "--" in the memories room makes
     the archivist run it with `--since-filed`. That run reads only the
     messages after the newest entry on file, and files the entries they
@@ -63,8 +64,7 @@ CARDS ARE THE RECORD
     Each entry becomes a card under `family/diary/entries/` in the
     memory vault. The card holds the words as they were recorded and the
     files. It also holds a title, summary, facts, people and topics that a
-    model read out of the entry. The diary pages are compiled from the
-    cards alone. A correction made on a card (in Forgejo or Obsidian)
+    model read out of the entry. The diary pages show the cards alone. A correction made on a card (in Forgejo or Obsidian)
     therefore shows on the pages. A card someone edited is written again
     with its recorded changes applied (ADR-027).
 
@@ -89,14 +89,13 @@ PREVIEW BEFORE A REBUILD
     next compile writes the card.
 
     The preview asks the model once for each entry not read under the
-    current prompts yet. It writes no card, no commit and no page. It
+    current prompts yet. It writes no card and no commit. It
     keeps the readings it paid for. The rebuild that follows therefore
     does not pay for them again. With `--json`, it prints both cards of
     each entry.
 
 Runs inside `stack-core-bot-runner`. That container has the whisper
-client, the LLM client and the brain working copy. The command is a thin
-docker-exec, the same shape as `stack memory wiki`.
+client and the LLM client. The command is a thin docker-exec.
 """
 
 HELP = "Compile the memories room into the family diary"

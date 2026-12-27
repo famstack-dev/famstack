@@ -24,13 +24,14 @@ def topic_welcome(lang: str, mode: str, *, display: str, minutes: int, link: str
     """The welcome of a topic room in `mode` ("single" or "grouped").
 
     With a `link` to the topic's page the welcome shows it. Without one (the
-    home address is not known yet) it names the wiki page.
+    home address is not known yet) it names the memory page.
 
-    A `single` welcome ends with the line that offers `grouped`, unless
-    `minutes` is 0, because then grouping is off for the whole instance.
+    A `single` welcome ends with the line that offers `grouped`. With
+    `minutes` 0 it has no such line, because grouping is off for the whole
+    instance.
     """
     page = (t(lang, "welcome_topic_page", display=display, link=link) if link
-            else t(lang, f"welcome_topic_wiki_{mode}", display=display))
+            else t(lang, f"welcome_topic_memory_{mode}", display=display))
     text = t(lang, f"welcome_topic_{mode}", display=display, minutes=minutes, page=page)
     if mode == "single" and minutes > 0:
         text += "\n\n" + t(lang, "welcome_topic_single_hint")

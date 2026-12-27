@@ -1,28 +1,27 @@
 """Today's date and the time of day, as the household's clock has them.
 
-A command that depends on the day (the wiki's schedule, a list's tick and
-archive, an answer that says "yesterday", the diary's days, the curator's
-nightly sweep) reads it here, not from `date.today()` or `time.localtime()`:
+A command that depends on the day reads it here, not from `date.today()` or
+`time.localtime()`. Examples are a list's tick and archive, the diary's days
+and the curator's nightly sweep:
 
     from stack import clock
     clock.today()       # date(2026, 10, 28) in the household's zone
     clock.now()         # datetime(2026, 10, 28, 3, 31, tzinfo=ZoneInfo("Europe/Berlin"))
     clock.zone()        # ZoneInfo("Europe/Berlin") for TIMEZONE=Europe/Berlin
 
-`TIMEZONE` is the household's zone, so midnight is the family's midnight.
-A zone the system does not know reads as UTC. Without `TIMEZONE` the
-system's own zone is the clock (`TZ`, else what `/etc/localtime` names):
-the Mac's on the host, where it is the household's. It is always a named
-zone, never the offset of the moment, so a summer date read in winter
-keeps its summer time.
+`TIMEZONE` is the household's zone, which makes midnight the family's
+midnight. A zone the system does not know reads as UTC. Without `TIMEZONE`
+the system's own zone is the clock (`TZ`, else what `/etc/localtime` names).
+On the host that is the Mac's, which is the household's. It is always a
+named zone, never the offset of the moment. A summer date read in winter
+then keeps its summer time.
 
-`STACK_TODAY` (`2026-10-28`) sets the day outright: a test sets it in the
-environment it gives a command, as it sets the rest of that environment.
-`STACK_NOW` (`2026-10-28T18:02:30+00:00`, with its zone) sets the moment,
-for a command whose answer depends on the minute, such as whether a
-message group in the diary is still open; `STACK_TODAY` still wins on
-the day.
-Standard library only, because the host CLI imports the framework too.
+`STACK_TODAY` (`2026-10-28`) sets the day outright. A test sets it in the
+environment it gives a command. `STACK_NOW` (`2026-10-28T18:02:30+00:00`,
+with its zone) sets the moment, for a command whose answer depends on the
+minute. An example is whether a message group in the diary is still open.
+`STACK_TODAY` still wins on the day. This module uses the standard library
+only, because the host CLI imports the framework too.
 """
 
 from __future__ import annotations

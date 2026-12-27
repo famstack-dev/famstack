@@ -48,7 +48,7 @@ from stack.frontmatter import dump as frontmatter_dump
 from stack.frontmatter import parse as frontmatter_parse
 
 # Slug and card-path conventions live in the framework (`stack.vault`,
-# `stack.cards.links`) so the memory wiki, its migrations and this docs
+# `stack.cards.links`) so the memory, its migrations and this docs
 # archivist share one source.
 from stack.cards.links import About
 from stack.people import Person

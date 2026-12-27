@@ -1,7 +1,6 @@
 """Shared fixtures for stacklet tests.
 
-Memory's tests and theirs (`stack_cli`, `forgejo_accounts`) are in
-`tests/memory/unit/`.
+Memory's tests and theirs (`stack_cli`) are in `tests/memory/unit/`.
 """
 
 from __future__ import annotations

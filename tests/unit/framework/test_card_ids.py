@@ -124,7 +124,7 @@ class TestWhatIsNoCard:
     def test_a_navigation_page_is_left_alone(self, path):
         assert with_card_id("# Memory\n", path) == "# Memory\n"
 
-    def test_a_page_the_wiki_compiled_is_left_alone(self):
+    def test_a_page_an_older_release_compiled_is_left_alone(self):
         text = "---\ntype: person\ngenerated: true\ntitle: Homer\n---\n"
         assert with_card_id(text, "homer/about.md") is text
 

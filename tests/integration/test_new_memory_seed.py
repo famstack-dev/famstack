@@ -42,18 +42,17 @@ from stacklets.memory.lib import (  # noqa: E402
 pytestmark = needs_docker
 
 # The shipped seed as the memory holds it, in the default household bucket.
-SEED = ["family/correspondents/README.md", ".gitignore", "README.md", "facts.toml", "index.md",
-        "ontology.toml"]
+SEED = ["family/correspondents/README.md", ".gitignore", "README.md", "facts.toml", "ontology.toml"]
 
 
 @pytest.fixture
 def forgejo(monkeypatch):
     """A Forgejo with no memory, and the curator's environment pointing at it."""
-    with running_forgejo("stack-test-new-memory-seed-forgejo") as running:
-        monkeypatch.setenv("CODE_URL", running.url)
+    with running_forgejo("stack-test-new-memory-seed-forgejo") as url:
+        monkeypatch.setenv("CODE_URL", url)
         monkeypatch.setenv("MATRIX_ADMIN_USER", ADMIN)
         monkeypatch.setenv("MATRIX_ADMIN_PASSWORD", PASSWORD)
-        yield ForgejoClient(url=running.url, admin_user=ADMIN, admin_password=PASSWORD)
+        yield ForgejoClient(url=url, admin_user=ADMIN, admin_password=PASSWORD)
 
 
 class Held:
@@ -80,10 +79,10 @@ class Held:
 
 
 def test_a_new_memorys_first_commit_is_its_seed(forgejo, tmp_path):
-    """Given a new instance, when the install creates the memory and the
-    curator syncs, then Forgejo holds the shipped seed as the memory's one
-    commit, by the memory bot. Without it a new instance has no ontology.toml
-    to edit, no facts.toml and no start page for the wiki."""
+    """Given a new instance. When the install creates the memory and the
+    curator syncs, then Forgejo holds the shipped seed. It is the memory's
+    one commit, by the memory bot. Without it a new instance has no
+    ontology.toml to edit and no facts.toml."""
     created = ensure_memory_repo(forgejo)
     vault = Vault(tmp_path / "vault")
 

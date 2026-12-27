@@ -119,10 +119,6 @@ def _is_account(name: str) -> bool:
 
 # ── Who a commit is by ───────────────────────────────────────────────
 
-# The memory's own account in Forgejo (`stack.memory`), and the address its commits carry.
-MEMORY_BOT_EMAIL = f"{MEMORY_BOT}@local"
-
-
 class NoServerName(ValueError):
     """There is no Matrix server name to make a person's commit address from."""
 

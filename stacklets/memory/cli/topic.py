@@ -89,8 +89,8 @@ def rename(argv: list[str], config) -> dict:
         return report
     _told(report)
     if report.get("committed"):
-        print(still_to_follow(pending=bool(report.get("pending")),
-                              mirrored=bool(report.get("mirrored"))).lstrip("\n"))
+        if waits := still_to_follow(pending=bool(report.get("pending"))):
+            print(waits.lstrip("\n"))
     return report
 
 

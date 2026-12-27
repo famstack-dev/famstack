@@ -1,15 +1,14 @@
 """A card's page, as a phone on the home network reads it.
 
-`/card/<card id>` shows one card in the family wiki's look, one layout
-for every type: the type's label, the title, the facts line, the outside
-link, the text, people and tags, "History" closed and "Details" closed.
-It shows no links between cards and nothing to edit.
+`/card/<card id>` shows one card in the memory pages' look, with one layout
+for every type. It has the type's label, the title and the facts line. The
+outside link, the text, people and tags follow. "History" and "Details" are
+closed. It shows no links between cards and nothing to edit.
 
-A device reads only the cards its person may read: a card in a person's
-own folder opens on that person's phone and on the Mac's address, and for
-every other device the page says whose card it is, with 403, and shows
-nothing of the card (ADR-023's trust table: a paired device is trusted as much as its person, a shared device
-as much as the household).
+A device reads only the cards its person may read. A card in a person's own folder opens on that
+person's phone and on the Mac's address. Every other device gets a 403 page that says whose card it
+is and shows nothing of the card. This is ADR-023's trust table: a paired device is trusted as much
+as its person, a shared device as much as the household.
 
 Driven through the tools server's FastAPI app (the Browser DSL), read the
 way a browser without JavaScript reads the page. The memory is memory's
@@ -117,18 +116,6 @@ def test_a_document_shows_what_it_is_its_facts_and_where_it_lives_outside(tools)
 def test_the_sender_opens_its_page_in_the_memory(tools):
     assert opens(tools, f"/card/{POLICY}").links("facts") == [
         ("Duff Insurance", "/memory/sender/correspondent-duff-insurance")]
-
-
-def test_a_card_the_wiki_wrote_a_page_from_has_no_link_to_the_wiki(tools, memory):
-    """Given a wiki page about Bart, the admin on the Mac sees Bart's card and no link to that page."""
-    wiki_page = memory.vault.parent / "brain" / "bart" / "about.md"
-    wiki_page.parent.mkdir(parents=True, exist_ok=True)
-    wiki_page.write_text("---\nview: person\ntitle: Bart\nabout: person-bart\n---\n\n# Bart\n", encoding="utf-8")
-
-    page = this_mac(tools).opens("/card/person-bart")
-
-    assert page.texts("title") == ["Bart Simpson"]
-    assert "Read it in the wiki" not in page.body and "/go/person/bart" not in page.body
 
 
 def test_history_is_closed_and_carries_no_versions(tools):

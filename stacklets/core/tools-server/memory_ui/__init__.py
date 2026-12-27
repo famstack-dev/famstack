@@ -1,6 +1,6 @@
 """The card pages on core's tools server: one page for each card of the
 family memory (`/card/<card id>`), rendered here from the memory's cards
-API, in the family wiki's look. A chat link to a card
+API. A chat link to a card
 (`/go/card/<card id>`) opens it.
 
 The web server routes each address to one entry and sends its answer:
@@ -28,14 +28,14 @@ The web server routes each address to one entry and sends its answer:
     reads.py       what the pages read from the memory (the I/O edge)
     static/        the stylesheet and the small script
 
-Where an address lands (a former id, a file path, a removed card, no
-card) is decided before a page is rendered (`pages.landing`,
-`pages.open_card`); `/go/card/<card id>` comes straight here, so a card id is
-resolved in this one place. Only `addresses.py` spells an address; a
-test keeps the other modules from it.
+Where an address lands (a former id, a file path, a removed card, no card) is
+decided before a page is rendered (`pages.landing`, `pages.open_card`).
+`/go/card/<card id>` comes straight here, because a card id is resolved in
+this one place. Only `addresses.py` spells an address, and a test keeps the
+other modules from it.
 
-The web server opens a card's page through `memory_home.card_pages`, which
-reads the memory's header and menu for the device when the page asks
+The web server opens a card's page through `memory_home.card_pages`. That
+module reads the memory's header and menu for the device when the page asks
 for its frame.
 
 Dependencies go one way: the web server, the resolver and the memory's

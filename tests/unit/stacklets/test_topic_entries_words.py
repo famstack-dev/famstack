@@ -227,19 +227,19 @@ async def test_the_welcomes_link_the_topic_page_when_the_home_address_is_known(t
     await join(bot, topic_room())
     [welcome] = bot.sent
     assert f"[Quilt for Lisa]({HOME}/topic/marge/quilt-for-lisa)" in welcome
-    assert "wiki page" not in welcome
+    assert "memory page" not in welcome
 
     single = make_bot(tmp_path, monkeypatch, posted_in=(QUILT,))
     single.link_base_url = HOME
     await say_help(single, topic_room())
     assert f"[Quilt for Lisa]({HOME}/topic/marge/quilt-for-lisa)" in single.sent[0]
-    assert "wiki page" not in single.sent[0]
+    assert "memory page" not in single.sent[0]
 
 
-async def test_the_welcomes_name_the_wiki_page_when_no_home_address_is_known(tmp_path, monkeypatch):
+async def test_the_welcomes_name_the_memory_page_when_no_home_address_is_known(tmp_path, monkeypatch):
     bot = make_bot(tmp_path, monkeypatch)
     await join(bot, topic_room())
-    assert "wiki page **Quilt for Lisa**" in bot.sent[0] and "](" not in bot.sent[0]
+    assert "memory page **Quilt for Lisa**" in bot.sent[0] and "](" not in bot.sent[0]
 
 
 async def test_the_german_welcome_links_the_topic_page(tmp_path, monkeypatch):

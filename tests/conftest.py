@@ -1,30 +1,26 @@
 """Git repositories in the states that break a sync loop.
 
-Every git test in this repo used to build the same thing: a healthy
-temp repo, cloned once, asserted on the happy path. That is why a
-remote which had stopped working — moved host, expired token, history
-re-created underneath the clone — could fail every thirty seconds for
-an unknown length of time without a single test noticing.
+A healthy temp repo, cloned once, proves only the happy path. A remote can
+also stop working: a moved host, an expired token, a history re-created
+underneath the clone. A sync can then fail every thirty seconds for a long
+time, and no test on a healthy repo notices.
 
-These fixtures build the unhealthy states instead, and live here rather
-than beside one stacklet's tests because nothing about them is specific
-to memory: any stacklet that keeps a working copy in sync with Forgejo
-(the docs mirror, anything that follows) can borrow them as they are.
+These fixtures build the unhealthy states instead. They live here rather
+than beside one stacklet's tests because nothing about them is specific to
+memory. Any stacklet that keeps a working copy in sync with Forgejo (the
+docs mirror, anything that follows) can borrow them as they are.
 
     git_healthy_clone            local and remote agree
-    git_diverged_clone           both sides committed, shared merge base
     git_unrelated_history_clone  remote repo re-created, no merge base
-    git_unreachable_remote_clone remote URL points nowhere
 
 Each yields a `GitPair(remote, local)` of paths, and each is a
-throwaway copy the test may wreck. `git_commit` is the callable they
-are built from, exposed so a test can add its own commits.
+throwaway copy the test may wreck.
 
-Every state is built once per session and copied per test. Spawning
-git costs about 150ms a call here, so building four repositories from
-scratch for each of a dozen tests is most of a minute of nothing; the
-copies are milliseconds. `_build_*` below is still the readable
-definition of each state, it just runs once.
+Every state is built once per session and copied per test. Spawning git
+costs about 150ms a call here, and building the repositories from scratch
+for each of a dozen tests takes most of a minute. The copies take
+milliseconds. `_build_*` below is still the readable definition of each
+state, and runs once.
 """
 
 from __future__ import annotations
@@ -32,7 +28,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,40 +50,6 @@ for _name in [n for n in os.environ
               if n == "GIT_CONFIG_PARAMETERS" or n.startswith(("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_",
                                                               "GIT_CONFIG_VALUE_"))]:
     del os.environ[_name]
-
-
-# ── One run, many workers ──────────────────────────────────────────────
-#
-# Memory's prompt measurement (`tests/memory/unit/compile_prompts.py`) runs
-# in the background, once per run, for every worker. These two hooks run in
-# the process that leads the run (the xdist controller, or the only one):
-# it chooses the run's id before the workers start, so they and it name the
-# same directory, and once every worker is done it stops whatever still
-# runs and removes that directory.
-
-
-def pytest_configure(config):
-    if hasattr(config, "workerinput"):
-        return
-    # A measurement stops itself once this process is gone without stopping
-    # it, as when a second Ctrl-C ends the run before its last hook.
-    os.environ["FAMSTACK_TEST_RUN_LEADER"] = str(os.getpid())
-    # Each session that leads a run makes its own run id. A session started
-    # inside a test inherits the outer run's id from the environment, and its
-    # end would then stop the outer run's measurements. Only an explicit
-    # `--testrunuid` is kept.
-    run = config.getoption("testrunuid", None) or uuid.uuid4().hex
-    if getattr(config.option, "numprocesses", None):
-        config.option.testrunuid = run
-    os.environ["PYTEST_XDIST_TESTRUNUID"] = run
-
-
-def pytest_sessionfinish(session):
-    if hasattr(session.config, "workerinput"):
-        return
-    from tests.memory.unit.compile_prompts import stop
-
-    stop()
 
 
 @dataclass
@@ -147,27 +108,6 @@ def _build_healthy(root: Path) -> None:
     shutil.rmtree(root / "seed")
 
 
-def _build_diverged(root: Path) -> None:
-    """Both sides committed since they last agreed.
-
-    The shape a todo tick makes: someone edited the working copy while
-    someone else pushed to Forgejo. There is a merge base, so nothing
-    here is unrecoverable — but `pull --ff-only` fails on it forever.
-    """
-    _build_healthy(root)
-    other = root / "other-writer"
-    _git("clone", str(root / "remote.git"), str(other))
-    _init_working_copy(other)
-    _commit(other, "family/documents/filed.md", "filed upstream\n", "learn: filing")
-    _git("push", "origin", "main", cwd=other)
-    shutil.rmtree(other)
-
-    _commit(
-        root / "working-copy", "family/todos.md",
-        "- [x] buy duff\n", "todo: tick buy duff",
-    )
-
-
 def _build_recreated_remote(root: Path) -> None:
     """A remote repo re-created from nothing: no commit in common."""
     _seed_bare(root / "remote.git", root / "seed", "# new life\n")
@@ -178,11 +118,9 @@ def _build_recreated_remote(root: Path) -> None:
 def _git_states(tmp_path_factory) -> dict[str, Path]:
     root = tmp_path_factory.mktemp("git-states")
     _build_healthy(root / "healthy")
-    _build_diverged(root / "diverged")
     _build_recreated_remote(root / "recreated")
     return {
         "healthy": root / "healthy",
-        "diverged": root / "diverged",
         "recreated": root / "recreated",
     }
 
@@ -197,22 +135,8 @@ def _checkout(state: Path, into: Path) -> GitPair:
 
 
 @pytest.fixture
-def git_commit():
-    """`git_commit(repo, name, text, message=...)` -> the new commit SHA."""
-    def _call(repo: Path, name: str, text: str, message: str = "edit") -> str:
-        return _commit(repo, name, text, message)
-
-    return _call
-
-
-@pytest.fixture
 def git_healthy_clone(_git_states, tmp_path) -> GitPair:
     return _checkout(_git_states["healthy"], tmp_path)
-
-
-@pytest.fixture
-def git_diverged_clone(_git_states, tmp_path) -> GitPair:
-    return _checkout(_git_states["diverged"], tmp_path)
 
 
 @pytest.fixture
@@ -224,19 +148,6 @@ def git_unrelated_history_clone(_git_states, tmp_path) -> GitPair:
     shutil.copytree(_git_states["recreated"] / "remote.git", recreated)
     _git("-C", str(pair.local), "remote", "set-url", "origin", str(recreated))
     return GitPair(remote=recreated, local=pair.local)
-
-
-@pytest.fixture
-def git_unreachable_remote_clone(_git_states, tmp_path) -> GitPair:
-    """A remote that no longer answers.
-
-    A LAN address the machine gave up in a DHCP lease behaves like
-    this: the clone is intact, its remote is a dead end.
-    """
-    pair = _checkout(_git_states["healthy"], tmp_path)
-    gone = tmp_path / "moved-away.git"
-    _git("-C", str(pair.local), "remote", "set-url", "origin", str(gone))
-    return GitPair(remote=gone, local=pair.local)
 
 
 # ── Web capture fixtures ──────────────────────────────────────────────

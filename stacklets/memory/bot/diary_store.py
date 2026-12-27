@@ -1,24 +1,21 @@
 """What the diary compiler remembers between runs.
 
-The compiler is a fold over the whole room, and it stays one. That is
-what makes it correct: a reply to a memo from March arrives in
-September, an edit lands on a year-old note, a remark turns out to be
-about a photo posted last spring. Anything that walked forward from a
-watermark and appended would never attach those, and would be wrong in
-a way nobody notices until they read the page.
+The compiler is a fold over the whole room, because only that is correct. A
+reply to a memo from March arrives in September, or an edit lands on a
+year-old note. A remark can turn out to be about a photo posted last spring.
+A compiler that walked forward from a watermark and appended would never
+attach those, and nobody would notice until they read the page.
 
-So the room is re-read every time and the pages are recomputed from
-scratch. What is remembered is not *where we got to* but *what each
-piece cost*: the model's reading of a message, and the paragraph
-opening a month. Those are keyed by the thing they describe, so a
-nightly run pays for what is genuinely new and nothing else, while a
-recompile still produces the same diary it would have produced from an
-empty cache.
+The room is therefore re-read every time. What is remembered is not *where
+we got to* but *what each piece cost*: the model's reading of a message and
+of an entry. Those are keyed by the thing they describe, and a nightly run
+pays only for what is new. A recompile still produces the same diary it
+would have produced from an empty cache.
 
 Single-writer, like the archivist's tag cache: one batch at a time, no
-locking. Every failure mode -- missing file, corrupt JSON, unwritable
-directory -- degrades to an empty cache, because paying for a reading
-twice is cheaper than a compile that refuses to run.
+locking. Every failure mode (missing file, corrupt JSON, unwritable
+directory) degrades to an empty cache. Paying for a reading twice is cheaper
+than a compile that refuses to run.
 """
 
 from __future__ import annotations
@@ -131,58 +128,12 @@ def _said(body: str) -> str:
     return hashlib.sha256(body.strip().encode("utf-8")).hexdigest()[:16]
 
 
-class SummaryStore(JsonStore):
-    """The paragraph opening each month, keyed by month and by content.
-
-    Keyed by a digest of the month's entries as well as its name,
-    because a month is not finished when it ends: a memo recorded in
-    March can surface in September and belongs on March's page. When
-    that happens the digest moves and the month is written again. When
-    nothing moved, the paragraph is reused word for word, which is also
-    what stops a nightly run quietly rewording the family's past.
-    """
-
-    section = "summaries"
-
-    def __init__(self, path, fingerprint: str = ""):
-        super().__init__(path)
-        # Same mechanism as ReadingStore: the summary prompt's hash.
-        self.fingerprint = fingerprint
-
-    def get(self, month: str, digest: str) -> str:
-        found = self._items.get(month)
-        if not isinstance(found, dict) or found.get("digest") != digest:
-            return ""
-        if found.get("prompt", "") != self.fingerprint:
-            return ""
-        text = found.get("text")
-        return text if isinstance(text, str) else ""
-
-    def put(self, month: str, digest: str, text: str) -> None:
-        self._items[month] = {"digest": digest, "text": text,
-                              "prompt": self.fingerprint}
-
-    def latest(self, month: str) -> str:
-        """The last paragraph written for `month`, whatever it was written from.
-
-        For a compile without the model: the month's entries show as they
-        are now, under the paragraph written before, until the model is
-        asked again.
-        """
-        found = self._items.get(month)
-        text = found.get("text") if isinstance(found, dict) else ""
-        return text if isinstance(text, str) else ""
-
-
-def open_stores(directory: Path | None = None, *,
-                reading_fingerprint: str = "",
-                summary_fingerprint: str = ""):
-    """Both caches, loaded. Missing files are simply empty ones."""
-    root = Path(directory) if directory else state_dir()
-    return (ReadingStore(root / "readings.json",
-                         reading_fingerprint).load(),
-            SummaryStore(root / "summaries.json",
-                         summary_fingerprint).load())
+def open_readings(fingerprint: str) -> ReadingStore:
+    """The readings made under the prompt with `fingerprint`, loaded. A
+    missing file is an empty cache."""
+    store = ReadingStore(state_dir() / "readings.json", fingerprint)
+    store.load()
+    return store
 
 
 class ExtractionStore(JsonStore):

@@ -57,14 +57,14 @@ class ItemsRefused(ValueError):
 
 
 def change_items(store: CardStore, card_id: str, actor: str, body: dict,
-                 version: str) -> tuple[str, str, str, bool]:
-    """Commit the change `body`, made on the list's `version`, as `actor` to the list `card_id`.
+                 version: str) -> tuple[str, str, str]:
+    """Commit the change `body` to the list `card_id` as `actor`. The change was made on
+    `version`.
 
-    Returns (path, text, version, written) of the list now. The change is
+    Returns (path, text, version) of the list now. The change is
     made on the newest version (`items_plan` says when its item still
     holds). A commit that loses a race to another is made again once, on
-    the newest. A change that changes nothing makes no commit, and
-    `written` is False. Raises `ItemsRefused` for everything the list or
+    the newest. A change that changes nothing makes no commit. Raises `ItemsRefused` for everything the list or
     the store refuses.
     """
     for _attempt in range(2):
@@ -78,7 +78,7 @@ def change_items(store: CardStore, card_id: str, actor: str, body: dict,
         plan = items_plan(card.text, card.path, body, today=clock.today().isoformat(),
                           same_version=card.version == version)
         if not plan.changed:
-            return card.path, card.text, card.version, False
+            return card.path, card.text, card.version
         title, said = change_subject(actor, card.path, plan.said)
         try:
             store.commit([Put(card.path, plan.text, base=card.version)], by=actor, kind=KIND,
@@ -92,7 +92,7 @@ def change_items(store: CardStore, card_id: str, actor: str, body: dict,
         except StoreError as e:
             raise ItemsRefused(str(e), status=500) from e
         written = store.read(card.path)
-        return card.path, plan.text, written.version if written else "", True
+        return card.path, plan.text, written.version if written else ""
     raise ItemsRefused("the list changed twice while this change was made; read it again", status=412)
 
 

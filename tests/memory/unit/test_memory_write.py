@@ -123,11 +123,11 @@ def test_writing_the_same_text_again_commits_nothing(memory, marge):
 
 
 def test_a_page_whose_frontmatter_does_not_parse_is_refused(memory, marge):
-    """Given the camping list, when Marge writes a version whose
-    frontmatter does not parse, then nothing is committed and she is told
-    which page and what is wrong.
+    """Given the camping list. When Marge writes a version whose frontmatter
+    does not parse, then nothing is committed. She is told which page and
+    what is wrong.
 
-    The wiki drops a page it cannot parse, so a bad write would make the
+    The memory pages drop a card they cannot parse. A bad write would make the
     list vanish for the family without anyone being told.
     """
     answer = marge.writes(LIST, CAMPING.replace("title: Camping\n", "title: Camping\nSpringfield trip\n"))

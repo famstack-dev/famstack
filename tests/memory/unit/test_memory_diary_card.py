@@ -1,26 +1,25 @@
-"""Diary records in the vault: the card is the source, the pages are views.
+"""Diary records in the vault: the card is the source, the diary's pages show it.
 
-A diary entry is a record, so it lives in the vault as one file, a card:
-machine frontmatter, the summary and facts a model read out of it, the
-family's words as they were recorded, and the files they sent. Every
-warm surface (the diary pages, a "Do you remember" card, whatever comes
-next) is compiled from cards and from nothing else, so a correction made
-on a card is a correction everywhere.
+A diary entry is a record, and it lives in the vault as one card file. The
+card holds machine frontmatter and the summary and facts a model read out of
+the entry. It also holds the family's words as they were recorded and the
+files they sent. Every surface (the diary pages, a "Do you remember" card)
+is compiled from cards and from nothing else. A correction made on a card is
+therefore a correction everywhere.
 
 That puts three promises on this module, and each has a test class:
 
 - A card holds the whole entry. Reading one back gives the entry that
-  was written, and the diary pages built from cards are the pages built
-  from the entries themselves.
+  was written.
 - A card lives at one path. Recompiling the same room writes the same
   files, and a generated title never moves one.
-- A person's edit wins. The compiler rewrites only cards it wrote and
-  nobody touched since; an edited card is left alone on every later run,
-  and the pages show the edit.
+- A person's edit wins. The compiler rewrites only cards it wrote and nobody
+  touched since. An edited card is left alone on every later run, and the
+  pages show the edit.
 
 Entries come from the same corpus as `test_memory_diary.py`
-(`tools/family-memories/spec.en.yaml`), so the cards are made from what
-the compiler really produces for a messy room.
+(`tools/family-memories/spec.en.yaml`). The cards are therefore made from
+what the compiler really produces for a messy room.
 """
 
 from __future__ import annotations
@@ -40,9 +39,8 @@ from stacklets.memory.bot.diary.card import (Card, card_path, correct as correct
 from stacklets.memory.bot.diary.dating import basis_text
 from stacklets.memory.bot.diary.entries import Entry
 from stacklets.memory.bot.diary.extraction import Extraction, extraction_from
-from stacklets.memory.bot.diary.pages import pages_for, render_month
+from stacklets.memory.bot.diary.pages import addressee_of, distills
 from stacklets.memory.bot.diary.plan import plan as plan_files
-from stacklets.memory.bot.diary.sources import media_of
 from stack.card_render import render_file  # noqa: E402
 from stack.frontmatter import parse as parse_frontmatter  # noqa: E402
 from .test_memory_diary import _compile, _entry_for  # noqa: E402
@@ -105,36 +103,10 @@ class TestACardHoldsTheWholeEntry:
             back = _read_back(card)
             assert to_entry(back) == to_entry(card), entry.event_ids
 
-    def test_the_diary_pages_from_cards_are_the_pages_from_entries(self):
-        """The pages are a view of the cards. Built from cards read back
-        off disk, they must match the pages built straight from the
-        compiled entries, word for word, media included."""
-        entries = _compile()
-        media = {e.event_ids[0]: f"/media/2026/09/{e.event_ids[0].lstrip('$')}.m4a"
-                 for e in entries if e.kind == "voice"}
-        cards = [_read_back(c) for c in _cards(entries, media)]
-
-        direct = pages_for(
-            [replace(e, gist="", moments=[], parts=[], ended_by="", at=e.at // 1000 * 1000)
-             for e in entries],
-            bucket="family", room_id=ROOM, media=media)
-        # What the card adds on purpose (its title, its summary and the
-        # anchor its link lands on) is set aside, and so are the messages
-        # the compile read, which the card keeps as its sources, and the
-        # message that ended the entry, which only the notice needs: this pins
-        # that nothing of the entry itself is lost. A source keeps its
-        # time to the second.
-        from_cards = pages_for(
-            [replace(to_entry(c), gist="", moments=[], title="", entry_id="")
-             for c in cards],
-            bucket="family", room_id=ROOM, media=media_of(cards))
-        assert from_cards == direct
-
     def test_a_long_recording_shows_the_cards_summary_and_its_quotes(self):
-        """The distilled view of a long recording (a narrative line, a
-        few quotes, the transcript folded away) is drawn from the card:
-        its summary and its quotes, each still checked against the
-        words on the card before it may render as a quote."""
+        """The distilled view of a long recording is drawn from the card:
+        its summary and its quotes. Each quote is still checked against the
+        words on the card before it may show."""
         spoken = " ".join(["We went to the lake today."] * 40
                           + ["Bart lost a shoe in the water."])
         entry = with_parts(Entry(on=date(2026, 6, 12), confidence="sent", basis="",
@@ -144,11 +116,11 @@ class TestACardHoldsTheWholeEntry:
             summary="Marge tells of a day at the lake.",
             quotes=["Bart lost a shoe in the water.", "Words nobody said."]),
             media={})
-        page = render_month([to_entry(_read_back(card))], room_id=ROOM)
+        shown = to_entry(_read_back(card))
 
-        assert "Marge tells of a day at the lake." in page
-        assert "> [!quote] Bart lost a shoe in the water." in page
-        assert "Words nobody said." not in page
+        assert distills(shown)
+        assert shown.gist == "Marge tells of a day at the lake."
+        assert shown.moments == ["Bart lost a shoe in the water."]
 
     def test_a_card_is_an_okf_record_of_type_diary(self):
         """It carries the OKF fields every record has, so search, the
@@ -181,7 +153,7 @@ class TestACardHoldsTheWholeEntry:
 class TestACardLivesAtOnePath:
 
     def test_the_path_is_the_day_and_the_first_message(self):
-        """Under `entries/`, apart from the month pages the wiki serves at
+        """Under `entries/`, apart from the months' addresses,
         `diary/<year>/<month>`."""
         entry = _entry_for(_compile(), "memo-bart-zeugnis")
         card = to_card(entry, _extraction(), media={})
@@ -298,18 +270,16 @@ class TestTheCompileFollowsTheRoom:
         assert _cards_only(plan.writes) == {path: render(replace(changed, card_id=card_id))}
 
 
-    def test_the_pages_show_the_persons_correction(self):
+    def test_the_diary_shows_the_persons_correction(self):
         """What a person writes on the card is what the diary says."""
         entry = _entry_for(_compile(), "memo-bart-zeugnis")
         text = render(to_card(entry, _extraction(), media={}))
         fixed = text.replace("Principal Skinner called", "Principal Seymour Skinner called").replace(
             'date: "2026-03-16"', 'date: "2026-03-17"')
-        page = render_month([to_entry(parse_card(
-            fixed, render_sidecar(to_card(entry, _extraction(), media={}))))],
-            room_id=ROOM)
+        shown = to_entry(parse_card(fixed, render_sidecar(to_card(entry, _extraction(), media={}))))
 
-        assert "Tuesday, 17 March" in page
-        assert "Principal Seymour Skinner called" in page
+        assert shown.on == date(2026, 3, 17)
+        assert "Principal Seymour Skinner called" in shown.body
 
     def test_a_moved_date_moves_the_card_the_compiler_owns_on_a_rebuild(self):
         """The date comes from the model's reading of the room. A new
@@ -568,18 +538,13 @@ class TestACorrection:
         assert _read(date="2026-03-17").date == "2026-03-17"
 
 
-# ── The card on the diary page ────────────────────────────────────────
+# ── What the diary shows of a card ────────────────────────────────────
 
 
-def _page_for(card) -> str:
-    return render_month([to_entry(card)], room_id=ROOM)
-
-
-class TestTheDiaryPageShowsTheCard:
-    """Each entry on the page opens with its card: the title, who recorded
-    it and what it is, and the summary as a short narrative line. Then
-    the family's words, every one of them. A correction to the card is
-    therefore a correction to the page."""
+class TestWhatTheDiaryShowsOfACard:
+    """An entry of the diary carries its card's title and summary beside the
+    family's words. A correction to the card is therefore a correction to
+    the diary."""
 
     def _note(self, **kw):
         entry = Entry(on=date(2026, 9, 20), confidence="sent", basis="",
@@ -589,45 +554,17 @@ class TestTheDiaryPageShowsTheCard:
             setattr(entry, k, v)
         return with_parts(entry)
 
-    def test_the_title_heads_the_entry_and_says_who_and_what(self):
-        card = to_card(self._note(), _extraction(title="A day at the lake"),
-                                  media={})
-        page = _page_for(card)
-
-        assert "### A day at the lake" in page
-        assert "*Marge · Voice note, 0:07*" in page
-
-    def test_the_card_is_anchored_by_its_entry_id(self):
-        """`/go/diary/<entry_id>` lands on the month page at this anchor.
-        The heading's own anchor follows the title, which a correction
-        rewrites; the entry id never changes."""
-        card = to_card(self._note(), _extraction(title="A day at the lake"),
-                                  media={})
-        page = _page_for(card)
-
-        assert f'<a id="{card.entry_id}"></a>\n### A day at the lake' in page
-
     LONG = ("We went to the lake today. " + "Bart built a sand tower by the water, "
             "Lisa counted the ducks, and Maggie slept in the shade the whole time. " * 5)
 
-    def test_the_summary_opens_the_entry_and_every_word_follows(self):
-        card = to_card(self._note(body=self.LONG),
-                                  _extraction(summary="Marge tells of the lake."),
-                                  media={})
-        page = _page_for(card)
-
-        assert page.index("Marge tells of the lake.") < page.index("We went to the lake today.")
-
     def test_a_short_entry_is_its_words_without_a_summary(self):
-        """A summary of two sentences says them again (memory cards review,
-        C1), so a short entry has none, whatever the model wrote."""
+        """A summary of two sentences says them again. A short entry therefore has none, whatever
+        the model wrote."""
         card = to_card(self._note(), _extraction(summary="Marge tells of the lake."),
                                   media={})
-        page = _page_for(card)
 
-        assert card.summary == ""
-        assert "Marge tells of the lake." not in page
-        assert "We went to the lake today." in page
+        assert card.summary == "" and to_entry(card).gist == ""
+        assert to_entry(card).body == "We went to the lake today."
 
     def test_a_short_entrys_card_has_no_empty_block(self):
         card = to_card(self._note(), _extraction(summary="Marge tells of the lake.",
@@ -645,16 +582,15 @@ class TestTheDiaryPageShowsTheCard:
         fixed = corrected(card, _extraction(summary="Lisa went to the lake."))
         assert fixed.summary == ""
 
-    def test_a_correction_shows_on_the_page(self):
+    def test_a_correction_shows_in_the_diary(self):
         card = to_card(self._note(body=self.LONG),
                                   _extraction(summary="Bart built the tower."),
                                   media={})
         fixed = corrected(card, _extraction(summary="Lisa built the tower.",
                                                      title="Lisa's tower"))
-        page = _page_for(fixed)
+        shown = to_entry(fixed)
 
-        assert "### Lisa's tower" in page and "Lisa built the tower." in page
-        assert "Bart built the tower." not in page
+        assert (shown.title, shown.gist) == ("Lisa's tower", "Lisa built the tower.")
 
     def test_a_letter_to_one_person_keeps_its_title_and_no_summary(self):
         """A message spoken to one person is posted whole, as agreed for
@@ -662,7 +598,6 @@ class TestTheDiaryPageShowsTheCard:
         card = to_card(self._note(addressee="Lisa"),
                                   _extraction(title="For Lisa", summary="Marge talks to Lisa."),
                                   media={})
-        page = _page_for(card)
+        shown = to_entry(card)
 
-        assert "### For Lisa" in page and "*Marge, for Lisa · Voice note, 0:07*" in page
-        assert "Marge talks to Lisa." not in page
+        assert (shown.title, addressee_of(shown), distills(shown)) == ("For Lisa", "Lisa", False)

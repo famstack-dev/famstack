@@ -367,12 +367,12 @@ def test_the_real_adapter_fails_on_a_compose_file_compose_cannot_read(tmp_path, 
 
 
 # The memory stacklet after `stack update` to a release whose compose file
-# mounts `${WIKI_INPUT_DIR}`, which the old release's `.env` does not set.
-# `docker compose config` then refuses the empty mount source; without
+# mounts a path from a setting which the old release's `.env` does not set.
+# `docker compose config` then refuses the empty mount source. Without
 # interpolation it reads. Recorded from Docker 29.4 with Compose 5.1.2.
 MEMORY_REFUSAL = "invalid spec: :/vault:ro: empty section between colons\n"
-WIKI = "stack-memory-wiki:local"
-WIKI_ID = "sha256:" + "7" * 64
+PAGES = "stack-memory-pages:local"
+PAGES_ID = "sha256:" + "7" * 64
 CURATOR = "stack-memory-curator:local"
 CURATOR_ID = "sha256:" + "8" * 64
 
@@ -383,17 +383,17 @@ def memory_config(stacklet_dir: Path) -> dict:
         "stack-memory-curator": {"image": CURATOR, "container_name": "stack-memory-curator",
                                  "build": {"context": str(stacklet_dir),
                                            "dockerfile": "curator.Dockerfile"}},
-        "stack-memory-wiki": {"image": WIKI, "container_name": "stack-memory-wiki",
+        "stack-memory-pages": {"image": PAGES, "container_name": "stack-memory-pages",
                               "build": {"context": str(stacklet_dir), "dockerfile": "Dockerfile"}}}}
 
 
-MEMORY_PS = ("stack-memory-wiki\tstack-memory\texited\tExited (0) 1 minute ago\n"
+MEMORY_PS = ("stack-memory-pages\tstack-memory\texited\tExited (0) 1 minute ago\n"
              "stack-memory-curator\tstack-memory\texited\tExited (0) 1 minute ago\n")
 
 MEMORY_CONTAINERS = [
-    {"Name": "/stack-memory-wiki", "Image": WIKI_ID,
-     "Config": {"Image": WIKI, "Labels": {"com.docker.compose.project": "stack-memory",
-                                          "com.docker.compose.service": "stack-memory-wiki"}}},
+    {"Name": "/stack-memory-pages", "Image": PAGES_ID,
+     "Config": {"Image": PAGES, "Labels": {"com.docker.compose.project": "stack-memory",
+                                          "com.docker.compose.service": "stack-memory-pages"}}},
     {"Name": "/stack-memory-curator", "Image": CURATOR_ID,
      "Config": {"Image": CURATOR, "Labels": {"com.docker.compose.project": "stack-memory",
                                              "com.docker.compose.service": "stack-memory-curator"}}},
@@ -418,12 +418,12 @@ def test_a_stacklet_whose_new_compose_file_needs_new_settings_keeps_its_built_im
         (["compose", "-f", compose_file, "config"], MEMORY_REFUSAL, 15),
         (["ps"], MEMORY_PS, 0),
         (["container", "inspect"], json.dumps(MEMORY_CONTAINERS), 0),
-        (["image", "inspect", WIKI_ID], json.dumps([{"Id": WIKI_ID, "RepoDigests": []}]), 0),
+        (["image", "inspect", PAGES_ID], json.dumps([{"Id": PAGES_ID, "RepoDigests": []}]), 0),
         (["image", "inspect", CURATOR_ID], json.dumps([{"Id": CURATOR_ID, "RepoDigests": []}]), 0),
         *image_answers(),
     ])
 
     assert images_of(stacklet_dir, DockerImages()) == {
-        "stack-memory-wiki": Image(name=WIKI, id=WIKI_ID, built=True, base=PYTHON_DIGEST),
+        "stack-memory-pages": Image(name=PAGES, id=PAGES_ID, built=True, base=PYTHON_DIGEST),
         "stack-memory-curator": Image(name=CURATOR, id=CURATOR_ID, built=True, base=PYTHON_DIGEST),
     }

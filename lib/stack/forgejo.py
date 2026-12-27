@@ -1,35 +1,21 @@
-"""Sync Forgejo REST client — the one client the stack sets Forgejo up with.
+"""Sync Forgejo REST client: the one client the stack sets Forgejo up with.
 
-Users, orgs, teams, repositories, tokens and webhooks, for the CLI
-plugins and the stacklets' hooks, and a file read or written where a
-repository is set up (the brain's scaffold). The family memory itself is
-written through its curator (ADR-019), never through this client.
+Orgs, teams, repositories and webhooks, for the CLI plugins and the
+stacklets' hooks. It writes no file: the family memory is written through
+its curator (ADR-019).
 
-stdlib-only (urllib), so it lives at framework level and has no
-runtime dependencies beyond Python itself. Async callers (the bot
-runner) wrap individual calls in `asyncio.to_thread(...)` — blocking
-HTTP inside a thread executor is strictly simpler than maintaining a
-second aiohttp client with the same method surface.
+It uses the standard library only (urllib). It therefore lives at framework
+level and has no runtime dependencies beyond Python itself. Async callers
+(the bot runner) wrap individual calls in `asyncio.to_thread(...)`. Blocking
+HTTP inside a thread executor is simpler than a second aiohttp client with
+the same methods.
 
 Two auth modes:
-- **admin basic** — `admin_user` + `admin_password` (stackadmin +
-  global admin password). Needed for user creation, org creation,
-  team membership, and any `/api/v1/admin/*` endpoint.
-- **token** — a personal access token for the acting user. Needed
-  for per-user operations like issuing tokens and file writes under
-  that user's identity.
-
-Every commit names its committer: the client's `committer` when it is
-given one, else the account the client writes as, as Forgejo reports it
-(`account()`). The committer is a name and an address in the commit,
-not an account: a writer whose work has no Forgejo account of its own
-(the memory bot writes with the admin's token) names itself. The author
-is the person a change is by or for, when the caller names one
-(ADR-015). Forgejo needs the committer spelled out: given only an
-author, it records the author as committer too
-(`GetAuthorAndCommitterUsers` in Forgejo's
-services/repository/files/file.go), and a bot's filing would read as the
-person's own edit.
+- **admin basic**: `admin_user` + `admin_password` (stackadmin + global
+  admin password). Needed for org creation, team membership
+  and any `/api/v1/admin/*` endpoint.
+- **token**: a personal access token for the acting user. Needed for
+  per-user operations.
 
 `ForgejoError` carries the HTTP status and a truncated body so
 failures surface a useful message without dumping a giant response.
@@ -42,7 +28,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -57,10 +43,6 @@ class ForgejoClient:
     admin_password: str | None = None
     token: str | None = None
     timeout: int = 15
-    # The name and address every commit is made under, when they are not
-    # the account the client signs in as.
-    committer: tuple[str, str] | None = None
-    _account: tuple[str, str] | None = field(default=None, init=False, repr=False, compare=False)
 
     # ── Auth ────────────────────────────────────────────────────────────
 
@@ -76,14 +58,9 @@ class ForgejoClient:
         return {"Authorization": f"token {self.token}"}
 
     def _content_header(self) -> dict[str, str]:
-        """Auth for the contents API: the token when there is one, else the
-        admin account. Containers that run batch writers hold the stack
-        admin credentials but not a per-stacklet token."""
+        """Auth to read a repository: the token when there is one, else the
+        admin account."""
         return self._token_header() if self.token else self._admin_header()
-
-    def _basic_for(self, username: str, password: str) -> dict[str, str]:
-        creds = f"{username}:{password}".encode()
-        return {"Authorization": "Basic " + base64.b64encode(creds).decode()}
 
     # ── Low-level request ──────────────────────────────────────────────
 
@@ -126,35 +103,6 @@ class ForgejoClient:
                 return resp.status == 200
         except Exception:
             return False
-
-    # ── Users + tokens (admin) ──────────────────────────────────────────
-
-    def issue_token(self, username: str, password: str,
-                    name: str, scopes: list[str]) -> str:
-        """Issue a personal access token for `username`.
-
-        Needs basic auth AS THAT USER, not admin — Forgejo restricts
-        token creation to the owning account. If a token with the same
-        name exists, it's deleted and reissued.
-        """
-        user_hdr = self._basic_for(username, password)
-
-        existing = self._req("GET", f"/api/v1/users/{username}/tokens",
-                             headers=user_hdr, allow_404=True) or []
-        for tok in existing:
-            if tok.get("name") == name:
-                self._req("DELETE", f"/api/v1/users/{username}/tokens/{tok['id']}",
-                          headers=user_hdr)
-
-        resp = self._req("POST", f"/api/v1/users/{username}/tokens",
-                         headers=user_hdr,
-                         body={"name": name, "scopes": scopes})
-        if not resp:
-            raise ForgejoError("issue_token returned empty response")
-        secret = resp.get("sha1") or resp.get("token")
-        if not secret:
-            raise ForgejoError(f"issue_token: no secret in response: {resp}")
-        return secret
 
     # ── Orgs + teams (admin) ────────────────────────────────────────────
 
@@ -259,76 +207,7 @@ class ForgejoClient:
                 return
             raise
 
-    # ── Contents API (token) ────────────────────────────────────────────
-    #
-    # File ops run under the credentials the client holds; the committer
-    # is `committer`, or that account when none is named.
-
-    def account(self) -> tuple[str, str]:
-        """The account this client writes as: its login and address, as
-        Forgejo reports them for the credentials it signs in with. Asked
-        once per client."""
-        if self._account is None:
-            me = self._req("GET", "/api/v1/user", headers=self._content_header()) or {}
-            if not (me.get("login") and me.get("email")):
-                raise ForgejoError(f"GET /api/v1/user named no account: {str(me)[:300]}")
-            self._account = (me["login"], me["email"])
-        return self._account
-
-    def _signatures(self, author_name: str | None, author_email: str | None) -> dict:
-        """Who a commit is by and who wrote it, for a write's payload: the
-        committer is `committer`, else this client's account, and the
-        author the person named, or the committer when nobody is."""
-        name, email = self.committer or self.account()
-        sig: dict[str, Any] = {"committer": {"name": name, "email": email}}
-        if author_name and author_email:
-            sig["author"] = {"name": author_name, "email": author_email}
-        return sig
-
-    def get_file(self, owner: str, repo: str, path: str,
-                 ref: str = "main") -> dict | None:
-        """Return {'content': str, 'sha': ..., ...} or None if missing.
-
-        Forgejo's contents API returns the file body base64-encoded; we
-        decode it here so callers get the actual file text and don't
-        each have to remember the wire encoding.
-        """
-        data = self._req(
-            "GET",
-            f"/api/v1/repos/{owner}/{repo}/contents/{urllib.parse.quote(path)}",
-            headers=self._content_header(),
-            params={"ref": ref},
-            allow_404=True,
-        )
-        if not data:
-            return None
-        raw = data.get("content")
-        if raw:
-            data["content"] = base64.b64decode(raw).decode("utf-8", errors="replace")
-        return data
-
-    def put_file(self, owner: str, repo: str, path: str, *,
-                 content: str, message: str,
-                 branch: str = "main", sha: str | None = None,
-                 author_name: str | None = None,
-                 author_email: str | None = None) -> dict:
-        """Create or update a file. `sha` required for update, absent for create."""
-        payload: dict[str, Any] = {
-            "content": base64.b64encode(content.encode("utf-8")).decode(),
-            "message": message,
-            "branch": branch,
-        }
-        if sha:
-            payload["sha"] = sha
-        payload.update(self._signatures(author_name, author_email))
-
-        method = "PUT" if sha else "POST"
-        return self._req(
-            method,
-            f"/api/v1/repos/{owner}/{repo}/contents/{urllib.parse.quote(path)}",
-            headers=self._token_header(),
-            body=payload,
-        )
+    # ── Commits ─────────────────────────────────────────────────────────
 
     def get_commit(self, owner: str, repo: str, sha: str, *,
                    files: bool = False) -> dict | None:

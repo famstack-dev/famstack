@@ -203,7 +203,7 @@ WORDS = {
         "start_all": "Start all three",
         "services_lines": {"photos": "Every photo from every phone, backed up to this Mac.",
                            "docs": "Letters you photograph, read and filed.",
-                           "memory": "The family wiki and diary, written from what you send."},
+                           "memory": "The family's memory and diary, made from what you send."},
         "try_heading": "Send your first letter",
         "try_text": "Photograph a letter and send it to the family chat. famstack reads it, files "
                     "it and tells you in the chat.",
@@ -282,7 +282,7 @@ WORDS = {
         "start_all": "Alle drei starten",
         "services_lines": {"photos": "Jedes Foto von jedem Handy, gesichert auf diesem Mac.",
                            "docs": "Fotografierte Briefe, gelesen und abgelegt.",
-                           "memory": "Das Familien-Wiki und das Tagebuch, entstanden aus dem, "
+                           "memory": "Gedächtnis und Tagebuch der Familie, entstanden aus dem, "
                                      "was ihr schickt."},
         "try_heading": "Poste dein erstes Dokument",
         "try_text": "Fotografiere ein Dokument, etwa einen Brief, und schick es in den "

@@ -1,25 +1,25 @@
 """The frame every card page sits in, and the line icons it draws.
 
-On a computer the frame is the wiki's: a column on the left, and the page
-as a paper sheet beside it. On a phone the column folds away (the
-stylesheets decide, by width). What the column and the header above it
-hold is the memory's pages' (`memory_home.frame`): the memory's header
-with its one search, and the menu of the device's `/memory`.
+On a computer the frame is a column on the left, and the page as a paper
+sheet beside it. On a phone the column folds away (the stylesheets decide,
+by width). The memory's pages (`memory_home.frame`) say what the column and
+the header above it hold. These are the memory's header with its one search,
+and the menu of the device's `/memory`.
 
     html = document(sheet_html, title="My memory", language="en", header=head_html,
                     side=menu_html, stylesheets=("/memory/static/home.css",))
 
-**A card page is drawn in a frame it is given** (`Frame`), which it asks
-for (`Framing`) only when it draws a page. A card is one
-step in the memory's graph, so its page keeps the memory's header and
-menu, which only `memory_home` knows how to read for a device. The card
-pages take that frame as a function and never import `memory_home`, so
-the dependency runs one way: the memory's pages use the card pages, not
-the reverse. The script (`static/memory.js`) only loads a card's history
-when it is opened.
+**A card page is drawn in a frame it is given** (`Frame`), which it asks for
+(`Framing`) only when it draws a page. A card is one step in the memory's
+graph, and its page keeps the memory's header and menu. Only `memory_home`
+knows how to read those for a device. The card pages take that frame as a
+function and never import `memory_home`. The dependency therefore runs one
+way: the memory's pages use the card pages, not the reverse.
 
-The look is the family wiki's (the memory stacklet's Quartz theme), copied
-into `static/memory.css`: a card page and a wiki page read as one memory.
+The script (`static/memory.js`) only loads a card's history when it is
+opened.
+
+The look is in `static/memory.css`.
 
 Pure: no I/O.
 """
@@ -95,7 +95,7 @@ def icon(name: str, size: int = 14) -> str:
 
 
 def wordmark() -> str:
-    """The famstack mark, as the wiki writes it: "fam" and "stack" with the
+    """The famstack mark: "fam" and "stack" with the
     dotted "a"."""
     return ('<span class="fs-brand" role="img" aria-label="famstack">fam'
             '<span>st<span class="fs-brand-a">a</span>ck</span></span>')

@@ -113,7 +113,8 @@ browser reaches the chat.
 **D11.** The family wiki keeps its own port (42070, or its own name in domain
 mode). Core stands at its door. A listener of core asks `devices.who` and
 forwards a paired device's request to the wiki's container, which publishes no
-port.
+port. *Replaced by ADR-028:* famstack has no wiki, and the port redirects to the
+memory pages.
 
 **D12.** The Mac's own browser pairs itself for the home address with "Use this
 browser for the family's pages", as a person or as Shared.

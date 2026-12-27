@@ -1,6 +1,6 @@
 """Save the texts people wrote on the wiki's pages as notes.
 
-The wiki compiles a part of each page between two markers. A person could
+Up to 0.5 the wiki compiled a part of each page between two markers. A person could
 write above and below that part. The text stayed in the wiki's working copy
 (`memory/brain`), and nowhere else. A note is a card in the memory, which
 people can read without the wiki.
@@ -47,7 +47,7 @@ from stack.cards.lookup import paths_with_card_id
 from stack.frontmatter import FrontmatterError, dump, parse
 from stack.vault import DEFAULT_SHARED_BUCKET, slug
 
-from ..lib import _commit, brain_path_for, memory_for_migration, run_git
+from ..lib import _commit, memory_for_migration, run_git
 
 HOME = "index.md"
 
@@ -63,7 +63,7 @@ _FRONTMATTER = re.compile(r"\A---\n.*?^---[ \t]*(?:\n|\Z)", re.DOTALL | re.MULTI
 def run(ctx):
     memory, vault = memory_for_migration(ctx)
     bucket = ctx.env.get("SHARED_BUCKET") or DEFAULT_SHARED_BUCKET
-    kept, unreadable = kept_texts(brain_path_for(ctx.stack.data), vault)
+    kept, unreadable = kept_texts(ctx.stack.data / "memory" / "brain", vault)
     for page in unreadable:
         ctx.step(f"Memory: cannot read the wiki page {page}; its text is not saved")
     notes = {text.path(bucket): text.note() for text in kept

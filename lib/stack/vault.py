@@ -1,15 +1,15 @@
-"""Vault layout — how ontology entities project to vault file paths.
+"""Vault layout: how ontology entities project to vault file paths.
 
-Pure path/slug conventions shared across stacklets: the slug rules, where
-each kind of entity page lives, and how to compute a relative link from
-one vault file to another. No I/O, no third-party deps.
+Pure path and slug conventions shared across stacklets. They are the slug
+rules and the place of each kind of entity page. A function computes the
+relative link between two vault files. No I/O, no third-party deps.
 
-Both the docs archivist (which writes document and capture mirrors) and
-the memory wiki (which writes entity and topic pages) import from here,
-so neither stacklet has to reach into the other's internals for a shared
-convention. This is the projection layer that sits between the ontology
-(`stack.ontology` — what entities *are*) and the vault on disk (where
-their pages *live*).
+The docs archivist (which writes document and capture mirrors) and the
+memory stacklet both import from here. Neither stacklet then has to reach
+into the other's internals for a shared convention. This is the projection
+layer between the ontology and the vault on disk. The ontology
+(`stack.ontology`) says what entities *are*, and the vault is where their
+pages *live*.
 
 Where things live:
 
@@ -55,26 +55,6 @@ def slug(text: str) -> str:
     return slug_str[:60] or "document"
 
 
-def slugify_person(name: str) -> str:
-    """Map a person name to its vault bucket slug.
-
-    Buckets are the Matrix localpart lowercased; with stock user seeding
-    that is the first name lowercased ("Homer Simpson" -> "homer"). We
-    take the first whitespace token so a full name still resolves to the
-    bucket the captures landed in. The person's container entity page
-    lives at ``<bucket>/about.md``.
-
-    >>> slugify_person("Homer Simpson")
-    'homer'
-    >>> slugify_person("marge")
-    'marge'
-    >>> slugify_person("")
-    ''
-    """
-    token = name.strip().split()[0] if name.strip() else ""
-    return token.lower()
-
-
 def correspondents_dir(shared_bucket: str = DEFAULT_SHARED_BUCKET) -> str:
     """Repo-relative path to the correspondents folder for a bucket."""
     return f"{shared_bucket}/correspondents"
@@ -95,10 +75,10 @@ CAPTURE_FOLDERS = ("notes", "bookmarks", "emails", "documents")
 
 TOPIC_CARD = "topic.md"
 
-# Names a topic never gets, because a bucket's own folders and pages use
-# them: the capture folders the mirror writes, the correspondents, the
-# family's lists, the rescue folder and the wiki's `about` page. Topics
-# nest inside a bucket, so only names inside one can collide.
+# Names a topic never gets, because a bucket's own folders and pages use them. They
+# are the capture folders the mirror writes, the correspondents and the family's
+# lists. The rescue folder and the `about` pages of older releases are reserved
+# too. Topics nest inside a bucket, and only names inside one can collide.
 RESERVED_TOPIC_IDS = frozenset({
     "notes", "bookmarks", "documents", "correspondents", "lists", "_unfiled", "about",
 })

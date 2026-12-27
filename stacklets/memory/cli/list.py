@@ -1024,7 +1024,7 @@ def _commit(config, path: str, transform, actor: str,
     if not result.get("committed"):
         print(_said() or "no change")
         return {"ok": True, "committed": False, "path": path, "summary": _said()}
-    lag = still_to_follow(pending=bool(result.get("pending")), mirrored=bool(result.get("mirrored")))
+    lag = still_to_follow(pending=bool(result.get("pending")))
     home_url = (config or {}).get("home_url", "")
     # A transform answering None deleted the list: there is no page to link.
     deleted = written.get("after", "") is None

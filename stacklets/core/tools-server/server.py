@@ -103,12 +103,9 @@ app = FastAPI(
 app.include_router(live_routes.router)
 
 
-# The wiki's door (`wiki_door`): registered before the gate, so it runs
-# after it and forwards only a paired device's request to the wiki.
-app.middleware("http")(wiki_door.forward)
-# The home address opens only for paired devices (`devices`): registered
-# before the listener rule below, so it runs after it, and a path the home
-# address does not serve stays a plain 404.
+# The home address opens only for paired devices (`devices`). The gate is
+# registered before the listener rule below, and therefore runs after it. A
+# path the home address does not serve stays a plain 404.
 app.middleware("http")(devices.gate)
 # The Mac's pairing pages: "Add a phone", Devices, this browser (ADR-023 D12).
 devices.routes(app, phone_link=lambda: _phone_link())
@@ -126,6 +123,12 @@ async def links_only_from_the_network(request, call_next):
     if not serves(listener, request.url.path, LINK_PREFIX):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
     return await call_next(request)
+
+
+# The wiki's old address (`wiki_door`). It is registered after the rule
+# above and the gate, and therefore runs before both. No route of core
+# answers there.
+app.middleware("http")(wiki_door.forward)
 
 
 @app.exception_handler(OnlyOnTheMac)

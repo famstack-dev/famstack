@@ -127,7 +127,7 @@ LINES = {
                 "title and a summary.",
         "ai": "The AI runs on this Mac, not in a cloud. It reads letters and answers questions; "
               "with the speech functions on, it also writes down voice messages.",
-        "memory": "Everything you file, as a wiki: a page for each of you, your topics and the "
+        "memory": "Everything you file, in one place: a page for each of you, your topics and the "
                   "family diary.",
         "code": "Keeps your memory as a Git repository, with every change. You can edit it "
                 "there too.",
@@ -143,7 +143,7 @@ LINES = {
                 "legt ihn mit Titel und Zusammenfassung ab.",
         "ai": "Die KI läuft auf diesem Mac, nicht in der Cloud. Sie liest Briefe und beantwortet "
               "Fragen. Mit den Sprachfunktionen schreibt sie auch Sprachnachrichten mit.",
-        "memory": "Alles, was ihr ablegt, als Wiki: eine Seite für jeden von euch, eure Themen "
+        "memory": "Alles, was ihr ablegt, an einem Ort: eine Seite für jeden von euch, eure Themen "
                   "und das Familientagebuch.",
         "code": "Hier liegt euer Gedächtnis als Git-Repository, mit jeder Änderung. Ihr könnt "
                 "es dort auch selbst bearbeiten.",
@@ -160,11 +160,11 @@ ASKS_PERMISSION = {
     "de": {"ai": "macOS fragt dabei nach Berechtigungen."},
 }
 
-# The app each tile starts, beside its name, so whoever sets up the stack
-# knows what it installs. The agent and the backup are the stack's own and
-# name none.
+# The app each tile starts, shown beside its name. Whoever sets up the stack
+# then knows what it installs. The memory, the agent and the backup are the
+# stack's own and name none.
 PRODUCTS = {"messages": "Matrix, Element", "photos": "Immich", "docs": "Paperless-ngx",
-            "ai": "oMLX", "memory": "Quartz", "code": "Forgejo Git"}
+            "ai": "oMLX", "code": "Forgejo Git"}
 
 # The chat is no add-on: famstack needs it, so its button starts it. Every other
 # stacklet's button adds it to the stack.

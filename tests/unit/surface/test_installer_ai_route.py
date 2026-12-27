@@ -289,7 +289,7 @@ def test_route_three_says_what_waits_and_writes_no_ai(checkout, mac, capfd, monk
 
     assert code == 0, printed
     # The form's text is wrapped to the terminal's width.
-    assert "Tags, the wiki and the diary come with the AI." in " ".join(printed.split())
+    assert "Tags and the diary come with the AI." in " ".join(printed.split())
     assert ai(checkout)["provider"] == "none"
     assert mac.asked == []
 
@@ -693,4 +693,3 @@ def test_another_instance_shows_its_status_and_never_the_installer(checkout, tmp
     assert "online" in printed
     assert not (checkout / "stack.toml").exists()
     assert docker.started == []
-

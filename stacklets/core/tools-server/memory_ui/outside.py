@@ -54,10 +54,11 @@ _LINK_ITEM = re.compile(r"^\s*[-*]\s+<?(https?://[^\s>]+)>?\s*$")
 
 @dataclass(frozen=True)
 class Outside:
-    """The card's link to the outside, drawn as the wiki's bookmark panel:
-    what pressing it does (`label`), where it goes, the site's name and the
-    address as a reader sees it. A link with a `title` (a bookmark's) shows
-    the title in place of the site's name; the address stays below it.
+    """The card's link to the outside, drawn as a panel. It says what
+    pressing it does (`label`) and where it goes. It shows the site's name
+    and the address as a reader sees it. A link with a `title` (a
+    bookmark's) shows the title in place of the site's name. The address
+    stays below it.
 
         Outside("Open the page", "https://krusty.example/menu", "krusty.example",
                 "krusty.example/menu", title="Krusty's menu")
@@ -92,7 +93,7 @@ def address(url: str) -> str:
 
 
 def panel(o: Outside | None) -> str:
-    """The outside link as the wiki's bookmark panel: the order, the site,
+    """The outside link as a panel: the order, the site,
     the address."""
     if o is None:
         return ""

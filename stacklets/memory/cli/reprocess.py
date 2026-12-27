@@ -334,7 +334,7 @@ def apply(proposal_ref: str, config: dict, data_dir: Path) -> dict:
           f"replacing {proposal.replaces[:7]}. `git revert {commit[:7]}` undoes it.")
     return {"ok": True, "committed": written.changed, "card_id": proposal.card_id,
             "path": proposal.path, "commit": commit, "replaces": proposal.replaces,
-            "pending": written.pending, "mirrored": written.mirrored}
+            "pending": written.pending}
 
 
 def commit_trailers(proposal: Proposal) -> dict[str, str]:

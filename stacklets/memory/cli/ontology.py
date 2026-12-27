@@ -55,5 +55,5 @@ def run(args, stacklet, config):
     except (Refused, CuratorDown) as e:
         return {"error": str(e)}
     print(f"\nWrote the shipped seed to {ONTOLOGY_PATH_IN_REPO}."
-          + still_to_follow(pending=written.pending, mirrored=written.mirrored))
-    return {"ok": True, "applied": True, "pending": written.pending, "mirrored": written.mirrored}
+          + still_to_follow(pending=written.pending))
+    return {"ok": True, "applied": True, "pending": written.pending}

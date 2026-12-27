@@ -1,25 +1,16 @@
 """In-process API for the memory stacklet.
 
-Memory is a host stacklet — no container, no port. It keeps the
-family's curated knowledge in two places:
+This module has no container and no port. The family's curated knowledge is
+in two places:
 
-  - **Forgejo** (`family/memory`) — the canonical source of truth and
-    the commit log. Web edits via Forgejo and Obsidian clones land
-    here.
-  - **A local working copy** under `<data_dir>/memory/vault/` —
-    a `git clone` of the Forgejo repo. Every reader (the archivist
-    classifier, `stack memory ...` CLI, future deriver bot, Phase 5
-    wiki-rebuild) walks this directory. obsidiantools and Dataview
-    expect a filesystem vault, so this is what gets us into the
-    Obsidian ecosystem.
+  - **Forgejo** (`family/memory`): the canonical source of truth and the
+    commit log. Web edits via Forgejo and Obsidian clones land here.
+  - **A local working copy** under `<data_dir>/memory/vault/`: a `git clone`
+    of the Forgejo repo. Every reader (the archivist classifier, `stack
+    memory ...` CLI) walks this directory. obsidiantools and Dataview expect
+    a filesystem vault, and this copy is one.
 
-Sync model — pull-heavy, write-deliberate:
-
-  - The install hook clones the vault after pushing seeds.
-  - `on_start_ready` pulls on every `stack up memory`.
-  - `stack memory pull` is the explicit refresh.
-  - Writes (Phase 2 facts CLI, Phase 5 wiki-rebuild) edit the working
-    copy then `git add && commit && push`.
+The curator holds that clone and is its one writer (ADR-019).
 
 The seed under `stacklets/memory/seeds/` stays in the repo as the
 canonical starting state. It is read directly only when no vault
@@ -32,13 +23,11 @@ from __future__ import annotations
 import json
 import math
 import re
-import shutil
 import subprocess
-import time
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Callable, Iterable, List, Optional
+from typing import TYPE_CHECKING, Iterable, List, Optional
 
 # Vault-layout conventions live in the framework so both stacklets share
 # one source. Re-exported here for memory's own callers (and back-compat
@@ -53,10 +42,9 @@ from stack.vault import DEFAULT_SHARED_BUCKET, correspondents_dir
 # lazily — the archivist and the `stack memory correspondents` CLI
 # command both run with the bot's runtime deps available.
 
-from stack.cards.commits import (MEMORY_BOT_EMAIL, NoServerName,  # noqa: F401
-                                commit_author, commit_subject)
+from stack.cards.commits import NoServerName, commit_author, commit_subject  # noqa: F401
 from stack.memory import CURATOR_URL, MEMORY_BOT, MemoryAPI, put, remove
-from stack.cards import HAND_WRITTEN, CardIdError, blob_id, card_id_from, is_view, new_card_id, with_card_id
+from stack.cards import HAND_WRITTEN, CardIdError, blob_id, card_id_from, new_card_id, with_card_id
 from stack import media
 from stack.forgejo import ForgejoClient
 from stack.ontology import Ontology
@@ -88,70 +76,15 @@ SEED_ONTOLOGY_PATH = SEEDS_DIR / "ontology.toml"
 REPO_OWNER = "family"
 REPO_NAME = "memory"
 REPO_DESCRIPTION = (
-    "The family's curated knowledge — ontology, facts, and wiki. "
+    "The family's curated knowledge — ontology, facts and cards. "
     "Hand-edit any file here; the commit log is the learning history."
 )
 ORG_DESCRIPTION = (
     "Your family's Forgejo — documents, knowledge, and shared repos."
 )
 
-# The projection repo. `family/brain` is the derived mirror of memory's
-# source plus every generated wiki page; Quartz renders it. It is fully
-# disposable — the curator rebuilds it from memory at any time — so it
-# carries only a minimal seed (.gitignore + a README); the rest of its
-# content arrives through the mirror. Memory stays source-only and is
-# never written by generation.
-BRAIN_REPO_NAME = "brain"
-BRAIN_REPO_DESCRIPTION = (
-    "The family wiki, projected from memory. Generated and disposable — "
-    "Quartz renders this; edit the source in the memory repo instead."
-)
+BOT_USERNAME = MEMORY_BOT
 
-# Brain's seed. Kept inline rather than in a seeds dir because it is two
-# files and the projection fills in everything else. The .gitignore
-# matches memory's so an Obsidian clone of either repo behaves the same.
-BRAIN_SEED_GITIGNORE = (
-    "# Projection repo — rendered by Quartz, rebuilt from memory.\n"
-    "# Obsidian per-user state must not hit git (see memory's .gitignore).\n"
-    ".obsidian/\n"
-    ".trash/\n"
-    ".DS_Store\n"
-)
-BRAIN_SEED_README = (
-    "# Family brain (projection)\n\n"
-    "This repo is **generated**. It mirrors the source vault in "
-    "`family/memory` and adds the wiki pages the curator composes. "
-    "Quartz renders it.\n\n"
-    "Do not hand-edit here — edits are overwritten on the next rebuild. "
-    "Edit the source in `family/memory`; changes flow back through the "
-    "mirror.\n"
-)
-BRAIN_SEED_COMMIT_MESSAGE = "seed: initial brain projection scaffold"
-BRAIN_MIGRATION_TOKEN_NAME = "memory-brain-migration"
-
-BOT_USERNAME, BOT_EMAIL = MEMORY_BOT, MEMORY_BOT_EMAIL
-
-
-def memory_forgejo(url: str, **credentials) -> ForgejoClient:
-    """A Forgejo client for what the memory stacklet writes to Forgejo
-    itself, the brain's scaffold, whatever account its credentials sign in
-    as: every commit names the memory bot as its committer (ADR-015). The
-    family memory is written through the curator, never through Forgejo.
-
-    The memory bot has no Forgejo account. Its token is the admin's
-    (`install_memory_to_forgejo_admin`), so the committer is named rather
-    than asked for:
-
-        seed_brain(memory_forgejo(code_url, token=token))
-    """
-    return ForgejoClient(url=url, committer=(BOT_USERNAME, BOT_EMAIL), **credentials)
-# Name of the admin-owned token the install writes the brain's scaffold
-# and clones it with. Issuing under the same name again replaces it.
-WRITE_TOKEN_NAME = "memory-install"
-TOKEN_SCOPES = [
-    "write:repository", "read:repository",
-    "read:user", "write:organization",
-]
 # The title of a new memory's first commit, the seed the curator gives it.
 SEED_TITLE = "initial memory from famstack"
 
@@ -182,15 +115,6 @@ def vault_path_for(data_dir: Path) -> Path:
     return Path(data_dir) / "memory" / "vault"
 
 
-def brain_path_for(data_dir: Path) -> Path:
-    """Resolve the brain projection working-copy path under a data dir.
-
-    The curator pushes generated pages here and Quartz renders it; it
-    sits beside the memory vault clone under the same data dir.
-    """
-    return Path(data_dir) / "memory" / "brain"
-
-
 def authenticated_remote(remote_url: str, username: str, token: str) -> str:
     """Inject HTTPS basic auth credentials into a Forgejo remote URL.
 
@@ -207,11 +131,6 @@ def authenticated_remote(remote_url: str, username: str, token: str) -> str:
 def vault_remote_url(code_url: str) -> str:
     """The git remote URL for the memory repo on a given code stacklet."""
     return f"{code_url.rstrip('/')}/{REPO_OWNER}/{REPO_NAME}.git"
-
-
-def brain_remote_url(code_url: str) -> str:
-    """The git remote URL for the brain projection repo."""
-    return f"{code_url.rstrip('/')}/{REPO_OWNER}/{BRAIN_REPO_NAME}.git"
 
 
 _IPV4_LITERAL = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
@@ -304,79 +223,6 @@ def ensure_vault_cloned(
     return rc == 0
 
 
-def ensure_projection_cloned(
-    brain_path: Path,
-    remote_url: str,
-    *,
-    timeout: int = 60,
-) -> bool:
-    """Clone the brain projection into `brain_path`, adopting what is there.
-
-    On a first install `brain_path` is never empty by the time the brain
-    repo exists: `on_start` creates the wiki's media mountpoint inside it
-    before the containers start, and the repo is created after they are
-    up. `git clone` refuses a non-empty directory, so the directory is
-    turned into a working copy in place instead. Files the repo tracks
-    are replaced by the repo's version; untracked ones, the mountpoint
-    among them, stay. That is only acceptable because brain is a
-    projection that can be rebuilt at any time. The vault is the family's
-    source and keeps the strict `ensure_vault_cloned`.
-
-    Returns True when a working copy is there afterwards. On failure the
-    directory is left as it was found.
-    """
-    brain_path = Path(brain_path)
-    if (brain_path / ".git").exists():
-        return True
-    if not brain_path.is_dir() or not any(brain_path.iterdir()):
-        return ensure_vault_cloned(brain_path, remote_url, timeout=timeout)
-
-    staging = brain_path.with_name(brain_path.name + ".clone")
-    shutil.rmtree(staging, ignore_errors=True)
-    rc, _, _ = _git(["git", "clone", "--no-checkout", remote_url, str(staging)], timeout=timeout)
-    if rc == 0:
-        (staging / ".git").rename(brain_path / ".git")
-        rc, _, _ = run_git(brain_path, "reset", "--hard", "--quiet", timeout=timeout)
-        if rc != 0:
-            shutil.rmtree(brain_path / ".git", ignore_errors=True)
-    shutil.rmtree(staging, ignore_errors=True)
-    return rc == 0
-
-
-def point_remote_at(repo_path: Path, remote_url: str, *,
-                    name: str = "origin", timeout: int = 10) -> bool:
-    """Re-derive a working copy's remote URL, adding the remote if absent.
-
-    A remote URL rots in two independent ways: the host part (a LAN IP
-    baked in at clone time, moved by the next DHCP lease) and the
-    embedded credential (a Forgejo token that expired). Both are held
-    in git's config, where nothing ever refreshes them. So every start
-    re-points the remote at the URL the current config says it should
-    be, and a moved host no longer survives a `stack up`.
-
-    The credential is whatever the caller passes: the brain's start
-    issues a fresh token for it (`ensure_brain_projection_admin`).
-    """
-    repo_path = Path(repo_path)
-    if not (repo_path / ".git").exists():
-        return False
-    rc, _, _ = run_git(repo_path, "remote", "set-url", name, remote_url, timeout=timeout)
-    if rc != 0:
-        rc, _, _ = run_git(repo_path, "remote", "add", name, remote_url, timeout=timeout)
-    return rc == 0
-
-
-# ─── Divergence recovery for the projection ──────────────────────────────
-#
-# `git pull --ff-only` has exactly one outcome when a working copy and
-# its remote disagree: it fails, and it keeps failing, every cycle,
-# forever. That is not a sync loop, it is a wedge with a retry timer on
-# it. This section is the way out for `family/brain`, a projection:
-# machine-owned, regenerable from memory at any time, so it may take the
-# remote as given and re-project on top. `family/memory` is the database
-# and never takes this way: its clone is written and synced by the card
-# store (`memory.cards`), which never resets it.
-
 # Text git and Forgejo use when the credentials, not the network, are
 # the problem. An expired token reads differently from an unreachable
 # host, and the two need different responses: refresh and retry versus
@@ -397,272 +243,6 @@ def is_auth_failure(stderr: str) -> bool:
     return any(marker in text for marker in _AUTH_FAILURE_MARKERS)
 
 
-@dataclass
-class SyncResult:
-    """Outcome of one reconcile, terse enough to log verbatim.
-
-    `status` is one of:
-
-        "up_to_date"      — nothing to do.
-        "fast_forwarded"  — the everyday pull.
-        "ahead"           — local has commits the remote lacks and the
-                            caller pushes them itself.
-        "reset_to_remote" — realigned to the remote, to be rebuilt.
-        "unreachable"     — the remote did not answer.
-        "auth_failed"     — the remote rejected the credentials.
-        "failed"          — git refused an operation; `detail` carries
-                            its complaint.
-    """
-
-    status: str
-    detail: str = ""
-
-
-def reconcile_with_remote(
-    repo_path: Path,
-    remote: str,
-    *,
-    branch: str = "main",
-    env: Optional[dict] = None,
-    timeout: int = 60,
-) -> SyncResult:
-    """Bring a projection's working copy back into agreement with `remote`.
-
-    Heads equal, or local behind: a fast-forward. Local ahead: commits
-    that have not travelled yet, which the caller pushes. Diverged, or no
-    merge base at all because the remote was re-created: the local side is
-    dropped and the working copy reset to the remote, since it can be
-    regenerated.
-
-    Never raises.
-    """
-    def git(*args: str) -> tuple[int, str, str]:
-        return run_git(repo_path, *args, timeout=timeout, env=env)
-
-    rc, _, err = git("fetch", "--quiet", remote, branch)
-    if rc != 0:
-        return SyncResult("auth_failed" if is_auth_failure(err) else "unreachable", err)
-
-    rc, remote_head, err = git("rev-parse", "FETCH_HEAD")
-    if rc != 0 or not remote_head:
-        return SyncResult("unreachable", err)
-    rc, local_head, err = git("rev-parse", "HEAD")
-    if rc != 0 or not local_head:
-        return SyncResult("failed", err)
-
-    if local_head == remote_head:
-        return SyncResult("up_to_date")
-    if git("merge-base", "--is-ancestor", local_head, remote_head)[0] == 0:
-        rc, _, err = git("merge", "--ff-only", remote_head)
-        return SyncResult("fast_forwarded" if rc == 0 else "failed", err)
-    if git("merge-base", "--is-ancestor", remote_head, local_head)[0] == 0:
-        return SyncResult("ahead")     # the caller's own push delivers it
-    rc, _, err = git("reset", "--hard", remote_head)
-    return SyncResult("reset_to_remote" if rc == 0 else "failed", err)
-
-
-# ─── Write propagation (Forgejo -> the trees people read) ────────────────
-#
-# A commit in Forgejo is the truth, and it is also invisible. The agent
-# reads the brain projection through a read-only mount; the family reads
-# Quartz's render of that same tree. Both are fed by the curator, which
-# pulls memory and mirrors it into brain on its poll tick. Left to the
-# tick alone a write is unseeable by its own author for most of a poll
-# interval -- which is how an agent comes to tick an item off, read the
-# page back to check itself, and find its own work missing.
-#
-# The curator stays brain's only writer (ADR-011), so a writer here asks
-# instead of mirroring: drop a trigger file the curator's tick loop
-# watches, then watch the sha it records until the commit shows up in it.
-# Both ends are plain files in the shared state dir, which is the one
-# thing a host process and a container process can both reach with no
-# transport between them.
-
-# The curator consumes the trigger by deleting it, so its content is
-# only ever a breadcrumb for whoever is debugging the loop.
-MIRROR_TRIGGER_NAME = "mirror-now"
-# The file the curator writes after each successful projection.
-MIRROR_SHA_NAME = "last-mirrored-sha"
-# The memory commit the wiki pages were last regenerated up to.
-REBUILT_SHA_NAME = "last-rebuilt-sha"
-# When regenerating the touched pages last failed, and when the curator
-# tries again. A waiting command reads it to stop instead of timing out.
-REBUILD_FAILED_NAME = "last-rebuild-failed"
-# Asks the curator for its nightly sweep now, whatever the time.
-NIGHTLY_TRIGGER_NAME = "nightly-now"
-# When the last nightly sweep finished, and whether its rebuild succeeded.
-NIGHTLY_RUN_NAME = "last-nightly-run"
-# What the curator is doing: one timestamped line per step and per page.
-PROGRESS_NAME = "progress"
-
-# How long a write waits for its own change to become visible. Short on
-# purpose: the curator slices its sleep by the second and a mirror is
-# file copies plus one commit, so this covers the ordinary case -- and
-# the extraordinary one must never hold up a commit that already landed.
-MIRROR_WAIT_SECS = 5.0
-MIRROR_POLL_INTERVAL = 0.25
-
-
-def curator_state_dir_for(data_dir: Path) -> Path:
-    """Where the curator keeps its progress, reachable from both planes."""
-    return Path(data_dir) / "memory" / "curator"
-
-
-def request_mirror(state_dir: Path) -> Path:
-    """Drop the trigger file the curator's tick loop watches."""
-    state_dir.mkdir(parents=True, exist_ok=True)
-    trigger = state_dir / MIRROR_TRIGGER_NAME
-    trigger.write_text(str(time.time()), encoding="utf-8")
-    return trigger
-
-
-def mirrored_contains(memory: Path, target: str, mirrored: str) -> bool:
-    """True when the curator's recorded sha already includes `target`.
-
-    Checked against the memory clone's history: the curator pulls that
-    same working copy before mirroring, so once `target` is projected
-    both commits exist there. A sha git does not know yet simply reads
-    as "not yet" and the caller keeps waiting.
-    """
-    if not mirrored:
-        return False
-    if mirrored == target:
-        return True
-    rc, _, _ = run_git(
-        Path(memory), "merge-base", "--is-ancestor", target, mirrored, timeout=10,
-    )
-    return rc == 0
-
-
-def wait_for_mirror(state_dir: Path, memory: Path, target: str, *,
-                    timeout: float = MIRROR_WAIT_SECS,
-                    interval: float = MIRROR_POLL_INTERVAL,
-                    on_poll: Callable[[], None] | None = None) -> Optional[str]:
-    """Poll `last-mirrored-sha` until it contains `target`.
-
-    Returns the mirrored sha, or None on timeout. The condition is
-    checked once before the clock is consulted, so an already-current
-    mirror succeeds even with a zero timeout.
-    """
-    return _wait_for_sha(Path(state_dir) / MIRROR_SHA_NAME, memory, target, timeout, interval, on_poll)
-
-
-def wait_for_rebuilt(state_dir: Path, memory: Path, target: str, *,
-                     timeout: float, interval: float = MIRROR_POLL_INTERVAL,
-                     on_poll: Callable[[], None] | None = None,
-                     asked: float | None = None) -> Optional[str]:
-    """Poll `last-rebuilt-sha` until the wiki pages are regenerated up to `target`.
-
-    The curator records it after regenerating the pages a change touched,
-    and also when a change touched none, so it always moves on. With
-    `asked`, a failure the curator records after that moment ends the
-    wait early: None, and `failed_rebuild_since` says when it retries.
-    """
-    failed = (lambda: failed_rebuild_since(state_dir, asked) is not None) if asked else None
-    return _wait_for_sha(Path(state_dir) / REBUILT_SHA_NAME, memory, target, timeout,
-                         interval, on_poll, stop=failed)
-
-
-def _wait_for_sha(sha_file: Path, memory: Path, target: str, timeout: float,
-                  interval: float, on_poll: Callable[[], None] | None,
-                  stop: Callable[[], bool] | None = None) -> Optional[str]:
-    deadline = time.monotonic() + timeout
-    while True:
-        if on_poll:
-            on_poll()
-        recorded = sha_file.read_text(encoding="utf-8").strip() if sha_file.exists() else ""
-        if mirrored_contains(memory, target, recorded):
-            return recorded
-        if (stop and stop()) or time.monotonic() >= deadline:
-            return None
-        time.sleep(interval)
-
-
-def record_failed_rebuild(state_dir: Path, *, retry_in: float) -> None:
-    """Note that regenerating the touched pages failed, and the next attempt."""
-    state_dir.mkdir(parents=True, exist_ok=True)
-    now = time.time()
-    (Path(state_dir) / REBUILD_FAILED_NAME).write_text(
-        json.dumps({"at": now, "retry_at": now + retry_in}), encoding="utf-8")
-
-
-def failed_rebuild_since(state_dir: Path, since: float) -> Optional[dict]:
-    """The failure the curator recorded at or after `since`, or None."""
-    try:
-        record = json.loads((Path(state_dir) / REBUILD_FAILED_NAME).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return record if record.get("at", 0) >= since else None
-
-
-# ── The nightly sweep, on request ────────────────────────────────────────
-# Tonight's sweep (diary, full source reconcile, every wiki page) can be
-# asked for now. The curator stays the one writer: this drops a trigger,
-# wakes its tick, and waits for the run record the sweep leaves behind.
-
-def request_nightly(state_dir: Path) -> float:
-    """Ask for the nightly sweep now; the time asked, to wait against."""
-    state_dir.mkdir(parents=True, exist_ok=True)
-    asked = time.time()
-    (state_dir / NIGHTLY_TRIGGER_NAME).write_text(str(asked), encoding="utf-8")
-    request_mirror(state_dir)  # wakes the tick within a second
-    return asked
-
-
-def last_nightly_run(state_dir: Path) -> Optional[dict]:
-    """The last finished sweep: {"at": epoch seconds, "ok": bool}, or None."""
-    record = Path(state_dir) / NIGHTLY_RUN_NAME
-    try:
-        return json.loads(record.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
-def wait_for_nightly(state_dir: Path, asked: float, *, timeout: float,
-                     interval: float = 2.0,
-                     on_poll: Callable[[], None] | None = None) -> Optional[dict]:
-    """Wait for a sweep that finished after `asked`; its record, or None."""
-    deadline = time.monotonic() + timeout
-    while True:
-        if on_poll:
-            on_poll()
-        run = last_nightly_run(state_dir)
-        if run and run.get("at", 0) >= asked:
-            return run
-        if time.monotonic() >= deadline:
-            return None
-        time.sleep(interval)
-
-
-# ── What the curator is doing ────────────────────────────────────────────
-# A command waiting on the curator would otherwise sit silent for minutes.
-# The curator appends one line per step and per page it writes, stamped
-# with the time; a waiting command prints the lines stamped after it asked.
-# The file starts over with each piece of work, so it stays small.
-
-def report_progress(state_dir: Path, what: str, *, fresh: bool = False) -> None:
-    """Record one step of the curator's work; `fresh` starts a new piece of work."""
-    with open(Path(state_dir) / PROGRESS_NAME, "w" if fresh else "a", encoding="utf-8") as log:
-        log.write(f"{time.time()!r} {what}\n")
-
-
-def progress_since(state_dir: Path, since: float) -> list[str]:
-    """The steps the curator recorded at or after `since`, oldest first."""
-    try:
-        lines = (Path(state_dir) / PROGRESS_NAME).read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-    steps = []
-    for line in lines:
-        stamp, _, what = line.partition(" ")
-        try:
-            if float(stamp) >= since:
-                steps.append(what)
-        except ValueError:
-            continue
-    return steps
-
-
 # ─── Vault readers ───────────────────────────────────────────────────────
 
 # ─── Correspondents (shared-bucket entity layer) ─────────────────────────
@@ -679,8 +259,6 @@ def progress_since(state_dir: Path, since: float) -> list[str]:
 # for entity-specific senders, e.g. Bart's school) would live under
 # the matching entity bucket — same shape, different parent.
 #
-# Living outside `wiki/` keeps hand-curated correspondents safe from
-# the wiki-engine's regenerate pass.
 #
 # Example shape (family/correspondents/duff-insurance.md), a card of type
 # correspondent (`schemas/cards/correspondent.json`):
@@ -709,7 +287,7 @@ def progress_since(state_dir: Path, since: float) -> list[str]:
 
 @dataclass
 class Correspondent:
-    """A single correspondent wiki entry."""
+    """A single correspondent's page."""
 
     canonical: str
     aliases: List[str] = field(default_factory=list)
@@ -808,13 +386,11 @@ def correspondents_prompt_section(correspondents: List[Correspondent]) -> str:
 
 # ─── Persons (entity-bucket entity layer) ────────────────────────────────
 #
-# Persons are the household members the wiki carries a page for. They
+# Persons are the household members with a page of their own. They
 # parallel correspondents in shape: a canonical name plus the synonyms
 # the family uses in real documents (formal, nicknames, maiden names).
 # Unlike correspondents they live one-per-entity under each member's
-# bucket -- the same about.md the home page links to -- so the wiki is
-# the single curation surface and there is no parallel registry file
-# to keep in sync.
+# bucket.
 #
 # Layout: `<vault>/<slug>/about.md`. The page body is free-form prose
 # the family edits; the frontmatter is the structured signal the
@@ -859,10 +435,8 @@ def people_prompt_section(people) -> str:
 
 # ─── Install (HTTP API) ──────────────────────────────────────────────────
 #
-# Day-zero seeding still goes through Forgejo's HTTP contents API: the
-# vault doesn't exist yet, so we have nowhere local to commit against.
-# Subsequent writes (facts CLI, wiki-rebuild) work through the vault
-# and `git push`.
+# The repository, its webhook and who sees it are set up through Forgejo's
+# HTTP API. What is in the repository is the curator's to write.
 
 def ensure_memory_repo(client: ForgejoClient) -> dict:
     """Create the `family` org and `memory` repo if they don't exist.
@@ -889,82 +463,15 @@ def ensure_memory_repo(client: ForgejoClient) -> dict:
     }
 
 
-def ensure_brain_repo(client: ForgejoClient) -> dict:
-    """Create the `family/brain` projection repo if it doesn't exist.
-
-    The `family` org is created by `ensure_memory_repo` (memory installs
-    first), so this only ever has to make the repo. `create_repo` is
-    idempotent on a 409/already-exists, so re-running the hook is safe.
-    """
-    repo_existed = client.get_repo(REPO_OWNER, BRAIN_REPO_NAME) is not None
-    if not repo_existed:
-        client.create_repo(
-            REPO_OWNER, BRAIN_REPO_NAME,
-            description=BRAIN_REPO_DESCRIPTION,
-            private=True, owner_is_org=True,
-        )
-    return {"created_repo": not repo_existed}
-
-
-def seed_brain(
-    client: ForgejoClient,
-    *,
-    author_name: Optional[str] = None,
-    author_email: Optional[str] = None,
-) -> dict:
-    """Push brain's minimal seed (.gitignore + README) if missing.
-
-    Only the two scaffold files — everything else in brain arrives
-    through the curator's mirror. Files already present are left alone,
-    so this is idempotent and never clobbers a projection in progress.
-    """
-    created: list[str] = []
-    skipped: list[str] = []
-    seed = {
-        ".gitignore": BRAIN_SEED_GITIGNORE,
-        "README.md": BRAIN_SEED_README,
-    }
-    for repo_path, content in seed.items():
-        existing = client.get_file(REPO_OWNER, BRAIN_REPO_NAME, repo_path)
-        if existing is not None:
-            skipped.append(repo_path)
-            continue
-        client.put_file(
-            REPO_OWNER, BRAIN_REPO_NAME, repo_path,
-            content=content,
-            message=BRAIN_SEED_COMMIT_MESSAGE,
-            author_name=author_name,
-            author_email=author_email,
-        )
-        created.append(repo_path)
-    return {"created": created, "skipped": skipped}
-
-
-def declares_generated(content: str) -> bool:
-    """True when a page's frontmatter declares the whole file a view.
-
-    The splice marker only brackets a *region*, and a hand-written page may
-    reserve one for the wiki to fill in later — the seeded root `index.md`
-    does exactly that. Treating the marker as proof of a generated page
-    deleted that welcome page on every start, which left a fresh install
-    serving 404 at the wiki root until the first nightly sweep.
-
-    The view's frontmatter is the whole-page declaration
-    (`stack.cards.is_view`, which still knows the older `generated: true`),
-    and the compiler writes it on every page it publishes.
-    """
-    return is_view(_parse_frontmatter(content))
-
-
 # Where Forgejo tells the curator of a push to the memory repo: the curator's
 # cards API (`memory/cards_api.py`, `PORT`), on the stack network.
 CURATOR_PUSH_URL = f"{CURATOR_URL}/push"
 
 
 def add_admins_to_the_family(client: ForgejoClient, usernames: Iterable[str]) -> None:
-    """Make the household's admins members of the family org's Owners team,
-    so the memory and its brain show among their own repositories in
-    Forgejo. Idempotent: a member stays a member."""
+    """Make the household's admins members of the family org's Owners team.
+    The memory then shows among their own repositories in Forgejo.
+    Idempotent: a member stays a member."""
     names = list(usernames)
     if not names:
         return
@@ -987,62 +494,8 @@ def ensure_push_webhook(client: ForgejoClient) -> bool:
     return True
 
 
-def ensure_brain_projection_admin(
-    *,
-    code_url: str,
-    admin_user: str,
-    admin_password: str,
-    brain_path: Optional[Path] = None,
-) -> dict:
-    """Ensure upgraded instances have the brain repo and local checkout.
-
-    `on_install_success` only runs once. Instances installed before the
-    brain projection existed already have `memory.setup-done`, so normal
-    `stack up memory` skips the install hook forever. This helper is the
-    idempotent migration path used from `on_start_ready`: create
-    `family/brain` if missing, seed its scaffold if missing, and clone it
-    locally when the working copy is absent.
-    """
-    # Host plane: talk to Forgejo on loopback so neither the API calls
-    # nor the clone URL carry a LAN IP that the next lease invalidates.
-    code_url = host_code_url(code_url)
-    admin = ForgejoClient(
-        url=code_url,
-        admin_user=admin_user, admin_password=admin_password,
-    )
-    if not admin.ping():
-        return {"skipped_reason": "forgejo unreachable"}
-
-    brain_state = ensure_brain_repo(admin)
-    admin_token = admin.issue_token(
-        admin_user, admin_password, BRAIN_MIGRATION_TOKEN_NAME, TOKEN_SCOPES,
-    )
-    admin_token_client = memory_forgejo(code_url, token=admin_token)
-    brain_seeds = seed_brain(admin_token_client)
-
-    cloned_brain = False
-    if brain_path is not None:
-        had_brain = (brain_path / ".git").exists()
-        brain_remote = authenticated_remote(
-            brain_remote_url(code_url),
-            admin_user, admin_token,
-        )
-        cloned_brain = ensure_projection_cloned(brain_path, brain_remote) and not had_brain
-        if had_brain:
-            # Freshly issued token, current host URL — the clone made on
-            # an older lease with an older token gets both refreshed.
-            point_remote_at(brain_path, brain_remote)
-
-    return {
-        "created_brain_repo": brain_state["created_repo"],
-        "brain_seeds": brain_seeds,
-        "cloned_brain": cloned_brain,
-    }
-
-
 def seed_files(seed_dir: Optional[Path] = None, *,
-               shared_bucket: str = DEFAULT_SHARED_BUCKET,
-               language: str = "en") -> dict[str, str]:
+               shared_bucket: str = DEFAULT_SHARED_BUCKET) -> dict[str, str]:
     """What a new memory starts with: each shipped seed file's path in the
     memory, and its text.
 
@@ -1050,28 +503,11 @@ def seed_files(seed_dir: Optional[Path] = None, *,
     path it has there. A leading `_shared/` segment is the household's
     bucket: `seeds/_shared/correspondents/README.md` is
     `family/correspondents/README.md`, or under whatever the bucket is named.
-
-    A file named `<name>.<language>.md` is the page `<name>.md` in that
-    language (`index.de.md`). For the household's `language` it takes the
-    page's place; for any other language it is left out, so the family
-    sees its first pages in its own language and the English page stays
-    the default.
     """
     src = (seed_dir or SEEDS_DIR).resolve()
-    files = {path.relative_to(src).as_posix(): path.read_text(encoding="utf-8")
-             for path in sorted(p for p in src.rglob("*") if p.is_file())}
-    pages = {}
-    for rel, text in files.items():
-        if match := _TRANSLATED_SEED.fullmatch(rel):
-            if match["language"] == language:
-                pages[f"{match['page']}.md"] = text
-        else:
-            pages.setdefault(rel, text)
-    return {_resolve_seed_repo_path(rel, shared_bucket): text for rel, text in pages.items()}
-
-
-# A seed page in another language: `index.de.md` is `index.md` in German.
-_TRANSLATED_SEED = re.compile(r"(?P<page>.+)\.(?P<language>[a-z]{2})\.md")
+    return {_resolve_seed_repo_path(path.relative_to(src).as_posix(), shared_bucket):
+            path.read_text(encoding="utf-8")
+            for path in sorted(p for p in src.rglob("*") if p.is_file())}
 
 
 def people_folder(shared_bucket: str = DEFAULT_SHARED_BUCKET) -> str:
@@ -1499,7 +935,7 @@ def search_memory(
             # `Memory` hit and a `Paperless` hit are the same doc and
             # collapse them in the synthesis evidence list. Empty
             # when the file isn't a Paperless mirror (e.g. capture
-            # notes, hand-written wiki entries).
+            # notes, hand-written pages).
             "paperless_id": fm.get("paperless_id") or "",
             # The Matrix event this file was captured from. Assigned
             # once and never rewritten, which is what makes it the only
@@ -1676,11 +1112,11 @@ async def rewrite_query(
 
     prompt = build_rewrite_prompt(question, ontology_section, language)
     try:
-        # Greedy, like the wiki generator and for the same reason:
-        # sampling makes the same question search for different words
-        # run to run. Picking the words a document already contains is
-        # a lookup, not a creative act, and a family comparing two
-        # searches should not be comparing two dice rolls.
+        # Greedy, because an answer has to be repeatable. Sampling makes the
+        # same question search for different words from run to run. Picking
+        # the words a document already contains is a lookup, not a creative
+        # act. A family that compares two searches must not see random
+        # differences.
         raw = await llm.complete(
             "recall", prompt, json_mode=True, temperature=0.0,
         )
@@ -1715,60 +1151,21 @@ def keywords_to_regex(keywords: List[str]) -> str:
     return "|".join(re.escape(k) for k in keywords)
 
 
-def install_memory_to_forgejo_admin(
-    *,
-    code_url: str,
-    admin_user: str,
-    admin_password: str,
-    brain_path: Optional[Path] = None,
-) -> dict:
-    """Run the install pipeline using admin credentials directly.
+def install_memory_to_forgejo_admin(*, code_url: str, admin_user: str,
+                                    admin_password: str) -> dict:
+    """Create the memory's repository, empty, through the admin's account.
 
-    No bot user is created. The repositories are set up through the admin
-    account: `family/memory` (the source vault), created empty, and
-    `family/brain` (the projection Quartz renders), with a .gitignore +
-    README scaffold that fills in from the mirror. The memory is the
-    curator's from then on: it clones it and gives it its seed as its
-    first commit, when the install asks it to sync.
+    The memory is the curator's from then on. When the install asks it to
+    sync, the curator clones the memory and gives it its seed as its first
+    commit. Idempotent.
 
-    Idempotent across every step. When `brain_path` is supplied, the
-    pipeline also clones the brain locally.
-
-    Returns a dict describing what changed. On `forgejo unreachable`,
-    returns `{\"skipped_reason\": \"...\"}` and makes no further calls.
+    Returns what changed (`ensure_memory_repo`), or
+    `{"skipped_reason": "..."}` when Forgejo does not answer.
     """
-    admin = ForgejoClient(
-        url=code_url,
-        admin_user=admin_user, admin_password=admin_password,
-    )
+    admin = ForgejoClient(url=code_url, admin_user=admin_user, admin_password=admin_password)
     if not admin.ping():
         return {"skipped_reason": "forgejo unreachable"}
-
-    repo_state = ensure_memory_repo(admin)
-    brain_state = ensure_brain_repo(admin)
-
-    # Use admin token for file writes (admin has write:repository scope).
-    admin_token = admin.issue_token(
-        admin_user, admin_password, WRITE_TOKEN_NAME, TOKEN_SCOPES,
-    )
-    admin_token_client = memory_forgejo(code_url, token=admin_token)
-    brain_seeds = seed_brain(admin_token_client)
-
-    cloned_brain = False
-    if brain_path is not None:
-        brain_remote = authenticated_remote(
-            brain_remote_url(code_url),
-            admin_user, admin_token,
-        )
-        cloned_brain = ensure_projection_cloned(brain_path, brain_remote)
-
-    return {
-        "created_org": repo_state["created_org"],
-        "created_repo": repo_state["created_repo"],
-        "created_brain_repo": brain_state["created_repo"],
-        "brain_seeds": brain_seeds,
-        "cloned_brain": cloned_brain,
-    }
+    return ensure_memory_repo(admin)
 
 
 # ─── Topic todo lists move to lists/ ─────────────────────────────────────

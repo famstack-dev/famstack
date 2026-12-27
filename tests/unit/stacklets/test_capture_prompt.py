@@ -1,16 +1,15 @@
 """Tests for the capture-specific classifier prompt.
 
-Captures don't fight for a place in the Paperless ontology — that's a
-job for the dream-cycle wiki rebuild. At capture time we want a
-focused prompt that returns:
+Captures don't fight for a place in the Paperless ontology. At capture
+time we want a focused prompt that returns:
 
   - title       (scannable, under 80 chars)
-  - summary     (none for a short note; a bookmark's reason for being
-                kept and what the page is, in three sentences at most;
-                otherwise length scales with input, up to 200-400 words)
+  - summary     (none for a short note. For a bookmark, at most three
+                sentences on why it is kept and what the page is. Otherwise
+                length scales with input, up to 200-400 words)
   - facts       (3-6 key facts)
   - tags        (free-form keywords, biased toward existing tags in use)
-  - topics      (0 to 3 of the household's topics the caller lists; asked
+  - topics      (0 to 3 of the household's topics the caller lists. Asked
                 only when it lists some)
   - persons     (family members this is for/about)
 
@@ -18,10 +17,10 @@ Deliberately absent: `correspondent`, `document_type`, `category`. The
 household's topics are a JSON list of names, never the documents'
 ontology section with its document types.
 
-`action_items` is off by default — a pasted Reddit thread (which arrives
-as a bookmark) must not manufacture a household todo. The caller opts a
-human-authored *note* in via `extract_action_items=True`, and even then
-the field is hard-defaulted to [] so an idle note stays empty.
+`action_items` is off by default. A pasted Reddit thread (which arrives as a
+bookmark) must not manufacture a household todo. The caller opts a
+human-authored *note* in via `extract_action_items=True`. Even then the
+field is hard-defaulted to [], because an idle note must stay empty.
 """
 
 from __future__ import annotations
@@ -422,12 +421,12 @@ class TestPromptSpeaksOneLanguage:
 
 class TestTheLanguageACaptureIsWrittenIn:
     """A capture is written in the household language, whatever language
-    the source is in. The wiki is compiled from these entries, and the
-    family reads it in one language.
+    the source is in. The memory pages show these entries, and the
+    family reads them in one language.
 
-    The rule used to be "the content's own language". A pasted photo has
-    no words, so the model had nothing to follow and answered in the
-    language of the prompt: English, in a German household.
+    A pasted photo has no words. With the rule "the content's own language"
+    the model had nothing to follow and answered in the language of the
+    prompt: English, in a German household.
     """
 
     def test_a_german_household_asks_for_german_whatever_the_source_is(self):

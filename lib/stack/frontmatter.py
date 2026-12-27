@@ -135,10 +135,10 @@ def _parse_block(block: str) -> dict:
 
 # ── Values ────────────────────────────────────────────────────────────
 #
-# The subset is read by this parser and, for the wiki, by Quartz's YAML
-# parser. An unquoted value that YAML reads as structure, or reads with
-# a different meaning, is refused here, so a value both parsers accept
-# is a value both read the same way.
+# The subset is read by this parser and by the YAML parsers of the tools a
+# family opens its files with, such as Obsidian. This parser refuses an
+# unquoted value that YAML reads as structure or with a different meaning. A
+# value both parsers accept is then a value both read the same way.
 
 # Characters that open YAML syntax when they start an unquoted value:
 # flow maps and lists, anchors, aliases, tags, block scalars, comments,

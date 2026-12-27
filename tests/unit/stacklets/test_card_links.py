@@ -60,8 +60,8 @@ LINKS = dict(
 )
 
 
-def _write(brain: Path, rel: str, text: str = PAGE) -> Path:
-    path = brain / rel
+def _write(tree: Path, rel: str, text: str = PAGE) -> Path:
+    path = tree / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
@@ -148,17 +148,17 @@ class TestFindingACardWhereverItSits:
 
         assert find_card("capture", CAPTURE_ID, root=tmp_path) is None
 
-    def test_a_missing_brain_is_not_an_error(self, tmp_path):
-        """The projection may not exist yet on a fresh install."""
+    def test_a_missing_memory_is_not_an_error(self, tmp_path):
+        """The clone may not exist yet on a fresh install."""
         assert find_card("capture", CAPTURE_ID, root=tmp_path / "nothing") is None
 
 
 class TestResolvingACardLink:
 
-    def _redirect(self, kind, card_id, brain):
+    def _redirect(self, kind, card_id, tree):
         return build_redirect(
             kind, [card_id], **LINKS,
-            find_card=lambda k, cid: find_card(k, cid, root=brain),
+            find_card=lambda k, cid: find_card(k, cid, root=tree),
         )
 
     def test_a_capture_link_opens_the_cards_page(self, tmp_path):
@@ -282,10 +282,11 @@ class TestWhichLinkASearchHitGets:
         assert url == public(go_diary(ENTRY_ID), self.BASE)
 
     def test_a_page_without_an_id_keeps_the_old_link(self):
-        """No regression for hand-written wiki pages.
+        """No regression for hand-written pages.
 
-        They have no id to key on, so they keep the Forgejo blob URL.
-        It rots, but a worse link beats none until they grow an id.
+        They have no id to key on, and therefore keep the Forgejo blob URL.
+        It breaks when the file moves, but a worse link beats none until
+        they have an id.
         """
         url = memory_hit_url(
             {"rel": "family/correspondents/README.md"},

@@ -35,7 +35,7 @@ ACCOUNTS = [{"id": name.lower(), "name": f"{name} Simpson"}
             for name in ("Homer", "Marge", "Bart", "Lisa")]
 
 # The files a family edits or reads first. No migration has a reason to change them.
-UNTOUCHED = ["ontology.toml", "facts.toml", "index.md"]
+UNTOUCHED = ["ontology.toml", "facts.toml"]
 
 
 @pytest.fixture
@@ -79,8 +79,8 @@ def test_the_migrated_new_memory_meets_the_format(migrated, new_memory):
 
 
 def test_the_migrations_leave_the_seeds_own_files_as_they_were(migrated, new_memory):
-    """Given a new memory after the migrations, then `ontology.toml`,
-    `facts.toml` and `index.md` are the shipped files, byte for byte."""
+    """Given a new memory after the migrations, then `ontology.toml` and
+    `facts.toml` are byte for byte the shipped files."""
     seed = seed_files()
     assert {path: new_memory.forgejo.file(path) for path in UNTOUCHED} == \
         {path: seed[path] for path in UNTOUCHED}

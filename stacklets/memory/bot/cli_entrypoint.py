@@ -1,12 +1,12 @@
-"""Memory CLI dispatcher — executed inside stack-core-bot-runner.
+"""Memory CLI dispatcher, executed inside stack-core-bot-runner.
 
-The host-side `stack memory wiki` dispatcher `docker exec`s into the
-bot-runner container and invokes this entry point. The container has
-the framework's LLM client, aiohttp, frontmatter, and the rendered AI
-env vars — so the host CLI stays stdlib-only while the LLM-using
-command runs against the same model the archivist does.
+The host-side dispatcher of `stack memory diary` and others `docker exec`s
+into the bot-runner container and invokes this entry point. The container has
+the framework's LLM client, aiohttp, frontmatter, and the rendered AI env
+vars. The host CLI therefore stays stdlib-only, while the LLM-using command
+runs against the same model the archivist does.
 
-Same pattern as `stacklets/docs/bot/cli_entrypoint.py`; both stacklets
+Same pattern as `stacklets/docs/bot/cli_entrypoint.py`. Both stacklets
 re-use the bot-runner as their tools runtime.
 
 Commands:
@@ -17,21 +17,16 @@ Commands:
         words. Exit 1 means no keywords, which the host treats as
         "search it literally" rather than as a failure.
 
-    diary pages [--fast] [--month <YYYY-MM>]...
-        Compile the diary pages again from the diary records on file,
-        without reading the room: what the curator runs when a diary
-        card was pushed. `--fast` asks no model.
-
     diary [<room>] [--group-window <seconds>] [--dry-run] [--force] [--retranscribe] [--limit <n>] [--preview <n>] [--rebuild]
         Compile the memories room into the family diary. Walks the
         room's full history, transcribes every recording, recovers the
-        date each one was made, and publishes month pages under the
-        shared bucket. The curator runs it on the nightly sweep.
+        date each one was made, and files one card per entry. The curator
+        runs it every night.
 
         Always a full pass, never an append: a reply or an edit
         arriving tonight can belong to an entry from years back. It
-        stays cheap because transcripts, readings, and month summaries
-        are all kept against the thing they describe, so only what is
+        stays cheap because transcripts and readings are kept against the
+        thing they describe, so only what is
         new costs anything. A card is written again only when its
         entry changed; `--rebuild` writes every card under the current
         prompts. `--force` ignores every cache and reads everything
@@ -42,23 +37,13 @@ Commands:
     lists [--dry-run]
         Move the items ticked before today from every list into its
         archive, a file per month under `lists/archive/<slug>/`. The
-        curator runs it on the nightly sweep. No model involved.
+        curator runs it every night. No model involved.
 
     topic rename <old> <new> [<title>] [--bucket <bucket>] [--dry-run]
         Give a topic of one bucket a new id: its folder, its list and the
         list's archive move, and its cards carry the new id, in one commit
         through the curator. Prints a JSON report. No model involved.
 
-    wiki [--home] [--member <slug>]... [--topic <slug>]... [--correspondent <name>]... [--fast] [--dry-run]
-        Regenerate the family wiki's entry pages. Apply by default;
-        `--dry-run` previews to stdout. Bare invocation regenerates
-        home + every member + every topic; selection flags repeat and
-        combine to cover exactly the pages a filing burst touched (the
-        curator's incremental path). `--fast` asks no model: the pages
-        show the cards as they are, in the model's last wording. See
-        `cli/wiki.py` for the full prompt-and-splice contract.
-
-A command run with `--fast` needs no model, so it runs without one.
 """
 
 from __future__ import annotations
@@ -81,7 +66,7 @@ from loguru import logger  # noqa: E402
 
 from stack.ai.client import LLM, LLMUnavailableError  # noqa: E402
 
-from stacklets.memory.bot.cli import answer, diary, lists, rewrite, topic, wiki  # noqa: E402
+from stacklets.memory.bot.cli import answer, diary, lists, rewrite, topic  # noqa: E402
 
 
 _HANDLERS = {
@@ -90,15 +75,14 @@ _HANDLERS = {
     "lists": lists.run,
     "rewrite": rewrite.run,
     "topic": topic.run,
-    "wiki": wiki.run,
 }
 
 # Commands that never ask the model, so they run on an instance without one.
-_WITHOUT_MODEL = {"topic"}
+_WITHOUT_MODEL = {"topic", "lists"}
 
 
-# What a command prints is read by people: `stack memory wiki update` and
-# the curator echo it. Debug lines (what each model call cost,
+# What a command prints is read by people: the terminal and the curator's
+# log show it. Debug lines (what each model call cost,
 # `call_costs`) stay out unless `LOG_LEVEL` asks for them, as in the bot
 # runner. The format stays loguru's default.
 def _log_level() -> str:
@@ -132,9 +116,10 @@ async def main(argv: list[str]) -> int:
         _usage()
         return 2
 
-    if "--fast" in rest or cmd in _WITHOUT_MODEL:
+    if cmd in _WITHOUT_MODEL:
         return await fn(None, rest)
     try:
+        # The name an admin gives memory's models in `[ai.models]`.
         llm = LLM.from_env(namespace="memory-wiki")
     except LLMUnavailableError as e:
         _err(str(e))

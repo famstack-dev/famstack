@@ -199,8 +199,8 @@ body: >
             parse("---\ntype: note\nbody: |\n---\n")
 
     def test_rejects_an_unquoted_colon_in_a_value(self):
-        """`title: Notes: Admin` took the wiki down: Quartz's YAML parser
-        refuses it, so this parser refuses it too rather than reading a title."""
+        """YAML refuses `title: Notes: Admin`. This parser refuses it too
+        rather than reading a title."""
         with pytest.raises(FrontmatterError, match="`: `"):
             parse("---\ntitle: Notes: Admin\n---\n")
 
@@ -496,7 +496,7 @@ class TestComprehensiveIntegration:
         fm = {
             "type": "index",
             "generated": True,
-            "title": "Family Wiki",
+            "title": "Family Memory",
         }
 
         fm_str = dump(fm)

@@ -204,7 +204,7 @@ WORDS = {
                  "this Mac and look after its models: the first start downloads them and takes "
                  "20 to 30 minutes, and nothing leaves your network. Your own AI server is any "
                  "server that speaks the OpenAI API, for example the oMLX app.\n\n"
-                 "Without an AI, documents and photos work. Tags, the wiki and the diary come "
+                 "Without an AI, documents and photos work. Tags and the diary come "
                  "with the AI."),
         "managed": "famstack installs oMLX (recommended)",
         "external": "Your own AI server (address and key)",
@@ -226,7 +226,7 @@ WORDS = {
                  "lädt sie herunter und dauert 20 bis 30 Minuten. Nichts verlässt dabei dein "
                  "Netz. Als eigener KI-Server passt jeder Server, der die OpenAI-API spricht, "
                  "zum Beispiel die oMLX-App.\n\n"
-                 "Dokumente und Fotos funktionieren auch ohne KI. Schlagwörter, Wiki und "
+                 "Dokumente und Fotos funktionieren auch ohne KI. Schlagwörter und "
                  "Tagebuch kommen erst mit ihr."),
         "managed": "famstack installiert oMLX (empfohlen)",
         "external": "Eigener KI-Server (Adresse und Schlüssel)",

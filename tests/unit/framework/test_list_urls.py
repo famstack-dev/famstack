@@ -53,14 +53,11 @@ def test_a_stacklet_without_a_web_port_has_no_address(instance):
     assert "url" not in rows["core"]
 
 
-def test_domain_mode_names_the_family_wiki_by_its_own_name(instance):
-    """The memory stacklet serves the family wiki, and `memory.<domain>`
-    belongs to the memory pages on core's home. The wiki's address is
-    `wiki.<domain>`."""
-    stck = instance('domain = "home.example"')
-    assert _rows(stck)["memory"]["url"] == "http://wiki.home.example"
-    assert stck.env("memory")["WIKI_HOST"] == "wiki.home.example"
+def test_domain_mode_gives_the_memory_the_name_that_redirects_to_its_pages(instance):
+    """The memory's pages are on core's home. `wiki.<domain>` is the memory
+    stacklet's own name, and Caddy redirects it there."""
+    assert _rows(instance('domain = "home.example"'))["memory"]["url"] == "http://wiki.home.example"
 
 
-def test_port_mode_keeps_the_family_wiki_on_its_port(instance):
+def test_port_mode_gives_the_memory_the_port_that_redirects_to_its_pages(instance):
     assert _rows(instance('host = "server.lan"'))["memory"]["url"] == "http://server.lan:42070"

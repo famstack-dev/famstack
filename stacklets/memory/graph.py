@@ -11,7 +11,7 @@ It also has the commit that last changed it and links to other cards.
 The agent asks for cards by id and follows their links.
 
 **A card is a file in the vault** (ADR-016 §3).
-The pages that the wiki compiles are no cards, and nothing here reads them.
+The pages that older releases compiled are no cards, and nothing here reads them.
 
 **Node ids** are the `/go` link names (`stack.links`).
 A card's own `card_id` is its node id (`note-7f3a9c21e4`, `person-homer`), and every link names the card by it.

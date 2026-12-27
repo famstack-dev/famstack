@@ -14,7 +14,7 @@ from stack.logscan import is_error, scan
 ERROR_LINES = {
     "synapse": "2026-09-24 22:26:57,521 - synapse.http.server - 124 - ERROR - GET-42 - Failed handle request",
     "loguru bot": "2026-09-25 13:01:35 | ERROR   | [archivist-bot] Paperless upload failed",
-    "loguru curator": "2026-09-25 08:48:40.162 | ERROR    | __main__:_run_command:789 - [curator] wiki build failed",
+    "loguru curator": "2026-09-25 08:48:40.162 | ERROR    | __main__:_run_command:789 - [curator] diary failed to start",
     "paperless": "[2026-09-25 15:30:00,167] [ERROR] [paperless.consumer] Error while consuming document",
     "postgres": "2026-09-25 13:27:57.951 UTC [28] ERROR:  relation \"x\" does not exist",
     "postgres fatal": "2026-09-25 13:27:57.951 UTC [28] FATAL:  password authentication failed for user \"synapse\"",
@@ -30,7 +30,7 @@ ORDINARY_LINES = {
     "synapse warning": "2026-09-24 22:26:57,522 - synapse.config.logger - 378 - WARNING - main - Server version 1.161.0",
     "loguru info": "2026-09-25 13:01:35 | INFO    | [stacker-bot] Running",
     "paperless info": "[2026-09-25 15:30:00,256] [INFO] [celery.app.trace] Task succeeded: 'No new documents were added'",
-    "forgejo info": "2026/09/25 15:31:07 ...eb/routing/logger.go:102:func1() [I] router: completed GET /family/brain.git 200 OK",
+    "forgejo info": "2026/09/25 15:31:07 ...eb/routing/logger.go:102:func1() [I] router: completed GET /family/memory.git 200 OK",
     "postgres log": "2026-09-25 13:28:02.511 UTC [28] LOG:  checkpoint complete: wrote 45 buffers (0.3%)",
     "the word, lowercase": "2026-09-25 13:01:35 | INFO    | [archivist-bot] retried: 0 errors",
     "a path": "2026/09/25 15:31:07 ...logger.go:102:func1() [I] router: completed GET /api/error_reports 200 OK",

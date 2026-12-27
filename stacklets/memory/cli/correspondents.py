@@ -23,7 +23,7 @@ from ..lib import (
 )
 from ._shared_bucket import shared_bucket
 
-HELP = "Inspect correspondent wiki pages"
+HELP = "Inspect the correspondents' pages"
 
 
 def _vault(config):

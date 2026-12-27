@@ -1,15 +1,15 @@
 """A card is reachable by its `card_id` for good (ADR-016 §2).
 
-`/go/card/<card_id>` opens any card on its page, `/card/<card id>`, where
-the page asks which card the id names: the lookups pinned here, over the
-same tree and history. The older link of its kind opens the same card. A card whose type changed (a photo filed as a bookmark and refiled
-as a note) carries a new id and lists the old one in `former_card_ids`,
-and the old id still opens it. An id no card carries any more answers
-with who removed it and when; an id no card ever carried is a 404.
+`/go/card/<card_id>` opens any card on its page, `/card/<card id>`. The page asks which card the id
+names. The lookups are pinned here, over the same tree and history. The older link of its kind opens
+the same card.
 
-The family memory here is a real git repository with commits made as the
-people who made them, and the wiki's copy of it (the brain) is the same
-tree, so the resolver and `stack memory card` read what they read on an
+A card whose type changed carries a new id and lists the old one in `former_card_ids`. An example
+is a photo filed as a bookmark and refiled as a note. The old id still opens it. An id no card
+carries any more answers with who removed it and when. An id no card ever carried is a 404.
+
+The family memory here is a real git repository with commits made as the people who
+made them. The resolver and `stack memory card` therefore read what they read on an
 instance: frontmatter for where a card is, git history for when it went.
 """
 

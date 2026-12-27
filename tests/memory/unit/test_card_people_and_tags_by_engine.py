@@ -24,7 +24,7 @@ import pytest
 
 from stack.frontmatter import parse
 from tests.memory.unit.test_memory_diary_compile import (  # noqa: F401  (fixtures)
-    ENTRIES, Diary, bot_command, bot_runner, brain, diary, room)
+    ENTRIES, Diary, bot_command, bot_runner, diary, room)
 from tests.unit.stacklets.test_capture_names_people_and_tags import (  # noqa: F401  (fixtures)
     archivist, files, household, memory, mirror, vault)
 from tests.household import HOUSEHOLD_FILES

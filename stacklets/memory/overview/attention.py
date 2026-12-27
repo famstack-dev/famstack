@@ -25,7 +25,7 @@ from .sections import ListCard
 
 __all__ = ["ATTENTION_DAYS", "needs_attention"]
 
-# How far back a document still asks: eight weeks, as in the family wiki.
+# How far back a document still asks: eight weeks.
 ATTENTION_DAYS = 56
 
 # The ontology's id of a payment reminder, whatever a language calls it.

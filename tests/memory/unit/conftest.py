@@ -10,13 +10,8 @@ rest of the unit lane. The fixtures:
   that needs the instance with more (a model, another seed, the bot
   runner's services) defines its own `memory` from `running_memory`.
 - `stack_cli`: `./stack` as a person runs it, as a process of its own.
-- `forgejo_accounts`: `GET /api/v1/user` on the test's Forgejo stand-in.
 - `simpsons`: the Simpsons' memory the overview's tests read, seeded a
   month ago, one per module (`overview_world.py`).
-
-The compile's prompt measurement (`compile_prompts.py`) starts in the
-background once the lane has collected its tests, and the tests that read
-it are collected last, so it is made while the workers run everything else.
 """
 
 from __future__ import annotations
@@ -37,26 +32,6 @@ from tests.springfield import REPO, write_instance
 from .instance import RunningMemory, running_memory
 from .overview_world import simpsons  # noqa: F401
 from .simpsons_cards import ONTOLOGY, VAULT
-
-
-# The tests that read the background measurement of the compile's prompts.
-_MEASURED = "test_memory_compile_prompts.py"
-
-
-def pytest_collection_modifyitems(items):
-    """The tests that read the prompt measurement last, in the order they were."""
-    items.sort(key=lambda item: item.path.name == _MEASURED)
-
-
-def pytest_collection_finish(session):
-    """Start the prompt measurement when this run has a test that reads it,
-    and not when it only lists the tests (`--collect-only`, an IDE's discovery)."""
-    if session.config.option.collectonly:
-        return
-    if any(item.path.name == _MEASURED for item in session.items):
-        from .compile_prompts import start
-
-        start()
 
 
 @pytest.fixture
@@ -90,13 +65,3 @@ def stack_cli(tmp_path):
         return result.returncode, result.stdout, result.stderr
 
     return _run
-
-
-@pytest.fixture
-def forgejo_accounts(httpserver):
-    """`GET /api/v1/user` on the test's Forgejo stand-in: the account each
-    request signs in as (`forgejo_accounts.py`), which a client asks
-    before it commits, to name itself as committer."""
-    from .forgejo_accounts import signed_in
-
-    httpserver.expect_request("/api/v1/user", method="GET").respond_with_handler(signed_in)
