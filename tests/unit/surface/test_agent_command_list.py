@@ -8,7 +8,8 @@ each line through the API's own check. An offered command the API refuses
 fails here.
 
 The instance is a throwaway one (STACK_DIR). Its extension stacklet `kettle`
-is there for the admin's `[agent] allow` to grant.
+is there for the admin's `[agent] allow` to grant. The command table's tests
+add the extension `web`, which says in `cli/status.toml` what its commands do.
 """
 
 from __future__ import annotations
@@ -26,6 +27,8 @@ from stack.agent_audience import sign
 from stack.plugins import plugin_help
 from stack.stack import Stack
 from stack.stacklet_code import load
+
+from stacklets.agent.familiar import CommandTable
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 AGENT = REPO_ROOT / "stacklets" / "agent"
@@ -215,4 +218,140 @@ def test_the_start_replaces_a_list_of_pairs_whole(instance):
     start_agent(ctx)
 
     assert all(isinstance(entry, dict) for entry in offered(path))
-    assert sorted(p.name for p in path.parent.iterdir()) == ["allowed-commands.json"]
+    assert sorted(p.name for p in path.parent.iterdir()) == ["allowed-commands.json",
+                                                            "command-table.json"]
+
+
+# ── the command table: what the granted commands do ──────────────────────
+
+WEB_STATUS = """\
+["ask"]
+kind = "live"
+takes = "rest"
+en = "Searching the web for {rest}…"
+
+["search"]
+kind = "live"
+takes = "rest"
+"""
+
+
+@pytest.fixture
+def web(instance, tmp_path) -> Path:
+    """The extension `web` with the commands `ask` and `search`: its `cli/status.toml`."""
+    cli = tmp_path / "ext" / "web" / "cli"
+    cli.mkdir(parents=True)
+    (cli.parent / "stacklet.toml").write_text(
+        'id = "web"\nname = "Web"\ndescription = "Web search"\n'
+        'version = "0.1.0"\ncategory = "automation"\ntype = "host"\n')
+    (cli.parent / ".env").write_text('WEB_KEY="a-secret"\n')
+    for name in ("ask", "search"):
+        (cli / f"{name}.py").write_text(f'HELP = "{name}"\n\ndef run(args, stacklet, config):\n'
+                                        '    return {}\n')
+    status = cli / "status.toml"
+    status.write_text(WEB_STATUS)
+    return status
+
+
+def table_file(ctx) -> Path:
+    """The table file after a start of the agent."""
+    return start_agent(ctx).with_name("command-table.json")
+
+
+def table_of(ctx) -> dict:
+    return json.loads(table_file(ctx).read_text())
+
+
+def as_the_agent_reads(path: Path, line: str):
+    return CommandTable.discover([], AGENT / "status", tool="stack", granted=path).parse(line)
+
+
+def test_a_granted_stacklets_table_reaches_the_agent(instance, web):
+    """Given a whole stacklet is granted, then the file holds its parsed table and nothing else."""
+    path = table_file(instance(allow=("web",)))
+
+    assert json.loads(path.read_text()) == {
+        "web ask": {"kind": "live", "takes": "rest", "en": "Searching the web for {rest}…"},
+        "web search": {"kind": "live", "takes": "rest"}}
+    assert path.is_file() and not path.is_symlink()
+
+
+def test_a_grant_of_one_command_brings_its_entry_alone(instance, web):
+    path = table_file(instance(allow=("web ask",)))
+
+    assert list(json.loads(path.read_text())) == ["web ask"]
+    command = as_the_agent_reads(path, "stack web ask opening hours")
+    assert (command.key, command.read) == ("web ask", True)
+    assert command.status_line("en") == "Searching the web for opening hours…"
+    assert not as_the_agent_reads(path, "stack web search opening hours").read
+
+
+def test_a_grant_of_one_verb_brings_the_entries_of_its_command(instance, web):
+    """`["ask"]` can declare what covers every verb of `web ask`."""
+    web.write_text('["ask"]\nkind = "live"\n["ask now"]\nkind = "live"\n["ask later"]\n')
+
+    assert set(table_of(instance(allow=("web ask now",)))) == {"web ask", "web ask now"}
+
+
+def test_a_removed_grant_leaves_no_entry(instance, web):
+    assert table_of(instance(allow=("web",)))
+
+    assert table_of(instance()) == {}
+
+
+def test_no_granted_stacklet_with_a_table_gives_an_empty_object(instance):
+    path = table_file(instance(allow=("kettle",)))
+
+    assert json.loads(path.read_text()) == {}
+    assert as_the_agent_reads(path, "kettle status").key == ""
+
+
+@pytest.mark.parametrize("broken", [
+    b'["ask"\n', b"\xff\xfe", b'WEB_KEY = "a-secret"\n', b'["ask"]\nsince = 2026-01-01\n',
+], ids=["no TOML", "no UTF-8", "a value outside an entry", "a date"])
+def test_a_broken_table_is_a_warning_and_costs_only_its_own_entries(
+        instance, web, tmp_path, capsys, broken):
+    """Given one extension's table is broken, then the admin reads which file it is.
+    The other extension's table still arrives."""
+    web.write_bytes(broken)
+    (tmp_path / "ext" / "kettle" / "cli" / "status.toml").write_text('["status"]\nkind = "live"\n')
+
+    table = table_of(instance(allow=("web", "kettle")))
+
+    assert table == {"kettle status": {"kind": "live"}}
+    assert str(web) in capsys.readouterr().out
+
+
+def test_a_broken_table_nobody_granted_is_no_warning(instance, web, capsys):
+    web.write_text("[")
+
+    assert table_of(instance()) == {}
+    assert str(web) not in capsys.readouterr().out
+
+
+def test_two_starts_write_the_same_table_bytes(instance, web):
+    ctx = instance(allow=("web",))
+
+    assert table_file(ctx).read_bytes() == table_file(ctx).read_bytes()
+
+
+def test_a_failed_write_removes_the_old_table_and_warns(instance, web, capsys):
+    """The old file can hold a command that is no longer granted."""
+    path = table_file(instance(allow=("web",)))
+    # A folder where the temporary file goes: the write fails, as on a full disk.
+    path.with_name("command-table.json.partial").mkdir()
+
+    listed = start_agent(instance(allow=("web ask",)))
+
+    assert not path.exists()
+    assert str(path) in capsys.readouterr().out
+    assert any(entry["usage"] == "stack web ask" for entry in offered(listed))
+    assert as_the_agent_reads(path, "web ask x").key == ""
+
+
+def test_no_stacklet_of_the_release_describes_its_commands_twice():
+    """The agent's `status/<id>.toml` holds the data of the release's stacklets."""
+    twice = [p.stem for p in (AGENT / "status").glob("*.toml")
+             if (REPO_ROOT / "stacklets" / p.stem / "cli" / "status.toml").exists()]
+
+    assert twice == []

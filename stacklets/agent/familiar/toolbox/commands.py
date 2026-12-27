@@ -38,7 +38,8 @@ in `status/<stacklet>.toml`. A stacklet ships its data in
 
 | Field | Meaning |
 |---|---|
-| `read = true` | only reads: nothing is told, it may run alongside others |
+| `kind` | what the command does, see below. Absent: `action` |
+| `runtime = true` | a command of the runtime itself that is run as a read, whatever its kind (`aloud`) |
 | `repairs` | on a read: the change whose failure it repairs when it works (`familiar.toolbox.changes`) |
 | `takes` | what follows: `rest`, `list`, `list items`, `items`. Absent: options only |
 | `timed = true` | an item can start with its time: a time and the words after it are one item (`whole_entry`) |
@@ -50,6 +51,26 @@ in `status/<stacklet>.toml`. A stacklet ships its data in
 | `identity = "all"` | a change is known by all its words, not only its free text. Options count too |
 | `whole = true` | a list read: a text room shows the list whole, as written |
 | `exact_with` | the option without which a line names its change only loosely (`familiar.toolbox.changes`) |
+
+The bot may have no access to a stacklet's folder. Then the host copies the
+data into one JSON file, which `CommandTable.discover` takes as `granted`.
+
+The kind of a command
+---------------------
+
+| `kind` | The command |
+|---|---|
+| `memory` | reads the family's own things: cards, documents, lists, reminders |
+| `facts` | reads things that do not change, on the house's machine |
+| `live` | reads data that changes, such as a web search or the state of a lamp |
+| `action` | changes something |
+
+A command **reads** when its kind is `memory`, `facts` or `live`, or when it
+has `runtime`. For a read nothing is told, and it may run alongside others.
+An unknown kind counts as `action`. The former key `read` has no effect. The
+log names an entry with either of them once.
+
+A kind grants nothing. The host API decides what the agent may run.
 
 How a line is matched
 ---------------------
@@ -63,7 +84,7 @@ longest prefix whose `takes` admits what follows it.
 `memory list` alone. An unknown verb such as `memory list sort groceries`
 has no entry. Each field is read where it means something:
 
-- `read`, `takes` and the sentences from the entry. A line with no entry
+- `kind`, `takes` and the sentences from the entry. A line with no entry
   (an unknown command) is run and told as a change, with the general
   sentences of the `"*"` entry: "Done.". It is no `known_change`,
   because it can be a read. The receipt leaves it out, and it can run again.
@@ -84,10 +105,13 @@ names no list, and goes where donuts were last bought.
 
 from __future__ import annotations
 
+import json
+import logging
 import re
 import shlex
 import tomllib
 from dataclasses import dataclass, field, replace
+from functools import cache
 from pathlib import Path
 
 from ..kernel import LANGUAGES
@@ -103,6 +127,11 @@ OWN_STATUS = Path(__file__).resolve().parents[2] / "status"
 _OWN_COMMANDS = "agent.toml"
 # A word that is only a time: "9:30".
 _CLOCK = re.compile(r"\d{1,2}:\d{2}")
+# The kinds of a command that only reads, and the kind of one that changes something.
+_READING_KINDS = ("memory", "facts", "live")
+_ACTION = "action"
+
+_log = logging.getLogger("agent.commands")
 
 
 class CommandTable:
@@ -112,7 +141,7 @@ class CommandTable:
     adapter gives it (`Settings.tool`). A line may start with it, and the
     table reads the line without it.
 
-        table = CommandTable({"memory find": {"read": True, "takes": "rest",
+        table = CommandTable({"memory find": {"kind": "memory", "takes": "rest",
                                               "en": "Looking for “{rest}”…"}}, tool="stack")
         table.parse("stack memory find Bart Zeichnung").status_line("en")
         # "Looking for “Bart Zeichnung”…"
@@ -123,20 +152,31 @@ class CommandTable:
         self.tool = tool
 
     @classmethod
-    def discover(cls, roots: list[Path], own: Path = OWN_STATUS, *, tool: str) -> CommandTable:
-        """familiar's own entries in `own`, then each stacklet's `cli/status.toml` under `roots`.
+    def discover(cls, roots: list[Path], own: Path = OWN_STATUS, *, tool: str,
+                 granted: Path | None = None) -> CommandTable:
+        """The entries of three sources, a later one over an earlier one.
+
+        First come familiar's own in `own`. Then comes each stacklet's
+        `cli/status.toml` under `roots`. The file `granted` comes last.
+        `granted` is the JSON file the host writes: the entries of the
+        granted stacklets, each under its whole command ("web ask").
 
         A stacklet's entry goes field by field over familiar's. Thus a
         stacklet that ships its own status line keeps familiar's sentences
         and grammar."""
         entries = _read(own / _OWN_COMMANDS)
-        kept = [p for p in sorted(own.glob("*.toml")) if p.name != _OWN_COMMANDS]
-        shipped = [p for root in roots for p in sorted(root.glob("*/cli/status.toml"))]
-        for path in [*kept, *shipped]:
-            stacklet = path.stem if path in kept else path.parent.parent.name
-            for key, entry in _read(path).items():
-                full = f"{stacklet} {key}"
-                entries[full] = {**entries.get(full, {}), **entry}
+        kept = [(p.stem, p) for p in sorted(own.glob("*.toml")) if p.name != _OWN_COMMANDS]
+        shipped = [(p.parent.parent.name, p)
+                   for root in roots for p in sorted(root.glob("*/cli/status.toml"))]
+        tables = [{f"{stacklet} {key}": entry for key, entry in _read(path).items()}
+                  for stacklet, path in [*kept, *shipped]]
+        if granted:
+            tables.append(_read_granted(granted))
+        for table in tables:
+            for key, entry in table.items():
+                entries[key] = {**entries.get(key, {}), **entry}
+        for key, entry in entries.items():
+            _report_kind(key, entry)
         return cls(entries, tool=tool)
 
     def parse(self, line: str, names: dict[str, str] | None = None) -> Command:
@@ -238,16 +278,16 @@ class Command:
 
     @property
     def read(self) -> bool:
-        """Whether the line only reads: a read entry, or a question about usage."""
+        """Whether the line only reads: its entry reads (`kind`), or it asks about usage."""
         if "--help" in self.words or "-h" in self.words or not self.words:
             return True
-        return bool(self.reading and self.reading.entry.get("read"))
+        return self.reading is not None and _reads(self.reading.entry)
 
     @property
     def known_change(self) -> bool:
         """Whether the line changes something for sure: its own entry says so.
 
-        A line without an entry is not a `read` either, because nothing says
+        A line without an entry is no read either, because nothing says
         that it only reads.
 
             table.parse("memory list tick groceries Milk").known_change   # True
@@ -432,6 +472,31 @@ def command_argv(command: Command, *, person: str, actors: set[str]) -> list[str
     return words
 
 
+# ── The kind of an entry ──────────────────────────────────────────────────
+
+def _reads(entry: dict) -> bool:
+    """Whether a command with this entry only reads: by its kind, or as the runtime's own."""
+    return entry.get("kind", _ACTION) in _READING_KINDS or bool(entry.get("runtime"))
+
+
+def _report_kind(key: str, entry: dict) -> None:
+    """Log an entry whose `kind` is unknown, or that still has the former key `read`.
+
+    The agent starts all the same, because one extension's typo must not stop it."""
+    kind = entry.get("kind", _ACTION)
+    if kind not in (*_READING_KINDS, _ACTION):
+        _warn_once(f"command table: {key!r} has the unknown kind {kind!r} and counts as {_ACTION!r}")
+    elif "read" in entry:
+        _warn_once(f"command table: {key!r} has the key 'read', which has no effect: "
+                   f"it counts as {kind!r}, its 'kind'")
+
+
+@cache
+def _warn_once(message: str) -> None:
+    """Log `message` once per process, because each part that needs the table reads it anew."""
+    _log.warning("%s", message)
+
+
 # ── Reading a line against one entry ──────────────────────────────────────
 
 @dataclass(frozen=True)
@@ -520,6 +585,19 @@ def _read(path: Path) -> dict[str, dict]:
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):  # a broken file costs its commands only
+        return {}
+
+
+def _read_granted(path: Path) -> dict[str, dict]:
+    """The host's file of the granted stacklets' entries. Without one, no entries:
+    an older host writes none, and a write that failed removes it."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        _warn_once(f"command table: {path} cannot be read ({e}). Its commands are unknown "
+                   "until the host writes it again.")
         return {}
 
 

@@ -1883,12 +1883,13 @@ A command table tells the agent what each command does. Each entry is a TOML
 table, and its key is the command without the stacklet's id:
 
 ```toml
-# stacklets/agent/status/kettle.toml
+# kettle/cli/status.toml
 ["status"]
-read = true
+kind = "live"
 en = "Checking the kettle…"
 
 ["boil"]
+kind = "action"
 takes = "rest"
 en = "Boiling the water"
 done = {en = "The water is hot."}
@@ -1899,13 +1900,26 @@ The table comes from two places:
 
 - `stacklets/agent/status/<id>.toml` holds the entries for the stacklets of
   the release.
-- `cli/status.toml` in a stacklet's own folder has the same format. The agent
-  reads it only from a folder that its container mounts. The container mounts
-  no other stacklet and no extension. Thus this file has no effect there.
+- `cli/status.toml` in a stacklet's own folder holds the entries of an
+  extension. The format is the same.
+
+The agent's container mounts no extension. Therefore `stack up agent` copies
+the entries of the commands that `[agent] allow` grants to
+`<data_dir>/agent/bot/command-table.json`:
+
+```json
+{"kettle status": {"en": "Checking the kettle…", "kind": "live"}}
+```
+
+- The file holds only the parsed entries, never another file of the stacklet.
+- An entry grants nothing. Only `[agent] allow` does.
+- After a change to `cli/status.toml` or to `allow`, run `stack up agent`.
+- `stack up agent` warns about a `cli/status.toml` that it cannot read. The
+  agent then runs the commands of that stacklet as commands without an entry.
 
 | Key | Meaning |
 |---|---|
-| `read = true` | The command only reads. It can run at the same time as other reads. |
+| `kind` | What the command does: `memory`, `facts`, `live` or `action`. Without `kind`, or with an unknown one, the command counts as `action`. |
 | `takes` | What can follow the command. `rest` is any words. `list` is a list's name. `list items` is a list's name and then its items. `items` is items alone. Without `takes`, only options can follow. |
 | `timed = true` | An item can start with its time. A time and the words after it are one item. |
 | `en`, `de` | The status line while the command runs. `{rest}` is the words after the command, `{list}` is the list's title. |
@@ -1914,6 +1928,16 @@ The table comes from two places:
 
 The header of `stacklets/agent/familiar/toolbox/commands.py` describes the
 other keys.
+
+| `kind` | The command |
+|---|---|
+| `memory` | Reads the family's own things: cards, documents, lists, reminders. |
+| `facts` | Reads things that do not change, on this Mac. |
+| `live` | Reads data that changes, such as a web search or the state of a lamp. |
+| `action` | Changes something. |
+
+A command of the first three kinds only reads. It can run at the same time
+as other reads, and the chat shows no receipt for it.
 
 The chat shows a receipt under the agent's answer, with one line for each
 change that worked:

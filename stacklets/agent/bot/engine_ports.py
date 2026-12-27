@@ -39,8 +39,8 @@ def ports_for(bot, model: OpenAIModel, paths: BotPaths, *, speaks: bool) -> Port
     because a new secret recreates the container. The command table says
     which option names the person who asked (`actor`). Makes no request.
     """
-    table = CommandTable.discover([paths.stacklets, paths.extensions],
-                                  paths.familiar_root / "status", tool=TOOL)
+    table = CommandTable.discover([paths.stacklets], paths.familiar_root / "status", tool=TOOL,
+                                  granted=paths.granted_table)
     api = StackAPI(token=container_token, sign=signed_with_container_key, table=table)
     return Ports(model=model, commands=api, context=MemoryContext.from_env(paths.vault),
                  channel=bot.channel, speaker=MacSpeaker(api) if speaks else None,

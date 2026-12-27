@@ -5,4 +5,4 @@
 takes = "rest"
 
 ["status"]
-read = true
+kind = "live"

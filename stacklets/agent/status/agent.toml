@@ -5,7 +5,10 @@
 # also the change's line in the receipt under the answer.
 
 ["aloud"]
-read = true
+kind = "action"
+# It speaks in the house, and it is run as a read, because only a read repairs
+# a failure of another command.
+runtime = true
 # The agent refuses `ai say` and points to `aloud`: once that works, the
 # answer is heard, and the refusal is not told.
 repairs = "ai say"
@@ -20,7 +23,7 @@ done = {en = "The voice message is in the chat.", de = "Die Sprachnachricht ist 
 failed = {en = "I could not send the voice message.", de = "Die Sprachnachricht konnte ich nicht schicken."}
 
 ["skill"]
-read = true
+kind = "facts"
 takes = "rest"
 en = "Checking how that works…"
 de = "Schaue nach, wie das geht…"

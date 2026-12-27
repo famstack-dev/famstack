@@ -10,4 +10,4 @@ done = {en = "", de = ""}
 failed = {en = "I could not say it out loud.", de = "Das konnte ich nicht laut sagen."}
 
 ["voices"]
-read = true
+kind = "facts"

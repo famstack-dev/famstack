@@ -5,7 +5,8 @@
 #
 # What the runtime knows of each command is declared here too
 # (`familiar/toolbox/commands.py`, the command table):
-#   read = true      it only reads: it runs alongside others, nothing is told
+#   kind             "memory", "facts" and "live" only read: they run alongside
+#                    others, nothing is told. "action", or none, changes something
 #   takes            what follows the command: "rest" (any words), "list"
 #                    (a list's name), "list items" (a list, then its items),
 #                    "items"; without `takes` nothing may follow but options
@@ -20,7 +21,7 @@
 #                    empty sentence tells nothing.
 
 ["list show calendar"]
-read = true
+kind = "memory"
 en = "Checking the calendar…"
 de = "Schaue in den Kalender…"
 
@@ -33,7 +34,7 @@ done = {en = "{items} is on the calendar.", de = "{items} steht im Kalender."}
 failed = {en = "I could not put {items} on the calendar.", de = "{items} konnte ich nicht in den Kalender eintragen."}
 
 ["list show"]
-read = true
+kind = "memory"
 takes = "list"
 # A text room shows the list whole, as the list writes it (`familiar.loop`).
 whole = true
@@ -41,7 +42,7 @@ en = "Checking the {rest} list…"
 de = "Schaue auf die Liste {rest}…"
 
 ["list"]
-read = true
+kind = "memory"
 actor = "--as"
 en = "Going through the lists…"
 de = "Schaue in die Listen…"
@@ -64,25 +65,25 @@ done_many = {en = "{items} are ticked off.", de = "{items} sind abgehakt."}
 failed = {en = "I could not tick off {items}.", de = "{items} konnte ich nicht abhaken."}
 
 ["find"]
-read = true
+kind = "memory"
 takes = "rest"
 en = "Looking for “{rest}”…"
 de = "Suche nach „{rest}“…"
 
 ["card"]
-read = true
+kind = "memory"
 takes = "rest"
 en = "Reading up on it…"
 de = "Lese nach…"
 
 ["links"]
-read = true
+kind = "memory"
 takes = "rest"
 en = "Seeing what else belongs to it…"
 de = "Schaue, was dazugehört…"
 
 ["history"]
-read = true
+kind = "memory"
 en = "Checking what changed lately…"
 de = "Schaue, was sich zuletzt geändert hat…"
 
@@ -132,15 +133,15 @@ done = {en = "The page is saved.", de = "Die Seite ist gespeichert."}
 failed = {en = "I could not save the page.", de = "Die Seite konnte ich nicht speichern."}
 
 ["search"]
-read = true
+kind = "memory"
 takes = "rest"
 
 ["person show"]
-read = true
+kind = "memory"
 takes = "rest"
 
 ["topic show"]
-read = true
+kind = "memory"
 takes = "rest"
 
 ["list delete"]
