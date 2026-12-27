@@ -264,11 +264,27 @@ def test_the_restart_keeps_the_snapshot_of_an_open_rollback(updated):
 
 # ── A rollback that is about to restore a snapshot ───────────────────────
 
+def lock_writer(checkout: Checkout, stacklet: str) -> int | None:
+    """The pid in the run lock file of `stacklet`, or None when the file is
+    empty or missing.
+
+    A run takes the lock first and writes its pid and action after it, in
+    one write. A test waits for the write, because a command that is
+    refused between the two cannot name the run. This reads only the file,
+    because `runs.is_held` tries the lock itself. A run that takes the
+    lock at that moment is refused."""
+    try:
+        text = runs.lock_path(checkout.instance, stacklet).read_text()
+    except FileNotFoundError:
+        return None
+    return json.loads(text)["pid"] if text else None
+
+
 @contextlib.contextmanager
 def at_its_question(checkout: Checkout, *args: str):
     """`./stack <args>` in a terminal, waiting at its question once it
-    holds the run lock of docs. Yields a function that types the answer
-    and returns how the command ended."""
+    wrote its details into the run lock of docs. Yields a function that
+    types the answer and returns how the command ended."""
     typing, terminal = pty.openpty()
     process = subprocess.Popen([sys.executable, "-m", "stack", *args],
                                cwd=checkout.root, stdin=terminal, stdout=subprocess.PIPE,
@@ -276,7 +292,7 @@ def at_its_question(checkout: Checkout, *args: str):
                                env={**os.environ, "PYTHONPATH": str(REPO / "lib")})
     try:
         deadline = time.monotonic() + STACK_SECONDS
-        while not runs.is_held(checkout.instance, "docs"):
+        while lock_writer(checkout, "docs") != process.pid:
             assert process.poll() is None, process.communicate()
             assert time.monotonic() < deadline, f"{args} never asked"
             time.sleep(0.05)
