@@ -208,6 +208,7 @@
 .fl-rows .ti { margin-top: 0.55rem; }
 .fl-date { grid-column: 2; order: 3; font: 400 0.75rem/1.4 var(--codeFont); color: var(--gray); white-space: nowrap; }
 .fl-date:empty { display: none; }
+.fl-date.overdue { color: #b42318; font-weight: 600; }
 .fl-main { display: flex; flex-direction: column; min-width: 0; }
 .change-line a.internal { display: inline-block; min-height: var(--tap); padding: 0.6rem 0 0.3rem; line-height: 1.4; }
 

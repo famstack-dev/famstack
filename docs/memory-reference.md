@@ -665,6 +665,7 @@ Each view gives only the sections that its page shows. These are the sections:
 
 - up next, lists, topics, what changed in 14 days, bookmarks;
 - documents by kind, senders, the page's cards;
+- on `documents` only, the documents that need attention;
 - the links tallied, and the counts by type.
 
  The package's

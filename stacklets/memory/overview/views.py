@@ -10,8 +10,9 @@ A view is the address of a page. It starts with the page's kind: `me`,
 `person/bart`, `kind/note`, or `kind/note/bart` for the notes Bart's page
 counts.
 
-Each kind is one function here. It picks the page's cards and calls the
-sections its page shows (`sections.py`), the links and counts (`tally.py`).
+Each kind is one function, here or in a module of its own
+(`documents_view.py`). It picks the page's cards and calls the sections its
+page shows (`sections.py`), the links and counts (`tally.py`).
 The table of views and their sections is in the package's docstring, which is
 the contract the pages read.
 
@@ -40,12 +41,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
-from math import ceil
 
 from ..aibox import BoxStore
 from ..graph import Card, Graph, is_about
-from .items import item, listed
 from .diary_view import diary_view
+from .documents_view import documents_view
+from .items import NoSuchPage, listed, part_of
 from .scope import (KINDS, Person, document_kind, entries, in_topic, own_folder, person_of,
                     sender_of, sent_by, tag_of, topic_of, with_tag)
 from .sections import (ListCard, changed, documents, lists_of, open_lists, people, senders, topics,
@@ -56,14 +57,8 @@ from .topic_view import apart, topic_view
 
 __all__ = ["NoSuchPage", "overview"]
 
-# How many items a part of a page lists: a page about many things shows a
-# few of each; a page of one thing (a topic, a sender, the documents) lists more.
+# How many items a page about many things shows of each.
 SHORT = 8
-LONG = 40
-
-
-class NoSuchPage(LookupError):
-    """The view names no page the audience may see: the API answers 404."""
 
 
 def overview(graph: Graph, view: str, *, audience: frozenset[str] | None, today: date,
@@ -130,7 +125,7 @@ def _person(graph: Graph, about: str, audience: frozenset[str] | None, today: da
     theirs = [c for c in everything if is_about(c, person.id, person.card)]
     return {"person": person.as_json(), **_personal(graph, person, theirs, everything, today),
             "topics": topics(graph, everything, person),
-            "cards": _part(theirs, part)}
+            "cards": part_of(theirs, part)}
 
 
 def _personal(graph: Graph, person: Person, theirs: list[Card], everything: list[Card],
@@ -192,7 +187,7 @@ def _topic(graph: Graph, about: str, audience: frozenset[str] | None, today: dat
     cards, grouped = apart(in_topic(entries(graph), topic))
     return {"topic": {"id": topic.id, "title": topic.title, "owner": own_folder(graph, topic)},
             "up_next": up_next(graph, cards, lists_of(cards), today),
-            "cards": _part(cards, part),
+            "cards": part_of(cards, part),
             "links": links(graph, cards),
             "counts": counts(cards),
             **topic_view(topic, cards, today, part=part, grouped=grouped)}
@@ -206,24 +201,9 @@ def _sender(graph: Graph, about: str, audience: frozenset[str] | None, today: da
     docs = sent_by(entries(graph), sender)
     kinds = sorted({document_kind(d) for d in docs} - {""})
     return {"sender": {"id": sender.id, "title": sender.title, "kinds": kinds},
-            "cards": _part(docs, part),
+            "cards": part_of(docs, part),
             "links": links(graph, docs),
             "counts": counts(docs)}
-
-
-def _documents(graph: Graph, kind: str, audience: frozenset[str] | None, today: date, part: int) -> dict:
-    """The documents page, of one kind (`documents/Receipt`) or of all,
-    part `part` of their list. A kind the audience has no document of is
-    no page, as an unknown topic is not. The kinds' tiles count every
-    document on every part."""
-    docs = [c for c in entries(graph) if c.type == "document"]
-    shown = [d for d in docs if document_kind(d) == kind] if kind else docs
-    if kind and not shown:
-        raise NoSuchPage(f"no documents of the kind {kind!r}")
-    return {"documents": {**documents(docs, kind=kind, limit=0), **_part(shown, part)},
-            "senders": senders(graph, docs),
-            "links": links(graph, shown),
-            "counts": counts(shown)}
 
 
 def _kind(graph: Graph, about: str, audience: frozenset[str] | None, today: date, part: int) -> dict:
@@ -240,7 +220,7 @@ def _kind(graph: Graph, about: str, audience: frozenset[str] | None, today: date
     cards = [c for c in everything if c.type == card_type] if card_type in KINDS else []
     if not cards:
         raise NoSuchPage(f"no cards of the kind {card_type!r}")
-    return {"cards": _part(cards, part), "links": links(graph, cards), "counts": counts(cards)}
+    return {"cards": part_of(cards, part), "links": links(graph, cards), "counts": counts(cards)}
 
 
 def _tag(graph: Graph, about: str, part: int, language: str) -> dict:
@@ -252,7 +232,7 @@ def _tag(graph: Graph, about: str, part: int, language: str) -> dict:
     if not cards:
         raise NoSuchPage(f"no cards with the tag {about!r}")
     return {"tag": tag,
-            "cards": _part(cards, part), "links": links(graph, cards), "counts": counts(cards)}
+            "cards": part_of(cards, part), "links": links(graph, cards), "counts": counts(cards)}
 
 
 def _about_person(graph: Graph, ref: str, audience: frozenset[str] | None,
@@ -302,29 +282,11 @@ def _everything(graph: Graph, about: str, audience: frozenset[str] | None, today
             "counts": tally}
 
 
-# ── A part of a list ──────────────────────────────────────────────────────
-
-def _part(cards: list[Card], part: int) -> dict:
-    """Part `part` of `cards` (newest first) as a part that lists items:
-    `count` all of them, `items` the `LONG` of this part, `part` and
-    `parts`, how many there are. An empty list is one empty part, so its
-    page still opens; raises `NoSuchPage` for a part outside 1..parts.
-
-        _part(45 cards, 2)   # {"count": 45, "items": [5 items], "part": 2, "parts": 2}
-    """
-    parts = max(1, ceil(len(cards) / LONG))
-    if not 1 <= part <= parts:
-        raise NoSuchPage(f"no part {part} of {parts}")
-    start = (part - 1) * LONG
-    return {"count": len(cards), "items": [item(c) for c in cards[start:start + LONG]],
-            "part": part, "parts": parts}
-
-
-# The pages of a few of many things, and the pages with a long list of
-# cards, whose list comes in parts.
+# `_VIEWS` are the pages that show a few of many things. `_LISTS` are the
+# pages with a long list of cards, which comes in parts.
 _VIEWS: dict[str, Callable[[Graph, str, frozenset[str] | None, date], dict]] = {
     "me": _me, "family": _family, "senders": _senders, "everything": _everything, "diary": _diary,
 }
 _LISTS: dict[str, Callable[[Graph, str, frozenset[str] | None, date, int], dict]] = {
-    "person": _person, "topic": _topic, "sender": _sender, "documents": _documents, "kind": _kind,
+    "person": _person, "topic": _topic, "sender": _sender, "documents": documents_view, "kind": _kind,
 }

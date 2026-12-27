@@ -98,16 +98,19 @@ class Context:
         return plain_day(day, today=self.today, language=self.language) if day else ""
 
 
-def row(item: dict, context: Context, *, when: str | None = None, line: str = "") -> str:
-    """`item` as a row: `when` (the day's words; the item's own day when
-    None), the icon, the title linking the card's page, and the quiet
-    line under it (`line` first, then the item's kind, sender and people).
+def row(item: dict, context: Context, *, when: str | None = None, line: str = "",
+        overdue: bool = False) -> str:
+    """`item` as a row: the day, the icon and the title linking the card's
+    page, with a quiet line under it. `when` is the day's words, the item's
+    own day when None. The quiet line is `line`, then the item's kind,
+    sender and people. `overdue` marks the day as passed, in red.
 
         row({"id": "note-1", "type": "note", "title": "Tent", "day": "2026-11-01"}, context)
     """
     when = when if when is not None else context.day_words(item.get("day"))
     quiet = " · ".join(part for part in (line, _facts(item, context)) if part)
-    return (f'<li class="row"><span class="fl-date">{escape(when)}</span>'
+    late = " overdue" if overdue else ""
+    return (f'<li class="row"><span class="fl-date{late}">{escape(when)}</span>'
             f'{type_icon(item.get("type", ""), kind=item.get("kind", ""))}'
             f'<span class="fl-main"><span class="change-line">{card_link(item)}</span>'
             + (f'<span class="fl-meta">{quiet}</span>' if quiet else "") + "</span></li>")

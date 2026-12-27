@@ -57,7 +57,8 @@ Every answer is one JSON object with these fields:
 | `person/<id>` | person, up_next, lists, topics, changed, documents, cards, links, counts |
 | `topic/<id>` | topic, up_next, cards, links, counts, bookmarks, documents, lists, changed, entries |
 | `sender/<id>` | sender, cards, links, counts |
-| `documents`, `documents/<kind>` | documents, senders, links, counts |
+| `documents` | attention, documents, senders, links, counts |
+| `documents/<kind>` | documents, senders, links, counts |
 | `kind/<type>`, `kind/<type>/<person>` | cards, links, counts |
 | `tag/<tag>` | tag, cards, links, counts |
 | `senders` | senders, counts |
@@ -140,6 +141,13 @@ The sections:
     no one, it is everyone's.
   - A list item comes as its list (`id`, `type: list`). Its `title` is the
     item's text, `list` the list's title and `day` the due day.
+- `attention`: the documents of the last 56 days that ask the family to act
+  (`attention.py`). These are the payment reminders and the letters that an
+  open list item came from. The soonest due day comes first, then those without one, newest
+  first.
+  - `count` says how many there are, `items` holds the first 20.
+  - With an open list item, `title` is the item's text and `source` the
+    document's title. `due` is the due day, left out when there is none.
 - `lists`: `[{"id", "type", "title", "day", "open": 2}]`, the lists with open
   items. The items are not here, because a long list breaks a page.
   - A list is everyone's when it names no one.

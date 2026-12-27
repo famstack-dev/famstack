@@ -60,6 +60,7 @@ In any other room, start with the archivist's name: "Archivist, when does the ca
 ## What else the archivist does with a letter
 
 - **To-dos go on a list.** A task such as returning a signed form lands on the topic's list with its due date and a link to the letter. Tick it off with [Stacky](lists.md) like anything else.
+- **What needs you comes first.** The documents page of the memory starts with **Needs attention**. It shows the payment reminders and the letters with an open to-do from the last eight weeks. When you tick the to-do, the letter leaves the section. A payment reminder stays for eight weeks, also after you tick its to-do.
 - **Dates go on the calendar.** Events such as a parents' evening go on the family's calendar list, with the person named. Without a calendar list yet, the archivist starts one called Dates.
 - **In your family's language.** The title, summary and facts are written in your family's language, whatever language the letter is in. A Spanish hotel bill gets a German summary in a German family. Names, amounts and technical terms stay as they are, and the original stays untouched.
 - **The more you file, the more valuable it gets.** Its facts go into the family memory. The memory pages and the family wiki show each document on the page of every person and topic it names. The archivist recognizes returning senders such as the school or the insurer. It does so even when the name is spelled differently.
