@@ -6,7 +6,7 @@
 |---|---|
 | the bot's config (`bot.toml` over the profile's `settings.toml`) | `direct_commands`, `speak_reminders` |
 | the environment `stack up agent` renders | `LANGUAGE`, `TIMEZONE`, `STACK_COMMIT` |
-| the bot's places (`bot.layout.BotPaths`) and the offered commands (`bot.command_list`) | the records, the profile, the command lines and their docs |
+| the bot's places (`bot.layout.BotPaths`) and the offered commands (`bot.command_list`) | the records, the profile, the command lines, their docs and what they do |
 
     settings = settings_for(config, ["personality", "aloud"], offered, paths=paths,
                             name="Stacky", turn_seconds=480)
@@ -45,7 +45,8 @@ def settings_for(config: dict, names: list[str], offered: OfferedCommands, *,
         plugins=tuple(n for n in names if n != "status-line"),
         commands=offered.lines,
         command_docs=offered.docs,
-        command_roots=(paths.stacklets, paths.extensions),
+        command_roots=(paths.stacklets,),
+        granted_table=paths.granted_table,
         direct_commands=config.get("direct_commands", True),
         commit=_commit(),
         turn_seconds=turn_seconds,

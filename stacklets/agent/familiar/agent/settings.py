@@ -46,7 +46,8 @@ class Settings:
     "aloud"). `command_docs` explain how each command is used, for the
     shared part of the prompt. `command_roots` are folders whose
     `*/cli/status.toml` bring status lines and change sentences for their
-    commands (`familiar.toolbox.commands`). `commit` names the code that
+    commands (`familiar.toolbox.commands`). `granted_table` is a JSON file
+    with the same data for commands whose folders the bot cannot read. `commit` names the code that
     answers, for the record.
 
     The budgets are in tokens of history. `model_timeout_seconds` bounds
@@ -74,6 +75,7 @@ class Settings:
     commands: tuple[tuple[str, str], ...] = ()
     command_docs: tuple[str, ...] = ()
     command_roots: tuple[Path, ...] = ()
+    granted_table: Path | None = None
     direct_commands: bool = True
     commit: str | None = None
     history_budget_tokens: int = 16_000

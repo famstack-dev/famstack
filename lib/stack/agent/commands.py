@@ -3,8 +3,9 @@
 The host API runs a line of the agent only when a row of this table names its
 leading words (`famstack-api.py`, `agent_command`). `stack up agent` writes
 the offered rows into the agent's list file, with usage, help and
-documentation. The host writes it because the agent's container has no
-command files.
+documentation. Next to it goes the command table: what the granted
+stacklets' own `cli/status.toml` says about their commands. The host writes
+both because the agent's container has no command files.
 
     commands_for_agent(stack)
     # [AgentCommand(words=("memory", "find"), usage="stack memory find <words> ...",
@@ -30,6 +31,7 @@ from __future__ import annotations
 
 import json
 import os
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,6 +42,9 @@ from ..profile import speech_is_silent
 __all__ = ["AgentCommand", "BUILT_IN", "commands_for_agent", "judge_allow", "write_command_list"]
 
 SPEECH = ("ai", "say")
+# The command table's file, next to the list. The adapter reads it by this
+# name (`BotPaths.granted_table`).
+TABLE_FILE = "command-table.json"
 
 # The built-in rows, `(words, usage)`. The offered ones come first, in the
 # order the agent has always seen them. There is no `docs show`, because
@@ -125,30 +130,99 @@ def commands_for_agent(stack) -> list[AgentCommand]:
     return list(rows.values())
 
 
-def write_command_list(stack, path: Path) -> None:
-    """Write the offered commands to the agent's list file, whole or not at all.
+def write_command_list(stack, path: Path) -> list[str]:
+    """Write the offered commands to the agent's list file, and the command table next to it.
+
+    Returns a warning for each table that could not be read or written. Each
+    file is written whole or not at all.
 
     A JSON list, in the order of `commands_for_agent`, one object for each
     offered row: `{"usage": ..., "help": ..., "doc": ...}`, where `help` is
     the command's `HELP` line and `doc` its docstring ("" when it has none).
     The same stack gives the same bytes, because the agent's prompt cache
     needs a prompt that does not change.
+
+    The table is one JSON object: `{"web ask": {"kind": "live", ...}}`.
     """
+    path = Path(path)
+    rows = commands_for_agent(stack)
+    warnings = _write_command_table(stack, rows, path.with_name(TABLE_FILE))
     entries = []
-    for row in commands_for_agent(stack):
+    for row in rows:
         if row.usage:
             short, full = plugin_help(row.module) if row.module else (None, None)
             entries.append({"usage": row.usage, "help": short or "", "doc": full or ""})
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # Written next to it and renamed, because a reader must never see half a
-    # list. A plain write keeps the mode the agent's container can read.
-    partial = path.with_name(path.name + ".partial")
-    partial.write_text(json.dumps(entries, ensure_ascii=False, indent=1) + "\n")
-    os.replace(partial, path)
+    _write_whole(path, json.dumps(entries, ensure_ascii=False, indent=1) + "\n")
+    return warnings
+
+
+# ── The command table ────────────────────────────────────────────────────
+
+def _write_command_table(stack, rows: list[AgentCommand], path: Path) -> list[str]:
+    """Write what the stacklets of `rows` say about their commands. Returns the warnings.
+
+    A write that fails removes the old file, because it can hold a command
+    that is no longer granted. The agent then runs these commands as ones it
+    does not know."""
+    entries, warnings = _granted_entries(stack, rows)
+    try:
+        _write_whole(path, json.dumps(entries, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    except OSError as e:
+        path.unlink(missing_ok=True)
+        warnings.append(f"The agent's command table {path} cannot be written ({e}). The agent does "
+                        "not know what the commands of extensions do. "
+                        "Run './stack up agent' again once this is fixed.")
+    return warnings
+
+
+def _granted_entries(stack, rows: list[AgentCommand]) -> tuple[dict[str, dict], list[str]]:
+    """The `cli/status.toml` entries of the granted commands, and a warning for each broken file.
+
+    An entry has its whole command as its key: `["ask"]` of `web` is "web ask"."""
+    granted = {row.words[0] for row in rows}
+    entries: dict[str, dict] = {}
+    warnings = []
+    for stacklet in stack.discover():
+        sid, path = stacklet["id"], Path(stacklet["path"]) / "cli" / "status.toml"
+        if sid not in granted or not path.exists():
+            continue
+        try:
+            table = _status_table(path)
+        except (OSError, ValueError, TypeError) as e:
+            warnings.append(f"{path} cannot be read ({e}). The agent does not know what the "
+                            f"commands of '{sid}' do. Fix the file, then run './stack up agent'.")
+            continue
+        entries |= {f"{sid} {key}": entry for key, entry in table.items()
+                    if _is_granted((sid, *key.split()), rows)}
+    return entries, warnings
+
+
+def _status_table(path: Path) -> dict[str, dict]:
+    """A stacklet's `cli/status.toml`. Raises `ValueError` or `TypeError` when it is no command table."""
+    table = tomllib.loads(path.read_text(encoding="utf-8"))
+    for key, entry in table.items():
+        if not isinstance(entry, dict):
+            raise ValueError(f"'{key}' is a value outside a command's entry")
+    json.dumps(table)  # TOML has dates and JSON has none: one date must not cost every table
+    return table
+
+
+def _is_granted(words: tuple[str, ...], rows: list[AgentCommand]) -> bool:
+    """Whether an entry's words are a granted command, a part of one, or the group it is in."""
+    return any(all(a == b for a, b in zip(words, row.words)) for row in rows)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────
+
+def _write_whole(path: Path, text: str) -> None:
+    """Write a file next to `path` and rename it, because a reader must never see half of it.
+
+    A plain write keeps the mode the agent's container can read."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + ".partial")
+    partial.write_text(text, encoding="utf-8")
+    os.replace(partial, path)
+
 
 def _configured_entries(stack) -> list[str]:
     """`[agent] allow` as written. A bare string is a one-entry list."""

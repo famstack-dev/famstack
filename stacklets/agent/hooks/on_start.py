@@ -3,8 +3,10 @@
 First the command list. It names every command the agent is offered
 (`stack.agent.commands`), with usage, help and documentation. It goes
 next to the account's login state, where the agent's program reads it
-(`bot/main.py`). An `[agent] allow` entry that names no stacklet command
-gets a warning. The list goes first because the AI checks below may
+(`bot/main.py`). The command table goes next to it: what the granted
+stacklets' own `cli/status.toml` says about their commands. A broken table
+gets a warning, and an `[agent] allow` entry that names no stacklet command
+gets one too. The list goes first because the AI checks below may
 return early, and it must not depend on whether the AI server answers.
 
 The agent talks to whatever `[ai] openai_url` points at: the local AI
@@ -40,7 +42,8 @@ def _has_model(model: str, available: list[str]) -> bool:
 def _write_command_list(ctx):
     data = Path(ctx.env["AGENT_DATA_DIR"])
     # The agent reads it in the account's login folder.
-    write_command_list(ctx.stack, data / "bot" / "allowed-commands.json")
+    for warning in write_command_list(ctx.stack, data / "bot" / "allowed-commands.json"):
+        warn(warning)
     for entry in judge_allow(ctx.stack)[1]:
         warn(f"[agent] allow: '{entry}' names no stacklet command, so the "
              "agent cannot run it. Entries are '<stacklet>' or "

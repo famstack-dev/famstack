@@ -20,7 +20,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-__all__ = ["EXTENSIONS", "PROFILE", "BotPaths", "paths_for", "profile_settings", "vault_dir"]
+__all__ = ["PROFILE", "BotPaths", "paths_for", "profile_settings", "vault_dir"]
 
 # The agent stacklet: the engine, this adapter, the profiles and status lines.
 _AGENT = Path(__file__).resolve().parents[1]
@@ -28,9 +28,6 @@ _AGENT = Path(__file__).resolve().parents[1]
 # to the account's login folder.
 PROFILE = "stacky"
 _PROFILE = _AGENT / "profiles" / PROFILE
-# Where extension stacklets would be. familiar finds no skills or status
-# texts of an extension there, because the agent's container mounts none.
-EXTENSIONS = Path("/extensions")
 
 
 @dataclass(frozen=True)
@@ -38,8 +35,7 @@ class BotPaths:
     """Filesystem locations the adapter reads from and writes to.
 
         BotPaths(records=records, session_dir=session_dir, profile=profile,
-                 familiar_root=familiar_root, stacklets=stacklets,
-                 extensions=extensions, vault=vault)
+                 familiar_root=familiar_root, stacklets=stacklets, vault=vault)
     """
 
     records: Path
@@ -47,8 +43,13 @@ class BotPaths:
     profile: Path
     familiar_root: Path
     stacklets: Path
-    extensions: Path
     vault: Path
+
+    @property
+    def granted_table(self) -> Path:
+        """What the granted stacklets' commands do, as `stack up agent` writes it
+        (`stack.agent.commands`). The container mounts none of their folders."""
+        return self.session_dir / "command-table.json"
 
 
 def paths_for(records: Path, *, session_dir: Path, vault: Path) -> BotPaths:
@@ -59,8 +60,7 @@ def paths_for(records: Path, *, session_dir: Path, vault: Path) -> BotPaths:
         # the folder of all stacklets
     """
     return BotPaths(records=records, session_dir=session_dir, profile=_PROFILE,
-                    familiar_root=_AGENT, stacklets=_AGENT.parent,
-                    extensions=EXTENSIONS, vault=vault)
+                    familiar_root=_AGENT, stacklets=_AGENT.parent, vault=vault)
 
 
 def vault_dir() -> Path:

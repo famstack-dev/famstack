@@ -6,7 +6,7 @@ including greetings that run outside the framework's message handler.
 execute.
 
     plugins = [TypingPlugin(bot),
-               StatusLineNotice.for_stacklets(bot, [stacklets, extensions], own_status, vault)]
+               StatusLineNotice.for_stacklets(bot, [stacklets], own_status, vault, granted=table_file)]
     plugins = own_plugins(bot, ["status-line"], paths)     # the same, from the bot's places
 
 This module exists because Matrix typing indicators and notice edits depend
@@ -34,7 +34,8 @@ def own_plugins(bot, names: list[str], paths: BotPaths) -> list[Plugin]:
     plugins: list[Plugin] = [TypingPlugin(bot)]
     if "status-line" in names:
         plugins.append(StatusLineNotice.for_stacklets(
-            bot, [paths.stacklets, paths.extensions], paths.familiar_root / "status", paths.vault))
+            bot, [paths.stacklets], paths.familiar_root / "status", paths.vault,
+            granted=paths.granted_table))
     return plugins
 
 
@@ -76,9 +77,10 @@ class StatusLineNotice(Plugin):
 
     @classmethod
     def for_stacklets(cls, bot, roots: list[Path], own_status: Path,
-                      vault: Path) -> StatusLineNotice:
-        """Discover command status lines under `roots` and `own_status`."""
-        return cls(bot, StatusLines(CommandTable.discover(roots, own_status, tool=TOOL)), vault)
+                      vault: Path, *, granted: Path) -> StatusLineNotice:
+        """Discover command status lines under `roots`, in `own_status` and in the file `granted`."""
+        table = CommandTable.discover(roots, own_status, tool=TOOL, granted=granted)
+        return cls(bot, StatusLines(table), vault)
 
     @override
     async def tool_execution_start(self, reply, turn) -> None:

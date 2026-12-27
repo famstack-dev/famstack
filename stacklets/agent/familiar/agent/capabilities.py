@@ -81,7 +81,8 @@ def capabilities_for(settings: Settings, ports: Ports,
                      local_commands: LocalCommands) -> Capabilities:
     """The skills, the command table, `aloud` and the tools for `settings` and `ports`.
 
-    Reads the profile's skills and the command roots' `status.toml` files.
+    Reads the profile's skills, the command roots' `status.toml` files and
+    the granted commands' table.
     Makes no request.
 
         capabilities_for(Settings(records=tmp, profile=Path("profiles/stacky"), name="Max"),
@@ -89,7 +90,7 @@ def capabilities_for(settings: Settings, ports: Ports,
     """
     skills = _skills(settings, speaker=ports.speaker is not None)
     table = CommandTable.discover(list(settings.command_roots), FAMILIAR / "status",
-                                  tool=settings.tool)
+                                  tool=settings.tool, granted=settings.granted_table)
     aloud = Aloud(say=ports.speaker.say, detect_language=ports.detect_language) \
         if ports.speaker and settings.has_aloud(ports) else None
     return Capabilities(skills, table, _tools(settings, ports, skills, table, aloud,

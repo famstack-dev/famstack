@@ -15,6 +15,10 @@ showed the status line of a read and told the outcome of a change.
 from __future__ import annotations
 
 import doctest
+import json
+import logging
+
+import pytest
 
 from .paths import FAMILIAR, FAMSTACK as _REPO  # noqa: E402,F401
 
@@ -67,6 +71,68 @@ class TestALineIsReadOnce:
             assert TABLE.parse(line).read, line
         for line in ("memory list add groceries Coffee", "kettle boil", 'remind in 10m "Pasta"'):
             assert not TABLE.parse(line).read, line
+
+
+# The commands that only read. Every other entry changes something.
+READS = {
+    "aloud", "skill", "ai voices", "core schedule", "core schedule list",
+    "docs find", "docs search", "docs show",
+    "memory card", "memory find", "memory history", "memory links", "memory list",
+    "memory list show", "memory list show calendar", "memory person show", "memory search",
+    "memory topic show",
+}
+
+
+class TestTheKindSaysWhetherACommandReads:
+    def test_the_same_commands_read_as_ever(self):
+        """The runtime runs reads alongside each other and tells changes. A
+        command on the wrong side is told as a change, or runs unseen."""
+        assert {key for key in TABLE.entries if TABLE.parse(key).read} == READS
+
+    def test_every_command_that_reads_declares_a_kind(self):
+        assert all("kind" in TABLE.entries[key] for key in READS)
+        assert not any("read" in entry for entry in TABLE.entries.values())
+
+    @pytest.mark.parametrize("entry, reads", [
+        ({"kind": "memory"}, True), ({"kind": "facts"}, True), ({"kind": "live"}, True),
+        ({"kind": "action"}, False), ({}, False), ({"kind": "action", "runtime": True}, True),
+        ({"kind": "lookup"}, False), ({"kind": ["live"]}, False), ({"read": True}, False),
+    ])
+    def test_the_rule(self, entry, reads):
+        command = CommandTable({"tv status": entry}, tool="stack").parse("tv status")
+
+        assert command.read is reads
+        assert command.known_change is not reads
+
+    @pytest.mark.parametrize("key, entry", [
+        ("web typo", {"kind": "lookup"}), ("web old", {"read": True})])
+    def test_a_kind_nobody_knows_is_logged_once(self, tmp_path, caplog, key, entry):
+        """The table is read several times in one process."""
+        granted = tmp_path / "command-table.json"
+        granted.write_text(json.dumps({key: entry}))
+
+        with caplog.at_level(logging.WARNING, logger="agent.commands"):
+            for _ in range(4):
+                table = CommandTable.discover([], FAMILIAR / "status", tool="stack", granted=granted)
+
+        assert [key in r.getMessage() for r in caplog.records] == [True]
+        assert table.parse(key).known_change
+
+    def test_a_granted_table_that_is_not_there_changes_nothing(self, tmp_path, caplog):
+        table = CommandTable.discover([], FAMILIAR / "status", tool="stack",
+                                      granted=tmp_path / "command-table.json")
+
+        assert table.entries == TABLE.entries
+        assert not caplog.records
+
+    def test_a_granted_table_that_cannot_be_read_is_logged(self, tmp_path, caplog):
+        granted = tmp_path / "command-table.json"
+        granted.write_text("{")
+
+        table = CommandTable.discover([], FAMILIAR / "status", tool="stack", granted=granted)
+
+        assert table.entries == TABLE.entries
+        assert [str(granted) in r.getMessage() for r in caplog.records] == [True]
 
 
 ACTORS = TABLE.actor_options()

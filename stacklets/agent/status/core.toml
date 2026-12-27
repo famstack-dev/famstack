@@ -17,7 +17,7 @@ done = {en = "The reminder is removed.", de = "Die Erinnerung ist gelöscht."}
 failed = {en = "I could not remove the reminder.", de = "Die Erinnerung konnte ich nicht löschen."}
 
 ["schedule list"]
-read = true
+kind = "memory"
 
 ["schedule"]
-read = true
+kind = "memory"

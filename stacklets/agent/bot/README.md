@@ -103,6 +103,11 @@ missing or damaged file stops the bot with an error that names the file.
 When the file has no `stack ai say`, the bot has no speaker and speaks
 nothing.
 
+`stack up agent` writes `command-table.json` next to it. The file says what
+the commands of the granted stacklets do, because the container mounts none
+of their folders. Without the file, the bot runs these commands as commands
+it does not know.
+
 At start the bot calibrates the shared prompt (`calibration.json` in its
 records). The log line `[agent] calibration:` says what it found.
 
