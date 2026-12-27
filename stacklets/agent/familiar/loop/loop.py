@@ -62,6 +62,9 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
    add the item again. The turn answers with nothing, or what the runtime told.
 9. A change that worked does not run again in the same turn
    (`familiar.loop.calls`). The model reads the first result instead.
+10. A link the model mistyped is shown as a command of the turn printed it
+   (`familiar.loop.printed_links`). This happens after the plugins spoke the
+   answer, thus speech and the conversation keep the model's text.
 
     talk = Conversation.open(folder, "!kitchen:simpson")
     talk.say("Marge", "Put donuts on the shopping list.")
@@ -197,6 +200,7 @@ async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_st
             raise RuntimeError("the model wrote its reasoning and no answer")
         if not reply.tool_calls:
             await _answer(result, reply.text, changes, plugins, turn)
+            result.answer = calls.with_printed_links(result.answer)
             return result
         if await _round(reply, tools, calls, conversation, turn, plugins, changes, on_step):
             # The sentences only, because the reasons are in the results above.

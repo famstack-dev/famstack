@@ -31,6 +31,7 @@ import logging
 from ..kernel import Turn
 from ..model import Reply
 from ..toolbox import RESULT_CHARS, Result, Tools
+from .printed_links import with_printed_links
 
 __all__ = ["TRUNCATED", "Calls"]
 
@@ -59,9 +60,22 @@ class Calls:
         self._tools = tools
         # The changes that worked, by their words, with what each returned.
         self._worked: dict[tuple[str, ...], str] = {}
+        # What each command that worked printed, whole and without its command line.
+        self._printed: list[str] = []
 
     async def run(self, reply: Reply, turn: Turn) -> list[Result]:
         """The result of each call of the reply, in call order."""
+        results = await self._run(reply, turn)
+        for ran in results:
+            parts = [part for _, part in ran.parts] or [ran]
+            self._printed += [part.text for part in parts if not part.error]
+        return results
+
+    def with_printed_links(self, answer: str) -> str:
+        """The answer with its mistyped links as this turn's commands printed them."""
+        return with_printed_links(answer, self._printed)
+
+    async def _run(self, reply: Reply, turn: Turn) -> list[Result]:
         if reply.cut_off:
             return [Result(TRUNCATED, error=True) for _ in reply.tool_calls]
         if any(self._tools.changes(c.name, c.arguments) for c in reply.tool_calls):
