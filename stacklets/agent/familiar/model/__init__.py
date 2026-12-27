@@ -18,7 +18,17 @@ names listed in `__all__`.
 from __future__ import annotations
 
 from .images import JPEG_QUALITY, LONG_SIDE, as_data_url
-from .model import PROBE_CALL_TOKENS, Done, Event, Model, Reply, TextDelta, ToolCall, Usage
+from .model import (
+    PROBE_CALL_TOKENS,
+    Done,
+    Event,
+    Model,
+    Reply,
+    TextDelta,
+    ToolCall,
+    Usage,
+    answer_in,
+)
 from .model_profiles import PLAIN, PROFILES, ModelProfile, profile_for
 
 __all__ = [
@@ -35,6 +45,7 @@ __all__ = [
     "TextDelta",
     "ToolCall",
     "Usage",
+    "answer_in",
     "as_data_url",
     "profile_for",
 ]

@@ -5,9 +5,9 @@ the local AI engine:
 
     model = Model(AsyncOpenAI(base_url=url, api_key=key), "Qwen3.6-35B-A3B")
     reply = await model.reply(messages, tools)        # nobody watches
-    async for event in model.stream(messages, tools):  # spoken as it grows
+    async for event in model.stream(messages, tools):  # times the first token
         if isinstance(event, TextDelta):
-            speak(event.text)
+            speak(event.text)                         # the whole answer, once
         else:
             messages.append(event.reply.message)
     usage = (await model.probe(messages, tools)).usage  # measure, warm the cache
@@ -25,13 +25,18 @@ the next turn is read again from the first changed token.
 Three ways to call, each optimised for its caller:
 
 - `reply()`: one request, the whole reply back. For steps nobody watches.
-- `stream()`: the reply as it is written, as events: `TextDelta` for each
-  piece of text, then one `Done` with the complete reply. For a caller that
-  shows the answer as it grows, or speaks it sentence by sentence. Its
-  `Done` also says how long the engine took to the first token (prefill)
-  and in total (prefill plus writing).
+- `stream()`: one streamed request, as events: a `TextDelta` with the
+  answer, then one `Done` with the complete reply. Its `Done` also says how
+  long the engine took to the first token (prefill) and in total (prefill
+  plus writing).
 - `probe()`: reads the prompt and writes one token. For calibration and
   for warming a room's prompt in the engine's cache.
+
+The engine can send the model's reasoning as normal text, ended by a closing
+`</think>` or `</thinking>` tag without an opening one. `Reply.text` is only
+the text after the last such tag (`answer_in`). Until the tag arrives, the
+reasoning looks like an answer. For that reason, `stream()` gives no text
+before the reply is complete.
 
 Worked example: Bart writes "Put milk on the groceries list". The test machine's
 Qwen3.6-35B-A3B on oMLX streams no text and one tool call, `stack` with
@@ -45,6 +50,7 @@ cache. The first token came after 640 ms, the whole reply after 1,310 ms.
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -54,7 +60,7 @@ from openai import APIError
 from .model_profiles import ModelProfile, profile_for
 
 __all__ = ["PROBE_CALL_TOKENS", "Done", "Event", "Model", "Reply", "TextDelta", "ToolCall",
-           "Usage"]
+           "Usage", "answer_in"]
 
 # Room for a whole tool call, when a probe's one token opened one (28 tokens on the test machine).
 PROBE_CALL_TOKENS = 96
@@ -95,8 +101,9 @@ class Usage:
 class Reply:
     """What the model answered, and the message that records it.
 
-    `message` is the assistant message to append to the history, as the
-    server sent it. `finish` is the server's finish reason.
+    `text` is the answer without any reasoning. `message` is the assistant
+    message to append to the history, as the server sent it. It keeps the
+    reasoning. `finish` is the server's finish reason.
 
     >>> reply = Reply(text="Milk is on the groceries list.", tool_calls=(),
     ...               finish="stop", usage=Usage(), message={})
@@ -114,6 +121,11 @@ class Reply:
     def cut_off(self) -> bool:
         """The output hit the token limit. Its tool calls may then be truncated."""
         return self.finish == "length"
+
+    @property
+    def only_reasoning(self) -> bool:
+        """The server sent text, but no answer and no tool call in it."""
+        return not self.text and not self.tool_calls and bool(self.message.get("content", "").strip())
 
 
 class Model:
@@ -147,7 +159,10 @@ class Model:
                          getattr(response, "usage", None), first_ms=None, total_ms=total)
 
     async def stream(self, messages: list[dict], tools: list[dict]) -> AsyncIterator[Event]:
-        """The reply as it is written: `TextDelta`s, then one `Done`."""
+        """A `TextDelta` with the answer, if there is one, then one `Done`.
+
+        The answer comes once the reply is complete, because any earlier text
+        can still turn out to be reasoning."""
         started = time.monotonic()
         stream = await self._client.chat.completions.create(
             **self._request(messages, tools), stream=True,
@@ -164,7 +179,6 @@ class Model:
                 first = time.monotonic()
             if delta.content:
                 text.append(delta.content)
-                yield TextDelta(delta.content)
             for part in delta.tool_calls or []:
                 call = calls.setdefault(part.index, {"id": "", "name": "", "arguments": ""})
                 call["id"] = part.id or call["id"]
@@ -173,9 +187,12 @@ class Model:
                     call["arguments"] += part.function.arguments or ""
             finish = choice.finish_reason or finish
         ended = time.monotonic()
-        yield Done(_assemble("".join(text), [calls[k] for k in sorted(calls)], finish, usage,
-                             first_ms=int((first - started) * 1000) if first else None,
-                             total_ms=int((ended - started) * 1000)))
+        reply = _assemble("".join(text), [calls[k] for k in sorted(calls)], finish, usage,
+                          first_ms=int((first - started) * 1000) if first else None,
+                          total_ms=int((ended - started) * 1000))
+        if reply.text:
+            yield TextDelta(reply.text)
+        yield Done(reply)
 
     async def probe(self, messages: list[dict], tools: list[dict]) -> Reply:
         """A request that reads the prompt and writes one token: for measuring
@@ -217,9 +234,9 @@ class Model:
 
 @dataclass(frozen=True)
 class TextDelta:
-    """A piece of the answer's text, as the model wrote it.
+    """Text of the answer, never of the reasoning.
 
-        TextDelta("Milk is ")   # then TextDelta("on the list."), then Done
+        TextDelta("Milk is on the list.")   # then Done
     """
 
     text: str
@@ -244,6 +261,22 @@ Event = TextDelta | Done
 
 # ── Assembling a reply ──
 
+# The tags Qwen3.6 closes its reasoning with. The opening tag is often missing.
+_REASONING_END = re.compile(r"</think(?:ing)?>")
+
+
+def answer_in(content: str) -> str:
+    """The text after the last closing reasoning tag, or all of it without one.
+
+    The one rule for what of the server's text is the answer. Code that reads
+    a stored assistant message uses it too, because the history keeps the
+    reasoning.
+
+    >>> answer_in("Homer asks about milk.\\n</think>\\n\\nMilk is on the list.")
+    'Milk is on the list.'
+    """
+    return _REASONING_END.split(content)[-1].strip()
+
 
 def _assemble(text: str, calls: list[dict], finish: str, usage, *, first_ms: int | None,
               total_ms: int | None) -> Reply:
@@ -259,7 +292,7 @@ def _assemble(text: str, calls: list[dict], finish: str, usage, *, first_ms: int
         ]
     details = getattr(usage, "prompt_tokens_details", None) if usage else None
     return Reply(
-        text=text.strip(), tool_calls=parsed, finish=finish,
+        text=answer_in(text), tool_calls=parsed, finish=finish,
         usage=Usage(prompt_tokens=getattr(usage, "prompt_tokens", 0) or 0,
                     cached_tokens=(getattr(details, "cached_tokens", 0) or 0) if details else 0,
                     completion_tokens=getattr(usage, "completion_tokens", 0) or 0,
