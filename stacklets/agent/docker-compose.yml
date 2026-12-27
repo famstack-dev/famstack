@@ -46,6 +46,7 @@ services:
       SPEECH_KEY: ${AGENT_SPEECH_KEY}
       SPEECH_VOICES_JSON: ${AGENT_SPEECH_VOICES_JSON}
       LANGUAGE: ${AGENT_LANGUAGE}
+      SHARED_BUCKET: ${SHARED_BUCKET}
       TIMEZONE: ${TZ:-UTC}
       TZ: ${TZ:-UTC}
       STACK_COMMIT: ${STACK_COMMIT:-unknown}
@@ -64,7 +65,7 @@ services:
       # program imports `stacklets.agent.bot`, as the tests do. No other
       # stacklet is mounted, because their `.env` files hold their secrets.
       - .:/app/stacklets/agent:ro
-      # The framework (`stack.bot`, `stack.ai`, `stack.agent_audience`).
+      # The framework (`stack.bot`, `stack.ai`, `stack.memory`, `stack.agent_audience`).
       - ../../lib/stack:/app/stack:ro
       # SAFETY: mount no part of the memory here. A process in this container
       # could read every person's files, around the rule of who may read

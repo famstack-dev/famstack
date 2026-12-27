@@ -24,7 +24,10 @@ import pytest
 
 from .paths import BOT, FAMILIAR, FAMSTACK as _REPO, STACKY  # noqa: E402,F401
 
+from stack.stack import Stack  # noqa: E402
 from stacklets.agent.bot.cards_api import CardsAPI, shared_context  # noqa: E402
+from stacklets.agent.bot.memory_context import MemoryContext  # noqa: E402
+from stacklets.agent.familiar import Message  # noqa: E402
 from stack.stacklet_code import import_stacklets  # noqa: E402
 
 import_stacklets([_REPO / "stacklets"])
@@ -95,3 +98,55 @@ def test_without_an_answer_from_memory_there_are_no_facts_to_read():
     """The curator may still be starting when the agent does."""
     with pytest.raises(OSError):
         shared_context(CardsAPI("http://127.0.0.1:9", timeout=1))
+
+
+# ── A shared bucket of another name ──────────────────────────────────────
+
+@pytest.fixture
+def simpsons_bucket(tmp_path):
+    """The address of a memory whose `[core] shared_bucket` is `simpsons`."""
+    vault = tmp_path / "vault"
+    _card(vault, "simpsons/people/homer.md", card_id="person-homer", type="person",
+          title="Homer Simpson")
+    _card(vault, "simpsons/lists/packing.md", card_id="list-packing", type="list",
+          title="Packing", topics="[camping]")
+    with (vault / "simpsons/lists/packing.md").open("a") as page:
+        page.write("\n- [ ] Tent\n")
+    _card(vault, "simpsons/camping/topic.md", card_id="topic-camping", type="topic", title="Camping")
+    _card(vault, "homer/lists/donuts.md", card_id="list-donuts", type="list", title="Donuts")
+    server = serve(MemoryCards(vault=_committed(vault), shared_bucket="simpsons"),
+                   host="127.0.0.1", port=0)
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    threading.Thread(target=server.shutdown, daemon=True).start()
+
+
+async def test_the_lists_and_topics_of_a_bucket_of_another_name_are_known(
+        simpsons_bucket, monkeypatch):
+    """Given `[core] shared_bucket = "simpsons"`, the prompt names its list and topic.
+
+    A room's brief names them too. Homer's own list stays out."""
+    monkeypatch.setenv("MEMORY_API_URL", simpsons_bucket)
+    monkeypatch.setenv("SHARED_BUCKET", "simpsons")
+    context = MemoryContext.from_env()
+    message = Message(room="!camping:simpson", sender="@homer:simpson", text="hi",
+                      audience=("homer", "marge"), room_name="Topic: Camping")
+
+    assert await context.shared_context() == [
+        "- person-homer: Homer Simpson", "- list packing: Packing", "- topic-camping: Camping"]
+    await context.list_titles(message)
+    brief = "\n".join(await context.message_context(message))
+    assert "stack memory topic camping" in brief and "packing" in brief
+
+
+@pytest.mark.parametrize("core, bucket", [('shared_bucket = "simpsons"\n', "simpsons"),
+                                          ("", "family")])
+def test_the_agents_container_gets_the_shared_bucket(tmp_path, core, bucket):
+    """`stack up agent` renders `[core] shared_bucket` into the agent's
+    environment, and compose hands the container that value."""
+    (tmp_path / ".stack").mkdir()
+    (tmp_path / "stack.toml").write_text(f'[core]\ndata_dir = "{tmp_path / "data"}"\n{core}')
+    stack = Stack(_REPO, tmp_path / "data", instance_dir=tmp_path)
+
+    assert stack.env("agent")["SHARED_BUCKET"] == bucket
+    compose = (FAMILIAR / "docker-compose.yml").read_text()
+    assert "      SHARED_BUCKET: ${SHARED_BUCKET}\n" in compose
