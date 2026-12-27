@@ -140,8 +140,12 @@ takes = "rest"
 kind = "memory"
 takes = "rest"
 
-["topic show"]
+["topic"]
 kind = "memory"
+takes = "rest"
+
+# A change, although it begins like the read above.
+["topic rename"]
 takes = "rest"
 
 ["list delete"]
