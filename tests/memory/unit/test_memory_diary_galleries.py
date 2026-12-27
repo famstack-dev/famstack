@@ -24,7 +24,7 @@ from stacklets.memory.bot.diary.entries import compile_entries
 from stacklets.memory.bot.diary.grouping import group_room
 from stacklets.memory.bot.diary.messages import resolve
 from tests.memory.unit.test_memory_diary_compile import (  # noqa: F401  (fixtures)
-    BASE_TS, ENTRIES, Room, bot_command, bot_runner, brain, diary, memory, model, room,
+    BASE_TS, ENTRIES, Room, bot_command, bot_runner, diary, memory, model, room,
 )
 
 CAPTION = "Grampa at the pumpkin patch"

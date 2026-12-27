@@ -28,7 +28,7 @@ That is what **lists** are for. A **list** is a checklist that **Stacky** keeps 
 4. Tick items on the list's page. Tap the box to tick an item or to open it again. The page shows "ticked by" and your name. Tap the words of an item to change them.
 
    Type in the field under a section and press Enter to add an item. An item that is on the list already is not added again. When someone else changed the list meanwhile, the page loads the list again.
-5. Open the list from **Lists** on your memory page, or from the page of its topic. Each list is also a page in the [family wiki](ask.md#the-family-wiki) and a plain Markdown checklist that you can tick in Obsidian or Forgejo.
+5. Open the list from **Lists** on your memory page, or from the page of its topic. Each list is also a plain Markdown checklist that you can tick in Obsidian or Forgejo.
 
 In a room with other people, a voice message or a photo is for Stacky only when it starts with Stacky's name.
 
@@ -42,7 +42,6 @@ A **calendar list** keeps upcoming dates. Say "Stacky, dentist appointment on 5 
 
 - Include the time in the same sentence ("at 10:30") to put the time at the start of the entry.
 - The next date is always on top. Each entry leaves the list on the day after its date.
-- The list's page in the wiki also shows the last seven days in grey.
 - Every entry needs a date. If you leave it out, Stacky asks for it.
 - To keep a date private, say "just for me", "only mine" or "private". For example: "Stacky, put my dentist on 2 December at 9, just for me." Only you see it, on your memory page under **Up next** and in your own chat with Stacky. Stacky never shows it in a shared room. A date already on the family's calendar stays there.
 

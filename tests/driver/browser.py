@@ -33,12 +33,12 @@ DISMISSABLE = ("Dismiss", "Later", "Not now", "OK", "Ok")
 class Visit:
     """One look at a web UI: which one, as whom, and what to bring back.
 
-    `browse` turns it into a browser session: it finds the address, signs in
-    to Element as `member` when asked, opens `room`, and saves a screenshot or
-    a video.
+    `browse` turns it into a browser session. It finds the address and signs
+    in to Element as `member` when asked. Then it opens `room`, and saves a
+    screenshot or a video.
 
         browse(rig, Visit(target="messages", member="lisa", room="Lisa Notes", shot="lisa.png"))
-        browse(rig, Visit(target="memory", shot="wiki.png"))
+        browse(rig, Visit(target="memory", shot="memory.png"))
     """
 
     target: str                    # a stacklet id or a URL

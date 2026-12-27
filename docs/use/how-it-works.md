@@ -178,7 +178,6 @@ In the Memories room, a reply to the card corrects it. A reply to your memory me
 - **On a topic page**: everything about one topic. See [Read the topic page](notes.md#read-the-topic-page).
 - **In the family diary**: the memories, month by month. See [The family diary](memories.md#the-family-diary).
 - **On the family's page**: what the whole family sees. See [What is on the family's page?](ask.md#what-is-on-the-familys-page).
-- **In the family wiki**: the older view of what the family shares, as pages. The memory pages will replace it. See [Memory pages or family wiki?](ask.md#memory-pages-or-family-wiki).
 - **In an answer**: the archivist and Stacky read the cards when you ask a question. See [Ask and find](ask.md).
 
 ## Meet Stacky, the family agent
@@ -197,4 +196,4 @@ A bot can answer "I couldn't read that message" when your chat app had not share
 
 - [User Guide](../user-guide.md): overview of what famstack can do
 - [Your phone and devices](devices.md): pair a phone, set up the chat and manage your devices
-- [Ask and find](ask.md): questions, the memory pages and the family wiki
+- [Ask and find](ask.md): questions and the memory pages

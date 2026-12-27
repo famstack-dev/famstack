@@ -1,50 +1,43 @@
-# stacklet.toml — memory stacklet (the persistent layer of the Family Brain)
+# stacklet.toml: the memory stacklet (the family's memory)
 #
-# Memory keeps the stack's curated knowledge — the ontology, the facts,
-# the wiki of entity pages. Data lives in Forgejo as a `memory` repo so
-# the commit log doubles as the learning history: every fact added,
-# every wiki edit, every reclassification is a diff you can revert.
+# Memory keeps the family's cards, the ontology and the facts. The data
+# lives in Forgejo as the repository `family/memory`, so the commit log
+# doubles as the learning history: every fact added and every edit is a
+# diff you can revert.
 #
-# Memory is a host stacklet that also runs containers: the curator, which
+# Memory is a host stacklet that also runs one container: the curator, which
 # holds the memory's clone and is its one writer (it clones, pulls and
-# pushes it, ADR-019), and the wiki, a Quartz site that renders the vault
-# as a browsable, mobile-friendly wiki, a derived, read-only view that
-# watches the bind-mounted working copy and rebuilds on change. There is
-# one source of truth (Forgejo) — the wiki is just a nicer pair of eyes on it.
-#
-# Edits still happen in Forgejo: the wiki renders pages with an
-# "edit on Forgejo" link, so every change lands as a real commit.
+# pushes it, ADR-019). People read and edit the memory on core's pages
+# (`/memory`, `/card`) or in Forgejo.
 
 id          = "memory"
 name        = "Memory"
-description = "Persistent knowledge — ontology, facts, and wiki — backed by Forgejo"
+description = "The family's memory: notes, documents, lists and diary, backed by Forgejo"
 version     = "0.4.0"
 category    = "infrastructure"
 type        = "host"
 requires    = ["code"]
-# Runs without the AI, but its wiki texts and its diary wait for it. With
+# Runs without the AI, but its diary and AI boxes wait for it. With
 # `[ai] provider = "none"`, `stack list` says `ai_waits` and its service
 # card says what waits.
 ai_waits    = true
 
-# The wiki container is built locally from the Dockerfile in this
-# directory — there is no upstream image to pull. `build = true` tells
-# the runtime to `docker compose build` on every `stack up`, so config
-# tweaks (`quartz/*.ts`) land without manual image management.
+# The curator's image is built locally from curator.Dockerfile, so there is
+# no upstream image to pull. `build = true` tells the runtime to
+# `docker compose build` on every `stack up`.
 build = true
 
-# LAN port for the wiki's Quartz preview server. Sits at the end of
-# the 42xxx range used by other stacklets so future infra ports stay
-# easy to scan.
+# The memory's own address on the home network. Core listens there and
+# sends a browser on to the memory pages (tools-server/wiki_door.py).
 port = 42070
 
-# Its name in domain mode: the wiki is at `wiki.<domain>`, because
-# `memory.<domain>` opens the memory pages on core's home (caddy.snippet).
+# Its name in domain mode, `wiki.<domain>`, a redirect to the memory pages
+# as well (caddy.snippet).
 subdomain = "wiki"
 
 hints = [
-    "Read the family wiki at {url}",
-    "Edit pages in Forgejo (`family/memory` repo) — every save is a commit",
+    "Read the family's memory at {url}",
+    "Edit cards on their pages or in Forgejo (`family/memory` repo): every save is a commit",
 ]
 
 # Ready when the curator answers, through core's card door on this Mac
@@ -62,9 +55,8 @@ expect = "200"
 generate = ["CARDS_WRITE_TOKEN"]
 
 # Host-side env vars are read by the install / start hooks (they run on
-# the host and talk to Forgejo over HTTP). Container-side env vars are
-# read by the wiki through `env_file: .env`. Both surfaces share this
-# table — names that don't apply to a given surface are simply ignored.
+# the host and talk to Forgejo over HTTP). docker-compose.yml passes the
+# curator its own by name.
 [env.defaults]
 CODE_URL       = "{code_url}"
 ADMIN_USER     = "{admin_username}"
@@ -75,32 +67,16 @@ ADMIN_PASSWORD = "{admin_password}"
 # [core] shared_bucket, defaults to "family".
 SHARED_BUCKET  = "{shared_bucket}"
 
-# The memory source clone (`memory.lib.vault_path_for`): the curator
-# pulls it and reads source, the wiki CLI reads source from it. Never
-# written by generation — memory is source-only.
+# The memory's clone (`memory.lib.vault_path_for`), the curator's to write.
 MEMORY_VAULT_DIR = "{data_dir}/memory/vault"
 
-# The brain projection working copy (`memory.lib.brain_path_for`): the
-# curator mirrors memory's source plus generated pages into it and
-# pushes; Quartz mounts and renders it. Disposable — rebuilt from
-# memory at any time.
-BRAIN_REPO_DIR = "{data_dir}/memory/brain"
-
-# The media archive: the originals behind the pages, kept as plain
-# dated files. Its own store rather than a folder inside brain, because
-# brain is a projection that can be deleted and rebuilt at any time and
-# these bytes cannot be rebuilt from anything.
+# The media archive: the originals behind the cards, kept as plain dated
+# files. These bytes cannot be rebuilt from anything.
 MEDIA_ARCHIVE_DIR = "{data_dir}/memory/media"
 
-# What the family wiki renders: the family's shared part of the brain and
-# the media its cards show, copied there by the curator. Disposable, like
-# brain.
-WIKI_INPUT_DIR = "{data_dir}/memory/wiki"
-
-# Bind-mount source for the curator sidecar: the memory data dir as a
-# whole, so one mount covers the source clone, the brain working copy,
-# and the curator's state files at the same /data/memory paths the
-# containers expect.
+# Bind-mount source for the curator: the memory data dir as a whole, so
+# one mount covers the clone, the media archive and the curator's state
+# files at the /data/memory paths the container expects.
 MEMORY_DATA_DIR = "{data_dir}/memory"
 
 # What the diary compiler remembers between runs: the model's reading of
@@ -116,13 +92,13 @@ DIARY_STATE_DIR = "{data_dir}/memory/diary"
 # minutes of GPU per recording and neither side should pay twice.
 CORE_DATA_DIR = "{data_dir}/core"
 
-# Curator runtime — the slim sidecar runs the same wiki generation the
-# CLI does, so it needs the LLM endpoint (docker-side), model config,
+# Curator runtime: it compiles the diary and writes the AI boxes, so it
+# needs the LLM endpoint (docker-side), model config,
 # Forgejo admin credentials (CODE_URL is overridden to the container-
 # network address in docker-compose.yml), language, and timezone.
 OPENAI_URL       = "{ai_openai_url_docker}"
 OPENAI_KEY       = "{ai_openai_key}"
-# "true" while [ai] provider = "none": the curator compiles without the model.
+# "true" while [ai] provider = "none": the diary and the AI boxes wait.
 AI_OFF           = "{ai_off}"
 AI_DEFAULT_MODEL = "{ai_default_model}"
 AI_MODELS_JSON   = "{ai_models_json}"
@@ -142,25 +118,10 @@ TIMEZONE         = "{timezone}"
 MATRIX_ADMIN_USER     = "{admin_username}"
 MATRIX_ADMIN_PASSWORD = "{admin_password}"
 
-# Wiki freshness knobs (stack.toml [memory]). Incremental rebuilds run
-# after the vault has been quiet for the debounce window, so a stack
-# of documents filed in one go produces one rebuild, not one per
-# document. The nightly full sweep ("HH:MM" local, empty disables) is
-# the self-healing catch-all for topic pages and cross-references.
-# They are rendered by this stacklet's env.py.
-
-# Public hostname the wiki renders into absolute URLs (sitemap,
-# social cards, etc). Empty domain (port mode) falls back to the
-# auto-detected LAN IP via `{ip}` so the site stays reachable.
-WIKI_HOST = "wiki.{domain}"
-WIKI_IP   = "{ip}"
-
-# What the wiki calls itself, in the sidebar and the browser tab: the
-# household's own name from stack.toml [core] stack_owner, rendered as
-# "The Simpsons". Empty on instances installed before stack_owner
-# existed, and the wiki falls back to a generic title rather than show a
-# half-written name.
-WIKI_TITLE = "{family_display_name}"
+# When the curator works (stack.toml [memory]): `wiki_rebuild_quiet_secs`,
+# how long the memory stands still before the AI boxes are written, and
+# `wiki_nightly`, the time of the night's work ("HH:MM" local, empty
+# disables). They are rendered by this stacklet's env.py.
 
 # Backup sources. The media archive is excluded from git on purpose, so
 # git is not its second copy and without this entry it would have none.

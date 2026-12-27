@@ -1,22 +1,21 @@
 ---
 title: "Ask and find: what the family filed, in one question"
-description: "Ask the archivist or Stacky in the family chat, and get an answer with its sources. Browse the memory pages and the family wiki in the browser."
+description: "Ask the archivist or Stacky in the family chat, and get an answer with its sources. Browse the memory pages in the browser."
 ---
 
 # Ask and find: what the family filed, in one question
 
 Let's say you need the school's phone number on a sick morning, or want to check what your car insurance covers. Or you want to see what dates and tasks are coming up this month. You do not dig through folders or old chats. That is what **asking in the chat** and the **memory pages** are for. Ask a question and get an answer with numbered sources, or browse everything your family filed in the browser.
 
-famstack gives you four ways to find what was filed:
+famstack gives you three ways to find what was filed:
 
 | Way | Where | Best for |
 |---|---|---|
 | [Ask in the chat](#how-to-ask-a-question) | Any room with the archivist or Stacky | A specific fact: a date, an amount, a phone number |
 | [Your memory page](#what-is-on-my-memory-page) | The browser | What is next, what changed, your lists and your topics |
 | [The family's page](#what-is-on-the-familys-page) | The browser | What the whole family sees, and a search over all of it |
-| [The family wiki](#the-family-wiki) | The browser | The older view of what the family shares, as pages you can edit |
 
-> Needs the `ai` stacklet. Answers from the archive need `docs` and `code`. The memory pages and the wiki need the `memory` stacklet.
+> Needs the `ai` stacklet. Answers from the archive need `docs` and `code`. The memory pages need the `memory` stacklet.
 
 ## How to ask a question
 
@@ -81,36 +80,15 @@ Every memory page has a search bar and a menu:
 - **Search the memory:** type a name, topic or sender. Results are grouped by type of card.
 - **The menu:** your topics and each type of card with its count. Tap a type to see all of its cards.
 
-## Memory pages or family wiki?
+## Where are the memory pages?
 
-famstack has two views of the memory in the browser. The **memory pages** are the new view: your memory page, the family's page and the pages of each person, topic and sender. The **family wiki** is the older view. It is a separate site, and the memory pages will replace it.
+The memory pages are on the dashboard's address, under `/memory`. If the admin set up a domain, open `memory.<your-domain>`. A new card shows at once.
 
-| | Memory pages | Family wiki |
-|---|---|---|
-| Address | `/memory` on the dashboard's address, or `memory.<your-domain>` | `http://<mac-ip>:42070` or `wiki.<your-domain>` |
-| What you see | Your own cards and what the family shares | Only what the family shares |
-| A new card | Shows at once | Shows within seconds |
-| Change something | Reply in the card's thread in the chat | Edit the page in Forgejo |
+An older famstack had a separate family wiki. A bookmark of the wiki now opens your memory page.
 
-## The family wiki
+## Can I read the memory without famstack?
 
-The **family wiki** shows what the family shares as pages in the browser. It has a home page, a page for each topic and a page for each sender, such as the school or the insurer. Until the memory pages replace it, both show the family's cards.
-
-<img src="../assets/memory-wiki-family.webp" width="480" alt="The family wiki in the browser">
-
-Open it at `http://<mac-ip>:42070` on any paired phone or computer. If the admin set up a domain, open `wiki.<your-domain>` instead. A new filing shows within seconds, and each night famstack updates the summaries on the home page and on the people pages.
-
-Because the wiki cannot tell who reads it, every paired device sees only what the family shares. Your own notes and private topics stay on your [memory page](#what-is-on-my-memory-page). A chat link to a person or a private topic opens the memory pages.
-
-The left menu sorts by what you look for (in your famstack's language):
-
-- **Recent:** topics with a filing in the last four weeks.
-- **Diary:** the family diary, month by month.
-- **Topics:** everything filed about a subject, grouped by area of life (money and work, health, home, the car).
-- **Documents:** every document by type, year and sender.
-- **Notes & links:** every note and saved link, newest first.
-
-Every wiki page has an edit link that opens Forgejo, the family's own git server. Forgejo keeps every version. Because the wiki is plain Markdown, you can also clone it and read or edit it in Obsidian.
+Yes. Each card is a plain Markdown file in Forgejo, the family's own git server. Forgejo keeps every version. You can clone the files and read or edit them in Obsidian.
 
 ## What you need
 

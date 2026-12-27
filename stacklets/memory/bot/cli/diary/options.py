@@ -73,7 +73,7 @@ def options(argv: list[str]) -> "Options | None":
     # A machine-readable report of the cards on stdout, for the archivist,
     # which posts them. Progress stays on stderr.
     as_json = "--json" in argv
-    # --force re-reads and re-summarises but keeps transcripts: whisper
+    # --force re-reads but keeps transcripts: whisper
     # costs minutes of GPU per recording and its output only changes
     # when its config or vocabulary does. --retranscribe is that case.
     force = "--force" in argv
@@ -93,10 +93,9 @@ def options(argv: list[str]) -> "Options | None":
     except ValueError:
         err("--limit wants a number of messages")
         return None
-    # A limited run sees part of the room: an entry cut at the edge, a
-    # reply without the entry it answers. A card written from that is
-    # wrong, and so is every page built from it, so whatever else was
-    # asked, a limited run is a dry run.
+    # A limited run sees part of the room: an entry cut at the edge, a reply
+    # without the entry it answers. A card written from that is wrong. A
+    # limited run is therefore a dry run, whatever else was asked.
     if limit and not dry_run:
         err(f"--limit {limit} reads part of the room: a dry run, nothing is written")
     dry_run = dry_run or bool(limit)

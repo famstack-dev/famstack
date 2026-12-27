@@ -1,15 +1,13 @@
 """`stack memory find`, `card` and `links`: the family memory as linked cards.
 
-The agent reads the family memory by card: it finds cards by words, opens
-one by its id, and follows its links. Each card says who changed it last
-and in which commit, so a card that changed since the agent read it can be
-told apart from one that did not.
+The agent reads the family memory by card. It finds cards by words, opens
+one by its id, and follows its links. Each card says who changed it last and
+in which commit. The agent can therefore tell a card that changed since it
+read it from one that did not.
 
-The family memory here is a real git repository with commits made as
-the people who made them, the way every change reaches the vault
-(ADR-015). Every file in it is a card. The brain holds what the wiki
-compiles from the cards (a person's page, a diary month): views, read with
-the card they are about and never cards of their own (ADR-016 §3).
+The family memory here is a real git repository with commits made as the people
+who made them. Every change reaches the vault that way (ADR-015). Every file in
+it is a card, except a README or an index (ADR-017 §6).
 """
 
 from __future__ import annotations
@@ -41,15 +39,8 @@ class Memory:
     def __init__(self, root: Path):
         self.data_dir = root
         self.vault = root / "memory" / "vault"
-        self.brain = root / "memory" / "brain"
         self.vault.mkdir(parents=True)
         self._git("init", "-q")
-
-    def compile(self, path: str, text: str) -> None:
-        """A page the wiki compiles into the brain: a view, never a card."""
-        file = self.brain / path
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(text)
 
     def write(self, path: str, text: str, *, by: str, message: str) -> str:
         file = self.vault / path
@@ -144,20 +135,6 @@ class TestFindingCards:
 
         out = capsys.readouterr().out
         assert out.index("Zelt geteilt") < out.index("Zelt allein")
-
-    def test_a_search_finds_the_cards_never_the_page_compiled_from_them(self, memory, capsys):
-        """A hit is something a reader can link and a person can correct: a
-        card. The wiki's page on Lisa says what the note says, and is not one."""
-        memory.write("homer/notes/zelt.md", _note("Abc123Def456XYZ", "Zelt ist kaputt", RECENT),
-                     by="homer", message="feat(notes): zelt")
-        memory.compile("lisa/about.md", "---\nview: person\ntitle: Lisa Simpson\nabout: person-lisa\nderived_from:\n  - person-lisa\n"
-                       "---\nLisa found the torn tent (Zelt ist kaputt).\n")
-
-        _run(find_cli, memory, "zelt")
-
-        found = capsys.readouterr().out
-        assert "capture/Abc123Def4" in found and "Lisa found the torn tent" not in found
-        assert len(found.splitlines()) == 1
 
     def test_a_word_inside_a_longer_one_is_found(self, memory, capsys):
         """German writes its words together: "zelt" has to find "Zeltplatz"."""
@@ -277,20 +254,6 @@ class TestOpeningACard:
         _run(card_cli, memory, "person/lisa")
 
         assert "by marge" in capsys.readouterr().out
-
-    def test_a_persons_card_is_their_file_and_the_wikis_page_on_them_is_none(self, memory, capsys):
-        """The wiki's page on Lisa is no card: hers does not name it, and it
-        does not open as one."""
-        memory.compile("lisa/about.md", "---\nview: person\ntitle: Lisa Simpson\nabout: person-lisa\nderived_from:\n  - person-lisa\n"
-                       "---\nLisa, 8, plays the saxophone and wants to be president.\n")
-
-        _run(card_cli, memory, "person/lisa")
-        card = capsys.readouterr().out
-
-        assert card.splitlines()[1] == "file: family/people/lisa.md"
-        assert "lisa/about.md" not in card and "president" not in card
-        with pytest.raises(SystemExit):
-            _run(card_cli, memory, "lisa/about.md")
 
     def test_a_path_outside_the_family_memory_is_no_card(self, memory, tmp_path, capsys):
         """The agent opens pages with `card`; only the memory's cards exist for it."""
@@ -467,11 +430,8 @@ class TestEveryThingIsOneCard:
     when a person, a list or a correspondent is one node, whatever file
     a link points at."""
 
-    def test_a_person_is_one_card_however_much_the_wiki_compiles_about_them(self, memory, capsys):
-        """Records link the family's file on a person; the wiki compiles a
-        page from it and every record about them. The person is one card."""
-        memory.compile("lisa/about.md", "---\nview: person\ntitle: Lisa Simpson\nabout: person-lisa\nderived_from:\n  - person-lisa\n"
-                       "---\nLisa plays the saxophone.\n")
+    def test_a_person_is_one_card_that_every_record_about_them_links(self, memory, capsys):
+        """Records link the family's file on a person, and a search finds that one card."""
         memory.write("family/camping/zelt.md",
                      _note("Abc123Def456XYZ", "Zelt ist kaputt", RECENT,
                            body="Siehe [Lisa](../people/lisa.md)."),
@@ -500,7 +460,7 @@ class TestEveryThingIsOneCard:
         memory.write("family/correspondents/springfield-elementary.md",
                      "---\ntype: correspondent\ntitle: Springfield Elementary\n"
                      "slug: springfield-elementary\ngenerated: true\n---\n",
-                     by="curator", message="chore(wiki): correspondent")
+                     by="curator", message="cards: correspondent")
         memory.write("homer/notes/reifen-wechseln.md", "---\ntype: note\ntitle: Reifen wechseln\n---\n",
                      by="homer", message="feat(notes): homer wrote it down")
 
@@ -522,14 +482,12 @@ class TestWhatFindLeavesOut:
 
     @pytest.fixture
     def pages(self, memory):
-        memory.compile("family/diary/2026/10.md", "---\nview: diary-month\ntitle: October 2026\n---\n"
-                       "The family's month: camping, the tent.\n")
         memory.write("family/camping/zelt.md", _note("Abc123Def456XYZ", "Zelt ist kaputt", RECENT),
                      by="homer", message="feat(notes): zelt")
         return memory
 
     def test_a_readme_or_an_index_in_the_memory_repo_is_no_card(self, memory, capsys):
-        """They are how Forgejo and the wiki find the way (ADR-017 §6): never
+        """They are how a reader in Forgejo finds the way (ADR-017 §6): never
         found, never opened, wherever they are."""
         memory.write("README.md", "# Unser Gedächtnis\nZelt, Grill und Garten.\n",
                      by="marge", message="docs: readme")
@@ -540,18 +498,6 @@ class TestWhatFindLeavesOut:
                 _run(card_cli, memory, ref)
         with pytest.raises(SystemExit):
             _run(find_cli, memory, "zelt")
-
-    def test_navigation_pages_are_left_out_of_a_search(self, pages, capsys):
-        _run(find_cli, pages, "camping")
-
-        assert "October 2026" not in capsys.readouterr().out
-
-    def test_nor_found_when_asked_for_by_kind(self, pages, capsys):
-        """The wiki compiles them to find the way; they are no card of their own."""
-        with pytest.raises(SystemExit):
-            _run(find_cli, pages, "camping", "--type", "index")
-
-        assert "October 2026" not in capsys.readouterr().out
 
     def test_without_words_the_newest_come_first(self, pages, capsys):
         memory = pages

@@ -140,5 +140,5 @@ A Mac with famstack and the `docs`, `code` and `ai` stacklets. The admin turns t
 
 - [How famstack works](how-it-works.md): what a card is, the rooms and who sees what
 - [Lists](lists.md): the to-dos of a topic
-- [Ask and find](ask.md): questions, the memory pages and the family wiki
+- [Ask and find](ask.md): questions and the memory pages
 - [Documents](documents.md): letters, receipts and contracts

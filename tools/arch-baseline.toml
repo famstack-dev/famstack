@@ -7,9 +7,6 @@
 
 # R1  Host code imports no famstack domain and no service code
 [R1]
-"stacklets/memory/cli/_curator.py" = [
-    "stacklets/memory/lib.py",
-]
 "stacklets/memory/cli/_graph.py" = [
     "stacklets/memory/graph.py",
     "stacklets/memory/lib.py",

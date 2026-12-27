@@ -3,7 +3,7 @@
 This file describes the memory stacklet's internals:
 
 - card ids and the card graph;
-- views, and how they compile;
+- the texts that the AI writes for the memory pages;
 - card edits and refiling a note;
 - the curator's API.
 
@@ -51,7 +51,7 @@ an id of its own. Those links still resolve:
 | list archive | `<list>/<YYYY-MM>`, from `<bucket>/lists/archive/<list>/<YYYY-MM>.md`. It is part of its list. | none |
 | correspondent | `slug`, else its file name, `<shared>/correspondents/<slug>.md` | none yet |
 | note, bookmark written by hand | its file name (no message to name it by) | none |
-| a page the wiki generates to navigate (a diary month, an index) | `index/<path>` | the wiki's page |
+| a navigation page (`README.md`, `index.md`) | none: it is no card | none |
 
 Any card opens at `/go/card/<card_id>`.
 
@@ -70,8 +70,7 @@ Every card carries a `card_id` (ADR-016). Its form is in [memory-format.md](memo
 ### How does the card graph name a card?
 
 The **card graph** is behind `stack memory find`, `card` and `links`, and the cards API. It reads its cards from the
-vault only (ADR-016). It never finds or opens these pages as cards: the navigation pages, and the views that the wiki
-compiles into the brain.
+vault only (ADR-016). It never finds or opens a navigation page as a card.
 
 - A card is named by its `card_id` when it has one (`stack.cards.card_ref`).
 - A card without one is named by the rule in the [table above](#which-ids-name-a-card) (`card_name`). That name still
@@ -89,8 +88,7 @@ Some buckets share a name from before card ids. For example, the family's campin
 ### What do the commands read?
 
 Every reading command of the memory takes its answer from the vault (`<data>/memory/vault`), where the cards are. The
-brain holds the wiki's pages and a copy of the cards. No command reads it, except those of the wiki. The agent's
-container mounts no file of the memory. It reads the [cards API](#what-does-the-cards-api-say-of-a-list).
+agent's container mounts no file of the memory. It reads the [cards API](#what-does-the-cards-api-say-of-a-list).
 
 | Command | Prints |
 |---|---|
@@ -208,9 +206,8 @@ A record links the cards it names (ADR-017 §3, §4, §10). `stack.cards.links` 
 The archivist writes a correspondent's card with the classifier's `correspondent_aliases`. Paperless keeps its own
 person tags.
 
-**Links in the graph and the wiki.** The graph links a record to the people that its `persons` names, by id or by any
-name that they go by. The wiki sends a link to a person's, a topic's or a correspondent's card to that card's view
-(`quartz/plugins/vaultLinks.ts`).
+**Links in the graph.** The graph links a record to the people that its `persons` names, by id or by any name that they
+go by.
 
 **The diary.** The diary compile resolves the names that the model read to declared people
 (`stack.cards.links.About`). It leaves a name that nobody goes by off the card, and logs it.
@@ -224,7 +221,7 @@ name that they go by. The wiki sends a link to a person's, a topic's or a corres
 | `memory/0007` | The diary cards that the compile still owned, signed again (`stack.cards.links.persons_by_id`). A diary card that a person changed kept its names. |
 | `memory/0009` | A correspondent written by hand that named itself in `canonical` gets that name as its `title`. |
 | `memory/0011` | The cards of an instance older than 0.3.0-beta.2 into the format, because the earlier migrations read them wrongly or skip them |
-| `memory/0015` | The texts that people wrote on the wiki's pages, saved as notes for the same readers |
+| `memory/0015` | The texts that people wrote on the pages of the former wiki, saved as notes for the same readers |
 
 ### How does a card tag a topic?
 
@@ -244,7 +241,7 @@ The archivist writes every record's tags through this rule. It slugs a tag that 
 | `memory/0013` | Took a person's private topic id off every card outside that person's bucket. Earlier runs of 0005, 0010 and 0011 read the topics of every bucket, and these migrations now read the topics of the card's place. A tag that a person added by hand stays, and the migration names the card. |
 
 The label that a reader sees comes from the ontology in the instance's language. The card browser shows it.
-`stack memory find`, memory search and the wiki find a topic by its id and by its label in every language.
+`stack memory find`, memory search and the memory pages find a topic by its id and by its label in every language.
 
 ### What sets a card's `kind`?
 
@@ -401,124 +398,44 @@ for the file's name, type and size.
 
 ---
 
-## How are views compiled?
+## When does the curator write the AI boxes?
 
-### How does a view follow its cards?
+An **AI box** is a short text that the AI writes on a memory page, such as the top of a diary month
+(`stacklets/memory/aibox/`). Everything else on a memory page is read from the cards when the page opens. famstack
+compiles no pages (ADR-028).
 
-Views name their cards and follow them (ADR-016 §3 and §5, ADR-017 §7).
+A question to the agent uses the same AI server. Therefore the curator writes the due boxes in two quiet moments only:
 
-- `stack.cards.is_view` is the one rule that every reader uses to tell a view from a card. It still knows the older
-  `generated: true`.
-- A view's versions are `stack.cards.card_version`, the file's git blob id.
+- **The quiet period.** The memory has stood still for `wiki_rebuild_quiet_secs` (180 seconds). A burst of filings
+  costs one writing.
+- **The night.** The curator writes the boxes at `wiki_nightly`, after the lists' archive and the diary. With
+  `wiki_nightly` empty, only the quiet period writes boxes.
 
-A view whose `compiled_from` holds another version of the card than the vault does is behind it. The card's own text
-counts. No command and no card page shows a view. Views are the wiki's pages.
+The curator writes one box at a time. In the quiet period, a new filing stops the writer after the current box. The
+other boxes wait for the next quiet period. The night does not start while the quiet period writes.
 
-### Which views does a push compile?
+A box with no new entry since its last writing makes no call.
 
-When a card is pushed, the curator compiles these views again:
+A box is dropped with its conversation in two cases:
 
-- exactly the views whose `derived_from` names the card, before or after the change;
-- the views that a new card would now be in: the people, topic and correspondent that it names, and its diary month.
+- One of its entries is changed, deleted or replied to.
+- Its month has fewer entries than the minimum.
 
-The compile has two speeds:
+The page then shows no box until the writer writes it again. An instance without an AI drops boxes in the same way. A
+writing that fails keeps the text that is kept at that time. It starts again with the next filing or the night.
 
-| Speed | When | What it writes |
-|---|---|---|
-| At once, without the model | With the mirror (`stack memory wiki update ... --fast`, `diary pages --fast`) | Which cards belong, list items, dates and links. The model's last wording is renumbered to the cards as they are. |
-| With the model | After the quiet window (`wiki_rebuild_quiet_secs`), once per burst | The text |
+### Where are the texts kept?
 
-**Lists.** A change to a list or its archive is compiled at once only. The person and topic pages read a list's open
-items from the list file, and the home page shows no list. Thus the model would write the same text again. A topic
-page's text about its to-dos follows with its next model compile: a filing that touches it, or the nightly sweep.
-
-**The home page and the person pages.** These pages are compiled at once only, from any push. The model writes their
-text in the nightly sweep, because each of these calls holds the AI server for minutes. The home prompt reads every
-summary that the family may read. A person page's prompt can take tens of thousands of tokens.
-
-Their cards and links are current within seconds, and their text is up to a day old. The curator keeps the pages that
-it left to the night until the nightly sweep. A person page that the model has not written yet says so in one line. A
-changed person file still has the model write every person page.
-
-To write these pages now, run `stack memory wiki update`. It writes them together with the pages that the latest
-filings touched. `--home`, `--member <id>` and `--all` write the pages that they name now.
-
-**The model's turn.** The model's compile runs in the background, one at a time. A push during the model's turn is
-still compiled at once. The push then joins the next model compile.
-
-The model is asked from the cards as they were. Its answer is rendered over each view as the view is when the answer
-is written. The cards are read again under the brain's writer lock (`memory/bot/brain_lock.py`). Every writer of the
-brain takes this lock, the commit included.
-
-### When is the model asked again?
-
-A compile with the model asks the model only for a view whose request changed. Each view keeps a **fingerprint** of
-its request next to the model's answer. The fingerprint covers these things:
-
-- the AI server, the model and the request settings;
-- the prompt;
-- the sources that the answer cites.
-
-The fingerprint of a person page uses the prompt without the previous page, because that text is the model's own last
-answer. It also contains the page layout stamp.
-
-When the fingerprint is the same, the view uses its kept answer. This is what `--fast` does. The compile then prints
-this line:
-
-```
-<page>: unchanged since the model wrote it, not asked again
-```
-
-The compile decides this under the brain's writer lock, because no other writer may change the view in between.
-
-The model is asked again when one of these changes:
-
-- What the view reads of a card: its title, date, summary, people, who filed it, or its link. Not every view reads
-  all of these.
-- The prompt itself: a card added or removed, a new prompt file, the date on the home page.
-- The model's name, or the AI endpoint (`stack ai switch`).
-- The layout stamp of a person page.
-
-The model is also asked again in these cases:
-
-- The kept answer cited a card that is gone.
-- The kept answer does not pass the current checks of the page.
-- The view was compiled before views kept a fingerprint.
-
-The rest of a card does not ask the model again. This includes its body text and the fields that the view does not
-read. A new model served under the same name rewrites nothing until one of the changes above occurs.
-
-**The nightly sweep.** The nightly sweep asks the model for the home page every night, because the home page's prompt
-contains the date. On a night with nothing filed, the person and topic pages do not ask the model.
-
-**The AI boxes.** The curator writes the due AI boxes in two quiet periods. The first is the quiet window: the compile with the model has ended and the memory has stood still. The second is the end of the nightly sweep.
-
-The curator writes one box at a time. In the quiet window, a new filing stops the writer after the current box. The other boxes wait for the next quiet period. The curator starts no compile with the model while it writes boxes.
-
-A box with no new entry since its last writing makes no call. With `wiki_nightly` empty, only the quiet window writes boxes. With `wiki_auto_rebuild` set to false, the curator neither writes nor drops a box.
-
-A box is dropped with its conversation in two cases. One of its entries is changed, deleted or replied to. Or its month has fewer entries than the minimum. The page then shows no box until the writer writes it again. An instance without an AI drops boxes in the same way. A writing that fails keeps the text that is kept at that time, and starts again with the next filing or the night.
-
-**Where the kept texts live.** The curator keeps the box texts and their conversations in `boxes.json`. The file is in `~/famstack-data/memory/aibox/`, which the curator's container reads as `AIBOX_STATE_DIR`. Forgejo holds no copy, because the folder is outside the vault. Deleting the memory's data folder deletes the texts, and the curator then writes the boxes again. `BoxStore.open()` in `aibox/store.py` is the only code that names the file.
-
-### What if the home prompt is too long?
-
-The home prompt stays inside the model's context window. The compile asks the AI server for the window once
-(`stack.ai.context_window`). The prompt and about 2,048 tokens for the answer must fit in the window. If they do not
-fit, the compile leaves out the oldest summaries until they fit. It then prints one line with the count:
-
-```
-home: left out the 12 oldest of 500 summaries ...
-```
-
-A prompt that fits is unchanged. The prompt is also unchanged when the server does not report a window.
+The curator keeps the box texts and their conversations in `boxes.json`. The file is in `~/famstack-data/memory/aibox/`,
+which the curator's container reads as `AIBOX_STATE_DIR`. Forgejo holds no copy, because the folder is outside the
+vault. Deleting the memory's data folder deletes the texts, and the curator then writes the boxes again.
+`BoxStore.open()` in `aibox/store.py` is the only code that names the file.
 
 ### How does the curator learn of a push?
 
 Forgejo tells the curator of each push to `family/memory` through a webhook. The webhook goes to
 `http://stack-memory-curator:8090/push` (the cards API). `stack up memory` adds the webhook once. The code stacklet
-allows webhooks to `stack-*` hosts (`FORGEJO__webhook__ALLOWED_HOST_LIST`). The poll stays as the fallback, and the
-nightly sweep as the catch-all.
+allows webhooks to `stack-*` hosts (`FORGEJO__webhook__ALLOWED_HOST_LIST`). The poll stays as the fallback.
 
 ---
 
@@ -978,7 +895,7 @@ The curator pushes before it answers.
 
 | Status | Body |
 |---|---|
-| `201` | `{"commit", "pending", "mirrored"}` |
+| `201` | `{"commit", "pending"}` |
 | `200` | An empty commit: nothing changed |
 | Other | A problem document (RFC 7807), with a `reason` |
 
@@ -1008,15 +925,3 @@ memory's code.
 **The first start.** The curator clones the memory itself. It gives a memory with no commit its seed as the first
 commit. Its API answers from its first moment, before there is a clone. `stack up memory` waits for `GET /pending`
 through core's door. The install asks the curator to sync once Forgejo has the repository.
-
-### Who commits through `ForgejoClient`?
-
-`ForgejoClient` still writes the brain's scaffold, until the brain moves into the curator too. Every commit that it
-writes names its committer:
-
-- the client's `committer`, when it has one: a name and an address, with no account needed;
-- else the account that the client signs in as. The client asks Forgejo for it once (`GET /user`).
-
-The author is the person that a change is by or for, when the caller names one (ADR-015). The memory bot has no Forgejo
-account. The memory stacklet writes the scaffold with the admin's token through `memory_forgejo`, which names the
-memory bot as committer.

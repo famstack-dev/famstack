@@ -126,7 +126,7 @@ async def run(llm, argv: list[str]) -> int:
     except (Refusal, Refused, CuratorDown, ValueError) as e:
         return _report({"error": str(e)})
     return _report({**report, "committed": True, "commit": written.commit,
-                    "pending": written.pending, "mirrored": written.mirrored})
+                    "pending": written.pending})
 
 
 def _arguments(argv: list[str]) -> tuple[str, str, str, str, bool]:

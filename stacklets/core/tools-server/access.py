@@ -1,69 +1,76 @@
 """What the tools server answers on which listener, and whether a request
 came from the Mac that runs famstack.
 
-The server listens four times. The internal listener is never published:
-only the stack's containers reach it, over the Docker network, and it
-serves everything. The public listener is the home address, the published
-port (42000). Docker's port forwarding gives every request through it the
-same source address, whether it comes from this Mac or from a phone on the
-Wi-Fi, so an address says nothing about who is calling. The listener does.
+The server listens four times. The internal listener is never published.
+Only the stack's containers reach it, over the Docker network, and it serves
+everything. The public listener is the home address, the published port
+(42000).
 
-The Mac's address is the third listener, published on 127.0.0.1:42002
-only. A browser on this Mac reaches it, and so does every container of
-the stack, through `host.docker.internal`. So the listener alone is not
-the proof: a request through it is the Mac's when it carries the admin
-key as well (`devices/admin_key.py`, ADR-023 D23), and anything else
-gets the page that asks for the key. It serves every route:
+Docker's port forwarding gives every request through it the same source
+address, whether it comes from this Mac or from a phone on the Wi-Fi. An
+address therefore says nothing about who is calling. The listener does.
+
+The Mac's address is the third listener, published on 127.0.0.1:42002 only.
+A browser on this Mac reaches it. Every container of the stack reaches it
+too, through `host.docker.internal`.
+
+The listener alone is therefore not the proof. A request through it is the
+Mac's when it carries the admin key as well (`devices/admin_key.py`, ADR-023
+D23). Anything else gets the page that asks for the key. It serves every
+route:
 
     here(request)      # True only through 127.0.0.1:42002, with the admin key
     serves(PUBLIC_PORT, "/setup")            # True
     serves(PUBLIC_PORT, "/tools/stack/status")  # False: for containers
 
-Why the listener and not the Host header: a header is what the caller
-says about itself. Any device on the home network can send
-`Host: localhost:42000` to the home address, so a page that showed the
-family's passwords for that header showed them to any device. The listener
-is a fact of the connection. A request through the home address is never
-`here`, the Mac's own browser on an old bookmark of `localhost:42000`
-included; that page links to the Mac's address instead.
+Why the listener and not the Host header: a header is what the caller says
+about itself. Any device on the home network can send `Host:
+localhost:42000` to the home address. A page that showed the family's
+passwords for that header would show them to any device. The listener is a
+fact of the connection.
 
-The wiki's door is the fourth listener, published on the wiki's own
-address (port 42070, or the wiki's name in domain mode). It is a home
-address too: the same gate asks for a paired device. Core answers every
-`/dashboard` path there, the files the unknown page loads included; every
-other path goes on to the wiki container (`wiki_door.py`, ADR-023 D11):
+A request through the home address is never `here`. That includes the Mac's
+own browser on an old bookmark of `localhost:42000`, and that page links to
+the Mac's address instead.
 
-    serves(WIKI_PORT, "/people/homer")       # True: forwarded to the wiki
+The fourth listener is the old address of the family wiki (port 42070).
+It serves no route: every path is a redirect to the memory pages on the
+home address (`wiki_door.py`).
 
-On the home address the persistent links (`/<prefix>/...`) exist, because
-the browsers in the house open them, the dashboard (`/dashboard`) with what
-it loads, the setup page (`/setup`), and the card pages (`/card/<card id>`,
-`memory_ui`) to read, with their media and fonts only
-(`cards_page.BROWSER_ROUTES`). Search, logs and status are for the stack's
-containers. The Mac's address also serves the card browser's old address
-(`/cards`), which sends a browser on to `/card/<card id>`, and the card
-door the `./stack` commands use (`/cards/api`).
+The home address serves what the browsers in the house open:
 
-Every change to the server answers only on the Mac's address: starting a
-stacklet, setting the family, answering setup questions, starting the AI's
-downloads and asking for the AI's first words, and the setup page that
-makes them. A route declares it with `mac_only`, which runs before the
-route asks the host API anything:
+- the persistent links (`/<prefix>/...`)
+- the dashboard (`/dashboard`) with what it loads
+- the setup page (`/setup`)
+- the card pages (`/card/<card id>`, `memory_ui`) to read, with their media
+  and fonts only (`cards_page.BROWSER_ROUTES`)
+
+Search, logs and status are for the stack's containers. The Mac's address
+also serves the card browser's old address (`/cards`), which sends a browser
+on to `/card/<card id>`. It serves the card door the `./stack` commands use
+(`/cards/api`) as well.
+
+Every change to the server answers only on the Mac's address, and so does
+the setup page that makes them. The changes start a stacklet, set the family
+or answer setup questions. They also start the AI's downloads and ask for
+the AI's first words. A route declares it with `mac_only`, which runs before
+the route asks the host API anything:
 
     @app.post("/dashboard/api/family", dependencies=[Depends(mac_only)])
 
-Through the home address `mac_only` raises `OnlyOnTheMac`; the server
-answers it with 403: the page "This happens on the Mac that runs
-famstack" to a browser, and `{"error", "mac": "<the Mac's setup page>"}`
-to a post, whatever Host header the request sends. The stacker bot starts
-stacklets through the host API, not through these routes, so the rule
-does not touch it. Reads stay open there to a paired device, so each of the
-family's devices sees the stack's state, and a start on the Mac shows live
-on each of them.
+Through the home address `mac_only` raises `OnlyOnTheMac`. The server
+answers it with 403, whatever Host header the request sends. A browser gets
+the page "This happens on the Mac that runs famstack". A post gets
+`{"error", "mac": "<the Mac's setup page>"}`. The stacker bot starts
+stacklets through the host API and not through these routes. The rule does
+not touch it.
+
+Reads stay open there to a paired device. Each of the family's devices sees
+the stack's state, and a start on the Mac shows live on each of them.
 
 Pure but for one import: Starlette's `Request`, the annotation by which
-FastAPI hands a dependency the request. No route, no app, so the rule is
-tested on its own.
+FastAPI hands a dependency the request. It has no route and no app, because
+the rule is tested on its own.
 """
 
 from __future__ import annotations
@@ -81,9 +88,7 @@ PUBLIC_PORT = 8001
 # first.
 CARDS_PORT = 8002
 CARDS_PREFIX = "/cards"
-# The wiki's door: published on the wiki's address (42070), so a browser's
-# device key for the Mac's name reaches it (a cookie holds for every port
-# of its host). Behind the same gate as the home address.
+# The old address of the family wiki, published on 42070 (`wiki_door`).
 WIKI_PORT = 8070
 # The card pages, one per card of the family memory. Two routes under it
 # take a change: `PATCH /card/<id>` and `POST /card/<id>/items`. Both go
@@ -118,10 +123,6 @@ def serves(listener_port: int | None, path: str, link_prefix: str = "go") -> boo
     if listener_port == INTERNAL_PORT:
         return True
     if listener_port == CARDS_PORT:
-        return True
-    # The wiki's door: core keeps the dashboard's paths and forwards every
-    # other one to the wiki, only for a paired device (`wiki_door`).
-    if listener_port == WIKI_PORT:
         return True
     # The dashboard's reads, the card pages and the memory's pages are
     # answered here for a paired device (the gate in `devices`).

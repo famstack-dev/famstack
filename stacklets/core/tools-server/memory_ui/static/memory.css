@@ -1,13 +1,10 @@
-/* The card pages in the family wiki's look: its colours, faces, paper
-   sheet, labels, chips, bookmark panel and list rows (the memory stacklet's
-   Quartz theme: quartz.config.ts, custom.scss, components/FamilyHead.tsx,
-   BookmarkTarget.tsx, FamilyList.tsx, FamilyNav.tsx). Copied, because the
-   wiki builds its styles with Quartz and these pages are served by core.
+/* The look of the memory's pages: colours, faces, paper sheet, labels,
+   chips, link panel and list rows.
 
    The faces are the memory's own files, read through its API
    (`/card/api/fonts/...`): nothing is loaded from outside the house.
 
-   Wide, the frame is the wiki's sidebar beside the sheet; at 900 px and
+   Wide, the frame is a sidebar beside the sheet; at 900 px and
    below it is a bar above it. Either holds the famstack mark and the way
    back to the dashboard, nothing else.
 
@@ -127,7 +124,7 @@
 /* ── 1. Tokens and base ───────────────────────────────────────────────── */
 
 :root {
-  /* The wiki's nine colours (quartz.config.ts, lightMode). */
+  /* The nine colours. */
   --light: #EFEEE6;          /* the page */
   --lightgray: #e6e4db;      /* borders */
   --gray: #6a7d82;           /* labels, facts, dates */
@@ -139,7 +136,7 @@
   --textHighlight: #F5C842aa;
 
   /* custom.scss: the paper sheet and its edges. */
-  --fs-paper: #faf9f4;       /* a little whiter than the wiki's, still warm */
+  --fs-paper: #faf9f4;       /* nearly white, still warm */
   --fs-border: rgba(61, 143, 160, 0.22);
   --fs-border-light: rgba(61, 143, 160, 0.14);
   --fs-border-faint: rgba(61, 143, 160, 0.08);
@@ -177,7 +174,7 @@ a { color: var(--secondary); }
 [hidden] { display: none !important; }
 * { scrollbar-width: thin; scrollbar-color: rgba(61, 143, 160, 0.3) transparent; }
 
-/* The wiki's panel label: mono, small, uppercase, grey (custom.scss). */
+/* A panel's label: mono, small, uppercase, grey. */
 .label {
   margin: 0; font: 500 0.7rem/1.4 var(--codeFont); letter-spacing: 0.09em; text-transform: uppercase; color: var(--gray);
 }
@@ -193,15 +190,14 @@ a.external { color: var(--secondary); font-weight: 600; text-decoration: none; c
 a.external:hover { color: var(--tertiary); }
 
 
-/* ── 2. The frame: the wiki's sidebar, its phone header on narrow ──────── */
+/* ── 2. The frame: the sidebar, its phone header on narrow ──────── */
 
 .shell { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
 .side {
   display: flex; flex-direction: column; gap: 1rem;
   padding: 56px 32px 32px;
 }
-/* The famstack mark, where the wiki has the family's name with the mark
-   as its byline (FamstackTitle.tsx). */
+/* The famstack mark. */
 .ftitle { display: flex; flex-direction: column; gap: 0.3rem; padding-bottom: 0.8rem; border-bottom: 1px solid var(--fs-border-light); }
 .byline { margin: 0; display: flex; align-items: baseline; }
 .fs-brand { font: 600 0.78rem/1 var(--bodyFont); letter-spacing: 0.01em; color: var(--darkgray); white-space: nowrap; }
@@ -213,7 +209,7 @@ a.external:hover { color: var(--tertiary); }
 .fs-brand-a::before { left: 0.08em; }
 .fs-brand-a::after { right: 0.1em; }
 
-/* The way back: a level-one item of the wiki's menu (FamilyNav.tsx). */
+/* The way back: a level-one item of the menu. */
 .fn-link {
   display: flex; align-items: center; min-height: 1.9rem; padding: 0.1rem 0.5rem; border-radius: 6px;
   font: 500 1.08rem/1.35 var(--headerFont); color: var(--dark); text-decoration: none;
@@ -245,7 +241,7 @@ a.external:hover { color: var(--tertiary); }
 .title { margin: 0; font: 500 clamp(1.9rem, 4vw, 2.5rem)/1.12 var(--headerFont); letter-spacing: -0.02em; color: var(--dark); }
 .intro { margin: 0.8rem 0 1.4rem; color: var(--gray); }
 
-/* A chip: the wiki's outline pill for a card's topics and people (FamilyHead.tsx). */
+/* A chip: an outline pill for a card's topics and people. */
 .chip {
   display: inline-flex; align-items: center; gap: 0.3rem; min-height: 1.7rem; padding: 0 0.6rem;
   border: 1px solid var(--fs-chip-edge); border-radius: 999px; background: transparent;
@@ -280,8 +276,7 @@ a.internal.quiet { color: inherit; font-weight: 500; }
 .kicker { display: flex; align-items: center; gap: 0.4rem; }
 .kicker .icon { flex: none; }
 
-/* The outside link of every type, after the wiki's "Bookmarked page"
-   panel (BookmarkTarget.tsx): the label, the name, the address. The whole
+/* The outside link of every type: the label, the name, the address. The whole
    block is the link. */
 .target {
   display: block; width: 100%; text-align: left; cursor: pointer;
@@ -305,11 +300,11 @@ a.internal.quiet { color: inherit; font-weight: 500; }
 
 .body p { margin: 0 0 1rem; }
 
-/* People, tags, topics: a label in the wiki's panel style, then chips. */
+/* People, tags, topics: a label in the panel style, then chips. */
 .field { margin: 1.4rem 0 0; }
 .field > .label { margin-bottom: 0.45rem; }
 
-/* Details, folded: the wiki menu's chevron, labels like its table heads. */
+/* Details, folded: the menu's chevron, labels like its table heads. */
 details.more { margin: 1.6rem 0 0; border-top: 1px solid var(--fs-border-light); }
 details.more > summary {
   list-style: none; cursor: pointer; display: flex; align-items: center; min-height: var(--tap); padding: 0.4rem 0;
@@ -349,7 +344,7 @@ blockquote p { margin: 0; }
 }
 
 /* History: a closed section like Details; when open, a thin line in the
-   wiki's teal with a dot per event. famstack's own events are greyer, with
+   panel's teal with a dot per event. famstack's own events are greyer, with
    a smaller dot; an edit just made here has a lava dot. */
 details.history + details.more { margin-top: 0; }
 .fulltext-body { margin: 0.2rem 0 0.8rem; }
@@ -387,8 +382,8 @@ blockquote.caption { margin-top: 0; }
 p.notice { margin: 0; color: var(--darkgray); }
 
 /* A removed card and a memory not set up (`notices.py`): a short sheet, a
-   sentence and one button. The wiki has no buttons but its search and its
-   phone "Menu": their shape, filled for the one thing a page asks for. */
+   sentence and one button. The shape of the
+   search and the phone's "Menu", filled for the one thing a page asks for. */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; min-height: 2.5rem; padding: 0 1.1rem;
   border-radius: 8px; cursor: pointer; font: 600 0.92rem/1 var(--bodyFont); white-space: nowrap; text-decoration: none;
@@ -419,7 +414,7 @@ p.notice { margin: 0; color: var(--darkgray); }
 .callout > summary { cursor: pointer; }
 .callout p:last-child { margin-bottom: 0; }
 
-/* ── 5. A list's items (the wiki's groceries page) ────────────────────── */
+/* ── 5. A list's items ────────────────────────────────────────────────── */
 
 .body li.task { list-style: none; margin-left: -1.3rem; display: flex; gap: 0.6rem; align-items: baseline; padding: 0.1rem 0; }
 .body li.task .box {
@@ -465,7 +460,7 @@ p.notice { margin: 0; color: var(--darkgray); }
   -webkit-mask-image: linear-gradient(90deg, #000 55%, transparent); mask-image: linear-gradient(90deg, #000 55%, transparent);
 }
 
-/* A photo and a video: drawn in place, rounded like the wiki's panels. */
+/* A photo and a video: drawn in place, rounded like the panels. */
 .photo-fig { margin: 0; }
 .photo-fig img, .photo-fig video { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 8px; background: var(--lightgray); }
 .frame { position: relative; }

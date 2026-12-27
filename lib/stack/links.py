@@ -182,7 +182,7 @@ def go_page(repo_path: str, fields: Mapping[str, object] | None = None) -> str:
     """Logical link for a vault page, or "" when no stable route exists.
 
     Edit verbs answer with the page they touched. The reply carries this
-    link so the family can open the page in the wiki. `fields` is the
+    link so the family can open the page. `fields` is the
     page's frontmatter: a note, a bookmark or a diary card is linked by
     the card id it carries, never by its path. Topic, person and list
     pages are linked by the name their path holds. Anything else returns

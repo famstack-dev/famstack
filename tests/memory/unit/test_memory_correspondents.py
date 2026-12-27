@@ -26,10 +26,9 @@ from stacklets.memory.lib import (  # noqa: E402
 
 @pytest.fixture
 def vault(tmp_path):
-    """A vault layout with `family/correspondents/` ready to receive
-    pages. The shared bucket holds institutional artifacts (banks,
-    schools, insurers — senders of mail) and stays outside the wiki
-    engine's regenerate scope."""
+    """A vault layout with `family/correspondents/` ready to receive pages.
+    The shared bucket holds institutional artifacts (banks, schools,
+    insurers: senders of mail)."""
     (tmp_path / "family" / "correspondents").mkdir(parents=True)
     return tmp_path
 

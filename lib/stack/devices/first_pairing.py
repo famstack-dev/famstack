@@ -16,30 +16,37 @@ that has a family but no paired device.
     server_room_text("de")        # "Links zu famstack öffnen sich jetzt nur ..."
     told(root); remember_told(root)
 
-Why it exists. Since ADR-023, the home address's pages (the
-`/go` links in the chat, the sign-in guide, the wiki) open only on a
-paired device. An install from before that has a family and no paired
-device, so after the update every phone, the admin's too, answers "This
-browser does not know you yet", and allowing a waiting browser needs a
-paired admin phone or the Mac. The update itself restarts nothing, so the
-restart that applies it is where the admin learns how to pair: the same
-QR code the installer ends with (ADR-023 D21), for the first admin.
-The Mac's own pages ask for the admin key now too (ADR-023 D23, D24), so the
-restart names the command that prints it, never the key itself.
+Why it exists. The home address's pages (the `/go` links in the chat, the
+sign-in guide, the memory) open only on a paired device (ADR-023). An
+install from before that rule has a family and no paired device. After the
+update every phone answers "This browser does not know you yet", also the
+admin's. To allow a waiting browser, the admin needs a paired phone or the
+Mac.
+
+The update itself restarts nothing, and the restart that applies it is where
+the admin learns how to pair. It shows the first admin the same QR code the
+installer ends with (ADR-023 D21). The Mac's own pages ask for the admin key
+too (ADR-023 D23, D24). The restart therefore names the command that prints
+the key, never the key itself.
 
 The admins hear it once in the Server room as well, in the family's
-language, without a code or a link: a pairing code in the chat would let
-anyone who reads the chat pair a device. `told` and `remember_told` keep
-"once" in a marker file beside the instance's other state, not in the
-devices folder, which core mounts and which holds the list alone.
+language. That message has no code and no link, because anyone who reads the
+chat could pair a device with a code. `told` and `remember_told` keep "once"
+in a marker file beside the instance's other state. The marker is not in the
+devices folder, because core mounts that folder and it holds the list alone.
 
     stack restart ──▶ core is up? ──▶ needed()? ──▶ the Server room, once (told)
                                                 └─▶ the lines and, in a terminal,
                                                     the first admin's QR code
 
-What it does not do: print the QR code (the installer's last step does,
-reused by the restart in `stack.cli`), send the message (`stack messages
-send`, as the other Server room notices), or write the list of devices.
+What it does not do:
+
+- It does not print the QR code. The installer's last step does, and the
+  restart in `stack.cli` reuses it.
+- It does not send the message. `stack messages send` does, as for the other
+  Server room notices.
+- It does not write the list of devices.
+
 The design: ADR-023, A Mac without a screen.
 """
 

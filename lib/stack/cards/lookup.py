@@ -1,41 +1,47 @@
 """Finding a card by its id, in a copy of the family memory.
 
-`find_card` finds a card by the id of its kind (`stack.cards.CARD_ID_FIELDS`:
-a capture's event id, a diary card's entry id), `find_document` a document
-card by its Paperless number, `find_list` a list by its name,
-`find_by_card_id` by its own `card_id` or one it had before, `card_id_at`
-reads the id of the card at a path the others answered, `renamed_topic` a
-topic by an id it had before a rename, `find_filed_from` the note a capture
-was filed from by its message's id (the curator asks it, `GET
-/filed-from/`), `paths_with_card_id` every file that carries one `card_id`
-(a copy carries its original's), and `removal_of` says when the card with
-an id no file carries any more was removed.
-Every reader runs them over the copy of the family memory it reads from:
-core's tools server over the wiki's copy, so a `/go/` link lands on a
-page the wiki serves; the archivist over its own mount, before it
-corrects a capture; the curator's card check over its clone. One
-implementation, and no reader waits on another's copy to catch up.
+The lookups:
+
+- `find_card` finds a card by the id of its kind
+  (`stack.cards.CARD_ID_FIELDS`), such as a capture's event id or a diary
+  card's entry id.
+- `find_document` finds a document card by its Paperless number.
+- `find_list` finds a list by its name.
+- `find_by_card_id` finds a card by its own `card_id` or one it had before.
+- `card_id_at` reads the id of the card at a path the others answered.
+- `renamed_topic` finds a topic by an id it had before a rename.
+- `find_filed_from` finds the note a capture was filed from by its message's
+  id. The curator asks it (`GET /filed-from/`).
+- `paths_with_card_id` lists every file that carries one `card_id`. A copy
+  carries its original's.
+- `removal_of` says when a card was removed whose id no file carries any
+  more.
+
+There is one implementation for every reader. Each reader runs it over the
+copy of the family memory it reads from. Core's tools server and the
+archivist use their own mount, and the curator's card check uses its clone.
 
 Stdlib only, like `stack.cards`: the host CLI, the bot-runner and core's
 tools server all import it.
 
 WHY A SCAN AND NOT AN INDEX
 
-An index the curator maintains would be faster, and it would be one more
-thing that can be wrong: a second copy of the truth that can go stale,
-disagree with the tree or be missing on a fresh clone, and every one of
-those failures looks like a dead link. A scan reads the files themselves.
-A family vault is hundreds to low thousands of small markdown files and a
-lookup happens when a person clicks a link or replies to a filing, so the
-cost lands in the right place. An index can be added behind `find_card`
-later without touching its callers or the link format.
+An index the curator maintains would be faster, but it would be a second
+copy of the truth. It can go stale, disagree with the tree or be missing on
+a fresh clone. Every one of those failures looks like a dead link. A scan
+reads the files themselves.
 
-Only frontmatter and a record's sidecar count: they are the machine-
-readable half of a card, and an id someone quoted in prose must not make
-that page answer to it. It
-is parsed with `stack.frontmatter`, the parser every writer of these
-files uses, so a file whose frontmatter it rejects (a hand edit gone
-wrong) answers to no id rather than to a guess.
+A family vault is hundreds to low thousands of small markdown files. A
+lookup happens when a person clicks a link or replies to a filing, which is
+rare enough for a scan. An index can be added behind `find_card` later
+without touching its callers or the link format.
+
+Only frontmatter and a record's sidecar count, because they are the
+machine-readable half of a card. An id someone quoted in prose must not make
+that page answer to it. The frontmatter is parsed with `stack.frontmatter`,
+the parser every writer of these files uses. A file whose frontmatter it
+rejects (a hand edit gone wrong) therefore answers to no id rather than to a
+guess.
 """
 
 from __future__ import annotations
@@ -69,14 +75,13 @@ _DELIMITER = "---"
 def find_card(kind: str, card_id: str, *, root: Path | str) -> str | None:
     """Path of the card of `kind` with `card_id`, relative to `root`, or None.
 
-    `root` is a copy of the family memory: the vault or the wiki's
-    projection of it, whose paths are the same. The answer keeps the
-    `.md` suffix.
+    `root` is a copy of the family memory. The answer keeps the `.md`
+    suffix.
 
-    None rather than a guess for an unknown kind, an empty id, a missing
-    `root`, or an id no card carries: a 404 tells the person the card is
-    gone, while a redirect to something else would quietly show them the
-    wrong note.
+    None for an unknown kind, an empty id or a missing `root`. An id no card
+    carries gives None too. It never guesses, because a redirect to
+    something else would show the person the wrong note. A 404 tells them
+    the card is gone.
     """
     field = CARD_ID_FIELDS.get(kind)
     wanted = (card_id or "").strip()

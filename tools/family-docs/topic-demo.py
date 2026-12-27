@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
 """Populate a topic room on a running famstack to eyeball topic-page generation.
 
-The document demo (`ingest.py`) exercises the documents room; this exercises a
-*topic channel* — the messy, collaborative kind a family actually uses to plan
-something together. It posts a Simpsons-universe trip topic as Homer and Marge:
-saved links, typed notes, and todo-shaped messages, deliberately mixing what
-works well with what we *wish* worked, so a rebuild of the topic page shows
-both:
+The document demo (`ingest.py`) exercises the documents room. This one
+exercises a *topic channel*, which a family uses to plan something together. It
+posts a Simpsons-universe trip topic as Homer and Marge: saved links, typed
+notes, and todo-shaped messages. It mixes what works well with what does not
+work yet, because a rebuild of the topic page must show both:
 
   - bookmarks vs. notes split, and who filed each (the attribution work)
   - About as a recency-weighted overview that folds in the latest developments
-  - the gaps: todos have no home yet (a checklist files as a plain note), short
-    todo-shaped lines and chatter get dropped, buried action items in prose are
-    not extracted
+  - the gaps. Todos have no home yet (a checklist files as a plain note). Short
+    todo-shaped lines and chatter get dropped, and buried action items in prose
+    are not extracted
 
-Nothing here writes to the vault directly — every line goes through Matrix as
-the family member who'd have sent it, so the archivist captures it exactly the
-way a real topic room does.
+Nothing here writes to the vault directly. Every line goes through Matrix as
+the family member who would have sent it. The archivist therefore captures it
+exactly the way a real topic room does.
 
     # one-shot: create the room, join the bots + family, then post (slowly)
     python tools/family-docs/topic-demo.py --create
@@ -27,7 +26,7 @@ way a real topic room does.
     # post into an existing room, faster
     python tools/family-docs/topic-demo.py --room topic-itchy-scratchy-land --delay 4
 
-After it runs, rebuild the wiki and read `family/itchy-scratchy-land/about.md`.
+After it runs, open the topic's page on the memory pages (`/memory`).
 """
 
 from __future__ import annotations
@@ -116,8 +115,7 @@ def main() -> int:
         if not dry and i < len(MESSAGES):
             time.sleep(a.delay)
 
-    print("\nDone. Now rebuild the wiki and read the topic page:")
-    print("  family/itchy-scratchy-land/about.md")
+    print("\nDone. Open the topic's page on the memory pages (/memory).")
     return 0
 
 

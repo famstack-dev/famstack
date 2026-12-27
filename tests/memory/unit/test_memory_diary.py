@@ -36,9 +36,7 @@ from stacklets.memory.bot.diary.entries import Entry, Reading, compile_entries, 
 from stacklets.memory.bot.diary.grouping import card_threads, group_room
 from stacklets.memory.bot.diary.household import spoken_vocabulary
 from stacklets.memory.bot.diary.messages import Message, resolve
-from stacklets.memory.bot.diary.pages import (home_link, month_digest, pages_for, render_index,
-                                              render_month, render_year, year_key)
-from stacklets.memory.bot.diary.texts import configure_language
+from stacklets.memory.bot.diary.pages import addressee_of, distills, month_digest
 from stacklets.memory.bot import diary_store  # noqa: E402
 from stack.message_groups import MessageGroup  # noqa: E402
 
@@ -541,162 +539,6 @@ class TestEntries:
 # ── The page ──────────────────────────────────────────────────────────
 
 
-class TestRendering:
-    """The diary quotes; it never summarises."""
-
-    def test_an_uncertain_entry_says_so_where_it_is_read(self):
-        entries = _compile()
-        uncertain = next(e for e in entries if e.confidence == "uncertain")
-
-        page = render_month([uncertain])
-
-        assert "[!warning]" in page
-        assert basis_text("uncertain").capitalize() in page
-
-    def test_every_kind_of_upload_is_named_in_plain_words(self):
-        """A kind with no name falls through to the internal word and
-        prints "video" in a line of otherwise written English."""
-        for kind, expected in (("image", "Photo"), ("video", "Video"),
-                               ("file", "File"), ("text", "Written note")):
-            page = render_month([Entry(
-                on=date(2026, 9, 13), confidence="sent", basis="b", kind=kind,
-                sender="bart", body="")])
-            assert expected in page, kind
-
-    def test_a_photo_without_a_caption_shows_no_filename(self):
-        page = render_month([Entry(
-            on=date(2026, 4, 3), confidence="sent", basis="dated from when it "
-            "was sent", kind="image", sender="homer", body="")])
-
-        assert ".png" not in page
-
-    def test_an_untranscribable_recording_says_so(self):
-        """A gated voice entry keeps its place; the page states why the
-        words are missing instead of showing nothing."""
-        page = render_month([Entry(
-            on=date(2026, 9, 14), confidence="sent", basis="dated from when "
-            "it was sent", kind="voice", sender="homer", body="")])
-
-        assert "This recording could not be transcribed." in page
-
-    def test_a_long_entry_renders_distilled_with_verified_quotes(self):
-        """Long recordings render as gist + quotes + folded transcript,
-        not as a wall of text."""
-        body = " ".join(f"wort{i}." for i in range(130)) + \
-            " Das ist der Satz der bleibt."
-        page = render_month([Entry(
-            on=date(2026, 9, 14), confidence="sent", basis="b",
-            kind="voice", sender="marge", body=body,
-            gist="Marge erzählt von einem langen Tag.",
-            moments=["Das ist der Satz der bleibt."])])
-
-        assert "Marge erzählt von einem langen Tag." in page
-        assert "> [!quote] Das ist der Satz der bleibt." in page
-        assert "> [!note]- Full transcript" in page
-        # The body appears only inside the folded block, quoted.
-        assert "\nwort0." not in page
-
-    def test_a_short_entry_keeps_every_word_under_its_summary(self):
-        """The summary is narrative above the words, never in their place:
-        a short entry is shown whole, not folded behind it."""
-        page = render_month([Entry(
-            on=date(2026, 9, 14), confidence="sent", basis="b",
-            kind="voice", sender="marge", body="Kurz und wichtig.",
-            gist="A summary that must not replace the words.")])
-
-        assert "Kurz und wichtig." in page
-        assert "[!note]-" not in page
-        assert page.index("A summary that must not") < page.index("Kurz und wichtig.")
-
-
-class TestTheKeptFileOnThePage:
-    """A page that only links the room is worth nothing once the room's
-    media store is gone. The compiler keeps the file and hands the
-    renderer the path it landed on; this is what the page does with it.
-
-    The embed syntax is Obsidian's and the wiki turns it into a player
-    by reading the extension, which is why the extension in these
-    assertions is the load-bearing part.
-    """
-
-    ROOM = "!memories:example.org"
-
-    def _entry(self, kind: str, event_id: str = "$one") -> Entry:
-        return Entry(
-            on=date(2026, 3, 14), confidence="sent",
-            basis="dated from when it was sent", kind=kind, sender="marge",
-            body="", event_ids=[event_id])
-
-    def test_a_recording_is_played_from_the_copy_that_plays_everywhere(self):
-        """Safari does not decode Opus in Ogg, which is what a chat
-        client records. The page embeds the AAC copy; the Ogg original
-        stays in the archive."""
-        page = render_month(
-            [self._entry("voice")], room_id=self.ROOM,
-            media={"$one": "/media/2026/03/one.m4a"})
-
-        assert "![[/media/2026/03/one.m4a]]" in page
-
-    def test_a_photograph_is_shown_on_the_page(self):
-        page = render_month(
-            [self._entry("image")], room_id=self.ROOM,
-            media={"$one": "/media/2026/03/one.webp"})
-
-        assert "![[/media/2026/03/one.webp]]" in page
-
-    def test_a_document_is_offered_rather_than_embedded(self):
-        """An embedded PDF is a scrolling frame that pushes the rest of
-        the day off the screen."""
-        page = render_month(
-            [self._entry("file")], room_id=self.ROOM,
-            media={"$one": "/media/2026/03/one.pdf"})
-
-        assert "[The file itself](/media/2026/03/one.pdf)" in page
-        assert "![[" not in page
-
-    def test_the_room_is_still_where_the_memory_lives(self):
-        """The archive is a second copy, not a replacement. Following
-        the entry back into the conversation it came from is the thing
-        a family actually does with it."""
-        page = render_month(
-            [self._entry("voice")], room_id=self.ROOM,
-            media={"$one": "/media/2026/03/one.m4a"})
-
-        assert f"[Listen in the room](https://matrix.to/#/{self.ROOM}/$one)" in page
-
-    def test_each_half_of_a_split_recording_is_played(self):
-        """A memo that arrived as two uploads is one entry with two
-        files. Playing only the first would cut the memory in half."""
-        entry = self._entry("voice")
-        entry.event_ids = ["$first", "$second"]
-
-        page = render_month(
-            [entry], room_id=self.ROOM,
-            media={"$first": "/media/2026/03/first.m4a",
-                   "$second": "/media/2026/03/second.m4a"})
-
-        assert "![[/media/2026/03/first.m4a]]" in page
-        assert "![[/media/2026/03/second.m4a]]" in page
-
-    def test_an_entry_whose_file_could_not_be_kept_reads_as_it_always_did(self):
-        """Every failure ends here: no homeserver, no disk, no ffmpeg.
-        The page has to be exactly the page famstack published before
-        the archive existed, or a bad night costs a family its diary."""
-        entries = [self._entry("voice", "$a"), self._entry("image", "$b")]
-
-        assert render_month(entries, room_id=self.ROOM, media={}) == \
-            render_month(entries, room_id=self.ROOM)
-
-    def test_only_the_events_that_were_kept_are_shown(self):
-        entries = [self._entry("image", "$kept"), self._entry("image", "$lost")]
-
-        page = render_month(
-            entries, room_id=self.ROOM,
-            media={"$kept": "/media/2026/03/kept.webp"})
-
-        assert page.count("![[") == 1
-
-
 class TestVerifyMoments:
     """A quote reaches the page only when the body really contains it.
     The page shows the body's own text, not the model's copy."""
@@ -732,113 +574,9 @@ class TestVerifyMoments:
             self.BODY, ["der neuen Schülerin"]) == []
 
 
-    def test_a_speaker_is_not_addressed_to_themselves(self):
-        """A misread addressee must not become a dedication."""
-        page = render_month([Entry(
-            on=date(2026, 3, 28), confidence="sent", basis="b", kind="voice",
-            sender="homer", body="words", addressee="Homer")])
-
-        assert "for Homer" not in page
-        assert "### Homer" in page
-
-    def test_the_words_reach_the_page_unaltered(self):
-        spoken = ("Hi Bart, today is March 16th. I won't forget that.")
-        page = render_month([Entry(
-            on=date(2026, 3, 16), confidence="spoken", basis="b", kind="voice",
-            sender="marge", body=spoken, addressee="Bart")])
-
-        assert spoken in page
-
-    def test_a_month_opens_with_its_summary(self):
-        entries = _compile()
-        march = [e for e in entries if e.on.month == 3]
-
-        page = render_month(march, summary="A month of firsts.")
-
-        assert page.startswith("# March 2026\n\nA month of firsts.")
-
-    def test_a_month_without_a_summary_goes_straight_to_its_entries(self):
-        """The summary is the only writing here that is not the family's,
-        so its absence leaves the page shorter, never padded with
-        boilerplate the reader sees on every other month."""
-        entries = _compile()
-        march = [e for e in entries if e.on.month == 3]
-
-        page = render_month(march)
-
-        assert page.startswith("# March 2026\n\n## ")
-        assert "memories room" not in page
-
-    def test_a_summary_reaches_the_month_it_describes(self):
-        pages = {page.path: page.body for page in
-                 pages_for(bucket="family", entries=_compile(),
-                                 summaries={"2026-03": "Only March."})}
-
-        assert "Only March." in pages["diary/2026/03.md"]
-        assert "Only March." not in pages["diary/2026/04.md"]
-
-    def test_the_index_lists_a_page_for_every_year(self):
-        entries = _compile()
-
-        index = render_index(entries, bucket="family")
-
-        # Root-based, like every generated link: the wiki resolves links
-        # from the vault root, where `2026/about` names no page.
-        for key in {year_key(e.on) for e in entries}:
-            assert f"](/family/diary/{key}/about)" in index
-
-    def test_a_year_lists_its_months_and_who_is_in_them(self):
-        entries = _compile()
-        in_2026 = [e for e in entries if e.on.year == 2026]
-
-        page = render_year(in_2026, bucket="family")
-
-        assert "## Months" in page
-        assert "[March](/family/diary/2026/03)" in page
-        assert "recorded by Marge and Homer" in page
-
-    def test_a_year_credits_only_who_recorded(self):
-        """An addressee is the model's reading, not a fact about the
-        household, so it never reaches a landing page."""
-        page = render_year(bucket="family", entries=[Entry(
-            on=date(2026, 3, 16), confidence="spoken", basis="b", kind="voice",
-            sender="marge", body="words", addressee="Bart")])
-
-        assert "recorded by Marge" in page
-        assert "Bart" not in page
-
-    def test_a_diary_nests_month_inside_year(self):
-        """A diary outlives its first year, so months live under one.
-
-        Flat `2026-03.md` files pile every month of every year into one
-        folder, which is the explorer sidebar the family actually reads.
-        """
-        paths = [page.path for page in pages_for(bucket="family", entries=_compile())]
-
-        assert "diary/about.md" in paths
-        assert "diary/2026/about.md" in paths
-        assert "diary/2026/03.md" in paths
-        assert all(p.startswith("diary/") for p in paths)
-
-    def test_a_folders_own_page_is_about_not_index(self):
-        """Quartz renders a folder URL through a layout with no body in
-        this wiki, so an `index.md` would be unreadable. Every other
-        entity here is `about.md` for the same reason."""
-        paths = [page.path for page in pages_for(bucket="family", entries=_compile())]
-
-        assert not any(p.endswith("index.md") for p in paths)
-
-    def test_a_month_page_is_titled_with_its_year(self):
-        """The folder gives context in the sidebar; a link or a search
-        result does not, so the title carries the year itself."""
-        titles = {page.path: page.title for page in
-                  pages_for(bucket="family", entries=_compile())}
-
-        assert titles["diary/2026/03.md"] == "March 2026"
-        assert titles["diary/2026/about.md"] == "2026"
-
-
-# ── What survives between runs ────────────────────────────────────────
+def _readings(folder: Path) -> diary_store.ReadingStore:
+    """The readings kept in `folder`, as a run opens them."""
+    return diary_store.ReadingStore(folder / "readings.json").load()
 
 
 class TestRememberingBetweenRuns:
@@ -852,12 +590,12 @@ class TestRememberingBetweenRuns:
     """
 
     def test_a_reading_survives_a_restart(self, tmp_path):
-        readings, _ = diary_store.open_stores(tmp_path)
+        readings = _readings(tmp_path)
         readings.put("$a", {"mode": "monologue", "spoken_date": "2026-03-16",
                             "addressee": "Bart"}, "today is March 16th")
         readings.save()
 
-        reopened, _ = diary_store.open_stores(tmp_path)
+        reopened = _readings(tmp_path)
 
         assert reopened.get("$a", "today is March 16th")["spoken_date"] \
             == "2026-03-16"
@@ -867,42 +605,20 @@ class TestRememberingBetweenRuns:
         "Part" comes back as "Bart". The reading taken from the old
         wording is now wrong about who was spoken to, so it has to go.
         """
-        readings, _ = diary_store.open_stores(tmp_path)
+        readings = _readings(tmp_path)
         readings.put("$a", {"addressee": None},
                      "Part, today is July the 5th")
 
         assert readings.get("$a", "Part, today is July the 5th") is not None
         assert readings.get("$a", "Bart, today is July the 5th") is None
 
-    def test_a_first_run_finds_an_empty_cache(self, tmp_path):
-        readings, summaries = diary_store.open_stores(tmp_path / "nothing-here")
-
-        assert len(readings) == 0
-        assert readings.get("$a", "x") is None
-        assert summaries.get("2026-03", "digest") == ""
-
     def test_a_corrupt_cache_is_not_a_broken_compile(self, tmp_path):
         """Paying for a reading twice beats refusing to run."""
         (tmp_path / "readings.json").write_text("{not json at all")
 
-        readings, _ = diary_store.open_stores(tmp_path)
+        readings = _readings(tmp_path)
 
         assert readings.get("$a", "x") is None
-
-    def test_an_unchanged_month_keeps_the_words_it_had(self, tmp_path):
-        """Not only a saving. Re-summarising a settled month every night
-        would reword the family's past while they slept.
-        """
-        _, summaries = diary_store.open_stores(tmp_path)
-        summaries.put("2026-03", "abc", "A month of firsts.")
-
-        assert summaries.get("2026-03", "abc") == "A month of firsts."
-
-    def test_a_month_that_moved_is_written_again(self, tmp_path):
-        _, summaries = diary_store.open_stores(tmp_path)
-        summaries.put("2026-03", "abc", "A month of firsts.")
-
-        assert summaries.get("2026-03", "xyz") == ""
 
 
 class TestMonthDigest:
@@ -973,153 +689,22 @@ class TestSpokenVocabulary:
         assert "The people in this family are Homer." in hint
 
 
-class TestGermanRendering:
-    """configure_language swaps every reader-facing string. English is
-    the module default; tests restore it."""
-
-    def test_a_german_page_has_no_english_strings(self):
-        configure_language("de")
-        try:
-            page = render_month([Entry(
-                on=date(2026, 9, 14), confidence="sent",
-                basis=basis_text("sent"), kind="voice",
-                sender="marge", body="", mode="dialogue",
-                event_ids=["$ev1"])],
-                room_id="!r:x")
-        finally:
-            configure_language("en")
-        assert "# September 2026" in page
-        assert "Gespräch" in page
-        assert "Diese Aufnahme konnte nicht transkribiert werden." in page
-        assert "Im Chat anhören" in page
-        for english in ("Conversation", "Listen in the room",
-                        "could not be transcribed"):
-            assert english not in page
-
-    def test_german_month_names(self):
-        configure_language("de")
-        try:
-            page = render_month([Entry(
-                on=date(2026, 3, 2), confidence="sent", basis="b",
-                kind="text", sender="lisa", body="Hallo.")])
-        finally:
-            configure_language("en")
-        assert "# März 2026" in page
-        assert "Montag, 2. März" in page
-
-
 class TestPersonalMessagesPostWhole:
-    """A message addressed to one person is a letter. It renders in
-    full whatever its length; distillation never touches it."""
+    """A message addressed to one person is a letter. A page shows it in
+    full whatever its length."""
+
+    @staticmethod
+    def _memo(addressee: str) -> Entry:
+        return Entry(on=date(2026, 9, 14), confidence="spoken", basis="b", kind="voice", sender="marge",
+                     body=" ".join(f"wort{i}" for i in range(150)), addressee=addressee,
+                     gist="A note Marge keeps.", event_ids=["$ev1"])
 
     def test_a_long_addressed_memo_is_not_distilled(self):
-        body = " ".join(f"wort{i}" for i in range(150))
-        page = render_month([Entry(
-            on=date(2026, 9, 14), confidence="spoken", basis="b",
-            kind="voice", sender="marge", body=body, addressee="Bart",
-            gist="Should never render.", event_ids=["$ev1"])],
-            room_id="!r:x")
-
-        assert "wort0" in page
-        assert "Should never render." not in page
-        assert "Full transcript" not in page
-        assert "— for Bart" in page
+        assert not distills(self._memo("Bart")) and addressee_of(self._memo("Bart")) == "Bart"
 
     def test_a_long_note_to_its_own_sender_is_distilled_like_any_other(self):
         """An addressee equal to the sender is a misread, so the note has none."""
-        body = " ".join(f"wort{i}" for i in range(150))
-        page = render_month([Entry(
-            on=date(2026, 9, 14), confidence="spoken", basis="b",
-            kind="voice", sender="marge", body=body, addressee="Marge",
-            gist="A note Marge keeps.", event_ids=["$ev1"])],
-            room_id="!r:x")
-
-        assert "A note Marge keeps." in page
-        assert "Full transcript" in page
-
-
-class TestHomeLink:
-    """The pointer the diary hands to pages that link to it.
-
-    The diary owns its own path and its own wording, so the wiki home
-    page renders this string verbatim. Both halves are pinned here.
-    """
-
-    def test_points_at_the_diary_front_page(self):
-        assert "(/family/diary/about)" in home_link("family")
-
-    def test_the_bucket_is_the_callers(self):
-        """Diary paths are relative to the shared bucket, which is named
-        in config. The compiler never reads it."""
-        assert "(/office/diary/about)" in home_link("office")
-
-    def test_is_a_callout_so_it_reads_as_a_signpost(self):
-        assert home_link("family").startswith("> [!tip] ")
-
-    def test_carries_the_diary_title_and_a_line_of_its_own(self):
-        link = home_link("family")
-        assert "Family Diary" in link
-        assert len(link.splitlines()) == 2
-
-    def test_renders_in_the_household_language(self):
-        configure_language("de")
-        try:
-            link = home_link("family")
-            assert "Familientagebuch" in link
-            assert "Recordings" not in link
-        finally:
-            configure_language("en")
-
-
-class TestEmptyDiary:
-    """What the diary page says before anything has been recorded.
-
-    This page is where the wiki's diary link lands, so on a fresh
-    install it is the first thing a family reads about the feature. A
-    count of zero teaches nobody anything; these tests pin that it
-    explains how to record instead.
-    """
-
-    def test_it_says_how_to_record_something(self):
-        page = render_index([], bucket="family")
-
-        assert "Memories" in page                 # names the room
-        assert "voice message" in page.lower()
-        assert "Press record." in page
-
-    def test_it_keeps_the_diary_title_and_opening(self):
-        """Not a separate error page: the same front door, with the
-        years replaced by the note on how to fill them."""
-        page = render_index([], bucket="family")
-
-        assert page.startswith("# Family Diary")
-        assert "## Years" not in page
-
-    def test_it_explains_the_two_things_that_are_not_obvious(self):
-        """Speaking the date and replying to a message both change what
-        the compiler does with a recording, and neither is guessable
-        from the room."""
-        page = render_index([], bucket="family")
-
-        assert "Today is the third of March" in page
-        assert "Reply to a message" in page
-
-    def test_it_is_written_in_the_household_language(self):
-        configure_language("de")
-        try:
-            page = render_index([], bucket="family")
-            assert "Noch nichts aufgenommen" in page
-            assert "Nothing recorded yet" not in page
-        finally:
-            configure_language("en")
-
-    def test_a_compiled_diary_shows_years_instead(self):
-        """The note is for the empty case only. One entry and the page
-        goes back to being an index."""
-        page = render_index(_compile(), bucket="family")
-
-        assert "Press record." not in page
-        assert "## Years" in page
+        assert distills(self._memo("Marge")) and addressee_of(self._memo("Marge")) == ""
 
 
 class TestBotMessagesAreNotMemories:

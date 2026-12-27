@@ -15,7 +15,7 @@ To use famstack, do three steps once on your phone:
 
 A **paired device** is a phone, a laptop or a tablet that famstack knows. Pairing gives you these:
 
-- These open as you: the dashboard, the memory pages, the family wiki and the links in the chat. famstack asks for no password there.
+- These open as you: the dashboard, the memory pages and the links in the chat. famstack asks for no password there.
 - Your phone shows your username and your password for the chat app and the other apps.
 - You can remove a lost phone from your other devices.
 

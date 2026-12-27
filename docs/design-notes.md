@@ -9,29 +9,13 @@ the material a card can't hold: why a shape was chosen, what was tried and
 rejected, and which tensions are known but not yet resolved. If an entry
 below ever grows a "do this next", move it to a card and leave the reasoning.
 
-## Wiki freshness (curator shipped 2026-06-11)
+## Where the curator runs
 
-The curator sidecar ships the first two freshness tiers: debounced
-incremental rebuilds (persons + home) and the nightly full sweep. The
-third tier (chat-triggered rebuild) is a card.
+These homes for the curator were rejected:
 
-- **Realtime is NOT a requirement.** The mirror is realtime; the wiki
-  is a derived view. The nightly sweep makes the incremental person
-  mapping merely *helpful*, never load-bearing - worst case for a
-  mapping miss is "stale until tonight". Don't grow the incremental
-  heuristics; grow the deriver instead.
-- **Page update strategy - unresolved, and the tension is known
-  (2026-06-11):** full regeneration resamples page quality (a good page
-  can regress on the next sweep); evolving the existing page accumulates
-  errors that self-cite (the "Bartley [5]" finding). Most promising
-  middle: a fact-checking pass - "page + sources, fix what the sources
-  don't support, touch nothing else" - anchored to ground truth while
-  preserving good prose. Likely CLI shape then: `wiki` = update/check,
-  `wiki rebuild` = fresh full generation.
-- **Rejected runtime homes, don't re-litigate:** host daemons (no launchd
-  surface), quartz container (node image; "the wiki never writes"),
-  bot-runner service concept (one consumer), bot-runner image reuse
-  (the curator uses 2 of its 10 deps; slim image won).
+- a host daemon, because it has no launchd surface
+- a service concept in the bot runner, because it has one consumer
+- the bot runner's image, because the curator uses 2 of its 10 dependencies
 
 ## Both halves of a Matrix relation (thread corrections, 2026-08-02)
 
@@ -133,19 +117,21 @@ Moving it makes every caller correct at once: the agent tool, the archivist,
 `stack memory search` from a terminal, and whatever asks next. Leaving it
 means the next consumer re-learns this the way the agent did.
 
-**What was decided when it moved.** The rewrite lives in `memory.lib` and
-takes the caller's LLM, so memory owns the hop without owning a client. On the
+**What was decided when it moved.** The rewrite lives in `memory.lib` and takes
+the caller's LLM. Memory therefore owns the hop without owning a client. On the
 CLI it sits behind `stack memory search --nl`, which reaches the model in the
-bot-runner the same way `stack memory wiki` does. Opt-in rather than inferred:
-this surface's default query language is a regex, in which `?` is a quantifier,
-so inferring from a trailing `?` would turn `Zelt?` into a surprise model call,
-and it is on an agent's hot path where the default has to stay cheap. Chat keeps
-inferring, because there a rewrite per message is affordable and one character
-is a rule a family can learn. Two guards keep the cost honest: a query with no
-whitespace never leaves the host, and every failure (no AI, container down,
-model silent) falls back to searching the query literally. Both surfaces print
-`Searched for: ...`, because a rewrite that picked the wrong words has to look
-different from an empty vault.
+bot-runner the same way `stack memory diary` does.
+
+The CLI does not infer the rewrite. Its default query language is a regex, in
+which `?` is a quantifier. A trailing `?` would turn `Zelt?` into a surprise
+model call. The command is also on an agent's hot path, where the default has
+to stay cheap. Chat keeps inferring, because a rewrite per message is
+affordable there and a family can learn a rule of one character.
+
+Two guards limit the cost. A query with no whitespace never leaves the host.
+Every failure (no AI, container down, model silent) falls back to searching the
+query literally. Both surfaces print `Searched for: ...`, because a rewrite that
+picked the wrong words has to look different from an empty vault.
 
 Both current callers should keep working unchanged through the move. That is
 the test.

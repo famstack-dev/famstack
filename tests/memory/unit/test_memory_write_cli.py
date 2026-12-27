@@ -101,14 +101,6 @@ class ThePage:
     def last_subject(self) -> str:
         return self.commits[-1][1]
 
-    @property
-    def mirrored(self) -> bool:
-        return self.memory.mirrored
-
-    @mirrored.setter
-    def mirrored(self, answer: bool) -> None:
-        self.memory.mirrored = answer
-
 
 @pytest.fixture
 def store(tmp_path):
@@ -340,17 +332,13 @@ def test_a_path_that_is_not_a_page_is_refused(store, tmp_path):
 
 @pytest.mark.parametrize("page", ["family/diary/2026/10.md", "family/diary/2026/about.md",
                                   "family/diary/about.md"])
-def test_a_page_the_diary_builds_is_refused(store, tmp_path, page):
-    """The diary builds these from its entries, in the wiki's copy of the vault.
-
-    A write puts a page at the same path in the family's own files, and the
-    build skips a page it did not make, so the diary's month is gone for
-    good. Asked for a calendar entry it had no place for, the agent did
-    exactly that.
-    """
+def test_a_path_the_diary_shows_nowhere_is_refused(store, tmp_path, page):
+    """The diary's months are shown from its entries and have no file of
+    their own. An agent asked for a calendar entry it had no place for wrote
+    one there, where no page shows it."""
     result = _run(store, "---\ntitle: Oktober 2026\n---\n\n# Termine\n", path=page, tmp=tmp_path)
 
-    assert "the diary builds" in result["error"]
+    assert page in result["error"]
     assert "stack memory list" in result["error"]
     assert store.commits == []
 
@@ -373,34 +361,8 @@ def test_writing_the_page_it_already_holds_commits_nothing(store, tmp_path):
     assert store.commits == []
 
 
-# ── saying whether the change is visible yet ─────────────────────────────
-#
-# Forgejo has the commit the instant `update_memory` returns, but the
-# agent reads a mount and the family reads Quartz, and both are fed by
-# the curator. When the curator has not caught up yet the caller has to
-# hear that as a delay, never as a failure — a model told anything less
-# than "done" re-runs the edit, and a re-run edit is a duplicate.
-
-def test_a_write_the_readers_already_show_reports_plainly(store, tmp_path, capsys):
-    store.mirrored = True
-    _run(store, PAGE.replace("- [ ] Wetter", "- [x] Wetter"), tmp=tmp_path)
-
-    assert "catch up" not in capsys.readouterr().out
-
-
-def test_a_write_the_readers_have_not_caught_up_with_is_still_done(store, tmp_path,
-                                                                   capsys):
-    store.mirrored = False
-    result = _run(store, PAGE.replace("Wetter checken", "Wetterbericht checken"), tmp=tmp_path)
-
-    assert result["committed"] is True, "the commit landed; only the view lags"
-    assert result["mirrored"] is False
-    out = capsys.readouterr().out
-    assert "Wrote" in out and "catch up" in out
-
-
 # The reply to an edit cites the page it touched. A note moves when it is
-# re-scoped or refiled, so its link is keyed by the card id in its
+# re-scoped or refiled. Its link is therefore keyed by the card id in its
 # frontmatter, the same `/go/capture/<id>` the filing reply posted.
 
 NOTE = """---

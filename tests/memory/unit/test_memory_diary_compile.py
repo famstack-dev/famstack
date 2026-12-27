@@ -2,21 +2,25 @@
 
 The diary compile reads the memories room and keeps one card per entry in
 the memory repo. These tests drive it as an admin does, through `./stack
-memory diary` and its hop into the bot runner, and read what reached the
-memory repo and the wiki afterwards.
+memory diary` and its hop into the bot runner. They read what reached the
+memory repo afterwards.
 
-What is real: the host command and its loader, the diary command in the
-bot runner, the cards it renders, the pages it publishes into a brain
-directory, and memory's test instance (`running_memory`): the curator's API
-and card store it reads and writes the cards through, and a bare git
-repository as the memory in Forgejo. What stands in, at its boundary:
-Synapse (its login, room directory and admin history API), the model (it
-reads the room, reads each entry for its card, and writes a month's
-paragraph), and the bot runner's `docker exec`, which runs the command in
-this process: the tests hand the command a model of their own and give it
-new prompts, which a process of its own could not be given. A change made
-in Forgejo is pulled by the curator, as Forgejo's push notice has it do.
-The family is the Simpsons.
+What is real:
+
+- the host command and its loader
+- the diary command in the bot runner and the cards it renders
+- memory's test instance (`running_memory`): the curator's API and card store, and a bare git
+  repository as the memory in Forgejo
+
+What stands in, at its boundary:
+
+- Synapse: its login, room directory and admin history API
+- the model: it reads the room and reads each entry for its card
+- the bot runner's `docker exec`, which runs the command in this process. The tests hand the command
+  a model of their own and give it new prompts, which a process of its own could not be given.
+
+A change made in Forgejo is pulled by the curator, as Forgejo's push notice has it do. The family is
+the Simpsons.
 """
 
 from __future__ import annotations
@@ -29,7 +33,6 @@ import re
 import subprocess
 import sys
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pytest
 from werkzeug.wrappers import Response
@@ -161,7 +164,7 @@ class Model:
                 "title": card["Title"], "description": "", "summary": "", "facts": [],
                 "persons": [], "quotes": [], "topics": card["Topics"].split(", "),
                 "date": None, "addressee": None})
-        return "A month of the family."
+        raise AssertionError(f"the diary asked the model for something else: {prompt[:80]}")
 
 
 @pytest.fixture
@@ -169,7 +172,7 @@ def model() -> Model:
     return Model()
 
 
-# ── The memory, the brain, the bot runner ───────────────────────────────
+# ── The memory and the bot runner ───────────────────────────────
 
 @pytest.fixture
 def memory(tmp_path):
@@ -180,26 +183,8 @@ def memory(tmp_path):
         yield running
 
 
-class Brain:
-    """The brain working copy the diary pages are published into."""
-
-    def __init__(self, root: Path):
-        self.root = root
-
-    def pages(self) -> dict[str, str]:
-        return {p.relative_to(self.root).as_posix(): p.read_text(encoding="utf-8")
-                for p in sorted(self.root.rglob("*.md"))}
-
-
 @pytest.fixture
-def brain(tmp_path) -> Brain:
-    root = tmp_path / "brain"
-    root.mkdir()
-    return Brain(root)
-
-
-@pytest.fixture
-def bot_command(httpserver, memory, brain, monkeypatch, tmp_path):
+def bot_command(httpserver, memory, monkeypatch, tmp_path):
     """The diary command in the bot runner, with the environment `stack up`
     renders for it, every service behind the one stand-in address."""
     url = httpserver.url_for("").rstrip("/")
@@ -208,7 +193,7 @@ def bot_command(httpserver, memory, brain, monkeypatch, tmp_path):
             "MATRIX_ADMIN_USER": "stackadmin", "MATRIX_ADMIN_PASSWORD": "donuts",
             "MATRIX_SERVER_NAME": "simpson",
             "MEMORY_API_URL": memory.curator, "CARDS_WRITE_TOKEN": TOKEN,
-            "MEMORY_VAULT_DIR": str(memory.vault), "BRAIN_REPO_DIR": str(brain.root),
+            "MEMORY_VAULT_DIR": str(memory.vault),
             "DIARY_STATE_DIR": str(tmp_path / "diary-state"),
             "TRANSCRIPT_DIR": str(tmp_path / "transcripts"),
             "CURATOR_STATE_DIR": str(tmp_path / "curator-state"),
@@ -308,27 +293,25 @@ def cards(memory: RunningMemory) -> dict[str, str]:
 
 # ── A limited run ────────────────────────────────────────────────────────
 
-def test_a_limited_run_writes_no_card_and_publishes_no_page(memory, room, diary, brain):
-    """Given a diary compiled from three entries and a fourth entry since,
-    when the admin runs `stack memory diary --limit 3` without `--dry-run`,
-    then no card is written or removed and no page changes, and the run
+def test_a_limited_run_writes_no_card(memory, room, diary):
+    """Given a diary compiled from three entries and a fourth entry since. When the admin runs
+    `stack memory diary --limit 3` without `--dry-run`, then no card is written or removed. The run
     says how many entries it saw and that it removes nothing.
 
-    `--limit` counts the newest messages, so the run sees part of the
-    room: an entry cut at the edge, a reply without the entry it answers.
-    A card written from that is wrong, and the pages built from it with it.
+    `--limit` counts the newest messages, and the run sees only part of the
+    room. An entry can be cut at the edge, or a reply can lack the entry it
+    answers. A card written from that is wrong.
     """
     room.says("marge", "Lisa played the saxophone at the school concert.")
     room.says("homer", "We built a treehouse in the backyard.")
     room.says("bart", "I got a skateboard for my birthday.")
     diary.runs()
-    mark, pages = head(memory), brain.pages()
+    mark = head(memory)
     room.says("marge", "Maggie said her first word today.")
 
     diary.runs("--limit", "3")
 
     assert commits_since(memory, mark) == []
-    assert brain.pages() == pages
     assert "3 entries in the newest 3 messages" in diary.progress
     assert "removes nothing" in diary.progress
 
@@ -336,7 +319,7 @@ def test_a_limited_run_writes_no_card_and_publishes_no_page(memory, room, diary,
 # ── A preview ────────────────────────────────────────────────────────────
 
 def test_a_preview_shows_the_newest_entries_cards_as_they_are_and_as_they_would_be(
-        memory, room, diary, brain, model):
+        memory, room, diary, model):
     """Given three entries compiled into cards, the archivist's card notices
     and its daily post as the newest messages in the room, and a release
     with new card prompts, when the admin runs `stack memory diary
@@ -355,7 +338,7 @@ def test_a_preview_shows_the_newest_entries_cards_as_they_are_and_as_they_would_
     for entry in (lisa, treehouse, skateboard):
         room.files_the_card(entry)
     room.posts_the_day()
-    mark, pages = head(memory), brain.pages()
+    mark = head(memory)
     diary.gets_new_prompts()
     model.entries_read.clear()
 
@@ -372,7 +355,6 @@ def test_a_preview_shows_the_newest_entries_cards_as_they_are_and_as_they_would_
     assert model.entries_read == ["We built a treehouse in the backyard.",
                                   "I got a skateboard for my birthday."]
     assert commits_since(memory, mark) == []
-    assert brain.pages() == pages
 
 
 def test_a_preview_with_nothing_changed_shows_the_cards_unchanged(memory, room, diary, model):
@@ -456,14 +438,13 @@ def test_with_speech_off_the_text_entries_get_their_cards_and_a_recording_waits(
 
 def test_every_model_call_of_the_compile_is_recorded(
         memory, room, diary, monkeypatch, tmp_path):
-    """Given a record file for the compile's model calls, when the diary
-    compiles an October entry, then the room's reading, the entry's
-    reading for its card and the month's paragraph are each recorded, the
-    paragraph for October's page, with the server's counts.
+    """Given a record file for the compile's model calls. When the diary
+    compiles an October entry, then two readings are recorded with the
+    server's counts. They are the room's reading and the entry's reading for
+    its card.
 
-    The nightly sweep's record covers every model call it makes, the
-    diary's as well as the wiki's. (The transcript passes record as well;
-    this room holds no recording, so none is polished here.)
+    (The transcript passes record as well. This room holds no recording, and
+    none is polished here.)
     """
     log = tmp_path / "wiki-calls.jsonl"
     monkeypatch.setenv("WIKI_CALLS_LOG", str(log))
@@ -472,11 +453,10 @@ def test_every_model_call_of_the_compile_is_recorded(
     diary.runs()
 
     calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-    assert sorted(c["kind"] for c in calls) == ["diary-entry", "diary-month", "diary-room"]
-    [month] = [c for c in calls if c["kind"] == "diary-month"]
-    assert month["page"] == "family/diary/2026/10.md"
-    assert month["ok"] is True
-    assert (month["prompt_tokens"], month["completion_tokens"]) == (900, 60)
+    assert sorted(c["kind"] for c in calls) == ["diary-entry", "diary-room"]
+    for call in calls:
+        assert call["ok"] is True
+        assert (call["prompt_tokens"], call["completion_tokens"]) == (900, 60)
 
 
 def test_a_new_topic_rewrites_no_card(memory, room, diary, model):
@@ -754,17 +734,16 @@ def test_a_run_since_the_newest_entry_leaves_a_late_reply_to_the_full_compile(
     assert len(commits_since(memory, mark)) == 1
 
 
-def test_a_run_since_the_newest_entry_with_nothing_new_publishes_nothing(
-        memory, room, diary, brain):
-    """Given every entry on file and nothing posted since, when the
-    archivist runs `--since-filed`, then it reports no card and leaves the
-    pages as they are: an empty read is not an empty diary."""
+def test_a_run_since_the_newest_entry_with_nothing_new_writes_nothing(
+        memory, room, diary):
+    """Given every entry on file and nothing posted since. When the
+    archivist runs `--since-filed`, then it reports no card and commits
+    nothing. An empty read is not an empty diary."""
     room.says("homer", TREEHOUSE)
     diary.runs()
-    mark, pages = head(memory), brain.pages()
+    mark = head(memory)
 
     report = _report(diary.runs("--json", "--since-filed"))
 
     assert report["cards"] == []
     assert commits_since(memory, mark) == []
-    assert brain.pages() == pages

@@ -379,8 +379,8 @@ A stacklet renders as "<id> Stacklet" and a bot as "<name> Bot": one release
 line saying "Archivist Bot" and the next saying "Docs Stacklet" tells you
 which one changed without opening anything.
 
-Anything that is neither, a component like the wiki, the curator or capture, renders
-as the stacklet that owns it.
+Any other component renders as the stacklet that owns it. Examples are the
+curator and capture.
 
 `docs` is both a type and a scope and they mean different things. Type `docs`
 is documentation; scope `docs` is the Documents stacklet. `fix(docs):` changes
@@ -582,3 +582,4 @@ Read the relevant ADR before touching the pillar it describes.
 | [adr-025](../adr/adr-025-the-agent-is-an-engine-behind-ports.md) | The agent is an engine behind ports: the engine imports no famstack code, the adapter fills its ports |
 | [adr-026](../adr/adr-026-corrections-name-their-fields.md) | Corrections name their fields: extract, apply, rewrite |
 | [adr-027](../adr/adr-027-a-card-keeps-its-changes.md) | A card keeps its changes: the record's `changes`, replayed at every rebuild |
+| [adr-028](../adr/adr-028-the-memory-pages-replace-the-wiki.md) | The memory pages replace the wiki: one store, no compiled pages, the old files stay |

@@ -33,7 +33,7 @@ from stacklets.memory.bot.diary.entries import Reading
 from stacklets.memory.bot.diary.messages import Message
 from stacklets.memory.bot.diary.texts import configure_language
 from tests.memory.unit.test_memory_diary_compile import (  # noqa: F401  (fixtures)
-    ENTRIES, bot_command, bot_runner, brain, diary, memory, model, room,
+    ENTRIES, bot_command, bot_runner, diary, memory, model, room,
 )
 
 # Sent on 10 November at noon UTC: the same day on the household's clock.

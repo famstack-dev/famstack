@@ -1,7 +1,7 @@
 """A card's page: one layout for every card type.
 
-`/card/<card id>` shows one card of the family memory as a paper sheet
-in the wiki's look, from the top:
+`/card/<card id>` shows one card of the family memory as a paper
+sheet, from the top:
 
     ┌──────────────────────────────────────────────────┐
     │ ▢ DOCUMENT                              today    │  kicker, created

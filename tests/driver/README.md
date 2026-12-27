@@ -57,14 +57,13 @@ driver as marge react picnic <id> 📌
 driver read picnic [--limit 20]                   # recent messages, with ids
 driver answer picnic --from archivist --after <id> [--first] [--timeout 180]   # its answer to <id>
 
-driver cycle curator                              # the pages a filing touched, now
-driver cycle nightly                              # tonight's sweep, now
+driver cycle diary                                # tonight's diary, now
 driver stack up agent                             # ./stack on the instance
 driver tty "./stack" --answer "Family name=Simpson" --answer "Your first name=Homer" \
     --answer "Name (leave empty=Marge" --answer "Name (leave empty=" \
     --answer "Ready?=y" --record install.cast            # the installer, answered
 driver browse messages --as lisa --room "Lisa Notes" --shot lisa.png
-driver browse memory --shot wiki.png --video videos/
+driver browse memory --shot memory.png --video videos/
 driver logs archivist [--grep search]             # a bot's lines from its log
 driver setup --language de --out run --ai-key - --document letter.jpg [--phone] < key.txt
 ```
@@ -75,16 +74,14 @@ member is their user name (`marge`). `--json` on `as`, `read`, `answer` and
 
 ## Timed work
 
-Some of the chain from a message to the wiki runs on a timer: the curator
-regenerates pages after a quiet window following a filing, and sweeps
-everything once a night. `driver cycle` runs that work now and returns when it
-is done, through `stack memory wiki update` and `stack memory wiki update --all`. In
-the protocol it is a `CYCLE` line, so a reader tells what the family did from
+The curator compiles the diary once a night. `driver cycle diary` runs that
+work now, through `stack memory diary`, and returns when it is done. In the
+protocol it is a `CYCLE` line. A reader can then tell what the family did from
 what the stack did on its own:
 
 ```
 [20:14:02.118] WHEN       lisa sends report-card.pdf to documents
-[20:14:40.905] CYCLE      the curator regenerates the pages the last filing touched (...)
+[20:14:40.905] CYCLE      the diary reads the memories room (on its own at 03:30)
 [20:14:52.330]   ✓        done after 11.4s
 ```
 

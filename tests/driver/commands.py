@@ -86,10 +86,7 @@ def stack(args, instance: Instance) -> None:
 # Work the stack otherwise does on a timer, each with the stack command that
 # runs it now and waits until it is done.
 CYCLES = {
-    "curator": ("the curator regenerates the pages the last filing touched "
-                "(on its own after a quiet window)", ("memory", "wiki", "update")),
-    "nightly": ("the curator's nightly sweep: diary, source reconcile, every page "
-                "(on its own at 03:30)", ("memory", "wiki", "update", "--all")),
+    "diary": ("the diary reads the memories room (on its own at 03:30)", ("memory", "diary")),
 }
 
 
@@ -244,7 +241,7 @@ def _answer(sub):
 
 
 def _cycle(sub):
-    cycle_ = sub.add_parser("cycle", help="run timed work now: the curator's pages, the nightly sweep")
+    cycle_ = sub.add_parser("cycle", help="run timed work now: the diary")
     cycle_.add_argument("which", choices=sorted(CYCLES))
     return cycle_
 

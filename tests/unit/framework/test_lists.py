@@ -1,17 +1,17 @@
 """The family's lists: one file each, one checkbox line per item.
 
-A list is read by Obsidian, edited in Forgejo, changed by the memory
-commands and the agent, and rendered by the wiki, so the format is the
-contract (`stacklets/memory/schemas/cards/list.json`, docs/memory-format.md).
-These tests pin:
+The format of a list is a contract
+(`stacklets/memory/schemas/cards/list.json`, docs/memory-format.md). People
+read a list in Obsidian and edit it in Forgejo. The memory commands and the
+agent change it, and the memory pages show it. These tests pin:
 
 - An item's fields are the ones Obsidian's Tasks plugin reads: `📅` due,
   `✅` done, at the end of the line.
-- People and source records are relative Markdown links, which
-  Obsidian, Forgejo and the wiki all follow, and they survive a move to
-  another file.
-- Nothing the family wrote is reinterpreted: a link inside the sentence,
-  a web link, an unknown field or a note under a heading stays as it is.
+- People and source records are relative Markdown links. Obsidian, Forgejo and
+  the memory pages all follow them, and they survive a move to another file.
+- Nothing the family wrote is reinterpreted. A link inside the sentence or a
+  web link stays as it is. An unknown field and a note under a heading stay
+  too.
 - A store list keeps its sections in walking order, whatever order the
   items arrive in.
 """

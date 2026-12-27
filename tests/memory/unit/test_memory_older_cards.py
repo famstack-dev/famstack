@@ -28,7 +28,7 @@ import pytest
 
 from stack.cards import card_id_from, former_card_ids
 from stack.cards.lookup import find_card
-from stack.cards.commits import MEMORY_BOT, MEMORY_BOT_EMAIL
+from stack.cards.commits import MEMORY_BOT
 from stack.frontmatter import parse
 from stack.memory import Refused, put
 from stack.migrations import MigrationContext, Migrations
@@ -209,7 +209,7 @@ def test_the_repair_is_one_commit_by_the_memory_bot_and_deletes_nothing(updated)
     author = git(memory.forgejo.repo, "log", "-1", "--format=%an <%ae>", commit)
     files = _files_of(memory, commit)
 
-    assert author == f"{MEMORY_BOT} <{MEMORY_BOT_EMAIL}>"
+    assert author == f"{MEMORY_BOT} <memory-bot@local>"
     assert set(files.values()) <= {"M", "A"}
     assert set(OLD_CARDS) <= set(files)
     assert files[CAKES.removesuffix(".md") + ".json"] == "A"

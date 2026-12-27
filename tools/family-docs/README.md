@@ -1,10 +1,10 @@
 # family-docs
 
-A generator for a demo set of family documents, set in the Simpsons
-world. It renders realistic PDFs and images (pay slips, invoices,
-contracts, receipts, birth certificates, a kid's crayon drawing) that
-you can feed into a famstack instance to populate Paperless and the
-memory wiki for screenshots, screencasts, and end-to-end testing.
+A generator for a demo set of family documents, set in the Simpsons world.
+It renders realistic PDFs and images (pay slips, invoices, contracts,
+receipts, birth certificates, a kid's crayon drawing). Feed them into a
+famstack instance to populate Paperless and the memory pages. The set is for
+screenshots, screencasts, and end-to-end testing.
 
 The **specs are the source of truth** (plain YAML, one file per
 document). The rendered files are disposable artifacts you regenerate.
@@ -47,12 +47,12 @@ are **not** needed to run the stack.
 
 ## Filing them into a running stack
 
-`ingest.py` files the rendered documents into a running instance by
-posting each one into the Matrix `documents` room as the family member
-who would plausibly have uploaded it. The archivist watches that room,
-so each document takes the exact path a real family uses: upload to
-Matrix, then OCR, classify, and mirror into the memory wiki. Matrix
-stays the single ledger; nothing here writes to Paperless directly.
+`ingest.py` files the rendered documents into a running instance. It posts
+each one into the Matrix `documents` room as the family member who would
+plausibly have uploaded it. The archivist watches that room. Each document
+therefore takes the exact path a real family uses: upload to Matrix, then
+OCR, classify, and file into the memory. Matrix stays the single ledger, and
+nothing here writes to Paperless directly.
 
 ```sh
 # bring the stack up first

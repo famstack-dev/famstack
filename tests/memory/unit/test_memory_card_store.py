@@ -172,24 +172,6 @@ def test_a_card_is_found_by_its_id_or_one_it_had_before(store):
     assert store.card("list-groceries") is None
 
 
-def test_a_later_commit_includes_an_earlier_one_and_not_the_other_way(store):
-    """Given two writes, then the second includes the first, the first does
-    not include the second, and a commit the clone never had is in neither.
-
-    The curator answers whether a write reached the trees people read by
-    asking whether what it mirrored includes the write.
-    """
-    first = store.commit([Put(LIST, TENT_FOR_FOUR, base=version_of(CAMPING))], by="marge",
-                         kind="chore(lists)", title="Camping").sha
-    second = store.commit([Put(NOTE, "# Tent\n", base="")], by="homer", via="archivist-bot",
-                          kind="capture", title="Tent").sha
-
-    assert store.includes(first, later=second)
-    assert not store.includes(second, later=first)
-    assert not store.includes("0" * 40, later=second)
-    assert not store.includes(first, later="")
-
-
 def test_reading_from_a_missing_clone_says_how_to_make_it(tmp_path):
     """Given no clone yet, when a file is read, then the store says what is
     missing, instead of a file that is not there: the card exists, the
@@ -598,13 +580,13 @@ def subjects(forgejo: Forgejo) -> list[str]:
 
 
 def test_when_forgejo_is_down_a_write_is_kept_and_waits(store, forgejo, clone):
-    """Given Forgejo down, when Marge's change is written, then it is in the
-    curator's clone, the store says it is pending, and it is listed as
+    """Given Forgejo down. When Marge's change is written, then it is in the
+    curator's clone. The store says it is pending, and it is listed as
     waiting.
 
-    The family's chat does not stop when the code stacklet restarts: the
-    change is on the data disk, and the wiki and the agent read it from
-    there already.
+    The family's chat does not stop when the code stacklet restarts. The
+    change is on the data disk, and the memory pages and the agent read it
+    from there already.
     """
     camping = store.read(LIST)
     forgejo.goes_down()
@@ -793,13 +775,13 @@ def test_a_waiting_write_that_conflicts_stops_the_pushing_and_is_kept(store, for
 
 
 def test_a_forgejo_repository_made_again_stops_the_pushing_and_keeps_the_clone(store, forgejo, clone, tmp_path):
-    """Given Forgejo's memory repository created again from scratch, so
-    that its history shares nothing with the clone's, when the cycle runs,
-    then the clone keeps the family's memory, nothing is pushed, and the
-    cycle says the two diverged.
+    """Given Forgejo's memory repository created again from scratch. Its
+    history shares nothing with the clone's. When the cycle runs, then the
+    clone keeps the family's memory. Nothing is pushed, and the cycle says
+    the two diverged.
 
     The clone then holds the family's only full copy. Resetting it to an
-    empty repository would empty the wiki and the agent's memory.
+    empty repository would empty the memory pages and the agent's memory.
     """
     forgejo.goes_down()
     fresh = Forgejo(tmp_path / "again")

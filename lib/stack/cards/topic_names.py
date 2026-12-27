@@ -11,7 +11,7 @@ edit after that. Everything that shows a topic reads the name here: a title
 made from the id drops every `&`, apostrophe and umlaut.
 
 Each caller reads the card the way it reads files (the archivist through
-the curator, the wiki from its working copy) and hands the text in. This
+the curator) and hands the text in. This
 module only decides what the name is.
 
 Pure functions, text in and text out. Stdlib only.

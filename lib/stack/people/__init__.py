@@ -11,7 +11,6 @@ from .files import (  # noqa: F401
     Person,
     PersonError,
     Report,
-    find_people,
     load_people,
     members,
     people_dir,

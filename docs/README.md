@@ -9,7 +9,7 @@
 - [Memories](use/memories.md): record voices and stories in the Memories room and read the family diary.
 - [Lists](use/lists.md): the shopping list, to-dos and the family's dates, kept by Stacky.
 - [Reminders](use/reminders.md): Stacky rings at the time you name.
-- [Ask and find](use/ask.md): questions in the chat, the memory pages and the family wiki.
+- [Ask and find](use/ask.md): questions in the chat, and the memory pages in the browser.
 - [Photos](use/photos.md): automatic photo backup from every phone to your Mac with Immich.
 - [Email](use/email.md): bring a mailbox into the family chat and file emails as cards.
 - [How famstack works](use/how-it-works.md): rooms, the archivist, cards, visibility, Stacky and encrypted rooms.
@@ -36,13 +36,14 @@
 - [ADR-008](adr/adr-008-convention-based-bot-runner.md) Convention-based bot runner
 - [ADR-009](adr/adr-009-managed-ai-provider.md) Managed AI with oMLX as default
 - [ADR-010](adr/adr-010-event-pipeline.md) Event pipeline
-- [ADR-011](adr/adr-011-vault-brain-projection.md) Vault to brain projection
+- [ADR-011](adr/adr-011-vault-brain-projection.md) Vault to brain projection (superseded by ADR-028)
 - [ADR-012](adr/adr-012-nanobot-fork.md) nanobot fork (superseded by ADR-025)
 - [ADR-013](adr/adr-013-stacklet-locations-and-stages.md) Stacklet locations and stages
 - [ADR-023](adr/adr-023-paired-devices-and-the-admin-key.md) Paired devices and the admin key
 - [ADR-025](adr/adr-025-the-agent-is-an-engine-behind-ports.md) The agent is an engine behind ports
 - [ADR-026](adr/adr-026-corrections-name-their-fields.md) Corrections name their fields
 - [ADR-027](adr/adr-027-a-card-keeps-its-changes.md) A card keeps its changes
+- [ADR-028](adr/adr-028-the-memory-pages-replace-the-wiki.md) The memory pages replace the wiki
 - [RFC-001](adr/rfc-001-dashboard-and-companion-apps.md) Dashboard and companion apps
 - [RFC-002](adr/rfc-002-installation-instances-and-updates.md) Installation, instances and updates
 - [RFC-003](adr/rfc-003-agentic-development-harness.md) An agentic development harness on macOS

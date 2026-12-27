@@ -11,8 +11,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..lib import (
-    brain_path_for,
-    ensure_brain_projection_admin,
     add_admins_to_the_family,
     missing_people,
     people_folder,
@@ -47,8 +45,6 @@ def _ensure_people(ctx) -> None:
 
 
 def run(ctx):
-    brain = brain_path_for(ctx.stack.data)
-
     # Loopback, not the LAN address: this hook runs on the machine
     # Forgejo is published from. See `host_code_url`.
     code_url = host_code_url(ctx.env.get("CODE_URL", ""))
@@ -58,9 +54,8 @@ def run(ctx):
     _ensure_people(ctx)
 
     if not (code_url and admin_user and admin_password):
-        ctx.step("Memory brain not cloned and admin credentials missing; skipping")
+        ctx.step("Memory: admin credentials for Forgejo missing; its setup there is skipped")
         return
-    _ensure_brain(ctx, brain, code_url, admin_user, admin_password)
     _ensure_push_webhook(ctx, code_url, admin_user, admin_password)
     _admins_see_the_memory(ctx, code_url, admin_user, admin_password)
 
@@ -68,7 +63,7 @@ def run(ctx):
 def _admins_see_the_memory(ctx, code_url: str, admin_user: str, admin_password: str) -> None:
     """The household's admins (users.toml's `role = "admin"`) in the family
     org's Owners team, on every start, so an admin added later gets the
-    memory's repositories too. A failure is reported and never blocks startup."""
+    memory's repository too. A failure is reported and never blocks startup."""
     from stack.users import user_id
     admins = [user_id(u) for u in ctx.users or [] if u.get("role") == "admin"]
     client = ForgejoClient(url=code_url, admin_user=admin_user, admin_password=admin_password)
@@ -76,34 +71,6 @@ def _admins_see_the_memory(ctx, code_url: str, admin_user: str, admin_password: 
         add_admins_to_the_family(client, admins)
     except (ForgejoError, OSError) as e:
         ctx.warn(f"Memory: could not give the admins the family's repositories in Forgejo: {e}")
-
-
-def _ensure_brain(ctx, brain, code_url: str, admin_user: str, admin_password: str) -> None:
-    """Seamless B1 migration for existing installs, which will not rerun
-    on_install_success: create and clone the brain when missing. A failure
-    is reported and never blocks startup."""
-    try:
-        result = ensure_brain_projection_admin(
-            code_url=code_url,
-            admin_user=admin_user,
-            admin_password=admin_password,
-            brain_path=brain,
-        )
-    except (ForgejoError, OSError) as e:
-        ctx.warn(f"Memory: the brain projection could not be set up: {e}")
-        return
-    if result.get("skipped_reason"):
-        ctx.step(f"Memory brain migration skipped ({result['skipped_reason']})")
-        return
-    if result.get("created_brain_repo"):
-        ctx.step("Memory: created Forgejo repo family/brain")
-    brain_seeds = result.get("brain_seeds", {})
-    if brain_seeds.get("created"):
-        ctx.step(f"Memory: pushed {len(brain_seeds['created'])} brain scaffold file(s)")
-    if result.get("cloned_brain"):
-        ctx.step(f"Memory: cloned brain projection to {brain}")
-    elif not (brain / ".git").exists():
-        ctx.warn(f"Memory brain projection clone failed at {brain}: the wiki and the diary will not update")
 
 
 def _ensure_push_webhook(ctx, code_url: str, admin_user: str, admin_password: str) -> None:

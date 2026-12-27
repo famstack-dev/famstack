@@ -50,7 +50,7 @@ _PERSON_TAG = re.compile(r"^\s*person\s*:", re.IGNORECASE)
 # A markdown link: its label and where it points.
 _LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")
 
-# A person's compiled page in the brain, `<id>/about.md`: the target
+# A person's page of older releases, `<id>/about.md`: the target
 # records linked before people had cards.
 _PERSON_PAGE = re.compile(r"^([^/]+)/about\.md$")
 

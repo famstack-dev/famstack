@@ -194,17 +194,6 @@ class TestOpeningACard:
     def test_an_unknown_card_is_not_found(self, api):
         assert _get(api, "/card/capture/nothere")[0] == 404
 
-    def test_a_card_is_told_without_any_page_of_the_wiki(self, api, memory):
-        """The brain holds the wiki's page on Lisa. Her card neither names it
-        nor finds its words, and the page does not open as a card."""
-        memory.compile("lisa/about.md", "---\nview: person\nabout: person-lisa\n---\n"
-                       "Lisa, 8, wants to be president.\n")
-
-        _, card = _get(api, "/card/person/lisa")
-        assert "views" not in card and "president" not in json.dumps(card)
-        assert _get(api, "/card/lisa/about.md")[0] == 404
-        assert _get(api, "/find?q=president")[1]["cards"] == []
-
 
 class TestANameFromBeforeCardIdsIsTheCardItsIdSpells:
     """Bart has a camping folder of his own, made after the family's, so

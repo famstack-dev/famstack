@@ -279,15 +279,6 @@ class CardStore:
         current = self.read(found) if found else None
         return File(current.path, current.text, current.version) if current else None
 
-    @_in_the_clone("compare two commits")
-    def includes(self, commit: str, *, later: str) -> bool:
-        """Whether `later` is `commit` or builds on it; False when the clone
-        has either of them not."""
-        self._require_clone()
-        if not (commit and later and self._git.head(commit) and self._git.head(later)):
-            return False
-        return self._git.is_ancestor(commit, later)
-
     @_in_the_clone("read a card's history")
     def history(self, path: str, card_id: str) -> list[Version]:
         """Every version of the card `card_id`, now at `path`, oldest first,

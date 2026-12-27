@@ -1,7 +1,7 @@
 """The card store over HTTP: a request's JSON in, the store's answer out.
 
 The curator's HTTP server (`cards_api.serve`) hands this the requests for
-its routes; everything else here is translation, with no I/O of its own:
+its routes. Everything else here is translation, with no I/O of its own:
 
     POST /commits              `CardStore.commit`, with the write token
     POST /sync                 the curator's sync now (`sync`), with the write token;
@@ -23,18 +23,21 @@ A write is a JSON object:
 `via`, `body` and `trailers` may be left out. The answer is `201` with the
 commit, or `200` with an empty one when nothing changed:
 
-    {"commit": "<sha>", "pending": false, "mirrored": true}
+    {"commit": "<sha>", "pending": false}
 
-`pending` is true while Forgejo does not have the commit yet; `mirrored`
-says whether the trees people read (the wiki, the agent's mount) had it
-when the answer was sent, as the curator's `on_write` reports it.
+`pending` is true while Forgejo does not have the commit yet.
 
-A refusal is a problem document (RFC 7807) whose `detail` is a sentence for
-a person and whose `reason` is one word for code: `malformed` (400, the
-caller's bug), `unauthorised` (401), `changed` (409, with the `paths`),
-`refused` (422), `invalid` (422, with the `errors`, one `{"path",
-"field", "message"}` per field, from `card_check`), `missing` (503, no
-clone yet) or `failed` (500, git).
+A refusal is a problem document (RFC 7807). Its `detail` is a sentence for a
+person, and its `reason` is one word for code:
+
+- `malformed` (400): the caller's bug
+- `unauthorised` (401)
+- `changed` (409), with the `paths`
+- `refused` (422)
+- `invalid` (422), with the `errors`: one `{"path", "field", "message"}` per
+  field, from `card_check`
+- `missing` (503): no clone yet
+- `failed` (500): git
 """
 
 from __future__ import annotations
@@ -65,23 +68,18 @@ _FILED_FROM = re.compile(r"^/filed-from/([^/]+)/(.+)$")
 class StoreAPI:
     """Answers the store's routes for the curator's HTTP server.
 
-        api = StoreAPI(store, token=os.environ["CARDS_WRITE_TOKEN"], on_write=mirror_now)
+        api = StoreAPI(store, token=os.environ["CARDS_WRITE_TOKEN"])
         if api.serves(path):
             status, headers, body = api.answer("POST", path, headers, body)
 
-    `on_write(commit)` is called after each write that committed something:
-    the curator mirrors it at once and answers whether the trees people
-    read have it, which the answer passes on as `mirrored`. `sync` is what
-    `POST /sync` runs: the store's, or the curator's, which also makes the
-    clone and gives a new memory its seed.
+    `sync` is what `POST /sync` runs: the store's, or the curator's, which
+    also makes the clone and gives a new memory its seed.
     """
 
     def __init__(self, store: CardStore, *, token: str,
-                 on_write: Callable[[str], bool] | None = None,
                  sync: Callable[[], Sync] | None = None):
         self.store = store
         self.token = token
-        self.on_write = on_write
         self.sync = sync or store.sync
 
     def serves(self, path: str) -> bool:
@@ -127,9 +125,8 @@ class StoreAPI:
                                         title=write.title, body=write.body, trailers=write.trailers)
         except StoreError as e:
             return _refusal(e)
-        mirrored = bool(written.changed and self.on_write and self.on_write(written.sha))
         return _json(201 if written.changed else 200,
-                     {"commit": written.sha, "pending": written.pending, "mirrored": mirrored})
+                     {"commit": written.sha, "pending": written.pending})
 
     def _sync(self) -> Reply:
         synced = self.sync()

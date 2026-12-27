@@ -1,43 +1,40 @@
 """A Forgejo of a test's own, for what only Forgejo can answer.
 
-What Forgejo's API and its git server do (the first commit a new repository
-gets, a clone of a repository with no commit) is Forgejo's to say, not a
-stand-in's. A test module starts one here, with the image the code stacklet
-ships, read from its compose file so the two cannot drift apart: its install
-done and an admin, with no organization and no repository. A test makes its
-repositories the way the code under test makes them, because a repository
-made here instead would hide what that code asks Forgejo for.
+Only a real Forgejo shows what its API and its git server do. Examples are
+the first commit of a new repository and a clone of an empty one.
+
+A test module starts a Forgejo here with the image that the code stacklet
+ships. The image name comes from the stacklet's compose file, because a
+copy of it would get out of date. The install is done and there is an
+admin, but no organization and no repository. A test makes its
+repositories through the code under test. A repository made here would
+hide what that code asks Forgejo for.
 
     pytestmark = needs_docker
 
     @pytest.fixture(scope="module")
     def forgejo():
         with running_forgejo("stack-test-card-write-forgejo") as forgejo:
-            yield forgejo        # Forgejo(url, token), the token the admin's
+            yield forgejo        # its address, "http://127.0.0.1:49153"
 
-Each module names its own container, and Docker picks the port, so the
-rig's `stack-code` is never touched. The container is removed afterwards
-whatever happens.
+Each module names its own container, and Docker picks the port. The rig's
+`stack-code` is therefore never touched. The container is always removed
+afterwards.
 """
 
 from __future__ import annotations
 
 import subprocess
-import sys
 import time
 import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import NamedTuple
 
 import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(REPO_ROOT / "lib"))
-
-from stack.forgejo import ForgejoClient  # noqa: E402
 
 ADMIN, PASSWORD = "stackadmin", "only-for-this-test-7f3a"
 
@@ -53,13 +50,6 @@ def _has_docker() -> bool:
 needs_docker = pytest.mark.skipif(not _has_docker(), reason="Docker not available")
 
 
-class Forgejo(NamedTuple):
-    """A running Forgejo: its address, and a token of its admin's."""
-
-    url: str
-    token: str
-
-
 def code_image() -> str:
     """The Forgejo image the code stacklet runs."""
     compose = yaml.safe_load((REPO_ROOT / "stacklets" / "code" / "docker-compose.yml").read_text())
@@ -67,9 +57,9 @@ def code_image() -> str:
 
 
 @contextmanager
-def running_forgejo(container: str) -> Iterator[Forgejo]:
-    """A fresh Forgejo in the container `container`, with its install done
-    and an admin, removed on the way out."""
+def running_forgejo(container: str) -> Iterator[str]:
+    """The address of a fresh Forgejo in the container `container`, with its
+    install done and the admin `ADMIN`. It is removed on the way out."""
     subprocess.run(["docker", "rm", "-f", container], capture_output=True, timeout=60)
     _docker("run", "-d", "--name", container, "-p", "127.0.0.1::3000",
             "-e", "FORGEJO__security__INSTALL_LOCK=true",
@@ -81,10 +71,7 @@ def running_forgejo(container: str) -> Iterator[Forgejo]:
         _docker("exec", "-u", "git", container, "forgejo", "admin", "user", "create",
                 "--username", ADMIN, "--password", PASSWORD, "--email", "stackadmin@local",
                 "--admin", "--must-change-password=false")
-        admin = ForgejoClient(url=url, admin_user=ADMIN, admin_password=PASSWORD)
-        token = admin.issue_token(ADMIN, PASSWORD, container,
-                                  ["write:repository", "write:user", "write:organization"])
-        yield Forgejo(url, token)
+        yield url
     finally:
         subprocess.run(["docker", "rm", "-f", container], capture_output=True, timeout=60)
 

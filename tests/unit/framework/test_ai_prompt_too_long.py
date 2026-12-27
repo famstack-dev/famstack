@@ -55,16 +55,15 @@ def _refuse(httpserver: HTTPServer, message: str, status: int = 400) -> None:
 
 
 @pytest.mark.parametrize("message", [OMLX_0_6, OMLX_0_7], ids=["omlx-0.6", "omlx-0.7"])
-@pytest.mark.parametrize("stop_on_repeat", [False, True], ids=["whole", "streamed"])
-async def test_the_caller_gets_both_sizes(httpserver: HTTPServer, message: str, stop_on_repeat: bool):
+async def test_the_caller_gets_both_sizes(httpserver: HTTPServer, message: str):
     """Given a server that refuses the prompt as too long, in the wording of
-    either oMLX, when a caller asks for an answer, whole or streamed, then the
-    error carries both sizes, as numbers and in its text, because a log line
-    is where a person reads them."""
+    either oMLX. When a caller asks for an answer, then the error carries both
+    sizes. They are in its text too, because a person reads them in a log
+    line."""
     _refuse(httpserver, message)
 
     with pytest.raises(LLMError) as caught:
-        await _llm(httpserver).complete("wiki", "a long prompt", stop_on_repeat=stop_on_repeat)
+        await _llm(httpserver).complete("wiki", "a long prompt")
 
     assert caught.value.prompt_tokens == 130010  # pyright: ignore[reportAttributeAccessIssue]
     assert caught.value.context_window == 90000  # pyright: ignore[reportAttributeAccessIssue]

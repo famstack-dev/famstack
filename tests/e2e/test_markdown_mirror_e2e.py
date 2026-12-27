@@ -153,7 +153,7 @@ async def test_archivist_files_and_mirrors_a_markdown_document(
 
     bdd.and_("the mirror body is the ORIGINAL markdown bytes")
     fm, body = code.load_frontmatter(DOCS_OWNER, DOCS_REPO, path)
-    # Body begins with the rendered H1 + optional wiki-link header, then the
+    # Body begins with the rendered H1 + optional link header, then the
     # original content. Assert the unique scope-tagged content survives.
     assert scope.uid in body, f"scope marker missing from body: {body[:300]!r}"
     assert "Servo A: 0–180°" in body, f"markdown content missing: {body[:300]!r}"

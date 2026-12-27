@@ -93,12 +93,12 @@ IMAGE_MIMES = {
     "image/webp", "image/tiff",
 }
 
-# Files we treat as note-shaped content: the bytes themselves are the
-# artifact worth keeping (a Markdown export, a hand-written text file),
-# not a pointer or a scan. The body lands in the mirror verbatim so a
-# later edit or search hits the actual words. PDFs and images, by
-# contrast, stay as bookmarks: the binary lives in Matrix, the wiki
-# entry just summarises and links.
+# Files we treat as note-shaped content. The bytes themselves are what is
+# worth keeping (a Markdown export, a hand-written text file), not a pointer
+# or a scan. The body lands in the mirror verbatim, because a later edit or
+# search must hit the actual words. PDFs and images, by contrast, stay as
+# bookmarks. The binary lives in Matrix, and the card just summarises and
+# links.
 TEXT_MIMES = {
     "text/plain", "text/markdown", "text/x-markdown",
 }
@@ -485,24 +485,24 @@ class CapturePipeline:
     ) -> CaptureOutcome:
         """File a PDF as a bookmark, or a photo as a note.
 
-        Vision-driven by default: render the page(s) and let the LLM
-        do extraction + summary + tags in one prompt. Long text-layer
-        PDFs (past the per-instance vision cap) bypass vision and
-        ride the text layer through the existing text-capture path,
-        so the household doesn't pay vision tokens for a 60-page
-        research paper. ``source_uri`` is the Matrix mxc URL, so the
-        entry links back to the message the upload came in on.
+        Vision-driven by default: render the page(s) and let the LLM do
+        extraction, summary and tags in one prompt. Long text-layer PDFs
+        (past the per-instance vision cap) bypass vision. They ride the text
+        layer through the existing text-capture path, because vision tokens
+        for a 60-page research paper cost too much. ``source_uri`` is the
+        Matrix mxc URL. It links the entry back to the message the upload
+        came in on.
 
-        ``kept_media`` is where the caller archived the bytes, when it
-        did. The mxc URL is a pointer into the homeserver's media store
-        and nothing promises that store outlives the entry; the archive
-        is the copy the wiki serves itself. The caller keeps it because
-        it is the one that has the room, the sender and the event this
-        upload arrived on, which is what the archive records.
+        ``kept_media`` is where the caller archived the bytes, when it did.
+        The mxc URL is a pointer into the homeserver's media store, and
+        nothing promises that store outlives the entry. The archive is the
+        copy the memory pages show. The archive records the room, the sender
+        and the event this upload arrived on. The caller keeps the copy
+        because only the caller has those.
 
         ``caption`` is what the sender wrote with the upload. The model
-        reads it alongside the file, as it reads a note on a filed
-        document, and the entry keeps it as written.
+        reads it alongside the file, as it reads a note on a filed document.
+        The entry keeps it as written.
         """
         source, images, kind = self._source_from_binary(
             file_data=file_data, mime=mime, filename=filename,

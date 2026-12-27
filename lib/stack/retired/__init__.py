@@ -41,6 +41,7 @@ class Retired:
 
 RETIRED = (
     Retired(SETTING, "agent.runtime", by="agent", since="0.6"),
+    Retired(SETTING, "memory.wiki_auto_rebuild", by="memory", since="0.6"),
     Retired(EXTENSION, "familiar", by="agent", since="0.6"),
 )
 

@@ -2,6 +2,7 @@
 
 ## Status
 Accepted, 2026-10-19. Amended by ADR-018 (2026-10-22): §5.
+Amended by ADR-028: the wiki and its compiled views (§3, §5) are gone.
 
 ## Context
 Everything the family keeps ends up as a file in the memory vault: captures,
@@ -170,7 +171,7 @@ a few minutes behind (§5). When a card in a view's `derived_from` changed
 after the view was compiled, `card` says so, and the card's word counts over
 the view's.
 
-**Since 0.6, only the wiki reads views.** `card`, `search`, `ask`, `topic` and
+**Since 0.6, nothing reads views.** `card`, `search`, `ask`, `topic` and
 `person show` read the vault. A card comes with its links and names no view.
 
 The file format of every card type and of views, their fields and their

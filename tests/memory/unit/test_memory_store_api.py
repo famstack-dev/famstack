@@ -77,19 +77,9 @@ def store(forgejo, tmp_path) -> CardStore:
 
 
 @pytest.fixture
-def written() -> list[str]:
-    """Each commit the API told the curator it wrote; the curator answers
-    that the trees people read have it (`mirrored`)."""
-    return []
-
-
-@pytest.fixture
-def curator(store, written):
+def curator(store):
     """The curator's HTTP server, serving the store on a free port."""
-    def wrote(commit: str) -> bool:
-        written.append(commit)
-        return True
-    with curator_serving(store, TOKEN, on_write=wrote) as address:
+    with curator_serving(store, TOKEN) as address:
         yield address
 
 
@@ -101,34 +91,17 @@ def writer(curator) -> JsonClient:
 
 # ── Writing ──────────────────────────────────────────────────────────────
 
-def test_a_write_over_http_is_committed_and_pushed_before_the_answer(writer, forgejo, written):
-    """Given Homer's camping list, when Marge's change arrives over HTTP,
-    then the answer names the commit, Forgejo has it, by Marge through the
-    memory bot, and the curator is told so it mirrors at once."""
+def test_a_write_over_http_is_committed_and_pushed_before_the_answer(writer, forgejo):
+    """Given Homer's camping list. When Marge's change arrives over HTTP,
+    then the answer names the commit. Forgejo has it, by Marge through the
+    memory bot."""
     answer = writer.post("/commits", change_to_camping())
 
     assert answer.status == 201
     head = git(forgejo.repo, "rev-parse", "main")
-    assert answer.body == {"commit": head, "pending": False, "mirrored": True}
+    assert answer.body == {"commit": head, "pending": False}
     assert forgejo.new_commits() == [
         "marge <marge@simpson> | memory-bot <memory-bot@local> | chore(lists): marge changed Camping"]
-    assert written == [head]
-
-
-def test_the_answer_says_when_the_readers_do_not_have_the_change_yet(store, forgejo):
-    """Given a curator whose mirror has not caught up within its wait, when
-    a change is written, then it is written, and the answer says the wiki
-    and the agent's mount do not show it yet.
-
-    A caller told "not yet" waits; one told nothing would write again, and
-    a write made twice is a duplicate.
-    """
-    with curator_serving(store, TOKEN, on_write=lambda commit: False) as address:
-        answer = JsonClient(address, token=TOKEN).post("/commits", change_to_camping())
-
-    assert answer.status == 201
-    assert answer.body["mirrored"] is False
-    assert len(forgejo.new_commits()) == 1
 
 
 def test_a_write_names_its_committing_bot_and_its_message_parts(writer, forgejo):
@@ -156,14 +129,13 @@ def test_a_removal_is_a_change_with_remove_set(writer, forgejo):
     assert forgejo.file(LIST) is None
 
 
-def test_writing_what_is_there_answers_that_nothing_changed(writer, forgejo, written):
-    """Given Homer's camping list, when the same text arrives, then the
-    answer has no commit, Forgejo has none, and the curator is not woken."""
+def test_writing_what_is_there_answers_that_nothing_changed(writer, forgejo):
+    """Given Homer's camping list. When the same text arrives, then the
+    answer has no commit. Forgejo has none either."""
     answer = writer.post("/commits", change_to_camping(CAMPING))
 
-    assert (answer.status, answer.body) == (200, {"commit": "", "pending": False, "mirrored": False})
+    assert (answer.status, answer.body) == (200, {"commit": "", "pending": False})
     assert forgejo.new_commits() == []
-    assert written == []
 
 
 @pytest.mark.parametrize("token", ["", "wrong"])
@@ -270,7 +242,7 @@ def test_before_the_clone_exists_the_curator_answers_and_says_it_is_missing(tmp_
     assert answer.body["state"] == "missing" and answer.body["commits"] == []
 
 
-def test_a_sync_runs_what_the_curator_gives_the_api_for_it(store, written):
+def test_a_sync_runs_what_the_curator_gives_the_api_for_it(store):
     """The curator's sync does more than the store's: it makes the clone and
     seeds a new memory. `POST /sync` runs the one the curator gives."""
     from stacklets.memory.cards import Sync
@@ -358,10 +330,8 @@ def test_a_sync_pulls_a_change_made_in_forgejo_at_once(writer, forgejo, store, t
 
 
 def test_a_sync_answers_the_commit_the_clone_stands_at(writer, forgejo, tmp_path):
-    """Given Marge's edit in Forgejo, when a sync is asked for, then the
-    answer names Forgejo's head, now the clone's: what the wiki has to
-    reach before `stack memory sync` and `stack memory wiki update` report
-    it current."""
+    """Given Marge's edit in Forgejo. When a sync is asked for, then the
+    answer names Forgejo's head. It is now the clone's too."""
     commit_as(clone_of(forgejo, tmp_path / "marge"), "marge", "Tent is torn",
               {LIST: CAMPING.replace("Tent", "Torn tent")})
 

@@ -111,20 +111,13 @@ MEMORY_VAULT_DIR = "/data/memory/vault"
 # arrives with memory.
 CARDS_WRITE_TOKEN = "{memory__CARDS_WRITE_TOKEN}"
 
-# Brain projection working copy — where `stack memory wiki` (run from
-# the bot-runner) writes generated pages. The memory stacklet maintains
-# it under <data_dir>/memory/brain/ and the curator commits + pushes it;
-# the bot-runner mounts <data_dir> at /data, so the in-container path is
-# /data/memory/brain.
-BRAIN_REPO_DIR = "/data/memory/brain"
-
 # The media archive the archivist keeps uploads in. The memory
 # stacklet owns the directory under <data_dir>/memory/media; the
 # bot-runner mounts <data_dir> at /data, so the in-container path is
 # /data/memory/media.
 MEDIA_ARCHIVE_DIR = "/data/memory/media"
 
-# What each model call of a wiki or diary compile cost, one JSON line per
+# What each model call of the memory's own work cost, one JSON line per
 # call (`stacklets/memory/bot/call_costs.py`). The same file the curator
 # names for the compiles it runs, in its state dir under
 # <data_dir>/memory/curator, which the bot-runner sees under /data.

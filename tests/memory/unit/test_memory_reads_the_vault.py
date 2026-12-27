@@ -1,8 +1,9 @@
 """The memory's reads answer from its cards, never from the wiki's pages.
 
-The vault holds the family's cards. The brain is the wiki's working copy: the
-pages it compiled, and copies of the cards. Here each tree says something
-different about the same thing. An answer therefore shows which one was read.
+The vault holds the family's cards. An install from a release with a wiki
+still has the wiki's working copy in `memory/brain`: the pages it compiled,
+and copies of the cards. Here each tree says something different about the
+same thing. An answer therefore shows which one was read.
 
 Every command runs through `./stack memory <command>` on memory's test
 instance (`running_memory`). The last tests ask the curator's API and the
@@ -56,9 +57,10 @@ WIKI_PAGES = {
 @pytest.fixture
 def memory(tmp_path):
     with running_memory(tmp_path, CARDS) as running:
+        old_wiki = running.root / "memory" / "brain"
         for path, text in WIKI_PAGES.items():
-            (running.brain / path).parent.mkdir(parents=True, exist_ok=True)
-            (running.brain / path).write_text(text, encoding="utf-8")
+            (old_wiki / path).parent.mkdir(parents=True, exist_ok=True)
+            (old_wiki / path).write_text(text, encoding="utf-8")
         yield running
 
 

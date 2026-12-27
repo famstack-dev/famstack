@@ -1,13 +1,12 @@
 """A diary card's sources: one per message and reply, and the files they show.
 
     sources_of_parts([Part(photo), Part(reply, reply=True)], media=kept)
-    media_of(cards)                    # event or gallery artifact id -> kept file
     files_by_event(event_ids, paths)   # [(event id, path), ...]
 
-A card keeps one source per message of its entry and per file of a
-gallery (ADR-018 §2). The archive names every file after the event it
-came from (`stack.media.safe_name`), a gallery's files after the event
-and their place, so a card lists only its paths and the event of each
+A card keeps one source per message of its entry and per file of a gallery
+(ADR-018 §2). The archive names every file after the event it came from
+(`stack.media.safe_name`). It names a gallery's files after the event and
+their place. A card therefore lists only its paths, and the event of each
 file follows from its name.
 """
 
@@ -20,31 +19,9 @@ from pathlib import Path
 from stack.cards.sources import ORIGINAL, REPLY, UNKNOWN, Source, time_of_ms
 from stack.media import safe_name
 
-from .messages import gallery_artifact_id
 
 # A gallery's file stem: the event's stem and the file's place.
 _PLACE = re.compile(r"^(?P<event>.+)-(?P<place>\d+)$")
-
-
-def media_of(cards) -> "dict[str, str]":
-    """The event-id-to-file map `pages_for` takes, from cards.
-
-    The archive names every file, and every derived copy of it, after
-    the event it came from (`stack.media.safe_name`), so a card needs
-    to list only its paths. A gallery's files are named after the event
-    and their place (`gallery_artifact_id`), and the map holds them
-    under those names.
-    """
-    out: dict[str, str] = {}
-    for card in cards:
-        for event_id, path in files_by_event(card.event_ids, card.media):
-            stem = Path(path).stem.split(".", 1)[0]
-            match = _PLACE.match(stem)
-            if match and match["event"] != safe_name(event_id):
-                match = None
-            out[gallery_artifact_id(event_id, int(match["place"])) if match
-                else event_id] = path
-    return out
 
 
 def files_by_event(event_ids, paths) -> list[tuple[str, str]]:

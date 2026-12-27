@@ -13,44 +13,42 @@
     #  "recorded_by": ["homer", "bart", "marge", "lisa"],
     #  "box": {"text": "Bart turned eleven, ...", "written": "2026-11-26", "newer": 2}}
 
-`views._diary` calls it with the diary cards the audience may read, and the
-diary page then draws and never asks twice. The months and their order
-come from the neutral timeline (`timeline.py`); this module adds what only
-the diary knows: which day a card stands on, the entry's fields as the
-wiki's month page shows them, and who recorded in the month.
+`views._diary` calls it with the diary cards the audience may read. The
+diary page then draws and never asks twice. The months and their order come
+from the neutral timeline (`timeline.py`). This module adds what only the
+diary knows: which day a card stands on, the entry's fields, and who
+recorded in the month.
 
-**The entry is the card read back.** `bot/diary/card.py` turns the card file
-and its sidecar into the entry the wiki renders (`parse`, `to_entry`), so
-both surfaces show the same gist, the same verified quotes (`verify_moments`)
-and the same words. Where the wiki turns those into markdown, this answer
-keeps them as fields. `basis` is the sentence that says how the day was
-found, and only an entry whose day nobody could tell carries it, because
-the page explains that day and no other. `recorded_on` is the day the first
-message was sent, and only an entry recorded a week or more after its day
-carries it: a memory told long afterwards says so.
+**The entry is the card read back.** `bot/diary/card.py` turns the card file and its
+sidecar into the entry (`parse`, `to_entry`): the gist, the verified quotes
+(`verify_moments`) and the words. `basis` is the sentence that says how the day was found.
+Only an entry whose day nobody could tell carries it, because the page explains that day
+and no other. `recorded_on` is the day the first message was sent. Only an entry recorded
+a week or more after its day carries it.
 
-**The wiki decides what the page shows.** `addressee` is empty when the
-message names its own sender, and `distilled` says that the page shows the
-gist, the verified quotes and the folded transcript in place of the whole
-body: a gist, no addressee, and a body of `DISTILL_MIN_WORDS` or more. Both
-come from the wiki's own functions (`bot.diary.pages`), so the month page
-draws what the answer says and holds no rule of its own.
+**The memory decides what the page shows.** `addressee` is empty when the
+message names its own sender. `distilled` says that the page shows the gist,
+the verified quotes and the folded transcript in place of the whole body. It
+needs a gist, no addressee, and a body of `DISTILL_MIN_WORDS` or more. Both
+come from `bot.diary.pages`. The month page draws what the answer says and
+holds no rule of its own.
 
 **Who recorded** is each sender of the month's entries once, in the order
-they first appear on the page. A sender is an account and so a fact;
-whom an entry is for is the model's reading and is no part of it.
+they first appear on the page. A sender is an account and therefore a fact.
+Whom an entry is for is the model's reading and is no part of it.
 
 **The month's box** is the AI's kept text for the month (`aibox.kept_of`), with
-the day it was written and how many entries came after it, or None: no kept
-text, or fewer than three entries. Only entries the whole family may read are
-given to it, so a text, and the count of newer entries, tell nothing of
-what one person keeps to themselves, in any audience's answer. The entries
-are the ones read for the page: the answer parses each card once. It only
-reads the store, so it makes no AI call and writes nothing.
+the day it was written and how many entries came after it. It is None with no
+kept text, or with fewer than three entries. Only entries the whole family may
+read are given to it. In any audience's answer, the text and the count of newer
+entries therefore tell nothing of what one person keeps to themselves.
 
-A card that does not read back (its file has lost its day, or its header
-does not parse) is no entry: the month shows the cards it can read, and
-the counts and the total count only those, so they agree with the entries.
+The entries are the ones read for the page, because the answer parses each card
+once. It only reads the store. It makes no AI call and writes nothing.
+
+A card that does not read back is no entry: its file has lost its day, or
+its header does not parse. The month shows the cards it can read. The counts
+and the total count only those, and therefore agree with the entries.
 """
 
 from __future__ import annotations

@@ -623,13 +623,13 @@ class TestRenderNote:
 
 
 class TestCaptureKeepsTheFileItDescribes:
-    """A capture entry used to be a summary and an mxc URL, which is a
-    pointer into the homeserver's media store and no promise at all.
-    The bytes are archived now, and the entry says where.
+    """An mxc URL is a pointer into the homeserver's media store and no
+    promise that the file stays. The bytes are archived, and the entry says
+    where.
 
     What the entry does with them depends on the file: a screenshot is
     the entry and belongs on the page, a form is a download. The embed
-    syntax is Obsidian's, which the wiki renders by extension.
+    syntax is Obsidian's, which a page renders by extension.
     """
 
     def _fm(self, title: str) -> dict:
@@ -696,9 +696,9 @@ class TestCaptureKeepsTheFileItDescribes:
         assert "**Source** <mxc://home.local/abcdef>" in content
 
     def test_an_entry_whose_file_was_not_kept_reads_as_it_always_did(self):
-        """Nothing about the archive may be a precondition for filing.
-        A capture with no bytes of its own (a URL, a pasted note), a
-        vault with no brain, a full disk: same page as before."""
+        """Nothing about the archive may be a precondition for filing. The
+        page is the same with no bytes of its own (a URL, a pasted note), a
+        missing archive or a full disk."""
         assert self._render(None) == self._render({})
 
 

@@ -85,7 +85,7 @@ def test_no_ai_for_now_counts_the_ai_step_as_done_and_says_what_waits(mac):
     assert rail(page, "ai") == "done"
     assert "Without an AI" in page.text
     assert "Documents are filed and searchable" in page.text
-    assert "Tags, the wiki and the diary come with the AI" in page.text
+    assert "Tags and the diary come with the AI" in page.text
     assert "/setup?step=ai&ai=choose" in links(page)
     assert "/setup?step=services" in links(page)
 
@@ -228,13 +228,13 @@ def test_the_agent_waits_for_the_ai(mac):
 
 def test_the_memory_says_what_waits_for_the_ai(mac):
     """Given `provider = "none"`, then the memory runs and its service card
-    says in one line that the wiki texts and the diary wait for the AI."""
+    says in one line that the diary and its month texts wait for the AI."""
     mac()
 
     for page in (on_this_mac().opens("/setup?step=stack"), on_this_mac().opens("/dashboard")):
         memory = tile(page, "memory")
         assert memory.count("wait for the AI") == 1, memory
-        assert "The wiki texts and the diary wait for the AI" in memory
+        assert "The diary and its month texts wait for the AI" in memory
 
 
 def test_the_memory_says_nothing_of_the_ai_with_an_empty_ai(mac):

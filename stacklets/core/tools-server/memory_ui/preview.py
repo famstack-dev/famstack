@@ -1,20 +1,18 @@
 """The line a chat app shows when it previews a link to a card.
 
-A filing's answer in the chat links the card (`/go/card/<card id>`), and the
+A filing's answer in the chat links the card (`/go/card/<card id>`). The
 chat app shows a preview of the page the link lands on: its title and its
-description. The card's page sets the description from the card's text,
-as its type's renderer writes it (`stack.card_render`): the first
-paragraph of prose, which is the summary of a card that has one (a
-document's, an email's) and the first words of any other (a note's). The
-wiki's `CardSummary` transformer gave the same preview while the link
-landed there; the card's page now keeps it.
+description. The card's page sets the description from the card's text, as
+its type's renderer writes it (`stack.card_render`). It is the first
+paragraph of prose. That is the summary of a card that has one (a
+document's, an email's) and the first words of any other (a note's).
 
     description("Pitch 14, by the [lake](x). **Bring** the big tent.\\n\\n- Pegs")
     # 'Pitch 14, by the lake. Bring the big tent.'
 
-A heading, a list, a quote, a table and an embed are not prose: they are
-skipped. A card with no prose answers "", and the page then falls back to
-its facts line.
+Headings, lists, quotes, tables and embeds are skipped, because they are not
+prose. A card with no prose answers "", and the page then falls back to its
+facts line.
 
 Pure: no I/O.
 """
@@ -25,8 +23,7 @@ import re
 
 __all__ = ["description"]
 
-# Long enough for two sentences; a preview shows about three lines. The
-# wiki's preview uses the same length.
+# Long enough for two sentences. A preview shows about three lines.
 MAX_CHARS = 300
 
 # The first character of a block that is not prose.

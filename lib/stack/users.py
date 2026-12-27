@@ -16,9 +16,9 @@ TECH_ADMIN_EMAIL = "stackadmin@home.local"
 
 # ── Naming the household ──────────────────────────────────────────────
 #
-# stack.toml's [core] stack_owner is the surname the installer asked
-# for. It reaches the family on the installer's closing line and in the
-# title of their wiki, so both go through here and spell it the same.
+# stack.toml's [core] stack_owner is the surname the installer asked for. It
+# reaches the family on the installer's closing line and on the memory
+# pages. Both go through here, because they must spell it the same.
 #
 # "Family name" gets answered two ways: one person types "Simpson", the
 # next types "Simpsons". Both mean the same household, and only one of

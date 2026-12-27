@@ -1,22 +1,23 @@
 """
-stack code repo — manage Forgejo repositories.
+stack code repo: manage Forgejo repositories.
 
 Subcommands:
+
     stack code repo list [owner]             List repos (optionally one owner)
     stack code repo create <owner> <name>    Create a repo (user or org)
     stack code repo show <owner> <name>      Print repo metadata
 
 Examples:
     stack code repo list family
-    stack code repo create family brain "Family wiki"
+    stack code repo create family recipes "Family recipes"
     stack code repo show family memory
 
 How it works:
-    Uses the site-admin API with basic auth. `create` figures out whether
-    the owner is a user or an org and hits the right endpoint. The
-    `family/memory` repo is normally provisioned by the memory stacklet
-    and written to by the archivist bot; these commands cover the cases
-    where a human wants to inspect, seed, or recover manually.
+Uses the site-admin API with basic auth. `create` figures out whether the
+owner is a user or an org and hits the right endpoint. The memory stacklet
+normally provisions the `family/memory` repo, and its curator writes to it.
+These commands cover the cases where a human wants to inspect, seed, or
+recover manually.
 """
 
 HELP = "Manage Forgejo repositories (list, create, show)"

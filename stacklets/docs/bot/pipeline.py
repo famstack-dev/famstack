@@ -1091,7 +1091,7 @@ def _build_classify_prompt(*, ocr_text: str, person_names: list[str],
     when memory isn't reachable on first classify), we fall back to the
     flat lists pulled from Paperless.
 
-    Correspondent context comes from the memory wiki when
+    Correspondent context comes from the family memory when
     `correspondents_section` is supplied — canonical names with their
     learned aliases inline ("Duff Insurance (Duff Insurance Ortsverband Springfield)"). This
     teaches the LLM what to canonicalize before Paperless ever sees a
@@ -1157,7 +1157,7 @@ Return this exact JSON structure:
   "persons": ["which NAMED family members does this belong to? Pick from the family members list by first name. Names MUST appear in the document text (or be inferable from a labeled field like {ex['labelled_field']}). EXCEPTION: when the human note above explicitly names or attributes the document to a household member ({ex['note_attribution']}), include that member here even if their name does not appear in the OCR text -- the human's explicit attribution is authoritative for this field. When neither the document nor the human note names anyone (a booking confirmation that says {ex['headcount']} WITHOUT naming individuals, a receipt with no named customer and no human note), return an empty list -- the system has a separate fallback to attribute the doc to whoever uploaded it. Can be multiple for joint documents where everyone is named (a marriage certificate listing both spouses)."],
   "document_type": "optional: the document's format. Pick the canonical name from existing document types. null if unclear.",
   "correspondent": "the SENDER's CANONICAL short name. If the printed sender matches one of the Existing correspondents (or one of its aliases in parens), return the canonical exactly. Otherwise return the cleanest short form — strip regional, branch, and legal-form suffixes. 'Duff Insurance Ortsverband Springfield' → 'Duff Insurance'. 'Burns Industries LLC' → 'Burns Industries'. 'Springfield Nuclear Power Plant Division 7' → 'Springfield Nuclear'. null is better than guessing from fragments.",
-  "correspondent_aliases": ["full names as printed on THIS document, useful for growing the wiki. Include only when the printed name differs from the canonical you returned above. Empty list when the printed name matches the canonical exactly."],
+  "correspondent_aliases": ["full names as printed on THIS document, useful for recognising this sender again. Include only when the printed name differs from the canonical you returned above. Empty list when the printed name matches the canonical exactly."],
   "correspondent_facts": ["STABLE facts about the SENDER organization that are useful on every future document from them: address, phone, email, website, IBAN, your customer/membership/policy number with them. NOT facts about THIS document (totals, invoice numbers, dates — those go in facts). Empty list if none visible."],
   "summary": "2-3 sentence summary. Lead with the document type ({ex['doc_types']}, or its equivalent) and the correspondent; include the document's date and any total amount; name the person(s) involved (use the human note when the document doesn't name them). Examples show the shape, not the wording: {ex['doc_summaries']} Omit a field only when the document genuinely lacks it; never invent.",
   "facts": ["key structured facts about THIS document, one bullet per fact. Top-level facts: totals, account/invoice/policy numbers, dates, plan/tariff names, deadlines — e.g. 'Total: EUR 90.00', 'Invoice: #12345', 'Plan: Premium'. Line items: when the document lists individual purchases or services, include each one as its own bullet with quantity/unit-price/total — e.g. 'Donuts 5x EUR 5.00', 'Cola 1x EUR 2.42', 'Reparatur Bremsbeläge EUR 240.00'. Don't fabricate line items the document doesn't print; a one-line receipt has no line items, only a total."],
@@ -1175,7 +1175,7 @@ Rules:
 {_language_rule(write_in or lang, lang, fields="title, summary, facts and action_items", subject="document")}
 - topics: the subject area(s), not the document format. An invoice from a shop is ["Shopping"], not ["Invoice"]. An invoice for insurance is ["Insurance"]. A health insurance claim is ["Insurance", "Medical"]. When the document uses a synonym of a listed topic (the list shows synonyms in parentheses), return the canonical name. Write a new topic tag in the language of the existing topic list. Most documents have one topic; use two only when clearly spanning two areas. EXCEPTION: when the human note block above explicitly assigns a topic ({ex['note_topic']}), that topic IS the right answer for this document regardless of what the OCR text would suggest. The human's intent overrides OCR-derived defaults for this field; pick the canonical that matches their term.
 - persons: return names that EXPLICITLY appear in the document text OR are explicitly attributed by the human note block above. Match by first name against the family members list. A marriage certificate naming "Homer Simpson" and "Marge Simpson": ["Homer", "Marge"]. A booking confirmation that says {ex['headcount']} with no actual names AND no human note: []. A health insurance bill in Marge's name only: ["Marge"]. A receipt with no printed customer name AND a human note attributing it to someone ({ex['note_attribution']}): that member — the human attribution stands in for a missing customer field. NEVER guess based on group counts (a headcount is not a name), document type (a paediatric bill doesn't mean a particular child unless the human note says so), or who you think the doc is "probably for". When neither the document nor the human note names anyone, return [] — the system attributes the doc to the uploader as a fallback.
-- correspondent: always the SENDER, never the addressee/customer/recipient. When the existing list shows aliases in parentheses, those are previous spellings of the same correspondent — use the canonical (the name OUTSIDE the parentheses). Strip regional/branch/legal-form suffixes for new correspondents. Use null if the sender is not clearly identifiable. Do not guess from fragments. EXCEPTION: when the human note block above explicitly names the correspondent ("File it under Leapter GmbH", "this is from Duff Insurance"), use that name as the canonical -- the human knows the institution better than the printed letterhead. Add any additional sender forms the human mentions ("Leapter GmbH" alongside "Leapter") to `correspondent_aliases` so the wiki grows the alias set.
+- correspondent: always the SENDER, never the addressee/customer/recipient. When the existing list shows aliases in parentheses, those are previous spellings of the same correspondent — use the canonical (the name OUTSIDE the parentheses). Strip regional/branch/legal-form suffixes for new correspondents. Use null if the sender is not clearly identifiable. Do not guess from fragments. EXCEPTION: when the human note block above explicitly names the correspondent ("File it under Leapter GmbH", "this is from Duff Insurance"), use that name as the canonical -- the human knows the institution better than the printed letterhead. Add any additional sender forms the human mentions ("Leapter GmbH" alongside "Leapter") to `correspondent_aliases` so the memory keeps them.
 - correspondent_aliases: only when the printed sender name on THIS document differs from your canonical answer. Single-element list is fine.
 - correspondent_facts: stable across documents from the same sender. Address and customer numbers belong here; this month's total does not.
 - facts: concrete numbers, dates, account numbers, amounts that describe THIS document. When the document itemises purchases or services, each line item is its own fact bullet alongside the top-level totals. Empty list if none.
@@ -1260,7 +1260,7 @@ def _language_rule(write_in: str, household: str, *, fields: str, subject: str) 
     """The LANGUAGE rule of a classify prompt.
 
     A filing is written in one language, by default the household's: the
-    family reads the wiki compiled from these entries in that language,
+    family reads the memory pages made from these entries in that language,
     and a pasted photo has no language of its own to follow. Translating
     applies to the prose. Names, amounts and established technical terms
     stay as they are, so a Spanish invoice keeps its hotel name and an IT
@@ -1484,8 +1484,7 @@ def _build_capture_prompt(
 
     ``existing_tags`` are the tags that captures already use. The prompt
     shows them, because the model then picks the same tag for the same
-    subject. The model can still add a new tag when no tag fits. The wiki
-    rebuild merges synonyms later.
+    subject. The model can still add a new tag when no tag fits.
     """
     existing_tags = existing_tags or []
     # The model needs an anchor to turn relative-time phrases ("this Friday",

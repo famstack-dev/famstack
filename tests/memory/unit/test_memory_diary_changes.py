@@ -24,7 +24,7 @@ import re
 import pytest
 
 from tests.memory.unit.test_memory_diary_compile import (  # noqa: F401  (fixtures)
-    ENTRIES, LISA, Model, bot_command, bot_runner, brain, commits_since, diary, head, memory, room,
+    ENTRIES, LISA, Model, bot_command, bot_runner, commits_since, diary, head, memory, room,
 )
 
 SATURDAY = "2026-10-03"

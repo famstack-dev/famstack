@@ -253,7 +253,7 @@ Every stacklet except `core` and `messages` is opt-in. You can mix and match the
 | photos   | working | Immich                        | Family photo library and mobile backup                     |
 | docs     | working | Paperless-ngx                 | Document archive with OCR and email-to-chat filing         |
 | ai       | working | oMLX, Whisper, Piper          | Local LLM, voice transcription and speech on your Mac      |
-| memory   | working | Card pages, Forgejo, Quartz   | Family memory cards, diary, lists and wiki as plain files  |
+| memory   | working | Card pages, Forgejo           | Family memory cards, diary and lists as plain files        |
 | backup   | working | rsync + APFS immutable flags  | Nightly append-only backups to an external disk            |
 | code     | working | Forgejo                       | Private Git server                                         |
 | agent    | beta    | familiar                      | Stacky, the family agent in your chat                      |
@@ -270,7 +270,7 @@ Want to add your own? [Creating a stacklet](docs/creating-stacklets.md) takes ab
 ### 0.6 (Next)
 
 - **New agent runtime for Stacky (leaving beta):** an agent engine built for oMLX prompt caching and a first-class voice mode. Already running at our house as a beta test with snappy turn times.
-- **Memory pages fully replace the LLM wiki:** deterministic, privacy-aware card pages for every person, topic and document, without model-written wiki hallucinations.
+- **Memory pages replace the wiki:** privacy-aware card pages for every person, topic and document, read straight from the cards.
 - **Reworked card corrections:** simpler, reliable fixes when you reply to a card in chat.
 - **Faster multi-document retrieval:** quicker answers when Stacky combines facts across several letters and emails.
 

@@ -1,13 +1,12 @@
 """The room's events as messages: step 1 of the diary.
 
     messages = resolve(events, zone=ZoneInfo("Europe/Berlin"))
-    kept_paths(entry.event_ids, media)    # the files kept for an entry
 
 Pure Matrix mechanics, no reading of meaning. Edits collapse onto the
-message they replace, reply fallbacks come off the front of bodies, a
-gallery becomes one message with its files, and a reply or a thread
-names the message it adds to. Nothing here needs a model, and getting
-it wrong corrupts every later step.
+message they replace, and reply fallbacks come off the front of bodies. A
+gallery becomes one message with its files. A reply or a thread names the
+message it adds to. Nothing here needs a model, and getting it wrong
+corrupts every later step.
 """
 
 from __future__ import annotations
@@ -162,25 +161,6 @@ _ITEM_KINDS = {"m.audio": "voice", "m.image": "image", "m.video": "video",
 def gallery_artifact_id(event_id: str, place: int) -> str:
     """The archive name of a gallery's file: its event and its place, from 1."""
     return f"{event_id}-{place}"
-
-
-def kept_paths(event_ids, media: "dict[str, str]") -> list[str]:
-    """The archived files of these messages, in order.
-
-    `media` is keyed by artifact id: an upload's is its event id, a
-    gallery's file's is `gallery_artifact_id`. A gallery has no entry under
-    its own event id, so its files are found by place until one is missing.
-    """
-    paths = []
-    for event_id in event_ids:
-        if event_id in media:
-            paths.append(media[event_id])
-            continue
-        place = 1
-        while (path := media.get(gallery_artifact_id(event_id, place))):
-            paths.append(path)
-            place += 1
-    return paths
 
 
 def _gallery_files(event_id: str, content: dict) -> tuple[MediaFile, ...]:

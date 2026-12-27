@@ -1,7 +1,7 @@
 """The family's lists: one Markdown file each, one checkbox per item.
 
-A list lives at `<bucket>/lists/<slug>.md`. The file name is the slug;
-the frontmatter says what the list is and, for a store, the order of
+A list lives at `<bucket>/lists/<slug>.md`. The file name is the slug. The
+frontmatter says what the list is. For a store it also gives the order of
 its sections, which is the order the family walks through the store:
 
     ---
@@ -21,28 +21,29 @@ its sections, which is the order the family walks through the store:
     ## Milchprodukte & Eier
     - [ ] Joghurt [Marge](../people/marge.md) 📅 2026-10-14
 
-Every item, on a list or in a record's summary, is the same line: a
-checkbox, what the family wrote, then the fields at the end. A link to
-someone in `<bucket>/people/` assigns the item to them, any other link
-into the vault names the record the item came from, `📅` is the day it
-is due and `✅` the day it was ticked. Those two are the Obsidian Tasks
-plugin's fields, so its queries work on these files as they are. Links
-are relative Markdown links, the one syntax Obsidian, Forgejo and the
-wiki all follow (ADR-017 §3).
+Every item is the same line, on a list and in a record's summary. It has a
+checkbox, what the family wrote and the fields at the end. A link to someone
+in `<bucket>/people/` assigns the item to them. Any other link into the
+vault names the record the item came from. `📅` is the day it is due and `✅`
+the day it was ticked.
+
+Those two are the Obsidian Tasks plugin's fields, because its queries then
+work on these files as they are. Links are relative Markdown links, the one
+syntax Obsidian, Forgejo and the memory pages all follow (ADR-017 §3).
 
 Only the trailing run of links and dates are fields. A link inside the
-sentence ("Call [Homer](...) about the car") stays part of the text,
-and an unknown field (another Tasks emoji) ends the run, so nothing the
-family wrote is reinterpreted or dropped.
+sentence ("Call [Homer](...) about the car") stays part of the text. An
+unknown field (another Tasks emoji) ends the run. Nothing the family wrote
+is therefore reinterpreted or dropped.
 
-Edits are line edits. A family member may write anything else into a
-list file in Obsidian or Forgejo, a note under a heading or a sub-item,
-and inserting an item touches only the lines it adds.
+Edits are line edits. A family member may write anything else into a list
+file in Obsidian or Forgejo, such as a note under a heading or a sub-item.
+Inserting an item touches only the lines it adds.
 
 Pure functions, no I/O: the memory stacklet reads and commits the
 files. Lives in the framework because the readers span stacklets: the
 archivist files action items, the memory commands change lists, the
-wiki renders them.
+memory pages show them.
 """
 
 from __future__ import annotations
@@ -226,8 +227,8 @@ def _vault_target(href: str, path: str) -> str:
     """The vault path a link names, or "" for a link out of the vault.
 
     A link to a web page (an online shop) stays part of the item's text.
-    `/family/...` is the wiki's way of writing a vault path and is read
-    the same as a relative one.
+    `/family/...`, a vault path from its root, is read the same as a
+    relative one.
     """
     if "://" in href or href.startswith(("mailto:", "#")) or not href.endswith(".md"):
         return ""

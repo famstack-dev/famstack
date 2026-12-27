@@ -276,8 +276,8 @@ class TestReservedSlugRefusal:
 
     @pytest.mark.asyncio
     async def test_about_slug_refused(self, tmp_path):
-        """`about` is the derived per-bucket landing page (the wiki
-        command's job). A topic can't shadow it."""
+        """`about` was the name of a person's page in older releases. A
+        topic can't take it."""
         client = FakeStateClient(initial_state=None)
         bot = _bot(tmp_path, client=client)
         room = _room(name="Thema: About",

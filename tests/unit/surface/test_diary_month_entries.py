@@ -186,8 +186,7 @@ def test_there_is_no_for_you_on_another_phone(lisa):
 
 
 def test_an_entry_addressed_to_its_own_sender_has_no_addressee(bart):
-    """Given a note whose addressee is its own sender (a misreading), then the head names nobody and the gist shows,
-    as on the wiki's page."""
+    """Given a note whose addressee is its own sender (a misreading), then the head names nobody and the gist shows."""
     part = entry(bart, "diary-v10")
 
     assert "for Marge" not in part.text and "FOR YOU" not in part.text

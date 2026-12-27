@@ -139,7 +139,7 @@ en:
   # Search
   search_no_results: "\U0001F50D No documents found for \"{query}\"."
   search_results: "\U0001F50D Found {count} document(s) for \"{query}\":"
-  search_memory_results: "\U0001F9E0 **Memory** (notes, bookmarks, wiki) for \"{query}\":"
+  search_memory_results: "\U0001F9E0 **Memory** (notes, bookmarks) for \"{query}\":"
   search_paperless_results: "\U0001F4C1 **Paperless** (source documents) for \"{query}\":"
   search_rewritten: "✨ _Searched for: {keywords}_"
   search_answer: "\U0001F4A1 **Answer:** {answer}"
@@ -238,8 +238,8 @@ en:
 
     {page}
   welcome_topic_page: "📄 Here is the page for this topic: [{display}]({link}). It fills up with what you send here."
-  welcome_topic_wiki_grouped: "You find every entry on the wiki page **{display}**."
-  welcome_topic_wiki_single: "You find everything on the wiki page **{display}**."
+  welcome_topic_memory_grouped: "You find every entry on the memory page **{display}**."
+  welcome_topic_memory_single: "You find everything on the memory page **{display}**."
   welcome_topic_single_hint: "Want several messages kept as one entry? Send `!config entries grouped`."
   entries_switched_grouped: |
     ✅ **Done: this room now keeps several messages as one entry.**
@@ -442,7 +442,7 @@ de:
   # Search
   search_no_results: "\U0001F50D Keine Dokumente gefunden für \"{query}\"."
   search_results: "\U0001F50D {count} Dokument(e) gefunden für \"{query}\":"
-  search_memory_results: "\U0001F9E0 **Memory** (Notizen, Lesezeichen, Wiki) für \"{query}\":"
+  search_memory_results: "\U0001F9E0 **Memory** (Notizen, Lesezeichen) für \"{query}\":"
   search_paperless_results: "\U0001F4C1 **Paperless** (Quelldokumente) für \"{query}\":"
   search_rewritten: "✨ _Gesucht nach: {keywords}_"
   search_answer: "\U0001F4A1 **Antwort:** {answer}"
@@ -530,8 +530,8 @@ de:
 
     {page}
   welcome_topic_page: "📄 Hier ist die Seite zu diesem Thema: [{display}]({link}). Sie füllt sich mit dem, was du hier schickst."
-  welcome_topic_wiki_grouped: "Alle Einträge findest du auf der Wiki-Seite **{display}**."
-  welcome_topic_wiki_single: "Alles findest du auf der Wiki-Seite **{display}**."
+  welcome_topic_memory_grouped: "Alle Einträge findest du auf der Gedächtnis-Seite **{display}**."
+  welcome_topic_memory_single: "Alles findest du auf der Gedächtnis-Seite **{display}**."
   welcome_topic_single_hint: "Mehrere Nachrichten als einen Eintrag ablegen? Schick `!config entries grouped`."
   entries_switched_grouped: |
     ✅ **Erledigt: Dieser Raum fasst jetzt mehrere Nachrichten zu einem Eintrag zusammen.**

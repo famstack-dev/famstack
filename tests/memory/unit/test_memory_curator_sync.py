@@ -1,36 +1,21 @@
 """What the curator's sync does when the remote has stopped cooperating.
 
-A vault sync that cannot make progress used to have exactly one
-behaviour: fail, log nothing anyone would read, and try again in
-thirty seconds. Forever. These tests pin the way out of each wedge,
-against real git repositories in the states that produce it (see
-`tests/conftest.py`), because the failure being covered here is a real
-remote misbehaving and a stubbed one cannot misbehave convincingly.
-
-The policies are the point, and they differ by who owns the truth:
-
-  - **memory** is the database. Its clone is written and synced by the
-    card store, which never resets it (`test_memory_card_store.py` pins
-    how); here only the curator's wiring of it.
-  - **brain** is a projection. It is regenerable from memory, so it may
-    take the remote as given and rebuild on top.
+The curator's sync is driven against real git repositories in the states that
+stop it (see `tests/conftest.py`). A stand-in for a remote does not fail as a
+real one does. The memory is the family's data, and its clone is never reset.
+`test_memory_card_store.py` pins how the store does that. Here only the
+curator's wiring of it is tested.
 """
 
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-
-from stacklets.memory.lib import (  # noqa: E402
-    is_auth_failure,
-    reconcile_with_remote,
-)
+from stacklets.memory.lib import is_auth_failure
 
 
 # ── Reading the repositories back ────────────────────────────────────────
@@ -51,129 +36,9 @@ def _log_subjects(repo: Path, rev: str = "HEAD") -> list[str]:
     return _git(repo, "log", "--format=%s", rev).splitlines()
 
 
-def _ff_only_pull_fails(repo: Path) -> bool:
-    """True when `git pull --ff-only` cannot resolve this state.
-
-    The old sync was exactly this command, so a fixture that this
-    succeeds on is not reproducing the outage. Asserted alongside the
-    recovery so the test is pinned to the failure, not to our idea of it.
-    """
-    return subprocess.run(
-        ["git", "-C", str(repo), "pull", "--ff-only"],
-        capture_output=True, text=True,
-    ).returncode != 0
-
-
-# ── The everyday outcomes ────────────────────────────────────────────────
-
-class TestReconcileWhenNothingIsWrong:
-    """The healthy paths still have to be cheap and quiet, or the
-    recovery machinery has made the common case worse."""
-
-    def test_agreeing_copies_report_up_to_date(self, git_healthy_clone):
-        result = reconcile_with_remote(
-            git_healthy_clone.local, "origin",
-        )
-        assert result.status == "up_to_date"
-
-    def test_a_remote_ahead_is_a_plain_fast_forward(
-        self, git_healthy_clone, git_commit, tmp_path,
-    ):
-        other = tmp_path / "other-writer"
-        subprocess.run(
-            ["git", "clone", str(git_healthy_clone.remote), str(other)],
-            capture_output=True, check=True,
-        )
-        _git(other, "config", "user.email", "test@famstack.local")
-        _git(other, "config", "user.name", "Test")
-        git_commit(other, "family/notes/a.md", "note\n", "learn: a note")
-        _git(other, "push", "origin", "main")
-
-        result = reconcile_with_remote(
-            git_healthy_clone.local, "origin",
-        )
-
-        assert result.status == "fast_forwarded"
-        assert (git_healthy_clone.local / "family/notes/a.md").exists()
-
-
-# ── brain: the remote is taken as given ─────────────────────────────────
-
-class TestProjectionRecovery:
-    """The policy for `family/brain`."""
-
-    def test_unrelated_history_resets_without_preserving_anything(
-        self, git_unrelated_history_clone,
-    ):
-        local = git_unrelated_history_clone.local
-
-        result = reconcile_with_remote(local, "origin")
-
-        assert result.status == "reset_to_remote"
-        assert _head(local) == _head(local, "origin/main")
-
-    def test_diverged_history_takes_the_remote_as_the_new_base(
-        self, git_diverged_clone,
-    ):
-        local = git_diverged_clone.local
-
-        result = reconcile_with_remote(local, "origin")
-
-        assert result.status == "reset_to_remote"
-        assert _head(local) == _head(local, "origin/main")
-
-    def test_unpushed_local_commits_are_left_for_the_caller_to_push(
-        self, git_healthy_clone, git_commit,
-    ):
-        """Last cycle's projection waiting on a push is not a divergence.
-        Resetting it away would drop work the caller is about to deliver."""
-        local = git_healthy_clone.local
-        sha = git_commit(local, "index.md", "generated\n", "brain: project")
-
-        result = reconcile_with_remote(local, "origin")
-
-        assert result.status == "ahead"
-        assert _head(local) == sha
-
-
-class TestThePoliciesDiffer:
-
-    async def test_the_memory_keeps_the_history_a_projection_may_discard(
-        self, git_unrelated_history_clone, tmp_path,
-    ):
-        """Same wedge, two owners, two answers. If these ever converge,
-        either memory started losing commits or brain started holding on
-        to what it can regenerate."""
-        from stacklets.memory.bot.curator import CURATOR_REMOTE, Vault
-
-        source = git_unrelated_history_clone.local
-        projection = tmp_path / "projection"
-        shutil.copytree(source, projection)
-        _git(source, "remote", "add", CURATOR_REMOTE, str(git_unrelated_history_clone.remote))
-        before = _head(source)
-
-        kept = await Vault(source).sync()
-        reset = reconcile_with_remote(projection, "origin")
-
-        assert kept.state == "diverged" and _head(source) == before
-        assert reset.status == "reset_to_remote"
-        assert _head(projection) == _head(projection, "origin/main")
-
-
 # ── A remote that stopped answering ──────────────────────────────────────
 
 class TestRemoteFailures:
-
-    def test_unreachable_remote_leaves_the_working_copy_alone(
-        self, git_unreachable_remote_clone,
-    ):
-        local = git_unreachable_remote_clone.local
-        before = _head(local)
-
-        result = reconcile_with_remote(local, "origin")
-
-        assert result.status == "unreachable"
-        assert _head(local) == before
 
     def test_rejected_credentials_read_differently_from_a_dead_host(self):
         """An expired token and an unplugged network both fail the fetch,
@@ -227,21 +92,6 @@ def warnings_logged():
 
     lines: list[str] = []
     sink_id = logger.add(lines.append, level="WARNING")
-    yield lines
-    logger.remove(sink_id)
-
-
-@pytest.fixture
-def debug_logged():
-    """Everything the curator says, DEBUG included.
-
-    `warnings_logged` deliberately starts at WARNING. The line pinned
-    below only ever appears at DEBUG, so it needs its own sink.
-    """
-    from loguru import logger
-
-    lines: list[str] = []
-    sink_id = logger.add(lines.append, level="DEBUG")
     yield lines
     logger.remove(sink_id)
 
@@ -355,25 +205,6 @@ class TestANewMemory:
         assert sorted(_git(forgejo, "ls-tree", "-r", "--name-only", "main").splitlines()) == \
             ["ontology.toml", "simpsons/correspondents/README.md"]
 
-    async def test_a_new_memory_is_seeded_in_the_households_language(
-            self, forgejo, seeds, tmp_path):
-        """Given a seed page with a German version, when the curator of a
-        German household seeds a new memory, then the page is the German
-        one, at the page's own path, and the German file itself is not
-        in the memory."""
-        from stacklets.memory.bot.curator import Vault
-
-        (seeds / "index.md").write_text("# Family Memory\n")
-        (seeds / "index.de.md").write_text("# Familiengedächtnis\n")
-        _git(forgejo.parent, "init", "-q", "--bare", "-b", "main", forgejo.name)
-        vault = Vault(tmp_path / "vault", seeds=seeds, language="de")
-
-        result = await vault.sync()
-
-        assert result.state == "ok"
-        assert _git(forgejo, "show", "main:index.md") == "# Familiengedächtnis"
-        assert "index.de.md" not in _git(forgejo, "ls-tree", "-r", "--name-only", "main")
-
     def test_asked_through_its_api_the_curator_clones_and_seeds_at_once(
             self, forgejo, seeds, tmp_path):
         """What the install does once it has made the repository: it asks
@@ -416,64 +247,3 @@ class TestANewMemory:
         assert result.state == "missing"
         assert "stack up memory" in result.detail
         assert not (tmp_path / "vault").exists()
-
-
-class TestBrainSync:
-    """Brain realigns instead of overwriting, and a push that never
-    lands is reported rather than forced."""
-
-    async def test_a_recreated_remote_realigns_the_projection(
-        self, git_unrelated_history_clone, tmp_path,
-    ):
-        from stacklets.memory.bot.curator import CURATOR_REMOTE, Brain
-
-        local = git_unrelated_history_clone.local
-        _git(local, "remote", "add", CURATOR_REMOTE,
-             str(git_unrelated_history_clone.remote))
-
-        result = await Brain(local, tmp_path / "source").sync()
-
-        assert result.status == "reset_to_remote"
-        assert _head(local) == _head(local, f"{CURATOR_REMOTE}/main")
-
-    async def test_a_push_that_cannot_land_is_reported_not_forced(
-        self, git_unreachable_remote_clone, tmp_path, warnings_logged,
-    ):
-        """The incident's brain symptom: `family/brain` did not exist, so
-        every push was refused. The old fallback answered by force-pushing
-        and logging "remote diverged", which was both useless and untrue."""
-        from stacklets.memory.bot.curator import CURATOR_REMOTE, Brain
-
-        local = git_unreachable_remote_clone.local
-        _git(local, "remote", "add", CURATOR_REMOTE,
-             str(git_unreachable_remote_clone.remote))
-        (local / "index.md").write_text("generated\n", encoding="utf-8")
-
-        pushed = await Brain(local, tmp_path / "source").commit_push("brain: project")
-
-        assert pushed is False
-        assert any("not reaching Forgejo" in line for line in warnings_logged)
-        # The commit is still here for the next cycle to deliver.
-        assert "brain: project" in _log_subjects(local)
-
-    async def test_a_routine_commit_does_not_report_git_as_failing(
-        self, git_healthy_clone, tmp_path, debug_logged,
-    ):
-        """`git diff --cached --quiet` answers with its exit code, and 1
-        means staged changes exist — the reason to commit, not a fault.
-        Reporting it as "brain git diff failed" told anyone reading the
-        curator's log that the mirror was broken at exactly the moments
-        it was working, which is worse than silence.
-        """
-        from stacklets.memory.bot.curator import CURATOR_REMOTE, Brain
-
-        local = git_healthy_clone.local
-        _git(local, "remote", "add", CURATOR_REMOTE,
-             str(git_healthy_clone.remote))
-        (local / "index.md").write_text("generated\n", encoding="utf-8")
-
-        pushed = await Brain(local, tmp_path / "source").commit_push("brain: project")
-
-        assert pushed is True
-        assert "brain: project" in _log_subjects(local)
-        assert [ln for ln in debug_logged if "git diff failed" in ln] == []

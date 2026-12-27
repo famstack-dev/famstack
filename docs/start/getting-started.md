@@ -172,7 +172,7 @@ The installer asks where this AI runs:
 |---|---|
 | **1) famstack installs oMLX** | famstack installs oMLX on this Mac and downloads its models in the background. This takes 20 to 30 minutes. |
 | **2) Your own AI server** | famstack uses a server that speaks the OpenAI API, on this Mac or on another computer. |
-| **3) No AI for now** | Documents and photos work. Tags, the wiki and the diary wait for the AI. |
+| **3) No AI for now** | Documents and photos work. Tags and the diary wait for the AI. |
 
 Press Enter for oMLX.
 You can change the choice later on the setup page.
@@ -312,7 +312,7 @@ Click **Start all three**.
 |---|---|
 | Photos | Backs up every photo from every phone to this Mac. |
 | Documents | Reads and files the letters that you photograph. |
-| Memory | Writes the family wiki and the diary from what you send. |
+| Memory | Shows the family's memory and diary, made from what you send. |
 
 Each service takes a few minutes for its first start.
 

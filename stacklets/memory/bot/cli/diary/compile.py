@@ -1,17 +1,16 @@
-"""`stack memory diary`: the memories room compiled into cards and pages.
+"""`stack memory diary`: the memories room compiled into cards.
 
     rc = await run(llm, ["--dry-run"])
 
-`run` reads the room, decodes its recordings, groups its messages into
-entries, writes one card per entry through the curator and publishes
-the pages. Each step is a function of its own module; `run` names them
+`run` reads the room, decodes its recordings and groups its messages into entries. It writes one
+card per entry through the curator. Each step is a function of its own module, and `run` names them
 in order.
 
     rc = await run(llm, ["--json", "--since-filed"])
 
 With `--since-filed` it reads only the messages after the newest entry
 on file (`diary.since_filed`). That is the archivist's run on a "--".
-The cards and the pages go through the same steps. Such a run removes
+The cards go through the same steps. Such a run removes
 no card, because it did not read the whole room.
 """
 
@@ -35,7 +34,6 @@ from ...diary.card import entry_id_for
 from ...diary.entries import compile_entries
 from ...diary.grouping import card_threads, filed_groups, group_room
 from ...diary.messages import resolve
-from ...diary.pages import pages_for
 from ...diary.plan import plan as plan_files
 from ...diary.since_filed import filed_event_ids, not_filed
 from ...diary.texts import configure_language
@@ -45,12 +43,10 @@ from .household_files import household_language_code, household_ontology
 from .options import Options, options
 from .preview import newest_entries, preview_cards, preview_report
 from .progress import err
-from .projection import project, publish_pages, pages
 from .reading import READ_PROMPT, read_room
 from .report import diary_report
 from .room import admin_token, history, keep_files, remember_room, resolve_room
-from .store import read_diary_tree, records_after, write
-from .summary import SUMMARY_PROMPT
+from .store import read_diary_tree, write
 from .transcribe import decode_room
 
 # ── The command ───────────────────────────────────────────────────────
@@ -74,18 +70,15 @@ def _household_zone():
 
 
 async def run(llm, argv: list[str]) -> int:
-    """`stack memory diary [<room>] ...`, and its subcommands `correct` and
-    `pages`. Returns the exit code: 0, 1 for a failure, 2 for a bad flag."""
+    """`stack memory diary [<room>] ...`, and its subcommand `correct`. Returns the exit code: 0, 1 for a failure, 2 for a bad flag."""
     if argv and argv[0] == "correct":
         return await correct(llm, argv[1:])
-    if argv and argv[0] == "pages":
-        return await pages(llm, argv[1:])
     opts = options(argv)
     if opts is None:
         return 2
 
     zone = _household_zone()
-    # Pages render in the household language. Selected once per run.
+    # Titles and days are written in the household language. Selected once per run.
     configure_language(os.environ.get("LANGUAGE", ""))
     caches = _open_caches()
     homeserver = os.environ.get("MATRIX_HOMESERVER", "").rstrip("/")
@@ -121,19 +114,16 @@ async def run(llm, argv: list[str]) -> int:
 
 
 class _Caches(NamedTuple):
-    """The caches of the model's work: readings, summaries, extractions."""
+    """The caches of the model's work: readings and extractions."""
 
     readings: object
-    summaries: object
     extractions: object
 
 
 def _open_caches() -> _Caches:
     """The caches, each keyed by the prompt its entries were made under."""
-    readings, summaries = diary_store.open_stores(
-        reading_fingerprint=transcripts.fingerprint(READ_PROMPT),
-        summary_fingerprint=transcripts.fingerprint(SUMMARY_PROMPT))
-    return _Caches(readings, summaries, diary_store.open_extractions())
+    return _Caches(diary_store.open_readings(transcripts.fingerprint(READ_PROMPT)),
+                   diary_store.open_extractions())
 
 
 class _Room(NamedTuple):
@@ -157,8 +147,7 @@ async def _read(llm, opts: Options, caches: _Caches, *, zone, homeserver: str,
 
     `filed`, the event ids on the cards on file, reads only the messages
     after the newest entry on file (`--since-filed`). Returns the exit
-    code instead when the room cannot be read, or when it holds nothing
-    and the pages for that are published.
+    code instead when the room cannot be read, or when it holds nothing.
     """
     # Recordings can be tens of megabytes; the default five seconds is
     # for APIs, not for media.
@@ -218,7 +207,7 @@ def _since_filed(events: list, messages: list, filed: "frozenset[str]") -> tuple
 
 def _nothing_new(opts: Options, *, room_id: str, after: str) -> int:
     """A read since the newest entry on file that found nothing new: no
-    card, no page. An empty read is not an empty diary."""
+    card. An empty read is not an empty diary."""
     err("nothing new since the newest entry on file")
     if opts.as_json:
         print(json.dumps({"room_id": room_id, "cards": [], "new": 0, "kept_as_edited": [],
@@ -227,30 +216,25 @@ def _nothing_new(opts: Options, *, room_id: str, after: str) -> int:
 
 
 def _nothing_recorded(opts: Options, *, room_id: str, bucket: str) -> int:
-    """A room with no message: an empty preview, or the empty diary published."""
+    """A room with no message: an empty preview, or a report with no card."""
     if opts.preview:
         print(json.dumps(preview_report([], {}, set(), room_id=room_id, bucket=bucket,
                                          ontology=household_ontology(), language=household_language_code())))
         return 0
-    # Still publish. The page is where the wiki's diary link
-    # lands, and with nothing recorded it carries the note that
-    # explains how to record something.
-    err(f"nothing recorded in {opts.room} yet, publishing an empty diary")
-    rc = publish_pages(pages_for([], bucket=bucket),
-                        bucket=bucket, dry_run=opts.dry_run)
+    err(f"nothing recorded in {opts.room} yet")
     if opts.as_json:
         # The archivist posts from this report, and a run with no
         # report reads to it as a failed compile.
         print(json.dumps({"room_id": room_id, "cards": [], "new": 0,
                           "removed": []}))
-    return rc
+    return 0
 
 
 # ── Compiling the cards ───────────────────────────────────────────────
 
 
 async def _compile(llm, opts: Options, caches: _Caches, room: _Room, *, bucket: str) -> int:
-    """The room's entries as cards in the memory, and the pages from them."""
+    """The room's entries as cards in the memory."""
     # The cards on file come first: their messages keep the grouping they
     # were filed with (`filed_groups`), so a compile never
     # moves a message off a card, also one a person corrected.
@@ -259,7 +243,7 @@ async def _compile(llm, opts: Options, caches: _Caches, room: _Room, *, bucket: 
         tree = read_diary_tree(memory, bucket)
     except (Refused, CuratorDown) as e:
         err(f"could not read the diary records from the memory: {e}; "
-             "cards not written, diary pages left as they were")
+             "cards not written")
         return 1
     on_file = {p: t for p, (_, t) in tree.items()}
     entries = _entries(room, on_file, window_s=opts.window)
@@ -280,11 +264,6 @@ async def _compile(llm, opts: Options, caches: _Caches, room: _Room, *, bucket: 
     _say_plan(plan, entries, on_file, opts, bucket=bucket)
     failed = write(memory, plan, tree, cards, dry_run=opts.dry_run, bucket=bucket)
     caches.readings.save()
-    # A dry run publishes nothing. It prints the pages, unless stdout is
-    # the JSON report, which they would corrupt.
-    rc = 0 if opts.dry_run and opts.as_json else await project(
-        records_after(tree, plan, failed), llm, caches.summaries, room_id=room.room_id,
-        bucket=bucket, rebuild=opts.force, dry_run=opts.dry_run)
     if opts.as_json:
         ended_by = {entry_id_for(e.event_ids[0]): e.ended_by for e in entries}
         report = diary_report(cards, plan, tree, failed, bucket=bucket,
@@ -293,7 +272,7 @@ async def _compile(llm, opts: Options, caches: _Caches, room: _Room, *, bucket: 
         if opts.since_filed:
             report["read"] = {"after": room.read_after, "messages": len(room.messages)}
         print(json.dumps(report, ensure_ascii=False))
-    return rc or (1 if failed else 0)
+    return 1 if failed else 0
 
 
 def _entries(room: _Room, on_file: "dict[str, str]", *, window_s: float) -> list:

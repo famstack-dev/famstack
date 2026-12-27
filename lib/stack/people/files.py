@@ -1,7 +1,7 @@
 """The family's people: one declared file each.
 
 Every person the family knows has a file in the shared bucket,
-`people/<id>.md`, in the vault's frontmatter format:
+`people/<id>.md`. It is in the vault's frontmatter format:
 
     ---
     type: person
@@ -10,24 +10,23 @@ Every person the family knows has a file in the shared bucket,
       - Margaret
     ---
 
-The file name is the id. `title` is the full name, `aliases` the other
-names the family uses, and `account` the chat user name of a person who
-has one. The schema is the memory stacklet's (`schemas/cards/person.json`),
-and a file this reader cannot read is reported by path and left out;
-nothing here guesses at what a broken file meant.
+The file name is the id. `title` is the full name and `aliases` the other
+names the family uses. `account` is the chat user name of a person who has
+one. The schema is the memory stacklet's (`schemas/cards/person.json`). A
+file this reader cannot read is reported by path and left out. Nothing here
+guesses at what a broken file meant.
 
-A member of the household is a person with an account. That is the
-first, opinionated guess at membership; it is derived, never a field the family sets. A person
-without an account (a baby) is still known by every name: the
-classifier, the transcription vocabulary and the diary read all
-people, the wiki's member list reads the members.
+A member of the household is a person with an account. Membership is derived, never a field
+the family sets. A person without an account (a baby) is still known by every name. The
+classifier, the transcription vocabulary and the diary read all people. A list of the
+members reads the members.
 
-The readers return `None` while no person file exists, so a caller can
+The readers return `None` while no person file exists. A caller can then
 keep its previous behaviour until `stack up memory` has written them.
 
 Pure functions and file reads. No Forgejo, no git: the memory stacklet
 writes the files (`ensure_people` in its library). Lives in the
-framework because the readers span stacklets: the wiki, the diary, the
+framework because the readers span stacklets: the diary, the
 archivist, transcription.
 """
 
@@ -36,7 +35,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import Callable
 
 from ..cards import CARD_ID, is_view, new_card_id
 from ..frontmatter import FrontmatterError, dump, parse
@@ -93,7 +92,7 @@ class PersonError(ValueError):
 # ── Reading ──────────────────────────────────────────────────────────────
 
 def people_dir(root: Path, shared_bucket: str = DEFAULT_SHARED_BUCKET) -> Path:
-    """Where the person files live under a vault or brain working copy."""
+    """Where the person files live under a copy of the memory."""
     return Path(root) / shared_bucket / PEOPLE_DIR
 
 
@@ -129,7 +128,7 @@ def read_person(file_stem: str, text: str) -> Person:
     if fm.get("type") != "person":
         raise PersonError("not a person file: it needs `type: person`")
     if is_view(fm):
-        raise PersonError("a page the wiki compiled does not belong in people/")
+        raise PersonError("a page that declares a view does not belong in people/")
     if problem := _unreadable(fm):
         raise PersonError(problem)
     return Person(
@@ -174,23 +173,6 @@ def load_people(
     if not people:
         return None
     return sorted(people.values(), key=lambda p: (not p.member, p.name.lower()))
-
-
-def find_people(
-    roots: Iterable,
-    shared_bucket: str = DEFAULT_SHARED_BUCKET,
-    *,
-    report: Report | None = None,
-) -> list[Person] | None:
-    """The people from the first of `roots` that declares any.
-
-    The compile of the wiki sees two copies: the vault, and the wiki's working copy.
-    Callers list the fresher one first. Empty and None roots are skipped.
-    """
-    for root in roots:
-        if root and (people := load_people(Path(root), shared_bucket, report=report)) is not None:
-            return people
-    return None
 
 
 def members(people: list[Person]) -> list[Person]:

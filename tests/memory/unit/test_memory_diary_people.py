@@ -4,8 +4,8 @@ Whisper decodes a voice note against the family's names, and the diary
 cards list the people a note is about from the same list. A name missing
 here is misheard ("Maggie" as "Eggie") and left off the card. The list
 therefore comes from the person files (`family/people/`). Until they
-exist, it is everyone in users.toml (FAMILY_NAMES). A page of the wiki
-adds nobody.
+exist, it is everyone in users.toml (FAMILY_NAMES).
+
 """
 
 from __future__ import annotations
@@ -68,16 +68,12 @@ class TestThePersonFilesDecideWhoTheDiaryKnows:
 
     @staticmethod
     def _instance(tmp_path, monkeypatch, people: dict[str, str] | None):
-        vault, brain = tmp_path / "vault", tmp_path / "brain"
+        vault = tmp_path / "vault"
         (vault / "family").mkdir(parents=True)
-        (brain / "media").mkdir(parents=True)
-        (brain / "media" / "about.md").write_text(
-            "---\ntitle: Margaret\nslug: media\ntype: person\ncanonical: Margaret\n---\n")
         for person_id, text in (people or {}).items():
             (vault / "family" / "people").mkdir(parents=True, exist_ok=True)
             (vault / "family" / "people" / f"{person_id}.md").write_text(text)
         monkeypatch.setenv("MEMORY_VAULT_DIR", str(vault))
-        monkeypatch.setenv("BRAIN_REPO_DIR", str(brain))
         monkeypatch.setenv("SHARED_BUCKET", "family")
         monkeypatch.setenv("FAMILY_NAMES", "Homer Simpson,Marge Simpson")
         return _diary_household()
@@ -90,11 +86,6 @@ class TestThePersonFilesDecideWhoTheDiaryKnows:
         cli = self._instance(tmp_path, monkeypatch, {"homer": HOMER, "maggie": MAGGIE})
         assert cli.known_names() == [
             "Homer Simpson", "Homer", "Maggie Simpson", "Maggie", "Margaret"]
-
-    def test_a_page_left_over_for_a_folder_is_not_family(self, tmp_path, monkeypatch):
-        """The old roster made `media/` a person page; it no longer counts."""
-        cli = self._instance(tmp_path, monkeypatch, {"homer": HOMER})
-        assert cli.known_names() == ["Homer Simpson", "Homer"]
 
     def test_a_card_about_margaret_is_about_maggie(self, tmp_path, monkeypatch):
         cli = self._instance(tmp_path, monkeypatch, {"homer": HOMER, "maggie": MAGGIE})

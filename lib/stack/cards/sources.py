@@ -282,14 +282,6 @@ def read_sidecar(text: str | None) -> dict:
     return loaded if isinstance(loaded, dict) else {}
 
 
-def sidecar_of(card_file) -> dict:
-    """The sidecar beside the card file `card_file` (a `Path`), {} for none."""
-    try:
-        return read_sidecar(card_file.with_suffix(SIDECAR_SUFFIX).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError):
-        return {}
-
-
 class SourcesMismatch(ValueError):
     """A card whose quotes and sidecar sources do not pair up."""
 

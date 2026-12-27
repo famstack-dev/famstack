@@ -1,7 +1,7 @@
 # ADR-011: Vault as database, brain as projection
 
 ## Status
-Accepted
+Superseded by [ADR-028](adr-028-the-memory-pages-replace-the-wiki.md)
 
 ## Context
 ADR-010 named the event pipeline: sources flow through capture and

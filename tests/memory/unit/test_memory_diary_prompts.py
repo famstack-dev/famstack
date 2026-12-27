@@ -82,9 +82,9 @@ _GERMAN = re.compile(r"[äöüßÄÖÜ]|\b(und|der|das|mit|einem|eine|bevor|wäh
 
 
 def _every_prompt(monkeypatch) -> dict[str, str]:
-    from stacklets.memory.bot.cli.diary import correction, summary
+    from stacklets.memory.bot.cli.diary import correction
     return {"short entry": _prompt(SHORT, monkeypatch), "long entry": _prompt(LONG, monkeypatch),
-            "month": summary.SUMMARY_PROMPT, "correction": correction._CORRECT_PROMPT}
+            "correction": correction._CORRECT_PROMPT}
 
 
 class TestTheDiaryNamesItsPeople:
@@ -117,10 +117,6 @@ class TestTheDiaryNamesItsPeople:
     def test_a_conversation_names_who_took_part_not_who_said_what(self, monkeypatch):
         summary = _key(_prompt(LONG, monkeypatch), "summary")
         assert "who took part" in summary and "never who said" in summary
-
-    def test_the_month_names_people_or_leaves_them_out(self, monkeypatch):
-        month = _flat(_every_prompt(monkeypatch)["month"])
-        assert "could be" in month and "never put a role in place of a name" in month
 
     def test_a_correction_settles_who_it_was(self, monkeypatch):
         correction = _flat(_every_prompt(monkeypatch)["correction"])

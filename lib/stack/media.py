@@ -348,22 +348,19 @@ def transcode_image(src, dst, *, max_width: int = MAX_IMAGE_WIDTH,
                     must_shrink: bool = False) -> bool:
     """Convert an image to a JPEG no wider than `max_width`. True when done.
 
-    A page that embeds originals makes a reader download originals, and
-    twenty photographs off a phone are a hundred megabytes of them. The
-    display width a wikilink carries does not change that; only a
-    smaller file does.
+    A page that embeds originals makes a reader download originals. Twenty
+    photographs off a phone are a hundred megabytes. The display width a
+    wikilink carries does not change that. Only a smaller file does.
 
-    Aspect ratio is preserved and an image already narrower than the
-    bound keeps its dimensions - `min()` in the scale expression is
-    what stops an old small photo being blown up to fill the width.
+    Aspect ratio is preserved, and an image already narrower than the bound
+    keeps its dimensions. The `min()` in the scale expression stops an old
+    small photo being enlarged to fill the width.
 
-    With `must_shrink`, also False when the result is no smaller than
-    `src`. Flat colour and text compress better as PNG than as JPEG, so
-    a screenshot's bounded copy can be several times the original and
-    blur the text as well. The size is judged before the copy is renamed into place, so a
-    rejected copy never appears under its final name: the wiki watches
-    this tree, and a file that arrives and is deleted a moment later can
-    reach it as a deletion of something it never copied.
+    With `must_shrink`, also False when the result is no smaller than `src`. Flat colour
+    and text compress better as PNG than as JPEG. A screenshot's bounded copy can be
+    several times the original and blur the text as well. The size is judged before the
+    copy is renamed into place. A rejected copy therefore never appears under its final
+    name, where a reader could already have it.
 
     False when ffmpeg is absent or the conversion fails, with nothing
     left behind at `dst`. Callers fall back to the original.

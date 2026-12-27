@@ -1,43 +1,46 @@
 """The frame of the memory's pages: the header, the menu, and the phone's menu button.
 
-Every memory page, and every card page (`card_pages.py`), sits in the
-card pages' frame (`memory_ui.frame.document`:
-the wiki's look, the column on the left, the page as a paper sheet) and fills
-it with its own parts:
+Every memory page and every card page (`card_pages.py`) sits in the card
+pages' frame (`memory_ui.frame.document`). That is the column on the left
+and the page as a paper sheet. The memory fills it with its own parts:
 
     html = document(sheet, title="My memory", language="en", here=addresses.home(),
                     person=("marge", "Marge"), menu=Menu(topics=[...], kinds=[...], senders=2))
 
 - **The header** above the frame: the famstack mark with "memory", which
   leads to "My memory", and the one search at full width. On a computer it
-  names the person the device is paired to, so nobody wonders whose page it
-  is.
-- **The menu** in the column: the way back to the dashboard, the person's
-  own page and the family's, then "Your topics": the person's topics, each
-  with how many cards it holds, the count its page shows. Then
-  "Everything": each kind of card the device may read (Documents, Notes,
-  Emails, Bookmarks, Lists), each with its count, and "Senders"
-  with how many there are (`menu.py` reads both). The link to the page
-  that is open carries `aria-current="page"`. A household device has no
-  topics of its own, so its menu has no such group, but it has
-  "Everything".
-- **On a phone** (600 px and narrower, `static/home.css`) the header is
-  one row, so the page starts higher: the mark with "memory" under it,
-  small and grey, a search button and a menu button. The search button
-  slides the field out over the space between the mark and the menu
-  button; the menu folds away behind its button. Without the scripts both
-  buttons stay hidden, the search sits on its own line under the mark and
-  the menu stays open, so every link works. Between 601 and 900 px the
-  search keeps its own line under the mark.
+  names the person the device is paired to, because a reader must know whose
+  page it is.
+- **The menu** in the column. It starts with the way back to the dashboard,
+  the person's own page and the family's. "Your topics" lists the person's
+  topics, each with the number of cards its page shows. "Everything" lists
+  each kind of card the device may read (Documents, Notes, Emails,
+  Bookmarks, Lists) with its count. It also has "Senders" with how many
+  there are (`menu.py` reads both).
 
-The script (`static/home.js`) moves the focus to the page's heading when a
-page opens, so a screen reader starts at the new page, and opens and
-closes the menu on a phone. A second one (`static/preview.js`) shows a
-card link's preview on hover and on focus. A third
-(`static/search_layer.js`) shows the search's results as a layer over the
-page, with a loading mark and a clear button in the field; without it the
-search sends its words to the search page. A fourth
-(`static/search_toggle.js`) slides the field out and back on a phone.
+  The link to the page that is open carries `aria-current="page"`. A
+  household device has no topics of its own. Its menu has "Everything" but
+  no "Your topics".
+- **On a phone** (600 px and narrower, `static/home.css`) the header is one
+  row, because the page then starts higher. It holds the mark with "memory"
+  under it, small and grey, a search button and a menu button. The search
+  button slides the field out over the space between the mark and the menu
+  button. The menu folds away behind its button.
+
+  Without the scripts both buttons stay hidden. The search then sits on its
+  own line under the mark and the menu stays open, and every link works.
+  Between 601 and 900 px the search keeps its own line under the mark.
+
+The scripts:
+
+- `static/home.js` moves the focus to the page's heading when a page opens,
+  because a screen reader must start at the new page. It also opens and
+  closes the menu on a phone.
+- `static/preview.js` shows a card link's preview on hover and on focus.
+- `static/search_layer.js` shows the search's results as a layer over the
+  page, with a loading mark and a clear button in the field. Without it the
+  search sends its words to the search page.
+- `static/search_toggle.js` slides the field out and back on a phone.
 
 The colours of the card types come from the dashboard's tokens
 (`dashboard/tokens.css`, `--t-*`), which the page loads as they are.

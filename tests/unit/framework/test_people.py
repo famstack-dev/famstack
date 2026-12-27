@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from stack.people import (
     Person,
-    find_people,
     load_people,
     members,
     people_dir,
@@ -118,14 +117,6 @@ class TestNoPeopleIsNotAnEmptyHousehold:
         _write(tmp_path, "homer.md", HOMER, bucket="familie")
         assert [p.id for p in load_people(tmp_path, "familie")] == ["homer"]
         assert load_people(tmp_path) is None
-
-    def test_the_first_root_with_people_wins(self, tmp_path):
-        """The working copy is fresher than the brain mirror of it."""
-        vault, brain = tmp_path / "vault", tmp_path / "brain"
-        _write(brain, "homer.md", HOMER)
-        assert [p.id for p in find_people((None, vault, brain))] == ["homer"]
-        _write(vault, "maggie.md", MAGGIE)
-        assert [p.id for p in find_people((vault, brain))] == ["maggie"]
 
 
 class TestWhoIsWho:

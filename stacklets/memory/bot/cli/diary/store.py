@@ -2,24 +2,20 @@
 
     tree = read_diary_tree(memory, "family")     # path -> (version, text)
     failed = _commit(memory, plan, tree, by_path)  # the paths that did not land
-    records = records_on_file(vault, "family")   # path -> text, from the clone
 
-The curator is the memory's one writer. Each write names the version it
-was made from, so a card a person changed in the meantime fails its
-commit instead of being overwritten.
+The curator is the memory's one writer. Each write names the version it was
+made from. The commit fails when a person changed the card in the meantime,
+and the card is not overwritten.
 """
 
 from __future__ import annotations
 
-from dataclasses import replace
-from pathlib import Path
 
-from stack.cards import card_version
 from stack.cards.lookup import SIDECAR_SUFFIX
 from stack.cards.sources import sidecar_path
 from stack.memory import MEMORY_BOT, CuratorDown, MemoryAPI, Refused, put, remove
 
-from ...diary.card import ENTRIES_DIR, card_path, header_on_file, to_entry
+from ...diary.card import ENTRIES_DIR, card_path, header_on_file
 from ...diary.card import parse as parse_card
 from ...diary.pages import DIARY_DIR
 from .progress import err
@@ -78,7 +74,7 @@ def _commit(memory: MemoryAPI, plan, tree, cards_by_path) -> "set[str]":
     entries they are, and the removals as the memory bot's. A card and
     its sidecar are always in the same commit; a sidecar that changed
     under an unchanged card is written in its card's place. Returns the
-    paths that did not land, so the pages can be built from what did."""
+    paths that did not land."""
     card_of = {**{sidecar_path(p): p for p in cards_by_path}, **{p: p for p in cards_by_path}}
     by_sender: dict[str, list[str]] = {}
     for card in dict.fromkeys(card_of[p] for p in plan.writes if p in card_of):
@@ -111,27 +107,6 @@ def _commit(memory: MemoryAPI, plan, tree, cards_by_path) -> "set[str]":
     return failed
 
 
-def entries_on_file(records) -> tuple[list, list]:
-    """The cards in `records` (path to text, cards and sidecars) and their
-    entries, in date order."""
-    cards = cards_in(records)
-    on_file = list(cards.values())
-    versions = {c.card_id: card_version(records[path].encode("utf-8"))
-                for path, c in cards.items()}
-    entries = sorted((replace(e, version=versions.get(e.card_id, ""))
-                      for e in map(to_entry, on_file)),
-                     key=lambda e: (e.on, e.at))
-    return on_file, entries
-
-
-def records_on_file(vault: Path, bucket: str) -> dict[str, str]:
-    """Every diary record in the memory repo's working copy, card and
-    sidecar: path to text."""
-    root = vault / bucket / DIARY_DIR / ENTRIES_DIR
-    return {path.relative_to(vault).as_posix(): path.read_text(encoding="utf-8")
-            for path in sorted(root.rglob("*")) if path.suffix in (".md", SIDECAR_SUFFIX)}
-
-
 # ── After the plan ────────────────────────────────────────────────────
 
 
@@ -148,16 +123,3 @@ def write(memory, plan, tree, cards, *, dry_run: bool, bucket: str) -> "set[str]
         return set()
     by_path = {card_path(c, bucket=bucket): c for c in cards}
     return _commit(memory, plan, tree, by_path)
-
-
-def records_after(tree, plan, failed: "set[str]") -> "dict[str, str]":
-    """The diary records as they are after the plan: the tree with what
-    landed written and removed."""
-    records = {p: t for p, (_, t) in tree.items()}
-    for path, text in plan.writes.items():
-        if path not in failed:
-            records[path] = text
-    for path in plan.deletes:
-        if path not in failed:
-            records.pop(path, None)
-    return records

@@ -26,11 +26,11 @@ def test_the_allowlist_stays_read_only():
     """The agent must never reach a command that changes the stack.
 
     DOMAIN_ALLOW is a security boundary, not a convenience list. Adding
-    a memory read to it is fine. Adding memory sync or a lifecycle verb
+    a memory read to it is fine. Adding memory pull or a lifecycle verb
     would hand an LLM write access to the instance.
     """
     forbidden = {"up", "down", "restart", "destroy", "setup", "sync",
-                 "pull", "wiki", "ontology"}
+                 "pull", "ontology"}
     for path in DOMAIN_ALLOW:
         assert not forbidden & set(path), f"{path} reaches a mutating command"
 

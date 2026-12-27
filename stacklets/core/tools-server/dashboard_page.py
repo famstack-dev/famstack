@@ -1,20 +1,19 @@
 """The dashboard's page: its widgets in their shells, and what it loads.
 
-A first version of the dashboard RFC-001 describes, smaller on purpose:
-one page in core's tools server with one widget (`activity_widget.py`),
-rather than a stacklet of its own. When the dashboard grows its own
-stacklet (`stacklets/dashboard/`, RFC-001), this module, the widget
-modules and `dashboard/` move there; the access rule's prefix goes with
-them.
+A first version of the dashboard RFC-001 describes, smaller on purpose. It
+is one page in core's tools server with one widget (`activity_widget.py`),
+rather than a stacklet of its own. The dashboard can later get its own
+stacklet (`stacklets/dashboard/`, RFC-001). This module, the widget modules
+and `dashboard/` then move there. The access rule's prefix goes with them.
 
-The page is served with every widget already rendered, so it reads
-complete without JavaScript; each widget's script then enhances it
+The page is served with every widget already rendered, because it must read
+complete without JavaScript. Each widget's script then enhances it
 (`dashboard/widgets/README.md` has the contract). Its files are served as
-they are, no build step, and nothing is loaded from outside the house:
-the fonts are the wiki's, read through the memory's cards API.
+they are, with no build step. Nothing is loaded from outside the house. The
+fonts are the memory's, read through the memory's cards API.
 
-Pure: no web framework, so it is tested through the server's routes and
-nothing here needs one.
+Pure: nothing here needs a web framework. It is tested through the server's
+routes.
 """
 
 from __future__ import annotations

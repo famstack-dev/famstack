@@ -55,7 +55,7 @@ def store(forgejo, tmp_path) -> CardStore:
 def memory(store) -> MemoryAPI:
     """The client as a process with the write token holds it, asking a
     curator whose mirror shows every write at once."""
-    with curator_serving(store, TOKEN, on_write=lambda commit: True) as address:
+    with curator_serving(store, TOKEN) as address:
         yield MemoryAPI(address, token=TOKEN, where="the memory's curator")
 
 
@@ -94,7 +94,7 @@ def test_a_change_made_from_a_read_file_is_committed_by_the_person(memory, forge
     written = memory.commit([put(LIST, CAMPING.replace("Tent", "Tent for four"), base=camping.version)],
                             by="marge", kind="chore(lists)", title="marge changed Camping")
 
-    assert written.changed and not written.pending and written.mirrored
+    assert written.changed and not written.pending
     assert forgejo.new_commits() == [
         "marge <marge@simpson> | memory-bot <memory-bot@local> | chore(lists): marge changed Camping"]
 
@@ -317,7 +317,7 @@ def test_a_commit_the_curator_is_slow_to_answer_is_waited_for_but_a_read_is_not(
 
     def slow(_request):
         time.sleep(0.6)
-        return Response(json.dumps({"commit": "abc123", "pending": False, "mirrored": True}), status=200)
+        return Response(json.dumps({"commit": "abc123", "pending": False}), status=200)
 
     httpserver.expect_request("/commits").respond_with_handler(slow)
     httpserver.expect_request("/pending").respond_with_handler(slow)

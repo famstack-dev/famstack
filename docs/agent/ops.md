@@ -124,7 +124,7 @@ Refuse these without explicit, scoped human approval.
 | 42040, 222 | code | Forgejo web, and Forgejo SSH (macOS uses 22 itself). |
 | 42050 | chatai | Open WebUI |
 | 42060, 42062 | ai | oMLX, Whisper |
-| 42070 | core | The family wiki (memory's Quartz), for paired devices only (`stack devices`). Core forwards to the wiki container, which publishes no port. |
+| 42070 | core | The old address of the family wiki. Each path redirects to `/memory` on the home address. |
 | 42080, 42081 | infra | AdGuard admin, and its setup wizard on the first run (domain mode, Mac only) |
 | 53, 80, 443 | infra | DNS and the Caddy proxy (domain mode, whole LAN) |
 | 42100-42199 | extensions | Each extension's own ports (42100: web search). See ADR-007. |
@@ -150,11 +150,9 @@ Do not rebind a port silently on a collision. Surface it. The fix is to stop the
 | Voice messages fail on a remote AI setup | The "Voice messages" line of the `./stack ai switch <url>` output | The AI server lists no speech-to-text model. Pass `--whisper <url>` for a speech server. |
 | Disk full | `./stack host` | Likely the photo library. Move `data_dir` to an external SSD. |
 | Element warns "browser not supported", then never loads | Which address is open? | Port mode over the LAN IP: plain HTTP is not a secure context. On the server Mac, open `http://localhost:42030`. Other computers use the Element desktop app with `http://<ip>:42031`. |
-| Wiki pages or the whole wiki are stale | `docker logs stack-memory-curator` | The curator waits about 3 minutes of quiet before it rebuilds topic pages. The home and person page texts wait for the nightly sweep. The curator owns the vault `git pull` and the wiki container is a read-only view. A down or stuck curator makes both stale. |
+| A text of the AI on a memory page is old or missing | `docker logs stack-memory-curator` | The curator writes these texts after about 3 minutes without a change, and at night. The cards on the page are never behind. The old text stays while the curator is down or the AI does not answer. |
 | Curator logs "vault: the memory's repository is not in Forgejo yet" | `./stack status` → memory, code | The curator clones the memory from the repository memory's install creates in Forgejo. Code is down or memory was never installed. Run `./stack up code`, then `./stack up memory`. |
 | `./stack memory pull` says changes wait | `./stack status` → code | Forgejo was down when the changes were written. They are safe in the curator's clone. They go out by themselves once Forgejo answers. "Diverged" waits for a person: say so. Do not reset or force anything. |
-
-**Wiki update.** `./stack memory wiki update` writes what the filings since the last night touched, home and person pages included. `--home` or `--member <id>` writes that page's text now. `--all` rebuilds everything, as at night.
 
 For symptoms not in this table, run `./stack logs <id>` and `./stack errors`. Paste the output to the user. **Do not invent fixes.** More cases: [Troubleshooting](../admin-guide.md#troubleshooting).
 

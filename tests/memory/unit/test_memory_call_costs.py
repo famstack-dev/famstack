@@ -1,8 +1,8 @@
-"""The compile's record of its model calls, as a file on disk, and the log
-level of memory's entry point.
+"""The record of the model calls, as a file on disk. Also the log level of
+memory's entry point.
 
-The record's content is tested where the compile makes it
-(`test_memory_wiki_call_usage.py`, `test_memory_diary_compile.py`). Here:
+The record's content is tested where the diary makes it
+(`test_memory_diary_compile.py`). Here:
 that the file stays bounded, and that a `LOG_LEVEL` an admin sets in any
 case, or mistypes, never stops a memory command. The entry point runs as a
 process of its own, as `docker exec` starts it.
@@ -37,11 +37,11 @@ class TestTheRecordStaysBounded:
         log.write_text("x" * (call_costs.ROTATE_BYTES + 1), encoding="utf-8")
         monkeypatch.setenv(call_costs.CALLS_LOG, str(log))
 
-        call_costs.recorder("view", "index.md")(CallCost(estimated_tokens=10, seconds=0.5))
+        call_costs.recorder("diary-entry", "a note")(CallCost(estimated_tokens=10, seconds=0.5))
 
         assert (tmp_path / "wiki-calls.jsonl.1").stat().st_size == call_costs.ROTATE_BYTES + 1
         [call] = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        assert (call["kind"], call["page"]) == ("view", "index.md")
+        assert (call["kind"], call["page"]) == ("diary-entry", "a note")
 
 
 def _entrypoint(log_level: str) -> subprocess.CompletedProcess:

@@ -469,9 +469,9 @@ class TestSourceLink:
         assert "/go/diary/3f9a0c1b2d" in out
 
     def test_hit_without_a_capture_id_prints_no_link(self, stack_cli, vault):
-        # A hand-written wiki page has no id to key on. No honest
-        # durable link exists, so the block stays as it was rather
-        # than inventing a path-shaped one that breaks on a rename.
+        # A hand-written page has no id to key on, and no lasting link
+        # exists. The block stays as it was, because a link made from the
+        # path would break on a rename.
         code, out, _ = stack_cli(
             "memory", "search", "Brummen", "--vault", str(vault),
         )
@@ -921,11 +921,7 @@ def _search_cli():
 
 
 class TestSearchReadsTheVault:
-    """A configured search reads the vault, where every card is.
-
-    The brain holds the pages of the wiki. A hit there is a text that no
-    card says, or a second copy of one.
-    """
+    """A configured search reads the vault, where every card is."""
 
     def _data_dir(self, tmp_path):
         vault = tmp_path / "memory" / "vault"
@@ -946,14 +942,6 @@ class TestSearchReadsTheVault:
 
             Bart hat heute sein Seepferdchen geschafft.
         """)
-        _write(tmp_path / "memory/brain/family/diary/2026/06.md", """
-            ---
-            title: Juni
-            view: diary-month
-            ---
-
-            Bart hat heute sein Seepferdchen im Hallenbad geschafft.
-        """)
         return tmp_path
 
     def _paths(self, data_dir, capsys, *args) -> list[str]:
@@ -964,13 +952,6 @@ class TestSearchReadsTheVault:
         found = self._paths(self._data_dir(tmp_path), capsys, "Seepferdchen")
 
         assert found == ["family/diary/2026/06/seepferdchen.md"]
-
-    def test_a_text_only_the_wiki_has_is_not_found(self, tmp_path):
-        with pytest.raises(SystemExit) as exit_:
-            _search_cli().run(["Hallenbad", "--paths"], None,
-                              {"data_dir": str(self._data_dir(tmp_path))})
-
-        assert exit_.value.code == 1
 
     def test_an_explicit_vault_wins(self, tmp_path, capsys):
         _write(tmp_path / "other/family/notes/hallenbad.md", """

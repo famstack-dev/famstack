@@ -148,7 +148,7 @@ class TestWelcomeTextFor:
     is actually for."""
 
     def test_topic_welcome_names_the_topic_and_no_folder(self, tmp_path):
-        """The topic welcome names the wiki page, not a bucket path or a tag."""
+        """The topic welcome names the memory page, not a bucket path or a tag."""
         bot = _bot(tmp_path)
         room = _room(
             name="Thema: Van Life",

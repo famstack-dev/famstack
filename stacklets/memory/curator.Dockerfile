@@ -1,11 +1,8 @@
-# curator.Dockerfile — slim runtime for the wiki curator sidecar.
+# curator.Dockerfile: slim runtime for the memory curator.
 #
 # Deliberately NOT the bot-runner image: the curator needs python,
-# git, loguru, the OpenAI SDK (the framework LLM client behind the
-# wiki generation it subprocesses), and PyYAML (the wiki CLI it both
-# imports and subprocess-runs validates generated frontmatter with
-# yaml.safe_load) — 3 of the bot-runner's 10 dependencies. No Matrix,
-# no libolm, no PDF stack. Code arrives by
+# git, loguru, and the OpenAI SDK (the framework LLM client behind the
+# diary and the AI boxes). No Matrix, no libolm, no PDF stack. Code arrives by
 # bind mount (see docker-compose.yml), same as the bot-runner, so
 # code changes don't need an image rebuild; tzdata makes the
 # WIKI_NIGHTLY local time honest inside the container.
@@ -25,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # jsonschema checks a change to a card against its type's schema
 # (`card_schema.py`); the host CLI never validates, it asks this container.
-RUN pip install --no-cache-dir "loguru>=0.7,<1.0" "openai>=1.50,<3.0" "pyyaml>=6,<7" \
+RUN pip install --no-cache-dir "loguru>=0.7,<1.0" "openai>=1.50,<3.0" \
     "jsonschema>=4.18,<5"
 
 RUN adduser --disabled-password --uid 1000 curator

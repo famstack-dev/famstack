@@ -119,7 +119,7 @@ def test_a_month_answers_its_nine_entries_oldest_day_first_each_day_in_the_order
                                    "diary-n6", "diary-n7", "diary-n8", "diary-n9"]
 
 
-def test_an_entry_carries_what_the_wiki_month_page_shows(diary):
+def test_an_entry_carries_what_the_month_page_shows(diary):
     """Given Lisa's recording with a gist, quotes and Bart's reply, then its entry carries
     its id, day, time, sender, for whom, kind and length, title, gist, verified quotes,
     words, replies, sources and made."""
@@ -267,11 +267,11 @@ def test_a_name_that_is_no_month_is_no_page(diary):
     assert ask(diary, "diary/soon")[0] == 404
 
 
-# ── The rules the wiki decides ────────────────────────────────────────────
+# ── The rules a page shows ────────────────────────────────────────────────
 
-def test_the_answer_distills_exactly_where_the_wiki_does(tmp_path):
-    """Given recordings with a gist and no addressee of one word less than, and exactly, the wiki's
-    threshold, then only the long one is `distilled`: one rule, so the month page and the wiki agree."""
+def test_only_a_long_recording_with_a_gist_and_no_addressee_is_distilled(tmp_path):
+    """Given two recordings with a gist and no addressee. One is a word below the threshold
+    and one exactly on it. Then only the long one is `distilled`."""
     words = lambda count: " ".join(["word"] * count)  # noqa: E731
     cards = (_diary("short", sender="lisa", sent="2026-11-02T08:00:00+01:00", on="2026-11-02", kind="voice",
                     body=words(DISTILL_MIN_WORDS - 1), title="Short", summary="A gist.", quotes=[])
@@ -291,7 +291,7 @@ def test_the_answer_distills_exactly_where_the_wiki_does(tmp_path):
 
 def test_an_addressee_equal_to_the_sender_is_no_addressee(tmp_path):
     """Given a note Lisa addressed to "lisa" and one to "Bart", then the answer names nobody for the first and Bart
-    for the second, as the wiki's page does."""
+    for the second."""
     cards = (_diary("self", sender="lisa", sent="2026-11-02T08:00:00+01:00", on="2026-11-02", kind="voice",
                     body="Note to self.", title="Self", addressee="Lisa")
              | _diary("bart", sender="lisa", sent="2026-11-03T08:00:00+01:00", on="2026-11-03", kind="voice",

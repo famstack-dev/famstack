@@ -84,17 +84,16 @@ def memory_hit_url(
 ) -> str:
     """The best durable link for one memory hit, or "" for none.
 
-    When the hit carries its card id the link is `/go/card/<card_id>`, and for
-    a note, a bookmark or a diary card without one yet `/go/capture/<id>`
-    or `/go/diary/<id>`. Either survives the file being re-scoped, its
-    topic renamed, its title corrected or its day changed.
+    When the hit carries its card id the link is `/go/card/<card_id>`. A note,
+    a bookmark or a diary card without one yet gets `/go/capture/<id>` or
+    `/go/diary/<id>`. Each link still works after the file is re-scoped or its
+    topic renamed. It also survives a corrected title or a changed day.
 
-    Everything else falls back to the Forgejo blob URL. That link
-    freezes today's address and today's path, which is exactly what the
-    `/go` namespace exists to avoid — but a hand-written wiki page has
-    no id to key on, and a worse link still beats none while that is
-    true. Anything that grows a stable id should move to a record kind
-    rather than widening this fallback.
+    Everything else falls back to the Forgejo blob URL. That link freezes
+    today's address and today's path, which is what the `/go` namespace
+    exists to avoid. A hand-written page has no id to key on, and a worse
+    link still beats none. Anything that gets a stable id should move to a
+    record kind rather than widening this fallback.
     """
     if url := public(go_card(r), link_base_url):
         return url

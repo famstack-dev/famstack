@@ -36,12 +36,12 @@ def homer(memory):
 
 
 def test_an_edit_made_in_forgejo_is_in_the_memory_at_once(memory, homer):
-    """Given Marge's edit of the camping list in Forgejo's web editor, when
-    Homer pulls, then the curator's clone has it, and he is told the memory
-    is up to date.
+    """Given Marge's edit of the camping list in Forgejo's web editor. When
+    Homer pulls, then the curator's clone has it. He is told the memory is
+    up to date.
 
-    The wiki, the agent and every `stack memory` command read the clone;
-    an admin who just edited in Forgejo can have it there now.
+    The memory pages, the agent and every `stack memory` command read the clone.
+    An admin who just edited in Forgejo can have it there now.
     """
     memory.edited_in_forgejo({LIST: CAMPING.replace("Tent", "Torn tent")}, by="marge",
                              subject="Tent is torn", pulled=False)

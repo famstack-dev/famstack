@@ -4,8 +4,7 @@ A photo posted outside the documents room used to be filed under
 `bookmarks/`, next to saved links. It is the family's own record and is
 filed under `notes/` now (`capture_pipeline`). This moves the ones filed
 before, in one commit. Nothing else needs to follow: chat links and
-corrections find a capture by its `capture_id`, the wiki's pages are
-rebuilt from the new paths, and a bookmark never put items on a list.
+corrections find a capture by its `capture_id`, and a bookmark never put items on a list.
 
 `stacklets/docs/migrations/0001_photos_to_notes.py` runs it once per
 instance through the `migrate-photos-to-notes` command in the bot
@@ -14,7 +13,7 @@ migration.
 
 Which bookmarks are photos: since 0.4.0-rc.1 an entry shows its picture
 (`![[/media/...]]`), and a PDF is only named (`**File**`). Entries filed
-before that carry only the `mxc://` address of the upload, so the caller
+before that carry only the `mxc://` address of the upload. The caller
 answers for those by looking at the file itself (`is_picture_bytes`).
 """
 

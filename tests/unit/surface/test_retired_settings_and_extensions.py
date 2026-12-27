@@ -37,18 +37,22 @@ def _naming(findings: list[dict], word: str) -> list[dict]:
     return [f for f in findings if word in f["title"]]
 
 
-def test_doctor_names_a_setting_that_nothing_reads(instance_with):
-    """Given `[agent] runtime` in stack.toml, doctor warns.
+@pytest.mark.parametrize("section, key, line", [
+    ("agent", "runtime", 'runtime = "familiar"'),
+    ("memory", "wiki_auto_rebuild", "wiki_auto_rebuild = false"),
+])
+def test_doctor_names_a_setting_that_nothing_reads(instance_with, section, key, line):
+    """Given a retired setting in stack.toml, doctor warns, also when its value is false.
     It names the release and the line to remove."""
-    stack = instance_with('[agent]\nruntime = "familiar"\nname = "Stacky"\n')
+    stack = instance_with(f"[{section}]\n{line}\n")
     before = stack.toml()
 
     ran = stack("doctor", "--json")
 
-    [found] = _naming(ran.answer["findings"], "runtime")
+    [found] = _naming(ran.answer["findings"], key)
     assert found["level"] == "warn"
     assert "0.6" in found["detail"]
-    assert "[agent]" in found["fix"] and "runtime" in found["fix"] and "stack.toml" in found["fix"]
+    assert f"[{section}]" in found["fix"] and key in found["fix"] and "stack.toml" in found["fix"]
     assert stack.toml() == before
 
 

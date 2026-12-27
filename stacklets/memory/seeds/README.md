@@ -11,7 +11,7 @@ learning history — revert anything that got out of hand.
 
 ```
 ontology.toml          classifier seed (topics, types, synonyms) and
-                       the areas that group topics in the wiki menu
+                       the areas that group topics
 facts.toml             household facts (people, services, dates)
 
 family/                shared bucket (slug configurable via
@@ -36,16 +36,10 @@ homer/                 personal entity bucket — one per family member
 marge/
 bart/
 lisa/
-
-wiki/                  the wiki engine writes here (Phase 2)
-  homer/               per-entity compiled view
-  family/              shared compiled view
 ```
 
 Each entity (a family member, or the shared `family` bucket) follows
-the same shape — `<entity>/<kind>/...`. The deriver compiles a wiki
-view per entity by reading its slice plus cross-references from the
-other entities.
+the same shape: `<entity>/<kind>/...`.
 
 ## Who writes what
 
@@ -57,8 +51,6 @@ other entities.
   `<shared_bucket>/documents/` and captures under
   `<entity>/notes/` or `<entity>/bookmarks/`. Frontmatter carries
   the classifier's structured take.
-- **wiki engine** (Phase 2) reads the entity buckets and writes
-  `wiki/`. The wiki is regenerated; treat it as derived output.
 
 ## Conventions
 
@@ -66,6 +58,3 @@ other entities.
   in frontmatter.
 - Frontmatter is the machine view (Dataview-compatible plain values).
 - Wiki links (`[[Duff Insurance]]`) belong in the body, not in frontmatter.
-- Generated regions in correspondent pages are bracketed
-  `<!-- begin: generated --> ... <!-- end: generated -->`; hand
-  edits outside those brackets are preserved.

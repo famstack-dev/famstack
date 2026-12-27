@@ -9,7 +9,7 @@ string without being articles:
     a JavaScript shell          200, a full document, no prose
 
 All three were filed, summarised by the classifier, and given a title.
-The family ended up with wiki entries about cookie policies. This
+The family ended up with cards about cookie policies. This
 module is the fix: nothing reaches the vault without being named first.
 
 The verdict is a value rather than a boolean because two readers need

@@ -10,7 +10,7 @@
 #                 synonyms = { <lang> = ["..."] }   # optional
 #                 keywords = { <lang> = ["..."] }   # optional
 #                 types    = ["<doctype_id>", ...]  # optional cross-ref
-#                 area     = "<area_id>"             # optional, wiki navigation
+#                 area     = "<area_id>"             # optional, groups topics
 #
 #   [area.<id>]   names = { <lang> = "..." }       # a group of topics in the sidebar
 #
@@ -286,10 +286,8 @@ synonyms = { de = ["Passwort"], en = ["password", "access code"] }
 
 
 # ──────────────────────────────────────────────────────────────────────
-# Areas: how topics group in the family navigation (the wiki sidebar).
-# A topic names its area with `area = "<id>"`; a topic without one is
-# not listed there (credential, on purpose). Order here is the order in
-# the sidebar. Chat-room topics set `area:` in their about.md.
+# Areas: subjects that group topics. A topic names its area with
+# `area = "<id>"`. The memory pages do not show them.
 # ──────────────────────────────────────────────────────────────────────
 
 [area.money]

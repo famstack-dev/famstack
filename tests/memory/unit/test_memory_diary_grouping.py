@@ -42,7 +42,7 @@ from stacklets.memory.bot.diary.grouping import filed_groups, group_room
 from stacklets.memory.bot.diary.messages import resolve
 from tests.memory.unit.instance import RunningMemory
 from tests.memory.unit.test_memory_diary_compile import (  # noqa: F401  (fixtures)
-    ENTRIES, Model, bot_command, bot_runner, brain, commits_since, diary, head, memory, room,
+    ENTRIES, Model, bot_command, bot_runner, commits_since, diary, head, memory, room,
 )
 
 BUCKET = "family"

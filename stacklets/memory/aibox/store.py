@@ -6,17 +6,17 @@
     store.remove("diary-month", "2026-11")  # text and conversation are gone
     store.save()                             # writes only when something changed
 
-The file holds, per box, the text, the day it was written, the
-fingerprints of its entries, the instructions' digest and the
-conversation. It lives under the curator's state folder
-(`AIBOX_STATE_DIR`), not in the memory: a text the AI wrote is not the
-family's record, and losing the file costs one writing.
+For each box the file holds the text and the day it was written. It also
+holds the fingerprints of its entries, the instructions' digest and the
+conversation. It lives under the curator's state folder (`AIBOX_STATE_DIR`),
+not in the memory. A text the AI wrote is not the family's record, and
+losing the file costs one writing.
 
-`wiki_paragraph` reads the paragraph the wiki wrote for a month
-(`summaries.json`), which a box takes over once when the month is
-unchanged, so an update does not write every old month again. The file's
-modification time is the only date there is for that paragraph, so it
-stands as the box's written date until the next fresh write replaces it.
+`wiki_paragraph` reads the paragraph that the wiki of releases up to 0.5 wrote for
+a month (`summaries.json`). A box takes it over once when the month is unchanged,
+because an update must not write every old month again. The file's modification
+time is the only date there is for that paragraph. It stands as the box's written
+date until the next fresh write replaces it.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ class BoxStore:
 
     def __init__(self, path: Path, summaries: Path | None = None):
         self.path = Path(path)
-        # The wiki's paragraphs, which a box takes over once (`wiki_paragraph`).
+        # The old wiki's paragraphs, which a box takes over once (`wiki_paragraph`).
         self.summaries = Path(summaries) if summaries else None
         self._boxes: dict[str, dict] = {}
         self._saved = ""
@@ -106,8 +106,8 @@ class BoxStore:
 
 
 def wiki_paragraph(summaries: Path, month: str, digest: str) -> tuple[str, str]:
-    """The wiki's paragraph for `month` and the day it was written, when it was written
-    from entries with this `digest`; ("", "") otherwise."""
+    """The old wiki's paragraph for `month` and the day it was written. It is ("", "")
+    unless it was written from entries with this `digest`."""
     try:
         found = json.loads(summaries.read_text(encoding="utf-8")).get("summaries", {}).get(month)
         written = date.fromtimestamp(summaries.stat().st_mtime).isoformat()

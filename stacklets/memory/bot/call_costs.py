@@ -1,26 +1,30 @@
-"""The compile's record of what each model call cost.
+"""The record of what each model call of the memory cost.
 
-Every model call the compile makes hands the chat client a recorder
-(`recorder`): a wiki page (`view`), a diary month's paragraph
-(`diary-month`), a slice of the memories room read for its entries
-(`diary-room`), an entry read for its card (`diary-entry`), and a
-recording's transcript polished (`transcript-polish`) or its names
-repaired (`transcript-names`). The client gives it a `CallCost` once per
-call, for an answer and for a call that failed. With `WIKI_CALLS_LOG` set
-to a path, the record is appended there as one JSON object per line:
+Every model call hands the chat client a recorder (`recorder`). The kinds of
+call are:
 
-    {"kind": "view", "page": "index.md", "at": "2026-10-28T13:58:54+00:00",
+- an AI box (`aibox-diary-month`)
+- a slice of the memories room read for its entries (`diary-room`)
+- an entry read for its card (`diary-entry`)
+- a recording's transcript polished (`transcript-polish`) or its names
+  repaired (`transcript-names`)
+
+The client gives the recorder a `CallCost` once per call, for an answer and
+for a call that failed. With `WIKI_CALLS_LOG` set to a path, the record is
+appended there as one JSON object per line:
+
+    {"kind": "aibox-diary-month", "page": "2026-10", "at": "2026-10-28T13:58:54+00:00",
      "ok": true, "estimated_tokens": 1245, "seconds": 2.9,
      "prompt_tokens": 777, "cached_tokens": 0, "completion_tokens": 210,
      "finish_reason": "stop", "max_tokens": 8192, "error": null}
 
-`page` is the path of the page the call is for, None for a call that
-serves no one page. Work on prompts and budgets reads these numbers back,
-so the record is data, not a sentence. Core renders `WIKI_CALLS_LOG` for
-the bot runner and the curator sets it for the compile it runs; both name
-one file in the curator's state dir, so an instance keeps the record
-without configuration. A person sees nothing of it: the readable line
-goes to DEBUG, and the compile's output stays what it was.
+`page` names what the call is for, and is None for a call that serves no one page. The record is
+data and not a sentence, because work on prompts and budgets reads these numbers back. Core renders
+`WIKI_CALLS_LOG` for the bot runner, and the curator sets it for the commands it runs. Both name one
+file in the curator's state dir. An instance therefore keeps the record without configuration.
+
+A person sees nothing of it. The readable line goes to DEBUG, and a command's output stays what it
+was.
 
 Writing the record never fails the call: the client catches anything a
 recorder raises and logs it at DEBUG (`stack.ai.client._report`).

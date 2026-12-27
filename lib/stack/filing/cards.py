@@ -482,7 +482,7 @@ def render_capture(
         meta_lines.append(f"**Source** <{source_uri}>")
     kept = kept_media or {}
     if kept.get("original"):
-        # The bytes themselves, kept where the wiki serves them. The
+        # The bytes themselves, kept in the media archive. The
         # Source line above points at the chat message, which is a
         # pointer into a service that need not outlive this entry.
         meta_lines.append(

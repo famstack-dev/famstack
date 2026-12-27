@@ -40,7 +40,6 @@ from tests.e2e.matrix import (
 
 MEMORY_OWNER = "family"
 MEMORY_REPO = "memory"
-BRAIN_REPO = "brain"
 
 
 def _frontmatter_text(fm: dict) -> str:
@@ -94,18 +93,6 @@ async def _wait_for_repo_file_containing(
         except ForgejoError:
             f = None
         if f and token in (f.get("content") or ""):
-            return f
-        await asyncio.sleep(1)
-    return None
-
-
-async def _wait_for_repo_file(code, repo: str, path: str, timeout: int = 300) -> dict | None:
-    for _ in range(timeout):
-        try:
-            f = code.get_file(MEMORY_OWNER, repo, path)
-        except ForgejoError:
-            f = None
-        if f:
             return f
         await asyncio.sleep(1)
     return None
@@ -395,7 +382,6 @@ async def test_demo_rig_memory_todos_stay_mutable_and_capture_items_project(
     captured_phrase = "dry cleaning"
     token = f"demo-rig-capture-todo-{scope.uid}"
     path = f"{MEMORY_OWNER}/lists/{topic}.md"
-    about_path = f"{MEMORY_OWNER}/{topic}/about.md"
     bot_mxid = f"@archivist-bot:{server_name}"
     marge_creds = demo_matrix["marge"]
     marge = AsyncClient(marge_creds.homeserver, marge_creds.user_id)
@@ -509,26 +495,6 @@ async def test_demo_rig_memory_todos_stay_mutable_and_capture_items_project(
         )
         assert memory_todos, f"{captured_phrase!r} did not appear in {path}"
 
-        # `stack memory sync` triggers the curator to mirror source AND
-        # rebuild the wiki now, bypassing its 180s batching debounce.
-        # One call makes both the source (the list) and the generated
-        # page (about.md) current in LLM-time — the rig's fast path.
-        bdd.and_("An explicit sync makes source and wiki current now")
-        synced = _run_stack("memory", "sync")
-        assert synced.returncode == 0, synced.stderr or synced.stdout
-
-        brain_todos = await _wait_for_repo_file_containing(
-            demo_code, BRAIN_REPO, path, captured_phrase, timeout=60,
-        )
-        assert brain_todos, f"{captured_phrase!r} did not appear in brain:{path}"
-
-        bdd.and_("The curator publishes the topic about page into brain")
-        brain_about = await _wait_for_repo_file(
-            demo_code, BRAIN_REPO, about_path, timeout=90,
-        )
-        assert brain_about, f"{about_path} did not appear in family/brain"
-        assert "generated: true" in brain_about["content"]
-
         bdd.and_("stack memory topic reads the topic's card")
         shown = _run_stack("memory", "topic", topic)
         assert shown.returncode == 0, shown.stderr or shown.stdout
@@ -542,10 +508,6 @@ async def test_demo_rig_memory_todos_stay_mutable_and_capture_items_project(
         assert f"- [ ] {fresh_item}" in listed_fresh.stdout
     finally:
         await marge.close()
-        # Memory cleanup only: brain is the curator's, and memory's
-        # deletion propagates there through the mirror on the next
-        # cycle. Deleting brain via the API would make the test a
-        # second writer on the projection and force a divergence heal.
         _cleanup_repo_file(
             demo_code, MEMORY_REPO, path, f"chore: demo rig cleanup {topic}",
         )

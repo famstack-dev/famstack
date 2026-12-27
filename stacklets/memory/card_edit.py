@@ -75,7 +75,7 @@ from __future__ import annotations
 
 import hmac
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from stack.card_render import render, split_body
@@ -122,7 +122,6 @@ class CardEditor:
     token: str
     shared_bucket: str = "family"
     language: str = "en"
-    on_write: Callable[[], None] | None = None
     schemas: CardSchemas = field(default_factory=CardSchemas.load)
 
     def answer(self, method: str, card_id: str, headers: Mapping[str, str], body: bytes) -> Reply:
@@ -197,11 +196,9 @@ class CardEditor:
         if not isinstance(change, dict):
             return _error(422, "a change of an item is a JSON object: op, index, text, to, section")
         try:
-            path, text, version, written = change_items(self.store, card_id, actor, change, if_match)
+            path, text, version = change_items(self.store, card_id, actor, change, if_match)
         except ItemsRefused as e:
             return _refused(e)
-        if self.on_write is not None and written:
-            self.on_write()
         return self._card_reply(path, text, version)
 
     # ── Changing ──────────────────────────────────────────────────────────
@@ -281,8 +278,6 @@ class CardEditor:
             return _error(422, str(e))
         except StoreError as e:
             return _error(500, str(e))
-        if self.on_write is not None:
-            self.on_write()
         written = self.store.read(path)
         return self._card_reply(path, puts[0].text, written.version if written else "")
 

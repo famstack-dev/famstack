@@ -14,8 +14,8 @@ per reply in the order sent, and one per file in a gallery.
 
 The sidecar `<stem>.json` beside the card says who sent each source. It
 gives the time, the event id and the hash of the file. It also says how
-the card was made. It is not the page the family reads.
-`pages.pages_for` renders that page from it.
+the card was made. The page the family reads is made from both files
+(`overview.diary_view`).
 
     > ![[/media/2026/11/p1.jpg]]          Homer's photo, with its caption
     > Grampa at the gate
@@ -32,7 +32,7 @@ migration 0012.
     render(card) / render_sidecar(card)    Card -> the card and its sidecar
     parse(text, sidecar)                   the two files -> Card
     files(card, bucket=)                   both files, by their paths
-    to_entry(card)                         Card -> the entry the pages render
+    to_entry(card)                         Card -> the entry the page shows
     card_path(card, bucket=)               where the card lives
     header_on_file(path, text)             its fields, or None when they do not parse
 """
@@ -187,12 +187,10 @@ def to_card(entry: "Entry", extraction: Extraction, *, media: "dict[str, str]",
             media_sha: Callable[[str], str] = lambda link: "") -> Card:
     """An entry and what a model read out of it, as a vault record.
 
-    `media` maps each file's artifact id to its archived copy, as
-    `pages_for` takes it. `media_sha(link)` is the hash the media
-    store recorded for a file, "" for none. Each part of the entry
-    becomes a source (`sources_of_parts`). The entry must carry its
-    parts, as every entry the compile builds does; refuses one without
-    (`ValueError`).
+    `media` maps each file's artifact id to its archived copy. `media_sha(link)` is the hash the
+    media store recorded for a file, "" for none. Each part of the entry becomes a source
+    (`sources_of_parts`). The entry must carry its parts, as every entry the compile builds does. An
+    entry without them is refused (`ValueError`).
     """
     if not entry.parts:
         raise ValueError(f"the entry of {entry.event_ids[:1]} carries no parts")
@@ -316,10 +314,8 @@ def card_path(card: Card, *, bucket: str) -> str:
     The title is left out on purpose. It is generated and correctable,
     and a path that followed it would move the file on every rename.
 
-    Records sit under `entries/`, apart from the diary pages. The vault
-    is mirrored into the wiki as it is, and a month's folder of records
-    next to that month's page (`2026/03/` beside `2026/03.md`) would be
-    two things at one address.
+    Records sit under `entries/`, apart from the pages that older releases
+    kept under `diary/`.
     """
     day = card.on
     return (f"{bucket}/{DIARY_DIR}/{ENTRIES_DIR}/{day:%Y}/{day:%m}/"

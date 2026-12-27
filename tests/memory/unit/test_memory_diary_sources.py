@@ -45,13 +45,12 @@ from tests.memory.unit.instance import RunningMemory, git, running_memory
 from tests.memory.unit.diary_cards import with_parts
 from tests.memory.unit.simpsons_cards import ONTOLOGY
 from tests.memory.unit.test_memory_diary_compile import (  # noqa: F401  (fixtures)
-    BASE_TS, ENTRIES, HOUR_MS, Room, bot_command, bot_runner, brain, commits_since, model,
+    BASE_TS, ENTRIES, HOUR_MS, Room, bot_command, bot_runner, commits_since, model,
     diary, head, room,
 )
 from stacklets.memory.bot.diary.card import files as card_files, parse as parse_card, to_card, to_entry
 from stacklets.memory.bot.diary.entries import Entry
 from stacklets.memory.bot.diary.extraction import Extraction
-from stacklets.memory.bot.diary.sources import media_of
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 DAY_MS = 24 * HOUR_MS
@@ -431,7 +430,7 @@ class TestTheCardsWrittenBeforeGetTheirSourcesOnce:
         assert sources[-1]["person"] == "homer"
         assert any(EDITED in line and "stays theirs" in line for line in found.left)
 
-    def test_the_diary_pages_read_the_same_entries_from_the_migrated_cards(self, found, older):
+    def test_the_diary_reads_the_same_entries_from_the_migrated_cards(self, found, older):
         """The month pages are drawn from each card's entry: who, the day,
         the words, the replies and the files, as the old card had them."""
 
@@ -445,8 +444,8 @@ class TestTheCardsWrittenBeforeGetTheirSourcesOnce:
         assert (edited.sender, edited.confidence, edited.addressee, edited.kind) == (
             "marge", "spoken", "Lisa", "image")
         assert edited.body == "Lisa swam all the way across, Maggie watched from the boat."
-        assert media_of([parse_card(older.page(EDITED), older.page(_side(EDITED)))]) \
-            == {"$lake:simpson": LAKE_PHOTO}
+        card = parse_card(older.page(EDITED), older.page(_side(EDITED)))
+        assert [s.id for s in card.sources if LAKE_PHOTO in s.quote] == ["$lake:simpson"]
 
     def test_every_other_card_stays_byte_for_byte(self, found, older):
         assert older.page(NOTE) == NOTE_TEXT
