@@ -1259,7 +1259,7 @@ famstack does not delete the files of the wiki. You can delete them yourself whe
 | The pages and their working copy | `~/famstack-data/memory/brain/` and `~/famstack-data/memory/wiki/` |
 | The repository | `family/brain` in Forgejo |
 
-- **Start the new release once before you delete them.** The first start saves the texts that people wrote on the wiki's pages as notes.
+- **Start the new release once before you delete them.** The first start saves the texts that people wrote on the wiki's pages as notes. Keep the files if it [names a page that it cannot read](#can-i-delete-the-files-of-the-wiki).
 - **Do not delete `~/famstack-data/memory/vault/` or `~/famstack-data/memory/media/`.** These folders hold the memory and its files.
 
 #### Who is in the family?
@@ -1512,6 +1512,8 @@ To use the earlier chats instead of the new ones:
 `./stack destroy agent` does not remove the old folder. If the old folder is still there, the next `./stack up agent` copies the chats again.
 
 `./stack doctor` also names a setting in [`stack.toml`](#stacktoml) that a release no longer reads. You can remove that line.
+
+Keep the folder and the line until you are sure that you do not roll back. The earlier release needs both, and a [rollback](#snapshots-and-rollback) restores neither.
 
 ### Backups of extensions
 
@@ -2247,6 +2249,79 @@ git remote add upstream https://github.com/famstack-dev/famstack.git
 Without it there is nothing to update to, and the command says which remotes it looked at.
 
 Pre-1.0 caveat: occasionally a release changes a config schema or env var. Release notes say so. Read them before updating.
+
+### Upgrading from 0.5 to 0.6
+
+Release 0.6 changes how Stacky answers, and it replaces the family wiki with the memory pages. The update deletes no documents, notes, lists or chats. Stacky remembers its earlier chats only if it ran on the `familiar` extension.
+
+#### What changes in 0.6?
+
+| Part | In 0.5 | In 0.6 |
+|---|---|---|
+| Stacky's engine | nanobot, or the `familiar` extension | familiar, which is part of the `agent` stacklet. You install nothing. |
+| Stacky's chats from nanobot | In `~/famstack-data/agent/` | The files stay there, but Stacky does not read them. |
+| Stacky's chats from the `familiar` extension | In `~/famstack-data/familiar/stacky/` | The first start of the agent copies them, and Stacky knows them. |
+| Reminders that Stacky set | In the scheduler | They stay and run at their times. |
+| Family wiki | On port 42070 | Gone. The old address opens the [memory pages](#what-is-memory). |
+| Texts that people wrote on wiki pages | In the wiki's files | The first start of `memory` saves them as notes. |
+
+These settings and commands have no function in 0.6. Do not remove the settings before the update, because a rollback does not restore `stack.toml`.
+
+| Setting or command | What to do |
+|---|---|
+| `[agent] runtime` in `stack.toml` | Remove the line when you are sure that you stay on 0.6. `./stack doctor` names it. |
+| `[memory] wiki_auto_rebuild` in `stack.toml` | Remove the line when you are sure that you stay on 0.6. `./stack doctor` names it. |
+| `./stack memory wiki` and `./stack memory sync` | Remove them from your scripts and [scheduled commands](#scheduled-commands). The memory pages always show the current cards. |
+
+#### How do I upgrade?
+
+1. Start the stacklets that you use. A stopped stacklet gets no snapshot.
+2. Run the update with a [snapshot](#snapshots-and-rollback):
+
+   ```bash
+   ./stack update --with-snapshot
+   ```
+
+   The update restarts every running stacklet, because 0.6 changes the code that they share.
+3. Look for old settings and extensions:
+
+   ```bash
+   ./stack doctor
+   ```
+
+4. Send Stacky a message in the chat, and open the memory pages.
+5. Keep the old settings and folders until you are sure that you stay on 0.6. Then remove what `./stack doctor` names.
+
+If 0.6 does not work for you, run `./stack rollback`. See [How to go back to the snapshot before an update](#how-to-go-back-to-the-snapshot-before-an-update).
+
+#### What if Stacky ran on nanobot?
+
+nanobot is the default in 0.5. This section is for you if `stack.toml` has no `[agent] runtime` line. It is also for you if the line says `"nanobot"`.
+
+Stacky starts with no memory of its earlier chats, because nanobot kept them in a different format. The messages stay in the chat rooms. Stacky still finds the notes, documents and lists of the family, because they are in the memory.
+
+Stacky no longer reads `~/famstack-data/agent/workspace/`. If you changed Stacky's personality in `SOUL.md` there, the change has no effect in 0.6.
+
+The update deletes none of nanobot's files. In `~/famstack-data/agent/`, 0.6 uses `stacky/`, `bot/` and `transcripts/`. Do not delete these three folders.
+
+#### What if Stacky ran on the `familiar` extension?
+
+This section is for you if `stack.toml` has the line `runtime = "familiar"` under `[agent]`.
+
+- **The chats:** the first start of the agent copies them to `~/famstack-data/agent/stacky/`. It says how many files it copied. The old folder stays as it is. If the new folder already has files, the start copies nothing and says so. [Extensions that famstack replaces](#extensions-that-famstack-replaces) says how to use the earlier chats then.
+- **The extension:** 0.6 does not use it. `./stack list` and `./stack doctor` name its folder. famstack does not delete the folder, because it is source code. If you changed the code, keep a copy.
+
+> ⚠️ **Keep the extension's folder and the `runtime` line until you are sure that you stay on 0.6.** After a rollback, 0.5 needs both to run Stacky on `familiar`. A rollback does not restore `stack.toml` or the extension's folder.
+
+#### Can I delete the files of the wiki?
+
+Yes, if the first start of `memory` on 0.6 could read every page. [What happened to the family wiki?](#what-happened-to-the-family-wiki) names the folders and the repository. It also names the folders that you must keep.
+
+Keep the files if that start shows this line. The text of the page is then only in the wiki's files:
+
+```
+Memory: cannot read the wiki page <page>; its text is not saved
+```
 
 ### Paperless-ngx 3.x (docs stacklet)
 
