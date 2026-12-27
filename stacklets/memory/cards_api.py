@@ -5,6 +5,7 @@ The routes are the read operations of the card graph (`graph.py`).
 `stack memory find`, `card` and `links` print the same ones, which keeps a page and the CLI in agreement.
 
     GET /find?q=<words>&type=&person=&since=&until=&sort=newest&limit=&audience=
+                               a list's line names its `topics` and counts its `open_items`
     GET /card/<id>?audience=       also `topic/<id>`, by the id a topic has or had
     GET /links/<id>?depth=2&audience=
     GET /history?limit=&audience=  what changed lately, newest first (`stack.cards.activity`)
@@ -77,6 +78,7 @@ from stack.cards.audience import audience_of
 from stack.cards.activity import card_files, log_command, parse_log
 from stack.cards.sources import SourcesMismatch
 from stack.links import go_page
+from stack.lists import FamilyList, ListError, read_list
 from stack.tags import tag_label
 
 PORT = 8090
@@ -264,6 +266,18 @@ def _with_pages(card: Card) -> dict:
     return {**_summary(card), "person_pages": dict(card.person_pages)}
 
 
+def _found_line(card: Card) -> dict:
+    """A card as a line of `find`. A list adds the ids of the topics it
+    serves (`topics`) and how many of its items are open (`open_items`), so
+    a reader finds a topic's lists without opening each one."""
+    line = _with_pages(card)
+    if card.type == "list":
+        family_list = _read_list(card)
+        line["topics"] = [str(t) for t in family_list.topics] if family_list else []
+        line["open_items"] = len(family_list.open_items) if family_list else 0
+    return line
+
+
 def _full(card: Card, graph: Graph, language: str) -> dict:
     """A card with everything a reader can show.
 
@@ -344,15 +358,21 @@ def _items(card: Card, graph: Graph) -> list[dict]:
     links a letter's to-do to the letter. A record the audience may not
     read is not in the graph and is not named.
     """
-    from stack.lists import read_list  # framework; on the path wherever the memory CLI runs
-    try:
-        family_list = read_list(card.text, path=card.path)
-    except Exception:  # a list file that does not parse shows as its text
+    family_list = _read_list(card)
+    if family_list is None:  # a list file that does not parse shows as its text
         return []
     return [{"text": i.text, "done": i.done, "section": i.section, "due": i.due,
              "done_on": i.done_on, "people": list(i.people),
              "sources": _sources(i.sources, graph)}
             for i in family_list.items]
+
+
+def _read_list(card: Card) -> FamilyList | None:
+    """The list in `card`'s file, or None for a file that does not parse as one."""
+    try:
+        return read_list(card.text, path=card.path)
+    except ListError:
+        return None
 
 
 def _sources(paths: tuple[str, ...], graph: Graph) -> list[dict]:
@@ -396,7 +416,7 @@ def _found(graph: Graph, query: dict[str, str]) -> dict:
     types: dict[str, int] = {}
     for card in graph.cards.values():
         types[card.type] = types.get(card.type, 0) + 1
-    return {"total": len(cards), "cards": [_with_pages(c) for c in cards[:limit]],
+    return {"total": len(cards), "cards": [_found_line(c) for c in cards[:limit]],
             "types": dict(sorted(types.items(), key=lambda t: -t[1]))}
 
 

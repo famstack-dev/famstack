@@ -72,6 +72,11 @@ def _get(base: str, path: str) -> tuple[int, dict | bytes]:
         return e.code, json.loads(e.read())
 
 
+def _answered(cards: CardsAPI, path: str) -> tuple[int, dict]:
+    status, _, body = cards.answer(path, {})
+    return status, json.loads(body)
+
+
 class TestFindingCards:
 
     def test_words_find_cards_with_what_a_list_row_shows(self, api):
@@ -86,6 +91,24 @@ class TestFindingCards:
         _, found = _get(api, "/find?q=")
 
         assert found["types"]["note"] == 2 and found["types"]["list"] == 1
+
+    def test_a_lists_line_names_its_topics_and_counts_its_open_items(self, tmp_path):
+        """A reader finds a topic's lists with something to do without opening each
+        list. No other card's line has the two fields."""
+        m = Memory(tmp_path)
+        m.write("family/lists/packing.md", "---\ntype: list\ntitle: Packing\ntopics:\n  - camping\n"
+                "---\n- [ ] Tent\n- [ ] Rope\n- [x] Stove\n", by="marge", message="lists")
+        m.write("family/lists/broken.md", "---\ntype: list\ntitle: Broken\nsections: 3\n---\n- [ ] x\n",
+                by="marge", message="lists")
+        m.write("family/camping/topic.md", "---\ntype: topic\ntitle: Camping\n---\n", by="marge",
+                message="topic")
+
+        _, body = _answered(CardsAPI(vault=m.vault), "/find")
+
+        lines = {c["title"]: c for c in body["cards"]}
+        assert (lines["Packing"]["topics"], lines["Packing"]["open_items"]) == (["camping"], 2)
+        assert (lines["Broken"]["topics"], lines["Broken"]["open_items"]) == ([], 0)
+        assert "topics" not in lines["Camping"] and "open_items" not in lines["Camping"]
 
     def test_a_type_narrows_the_result(self, api):
         _, found = _get(api, "/find?q=&type=topic")

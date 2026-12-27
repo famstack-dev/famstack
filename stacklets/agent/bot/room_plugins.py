@@ -6,7 +6,7 @@ including greetings that run outside the framework's message handler.
 execute.
 
     plugins = [TypingPlugin(bot),
-               StatusLineNotice.for_stacklets(bot, [stacklets], own_status, vault, granted=table_file)]
+               StatusLineNotice.for_stacklets(bot, [stacklets], own_status, granted=table_file)]
     plugins = own_plugins(bot, ["status-line"], paths)     # the same, from the bot's places
 
 This module exists because Matrix typing indicators and notice edits depend
@@ -23,7 +23,6 @@ from ..familiar import CommandTable, Plugin, StatusLine, StatusLines
 
 from .bot_settings import TOOL
 from .layout import BotPaths
-from .list_files import Lists
 from .matrix_channel import record_sent
 
 __all__ = ["RoomNotice", "StatusLineNotice", "TypingPlugin", "own_plugins"]
@@ -34,7 +33,7 @@ def own_plugins(bot, names: list[str], paths: BotPaths) -> list[Plugin]:
     plugins: list[Plugin] = [TypingPlugin(bot)]
     if "status-line" in names:
         plugins.append(StatusLineNotice.for_stacklets(
-            bot, [paths.stacklets], paths.familiar_root / "status", paths.vault,
+            bot, [paths.stacklets], paths.familiar_root / "status",
             granted=paths.granted_table))
     return plugins
 
@@ -63,24 +62,23 @@ class TypingPlugin(Plugin):
 class StatusLineNotice(Plugin):
     """Post and update one Matrix notice while a slow turn runs commands.
 
-        notice = StatusLineNotice(bot, lines, vault)
+        notice = StatusLineNotice(bot, lines)
         await notice.tool_execution_start(reply, turn)
     """
 
     name = "status-line"
 
-    def __init__(self, bot, lines: StatusLines, vault: Path):
+    def __init__(self, bot, lines: StatusLines):
         self.bot = bot
         self.lines = lines
-        self.vault = vault
         self._status: dict[int, StatusLine] = {}
 
     @classmethod
-    def for_stacklets(cls, bot, roots: list[Path], own_status: Path,
-                      vault: Path, *, granted: Path) -> StatusLineNotice:
+    def for_stacklets(cls, bot, roots: list[Path], own_status: Path, *,
+                      granted: Path) -> StatusLineNotice:
         """Discover command status lines under `roots`, in `own_status` and in the file `granted`."""
         table = CommandTable.discover(roots, own_status, tool=TOOL, granted=granted)
-        return cls(bot, StatusLines(table), vault)
+        return cls(bot, StatusLines(table))
 
     @override
     async def tool_execution_start(self, reply, turn) -> None:
@@ -89,7 +87,7 @@ class StatusLineNotice(Plugin):
             notice = RoomNotice(self.bot, turn.room, turn.thread)
             status = self._status[id(turn)] = StatusLine(
                 notice.show, self.lines, turn.language, started=turn.started,
-                names=Lists.at(self.vault).titles)
+                names=turn.list_titles)
         await status.step(reply.tool_calls)
 
     @override

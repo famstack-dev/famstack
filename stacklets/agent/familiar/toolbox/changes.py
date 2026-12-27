@@ -16,8 +16,8 @@ The chat also shows a receipt under that answer, one line for each change
 (`Changes.receipt`). It comes from the commands, because the model's text can
 claim a change that no command made.
 
-    reporter = Reporter(table, names=lambda: {"groceries": "Shopping"})
-    changes = reporter.turn("en")
+    reporter = Reporter(table)
+    changes = reporter.turn("en", {"groceries": "Shopping"})
     changes.ran("memory list add groceries Milk", True, "added Milk").sentence
     # "Milk is on the Shopping list.": recorded, said only when no model confirms it
     changes.ran("memory list add groceries Batteries", False, "✗ the store is down")
@@ -87,7 +87,6 @@ The rules (familiar's `AGENTS.md`, principle 1):
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from ..kernel import LANGUAGES, Change
@@ -108,26 +107,17 @@ REASON_CHARS = 300
 class Reporter:
     """Tells what changes did, from the command table: one `Changes` per turn.
 
-    `names` gives the family's lists as slug -> title, read once per turn.
-
-        reporter = Reporter(CommandTable.discover([], tool="stack"), names=lambda: {"groceries": "Shopping"})
-        changes = reporter.turn("en")
+        reporter = Reporter(CommandTable.discover([], tool="stack"))
+        changes = reporter.turn("en", {"groceries": "Shopping"})
     """
 
-    def __init__(self, table: CommandTable, *, names: Callable[[], dict[str, str]] | None = None):
-        self.table, self._names = table, names
+    def __init__(self, table: CommandTable):
+        self.table = table
 
-    def turn(self, language: str) -> Changes:
-        """A turn's record of changes, told in `language` ("en")."""
-        return Changes(self.table, language, self._family_names())
-
-    def _family_names(self) -> dict[str, str]:
-        if not self._names:
-            return {}
-        try:
-            return dict(self._names())
-        except Exception:  # without the list's title the sentence says the name given
-            return {}
+    def turn(self, language: str, names: dict[str, str]) -> Changes:
+        """A turn's record of changes, told in `language` ("en"). `names` are the
+        lists the turn may name, as slug -> title (`Turn.list_titles`)."""
+        return Changes(self.table, language, names)
 
 
 @dataclass

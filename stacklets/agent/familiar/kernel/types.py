@@ -234,6 +234,10 @@ class Turn:
     # The shared `Prompt` the turn is sent with, read once at its start:
     # calibration may replace the prompt while the turn runs.
     prompt: Any = None
+    # The lists' titles by name, for sentences that name a list. They are the
+    # turn's own, because rooms are answered at the same time and each may
+    # read other lists.
+    list_titles: dict[str, str] = field(default_factory=dict)
 
     @property
     def reminder(self) -> str:

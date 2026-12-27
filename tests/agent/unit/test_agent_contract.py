@@ -184,11 +184,11 @@ class Context:
     async def message_context(self, message):
         return []
 
-    async def list_titles(self):
+    async def list_titles(self, message):
         return {} if self.down else {"groceries": "Groceries"}
 
-    async def greeting(self, room_name):
-        return f"Say in one sentence what you can do in the room {room_name}."
+    async def greeting(self, message):
+        return f"Say in one sentence what you can do in the room {message.room_name}."
 
 
 class Channel:

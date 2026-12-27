@@ -26,7 +26,7 @@ from .paths import load_bot
 from .stand_ins import SPEECH_KEY, VOICES, Homeserver, MemoryCards, SpeechServer
 from .test_agent_own_runtime import ModelServer
 
-__all__ = ["bot", "cards", "homeserver", "model_server", "speech_server", "vault"]
+__all__ = ["bot", "cards", "homeserver", "model_server", "speech_server"]
 
 
 @pytest.fixture
@@ -50,15 +50,7 @@ def cards(httpserver):
 
 
 @pytest.fixture
-def vault(tmp_path):
-    """The family memory on disk, as the bot runner mounts it: empty at first."""
-    folder = tmp_path / "vault"
-    folder.mkdir()
-    return folder
-
-
-@pytest.fixture
-async def bot(homeserver, model_server, speech_server, cards, vault, tmp_path, monkeypatch,
+async def bot(homeserver, model_server, speech_server, cards, tmp_path, monkeypatch,
               request):
     agent_log = logging.getLogger("agent")
     handlers, propagate = list(agent_log.handlers), agent_log.propagate
@@ -68,7 +60,6 @@ async def bot(homeserver, model_server, speech_server, cards, vault, tmp_path, m
     monkeypatch.setenv("SPEECH_KEY", SPEECH_KEY)
     monkeypatch.setenv("SPEECH_VOICES_JSON", json.dumps(VOICES))
     monkeypatch.setenv("MEMORY_API_URL", cards.url)
-    monkeypatch.setenv("AGENT_VAULT_DIR", str(vault))
     # `language` is the house's (`[core] language`). The rest is the bot.toml's [settings].
     # `speech` is the instance's: `[ai] speech = false` when it is False.
     settings = dict(getattr(request, "param", {}))

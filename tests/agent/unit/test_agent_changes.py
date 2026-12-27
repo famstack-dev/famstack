@@ -148,9 +148,9 @@ async def _turn(model: Model, stack: Stack, *, voice: bool, message="Put coffee 
                                  status_after_turn=999.0)]) if voice else Plugins()
     tools = Tools(stack, commands=COMMANDS, skills=Skills([]), table=LINES.table)
     turn = Turn(person="marge", room="!kitchen:simpson", language=language, message=message,
-                voice_room=voice)
+                voice_room=voice, list_titles=NAMES)
     outcome = await run_turn(model, tools, PROMPT, talk, turn, plugins=plugins,
-                             reporter=Reporter(LINES.table, names=lambda: NAMES))
+                             reporter=Reporter(LINES.table))
     await asyncio.sleep(0.05)  # the speaker drains
     return outcome, speaker.said[1:] if voice else [], talk
 

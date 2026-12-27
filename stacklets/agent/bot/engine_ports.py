@@ -6,7 +6,7 @@ The engine needs four ports and a model (`familiar.Ports`, ADR-025).
 | Port | Adapter |
 |---|---|
 | `CommandRunner` | `StackAPI`, the host API, with the agent's token and signed audience |
-| `ContextSource` | `MemoryContext`, the memory's cards and the vault |
+| `ContextSource` | `MemoryContext`, the memory's cards API |
 | `Channel` | the bot's `MatrixChannel` |
 | `Speaker` | `MacSpeaker`, only when the stack offers `stack ai say` |
 
@@ -42,7 +42,7 @@ def ports_for(bot, model: OpenAIModel, paths: BotPaths, *, speaks: bool) -> Port
     table = CommandTable.discover([paths.stacklets], paths.familiar_root / "status", tool=TOOL,
                                   granted=paths.granted_table)
     api = StackAPI(token=container_token, sign=signed_with_container_key, table=table)
-    return Ports(model=model, commands=api, context=MemoryContext.from_env(paths.vault),
+    return Ports(model=model, commands=api, context=MemoryContext.from_env(),
                  channel=bot.channel, speaker=MacSpeaker(api) if speaks else None,
                  detect_language=written_in)
 

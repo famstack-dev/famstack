@@ -54,7 +54,7 @@ there.
 A message too short to tell its language ("ok?") gets the bot's default
 language. The turns also read the list titles once per turn
 (`ContextSource.list_titles`). The reporter, the status lines and voice
-mode name a list by its title (`list_titles`).
+mode name a list by its title (`Turn.list_titles`).
 """
 
 from __future__ import annotations
@@ -112,8 +112,6 @@ class Turns:
         self.context, self.timezone, self.language = context, timezone, language
         self.detect = detect_language or (lambda text: "")
         self.courtesy = courtesy
-        # The family's lists by name, read at the start of the latest turn.
-        self.list_titles: dict[str, str] = {}
 
     async def begin(self, message: Message, conversation: Conversation,
                     readiness: Readiness) -> Turn:
@@ -122,7 +120,7 @@ class Turns:
             turn = await turns.begin(message, conversation, cache.ready(conversation))
             conversation.messages[-1]["content"]    # "Marge: what's on ...\\n\\n<context>..."
         """
-        self.list_titles = dict(await self.context.list_titles())
+        titles = await self.context.list_titles(message)
         if message.thread_root and not conversation.messages:
             _begin_thread(conversation, message)
         detected = self.detect(message.text)
@@ -136,7 +134,7 @@ class Turns:
                     spoken=message.spoken, voice_room=message.voice_room,
                     uncached_tokens=readiness.uncached(conversation),
                     event=message.event_id, version=readiness.version, photos=message.photos,
-                    told=tuple(told), prompt=readiness.prompt)
+                    told=tuple(told), prompt=readiness.prompt, list_titles=titles)
 
     async def begin_greeting(self, message: Message, conversation: Conversation,
                              readiness: Readiness) -> Turn:
@@ -150,11 +148,11 @@ class Turns:
                                                       room_name="Kitchen"),
                                               conversation, readiness)
         """
-        self.list_titles = dict(await self.context.list_titles())
-        conversation.append({"role": "user", "content": await self.context.greeting(message.room_name)},
+        titles = await self.context.list_titles(message)
+        conversation.append({"role": "user", "content": await self.context.greeting(message)},
                             injected=f"{conversation.namespace}.greeting")
         return Turn(person="", room=message.room, audience=message.audience or ("",),
-                    version=readiness.version, prompt=readiness.prompt)
+                    version=readiness.version, prompt=readiness.prompt, list_titles=titles)
 
     def _told_first(self, message: Message, language: str) -> list[str]:
         """The courtesy that goes first in the answer of a thank-you with more in it,

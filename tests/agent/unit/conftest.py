@@ -27,7 +27,7 @@ if str(_RUNTIME) not in sys.path:
     sys.path.insert(0, str(_RUNTIME))
 
 from .matrix_harness import (  # noqa: E402,F401
-    bot, cards, homeserver, model_server, speech_server, vault)
+    bot, cards, homeserver, model_server, speech_server)
 from .paths import MODEL  # noqa: E402
 
 

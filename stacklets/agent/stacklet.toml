@@ -38,8 +38,6 @@ generate = ["STACK_API_TOKEN", "STACK_AUDIENCE_KEY"]
 
 [env.defaults]
 AGENT_DATA_DIR = "{data_dir}/agent"
-# The memory's brain folder, mounted read-only (see docker-compose.yml).
-AGENT_BRAIN_DIR = "{data_dir}/memory/brain"
 # Persona — the family-facing name and voice, from stack.toml [agent] name
 # (default "Stacky"). One knob: the same value drives the Matrix display name,
 # the @<name>-bot handle and the #<name> room.

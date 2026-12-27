@@ -54,7 +54,7 @@ def answerers_for(settings: Settings, ports: Ports, offer: Capabilities, plugins
     """The answerers the settings switch on, the model turn last.
 
     `turns` comes from `turns_for`: the courtesy answerer shares its
-    courtesy, and the model turn's reports read its list titles. The help
+    courtesy. The help
     of the direct commands lists the offer's commands and `remind`.
 
         answerers_for(Settings(..., direct_commands=False), ports, offer, plugins, turns)
@@ -62,8 +62,6 @@ def answerers_for(settings: Settings, ports: Ports, offer: Capabilities, plugins
     """
     courtesy = turns.courtesy
     assert courtesy is not None, "turns_for gives the turns a courtesy"
-    def titles() -> dict[str, str]:
-        return turns.list_titles
     tools = offer.tools
     help_text = help_for(tools, also=[(REMIND_USAGE, REMIND_HELP)])
     direct = DirectCommands(tools_runner(tools), help_text=help_text) \
@@ -71,5 +69,5 @@ def answerers_for(settings: Settings, ports: Ports, offer: Capabilities, plugins
     return Answerers([
         CourtesyAnswerer(courtesy, plugins),
         *([DirectCommandsAnswerer(direct)] if direct else []),
-        ModelTurn(ports.model, tools, plugins=plugins, reporter=Reporter(offer.table, names=titles),
+        ModelTurn(ports.model, tools, plugins=plugins, reporter=Reporter(offer.table),
                   timeout=settings.model_timeout_seconds, turn_seconds=settings.turn_seconds)])

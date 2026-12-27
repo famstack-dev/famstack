@@ -23,12 +23,12 @@ plugins to focused collaborators:
 |---|---|---|
 | `MatrixEvents` | `bot.matrix_events` | translates Matrix events into `familiar.Message` and `Feedback` |
 | `MatrixChannel` | `bot.matrix_channel` | posts answers, tracks sent events, resolves photos and thread roots |
-| `MemoryContext` | `bot.memory_context` | reads shared facts, sender briefs, list titles and room greetings |
+| `MemoryContext` | `bot.memory_context` | reads shared facts, briefs, list titles and room topics from the cards API |
 | `MacSpeaker` | `bot.mac_speaker` | speaks on the Mac speaker |
 | `VoiceMessages` | `bot.voice_messages` | posts Matrix voice messages, synthesized by `bot.speech_server` |
 | `TypingPlugin`, `StatusLineNotice` | `bot.room_plugins` | updates Matrix typing indicators and editable status notices |
 | `build_runtime` | `bot.wiring` | constructs the OpenAI clients, ports, settings and `Agent` |
-| `BotPaths` | `bot.layout` | where the profile, the vault, the secrets and the records are |
+| `BotPaths` | `bot.layout` | where the profile and the records are |
 | `log_to_loguru` | `bot.log_bridge` | puts the engine's log lines into the container's log |
 | `OfferedCommands` | `bot.command_list` | reads the offered commands from the list `stack up agent` writes |
 | `voice_message_fields` | `bot.voice_message` | reads Ogg Opus duration and Matrix voice message fields |
@@ -43,16 +43,14 @@ from typing import ClassVar
 from stack.bot import MicroBot
 from typing_extensions import override
 
-from .layout import PROFILE, paths_for, profile_settings, vault_dir
+from .layout import PROFILE, paths_for, profile_settings
 from .log_bridge import log_to_loguru
 from .matrix_channel import MatrixChannel, record_sent
 from .matrix_events import MatrixEvents, slugs
 from .wiring import build_runtime
 
-__all__ = ["PROFILE", "VAULT", "AgentBot"]
+__all__ = ["PROFILE", "AgentBot"]
 
-# Read when the module loads, once for the container.
-VAULT = vault_dir()
 # How often quiet conversations are compacted and warmed (`Agent.tidy`).
 TIDY_SECONDS = 60
 # Margin left below the handler timeout so delivery and recording finish.
@@ -96,7 +94,7 @@ class AgentBot(MicroBot):
         self.records.mkdir(parents=True, exist_ok=True)
         self.channel = MatrixChannel(self)
         self.events = MatrixEvents(self)
-        paths = paths_for(self.records, session_dir=self._session_dir, vault=VAULT)
+        paths = paths_for(self.records, session_dir=self._session_dir)
         runtime = build_runtime(
             self, config=config, plugin_names=_plugin_names(config), paths=paths,
             turn_seconds=self.HANDLER_TIMEOUT_SECONDS - DELIVERY_SECONDS,

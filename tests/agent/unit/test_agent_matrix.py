@@ -142,40 +142,6 @@ class TestAThreadsRootIsReadOnlyForTheBot:
 
 # ── What memory cannot give ───────────────────────────────────────────────
 
-async def test_list_titles_that_cannot_be_read_leave_the_message_answered(
-        bot, homeserver, model_server, vault):
-    """The context source promises `{}` for the list titles while memory is
-    unreadable (`ContextSource.list_titles`). The message is answered."""
-    unreadable = vault / "family" / "lists" / "groceries.md"
-    unreadable.parent.mkdir(parents=True)
-    unreadable.write_text("---\ntitle: Groceries\n---\n")
-    unreadable.chmod(0)
-    model_server.answers("Hello Homer.")
-
-    try:
-        await bot.types("hello")
-    finally:
-        unreadable.chmod(0o644)
-
-    assert homeserver.sent[-1]["body"] == "Hello Homer."
-
-
-async def test_a_brief_that_cannot_be_read_leaves_the_message_answered(
-        bot, homeserver, model_server, vault):
-    about = vault / "homer" / "about.md"
-    about.parent.mkdir()
-    about.write_text("Homer works at the plant.\n")
-    about.chmod(0)
-    model_server.answers("Still answered.")
-
-    try:
-        await bot.types("hello")
-    finally:
-        about.chmod(0o644)
-
-    assert homeserver.sent[-1]["body"] == "Still answered."
-
-
 async def test_the_shared_context_comes_from_memorys_cards_api(bot, cards):
     cards.people = [{"id": "person-homer", "title": "Homer Simpson", "path": "family/homer.md"}]
 

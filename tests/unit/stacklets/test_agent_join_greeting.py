@@ -16,7 +16,6 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT / "stacklets" / "agent" / "runtime"))
 
-from brief import topic_for_room_label  # noqa: E402
 from join_greeting import greeting_prompt  # noqa: E402
 
 
@@ -93,25 +92,3 @@ class TestBothGreetingsShareTheHouseStyle:
         register the project's voice rules exist to prevent."""
         for prompt in (greeting_prompt("camping"), greeting_prompt("")):
             assert "sign-off" in prompt.lower()
-
-
-class TestResolvingARoomToItsTopic:
-    """The lookup that decides which of the two greetings is used."""
-
-    def test_a_topic_room_resolves_when_its_card_exists(self, tmp_path):
-        page = tmp_path / "family" / "camping" / "topic.md"
-        page.parent.mkdir(parents=True)
-        page.write_text("---\ntype: topic\ntitle: Camping\n---\n", encoding="utf-8")
-
-        assert topic_for_room_label("Topic: Camping", tmp_path) == "camping"
-
-    def test_a_topic_room_with_no_card_yet_resolves_to_nothing(self, tmp_path):
-        """A topic gets its card with its first filing.
-
-        Until then the room gets the plain greeting, because there is
-        nothing yet to describe.
-        """
-        assert topic_for_room_label("Topic: Camping", tmp_path) == ""
-
-    def test_a_dm_resolves_to_nothing(self, tmp_path):
-        assert topic_for_room_label("Bart ⇄ Stacky", tmp_path) == ""

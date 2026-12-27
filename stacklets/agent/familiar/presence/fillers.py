@@ -50,7 +50,7 @@ from __future__ import annotations
 import logging
 import re
 import tomllib
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -336,26 +336,24 @@ class FillerChoices:
     It builds each turn's `Features` and asks the selector. It keeps the
     choice until the turn's record takes it. The phrase ids chosen in the
     last turns go into the next features, because then the phrases vary. A failing
-    selector or list-name source costs the turn its filler, never the turn.
+    selector costs the turn its filler, never the turn.
 
-        fillers = FillerChoices(names=lambda: {"groceries": "Shopping"})
+        fillers = FillerChoices()
         fillers.choose(turn, "en")     # ["I'll check the shopping list."]
         fillers.long_wait(turn)        # False: a warm prompt
         fillers.record(turn)           # {"phrases": [...], "selector": "rules", ...}, then None
     """
 
-    def __init__(self, book: PhraseBook | None = None, selector: Selector | None = None, *,
-                 names: Callable[[], dict[str, str]] | None = None):
+    def __init__(self, book: PhraseBook | None = None, selector: Selector | None = None):
         self._book = book or PhraseBook.load()
         self._selector: Selector = selector or RuleSelector()
-        self._names = names
         self._recent: list[str] = []  # phrase keys chosen, across turns
         self._choices: dict[int, Choice] = {}  # each turn's filler choice, for its record
 
     def choose(self, turn, language: str) -> list[str]:
         """The texts of the phrases chosen for `turn`, in `language`. The choice is kept."""
         features = Features(turn.message, language, uncached_tokens=turn.uncached_tokens,
-                            names=tuple(self._topic_names()), recent=tuple(self._recent))
+                            names=_list_names(turn), recent=tuple(self._recent))
         try:
             chosen = self._selector.choose(features, self._book)
         except Exception as e:  # a turn without a filler is still answered
@@ -374,16 +372,10 @@ class FillerChoices:
         chosen = self._choices.pop(id(turn), None)
         return chosen.record() if chosen else None
 
-    def _topic_names(self) -> list[str]:
-        """The names and titles of the family's lists, so a message naming one is a lookup."""
-        if not self._names:
-            return []
-        try:
-            titles = self._names()
-        except Exception as e:  # a filler without the topic is still a filler
-            _log.warning("list names not read: %s", e)
-            return []
-        return [*titles.keys(), *titles.values()]
+
+def _list_names(turn) -> tuple[str, ...]:
+    """The names and titles of the lists the turn may name, so a message naming one is a lookup."""
+    return (*turn.list_titles.keys(), *turn.list_titles.values())
 
 
 def least_recent(candidates: Sequence[Phrase], recent: Sequence[str]) -> Phrase:
