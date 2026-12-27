@@ -211,14 +211,18 @@ class TestCommandLine:
 
 # ── No tool attribution ──────────────────────────────────────────────────
 
+# Kept apart from the trailer, because a scan of a change for AI credit
+# cannot tell a test case from a real credit line.
+AI_NAMES = ("Claude", "Codex", "Copilot")
+AI_CO_AUTHOR = "Claude <noreply@anthropic.com>"
+
 class TestNoToolAttribution:
     """Commits and pull requests carry no credit line for the tool that
-    helped write them: no Co-Authored-By trailer, no "Generated with"
-    footer. A description of the tool is fine; an advertisement is not."""
+    helped write them: no AI co-author, no "Generated with" footer. A
+    description of the tool is fine, and so is a person who co-wrote it."""
 
     @pytest.mark.parametrize("text", [
         "Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>",
-        "co-authored-by: Someone <someone@example.com>",
         "🤖 Generated with [Claude Code](https://claude.com/claude-code)",
         "Generated with Claude Code",
         "See https://claude.com/claude-code",
@@ -226,6 +230,20 @@ class TestNoToolAttribution:
     ])
     def test_credit_lines_are_found(self, text):
         assert commit_lint.attribution(f"Summary line.\n\n{text}\n") != []
+
+    @pytest.mark.parametrize("who", [
+        *(f"{name} <bot@example.com>" for name in AI_NAMES),
+        *(f"{name.lower()} <bot@example.com>" for name in AI_NAMES),
+        "Claude Opus 5.5 <noreply@anthropic.com>",
+        "Helper <helper@anthropic.com>",
+        "GitHub COPILOT <bot@example.com>",
+        "Helper <198982749+Copilot@users.noreply.github.com>",
+    ])
+    @pytest.mark.parametrize("before", ["", "Co-authored-by: Marge <marge@example.com>\n"])
+    @pytest.mark.parametrize("trailer", ["Co-authored-by", "Co-Authored-By", "CO-AUTHORED-BY"])
+    def test_an_ai_co_author_is_named_in_the_reason(self, trailer, before, who):
+        found = commit_lint.attribution(f"Summary line.\n\n{before}{trailer}: {who}\n")
+        assert f"an AI co-author: {who}" in found
 
     @pytest.mark.parametrize("text", [
         "a language server was wired up. In Claude Code the `LSP` tool is",
@@ -236,6 +254,15 @@ class TestNoToolAttribution:
         """Both sentences are from commits already on main."""
         assert commit_lint.attribution(text) == []
 
+    @pytest.mark.parametrize("who", [
+        "Marge <marge@example.com>",
+        "Claudette <claudette@example.com>",
+        "Marge <marge@example.com>\nCo-authored-by: Homer <homer@example.com>",
+        "Marge <marge@example.com>\n\nClaude Code reads CLAUDE.md.",
+    ])
+    def test_a_person_may_be_named_as_co_author(self, who):
+        assert commit_lint.attribution(f"Summary line.\n\nCo-authored-by: {who}\n") == []
+
 
 class TestAttributionOnTheCommandLine:
 
@@ -245,14 +272,22 @@ class TestAttributionOnTheCommandLine:
             capture_output=True, text=True, cwd=cwd or REPO_ROOT,
         )
 
-    def test_a_trailer_in_the_message_body_fails_the_commit(self, tmp_path):
+    def test_a_person_as_co_author_passes_the_commit(self, tmp_path):
         message = tmp_path / "COMMIT_EDITMSG"
         message.write_text(
             "fix(core): answer the first message\n\nBody.\n\n"
-            "Co-Authored-By: Claude <noreply@anthropic.com>\n")
+            "Co-authored-by: Marge <marge@example.com>\n")
+        result = self._run("--message", str(message))
+        assert result.returncode == 0, result.stderr
+
+    def test_an_ai_co_author_in_the_message_body_fails_the_commit(self, tmp_path):
+        message = tmp_path / "COMMIT_EDITMSG"
+        message.write_text(
+            "fix(core): answer the first message\n\nBody.\n\n"
+            f"Co-Authored-By: {AI_CO_AUTHOR}\n")
         result = self._run("--message", str(message))
         assert result.returncode == 1
-        assert "Co-Authored-By" in result.stderr
+        assert f"AI co-author: {AI_CO_AUTHOR}" in result.stderr
 
     def test_gits_comment_lines_are_not_the_message(self, tmp_path):
         """The editor template is stripped by git before the commit
@@ -272,14 +307,14 @@ class TestAttributionOnTheCommandLine:
     def test_a_clean_pull_request_body_passes(self):
         assert self._run("--body", "## Summary\n- a change\n").returncode == 0
 
-    def test_a_range_fails_on_a_trailer_in_any_body(self, tmp_path):
+    def test_a_range_fails_on_an_ai_co_author_in_any_body(self, tmp_path):
         repo = tmp_path / "repo"
         repo.mkdir()
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         for name, message in [
             ("a", "feat(photos): back up over Wi-Fi"),
             ("b", "fix(core): answer the first message\n\n"
-                  "Co-Authored-By: Claude <noreply@anthropic.com>"),
+                  f"Co-Authored-By: {AI_CO_AUTHOR}"),
         ]:
             (repo / name).write_text(name)
             subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
@@ -287,7 +322,7 @@ class TestAttributionOnTheCommandLine:
                             "-c", "user.name=T", "commit", "-qm", message], check=True)
         result = self._run("--range", "HEAD~1..HEAD", cwd=repo)
         assert result.returncode == 1
-        assert "Co-Authored-By" in result.stderr
+        assert "AI co-author" in result.stderr
 
 
 # ── No em dashes ─────────────────────────────────────────────────────────
