@@ -6,19 +6,20 @@ overview of the documents (`/overview/documents[/<kind>]`):
 
     title, sheet = documents_page.sheet(answer, context, kind="Receipt")
 
-The page opens with one tile per kind of document that has documents,
-most first, the count first, then the kind and the day of its newest
-document (no title, so the tiles stay small); a
-tile "All documents" comes before them. The tile of the kind shown is the
-current page. Then the newest documents, each naming its kind, 40 at a
-time with "Newer" and "Older" between the parts (`paging`), and the
-senders, people and topics they name.
+The page opens with the tile "All documents" and one tile per kind that has
+documents, most first. A tile shows the count, the kind and the day of the
+newest document. It names no title, because the tiles stay small. The tile
+of the kind shown is the current page.
 
-The memory narrows the newest documents to the kind and keeps every kind's
-tile (`documents.kinds` stays whole), so the page always offers the
-others. The "All documents" tile shows the memory's count of every
-document (`documents.total`); a document without a kind has no tile of its
-own and is only under "All".
+On the page of all documents, "Needs attention" follows: the documents that
+ask the family to act, when there are any. Then come the newest documents,
+each with its kind, 40 at a time. "Newer" and "Older" link the parts
+(`paging`). The senders, people and topics they name are last.
+
+The memory narrows the newest documents to the kind. It keeps every kind's
+tile (`documents.kinds` stays whole), because the page always offers the
+others. The "All documents" tile shows the memory's count of every document
+(`documents.total`). A document without a kind is only under "All".
 
 Pure: no I/O.
 """
@@ -29,7 +30,7 @@ from html import escape
 
 from memory_home import addresses, sections
 from memory_home.frame import page_head
-from memory_home.items import Context
+from memory_home.items import Context, row
 from memory_home.paging import pager
 from memory_home.words import counted, words
 from memory_ui.chips import type_icon
@@ -50,12 +51,37 @@ def sheet(answer: dict, context: Context, *, kind: str = "") -> tuple[str, str]:
                      f'<span class="count-line">{facts}</span>', kind=kind)
     newest = sections.section("documents", context, sections.listed(part, context),
                               part.get("count") or None, key="newest")
-    body = newest + pager(part, addresses.documents(kind), context) + sections.links(answer, context)
+    body = (_attention(answer, context) + newest + pager(part, addresses.documents(kind), context)
+            + sections.links(answer, context))
     return title, (f'<article class="sheet home">{head}{_tiles(part, context, kind)}'
                    f'<div class="sections">{body}</div></article>')
 
 
 # ── Parts ────────────────────────────────────────────────────────────────
+
+def _attention(answer: dict, context: Context) -> str:
+    """The documents that ask the family to act, from the answer's
+    `attention` part; "" with none, so the page then starts with the newest."""
+    part = answer.get("attention") or {}
+    items, count = part.get("items", []), part.get("count", 0)
+    if not items:
+        return ""
+    shown = words(context.language)["shown_of"].format(shown=len(items), n=count)
+    more = f'<p class="empty-text">{escape(shown)}</p>' if count > len(items) else ""
+    return sections.section("attention", context, sections.rows(_asking(i, context) for i in items) + more, count)
+
+
+def _asking(item: dict, context: Context) -> str:
+    """One document that asks: its to-do's due day, or "Overdue" once that
+    has passed, else the document's own day. The quiet line names the letter
+    behind a to-do and the kind, without the sender and the people, because
+    the row is about what to do."""
+    due = item.get("due", "")
+    overdue = bool(due) and due < context.today.isoformat()
+    when = words(context.language)["overdue"] if overdue else context.day_words(due or item.get("day"))
+    line = {k: v for k, v in item.items() if k not in ("sender", "persons")}
+    return row(line, context, when=when, line=escape(item.get("source", "")), overdue=overdue)
+
 
 def _tiles(part: dict, context: Context, chosen: str) -> str:
     """"All documents" and one tile per kind with documents, most first,
