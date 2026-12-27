@@ -737,10 +737,17 @@ class Classifier:
         if not response:
             return {}
         try:
-            return briefing.without_past_todos(json.loads(response), date_filed or clock.today().isoformat())
+            answer = json.loads(response)
         except json.JSONDecodeError:
             logger.warning("[pipeline] LLM returned invalid JSON: {}", response[:200])
             return {}
+        # An answer that is not an object (a list, a string) counts as a failed
+        # classification, the same as invalid JSON, because every reader of the
+        # result asks it for fields.
+        if not isinstance(answer, dict):
+            logger.warning("[pipeline] LLM returned a {}, not an object: {}", type(answer).__name__, response[:200])
+            return {}
+        return briefing.without_past_todos(answer, date_filed or clock.today().isoformat())
 
     async def classify_capture(
         self, *,
@@ -825,18 +832,23 @@ class Classifier:
         if not response:
             return {}
         try:
-            answer = briefing.without_past_todos(json.loads(response), prompt_args["today"])
+            answer = json.loads(response)
         except json.JSONDecodeError:
             logger.warning(
                 "[pipeline] capture: LLM returned invalid JSON: {}",
                 response[:200],
             )
             return {}
+        if not isinstance(answer, dict):
+            logger.warning("[pipeline] capture: LLM returned a {}, not an object: {}",
+                           type(answer).__name__, response[:200])
+            return {}
+        answer = briefing.without_past_todos(answer, prompt_args["today"])
         # Which prompt made this answer: the card's sidecar records it with
         # the code commit (`stack.cards.sources`). The hash is of the prompt's
         # skeleton, so it names the template and the branch it took, and
         # stays the same from one day, one to-do list and one note to the next.
-        if isinstance(answer, dict) and answer:
+        if answer:
             answer["prompt_template"] = capture_prompt_template(**prompt_args)
         return answer
 
@@ -1985,9 +1997,6 @@ async def apply_classification(
                                             tags=tags, doc_types={}, correspondents={})
         result.resolved_topics   # ['vehicle']
     """
-    if not isinstance(classification, dict):
-        logger.warning("[pipeline] classification is %r, treating as empty", type(classification).__name__)
-        classification = {}
     result = EnrichResult(classification=classification)
     updates: dict[str, Any] = {}
 
