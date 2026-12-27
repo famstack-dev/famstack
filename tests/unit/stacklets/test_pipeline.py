@@ -2004,8 +2004,6 @@ class TestAnAnswerThatIsNotAnObject:
         """Given the model answers a list with an item, when the document is filed,
         then the room reads the "could not classify" reply with its link. An empty
         list never crashed, because it is falsy; a list with an item reached `.get()`."""
-        from unittest.mock import AsyncMock
-
         monkeypatch.setenv("OPENAI_URL", "http://host.docker.internal:42060/v1")
         from stacklets.docs.bot.archivist import ArchivistBot
         from stacklets.docs.bot.document_pipeline import FilingOutcome
@@ -2014,13 +2012,20 @@ class TestAnAnswerThatIsNotAnObject:
             ocr_text="Invoice", tags={}, doc_types={}, correspondents={})
         bot = ArchivistBot(homeserver="http://h", user_id="@archivist-bot:simpson", password="x",
                            session_dir=tmp_path, documents_room_alias="documents")
-        bot._answer, bot._react = AsyncMock(), AsyncMock()
+        said: list[str] = []
+
+        async def answer(room, text, *args, **kwargs):
+            said.append(text)
+
+        async def react(*args, **kwargs):
+            pass
+
+        bot._answer, bot._react = answer, react
 
         await bot._documents.reply("!documents:simpson", FilingOutcome(
             status="enriched", display_name="Invoice.pdf", doc_id=7,
             link="http://localhost:42020/documents/7", has_text=True, classify_enabled=True,
             classification=classification), None)
 
-        said = bot._answer.await_args.args[1]
-        assert "Could not classify it automatically" in said
-        assert "http://localhost:42020/documents/7" in said
+        assert "Could not classify it automatically" in said[0]
+        assert "http://localhost:42020/documents/7" in said[0]
