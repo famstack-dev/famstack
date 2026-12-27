@@ -19,9 +19,7 @@ The model sets one with the `remind` tool (`remind_tool`), as fields:
 The tool takes fields, not a command line. The reason is that the model
 fills in an ISO time without trouble. The model does not learn a grammar
 from a usage line: Qwen wrote `remind "Müll" morgen 8:00` ("trash",
-"tomorrow") four times,
-each refused. nanobot's reminder tool, which the family used before, took
-fields too.
+"tomorrow") four times, each refused.
 
 The tool replaces the text command in what the model is offered: one way
 to set a reminder, not two. The text command stays for a person's

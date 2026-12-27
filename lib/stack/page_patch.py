@@ -1,38 +1,38 @@
 """Apply a model's structured edits to a page, without a filesystem.
 
-`apply_patch` is the tool nanobot advertises to the model as the default way
-to change a file, and the model reaches for it accordingly. Its edits are
-ordinary text substitutions -- find this exact string, put that one there --
-which it normally performs against a file on disk. A memory page is not on
-disk: the agent sees a read-only projection, and the real document lives
-in the git-backed store behind `stack memory write`.
+`apply_patch` is a tool many agent runtimes give a model to change a file,
+and `stack memory write --patch` takes the same edits. They are ordinary
+text substitutions: find this exact string, put that one there. The tool
+performs them against a file on disk. A memory page lives in the git-backed
+store behind `stack memory write` instead.
 
-So this is the same operation with the filesystem taken out: text in, edits
-in, text out. Pure, so the write path can run it wherever the *current*
-document actually is.
+This module does the same operation without a filesystem: text in, edits in,
+text out. It is pure. The write path can therefore run it on the *current*
+document, wherever that is.
 
-WHY THAT MATTERS MORE THAN IT SOUNDS
-    A whole-page write says "the page is now this", and means it even if
-    somebody changed the page a second ago. Two writers on one message is not
-    hypothetical: the archivist filed three items into a list at 16:14:24 and
-    the agent rewrote the same page at 16:14:26, having read it ten seconds
-    before the archivist's write existed. The rewrite won, silently, because
-    a whole-page write has no way to notice.
+WHY A PATCH IS SAFER THAN A WHOLE PAGE
 
-    A patch cannot lose that way, but only if it is applied to the current
-    document rather than the stale one the model read. Then "old_text not
-    found" stops being a nuisance and becomes the useful answer: the line you
-    meant to change is not there any more, so look again. That is why this
-    function exists separately from the tool, and why the write path calls it
-    against freshly-read content instead of applying it agent-side.
+    A whole-page write says "the page is now this". It says so even when
+    somebody changed the page a second ago. An example: the archivist files
+    three items into a list. Two seconds later the agent rewrites the page
+    from a read that is older than those items. The rewrite wins and reports
+    nothing, because a whole-page write cannot notice the change.
 
-WHY THE SEMANTICS ARE COPIED RATHER THAN CHOSEN
-    Match `nanobot.agent.tools.apply_patch` exactly -- a `replace` whose
-    `old_text` is not unique is an error, an `add` appends -- because the model
-    was trained against those rules and is told them in the tool description.
-    A store that quietly did something friendlier (replacing the first of three
-    matches, say) would be a second dialect of a tool the model thinks it
-    already knows, and the difference would surface as data loss.
+    A patch cannot lose items that way when it is applied to the current
+    document. "old_text not found" is then the useful answer. It says that
+    the line is no longer there and that the caller must read the page again.
+    For this reason the write path applies the edits to content it has just
+    read, and the agent does not apply them.
+
+WHY THE SEMANTICS ARE COPIED
+
+    The edits follow the `apply_patch` tool exactly. A `replace` whose
+    `old_text` is not unique is an error. An `add` appends. The model was
+    trained on those rules, and the tool description repeats them.
+
+    A friendlier store would replace the first of three matches, for example.
+    That is a second dialect of a tool the model already knows. The
+    difference would show as data loss.
 """
 
 from __future__ import annotations

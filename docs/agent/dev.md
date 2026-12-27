@@ -207,7 +207,7 @@ A language server (basedpyright) is wired up for this repo. **Check your own too
 Two rules when reading its output:
 
 - **It is not a gate.** The tree is not clean and getting it to zero is not the job. Read what it says about the files you changed.
-- **If you add a stacklet, add its execution environment** to `[tool.basedpyright]`. Otherwise its imports go dark and nothing in it is checked. Container-only deps (`nanobot`, `fastapi`) stay unresolved on purpose.
+- **If you add a stacklet, add its execution environment** to `[tool.basedpyright]`. Otherwise its imports go dark and nothing in it is checked. Container-only deps (`uvicorn`) stay unresolved on purpose.
 
 And three ways the server answers wrongly rather than saying it cannot answer. All three were hit in one session:
 

@@ -133,6 +133,36 @@ def test_every_line_in_the_list_passes_the_api(instance, api):
         assert refusal is None, (entry["usage"], refusal)
 
 
+# Allowed and not offered in the list: the brief of a topic's room names it.
+NAMED_BY_THE_BRIEF = "memory topic"
+
+
+def test_every_command_the_api_allows_is_offered_or_named_by_the_brief(instance, api):
+    """The agent may run no command that nothing tells it about."""
+    path = start_agent(instance())
+    told = [line_of(entry["usage"]) for entry in offered(path)] + [NAMED_BY_THE_BRIEF]
+
+    for words in api._domain_allow():
+        assert any(line.split()[:len(words)] == words for line in told), words
+
+
+def test_the_command_the_brief_names_passes_the_api(instance, api):
+    instance()
+
+    assert ask(api, f"{NAMED_BY_THE_BRIEF} camping")[1] is None
+
+
+@pytest.mark.parametrize("line", [
+    "memory write family/notes/tent.md", "memory search tent", "memory person show marge",
+    "memory lookup school", "memory correspondents"])
+def test_a_memory_command_nothing_names_is_refused_as_unknown(instance, api, line):
+    instance()
+
+    args, refusal = ask(api, line)
+
+    assert args is None and "not allowed" in refusal
+
+
 def test_the_list_holds_familiars_commands_in_order_then_the_granted(instance):
     path = start_agent(instance(allow=("kettle",)))
 

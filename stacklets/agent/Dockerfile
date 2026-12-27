@@ -25,8 +25,8 @@ RUN pip install --no-cache-dir \
     "openai>=1.50,<3.0" \
     "typing_extensions>=4.5"
 
-# User 1000, as nanobot's image and core's bot runner, so the agent can
-# write in the data folder they wrote before.
+# User 1000, as core's bot runner and the agent images of earlier releases,
+# so the agent can write in the data folder they wrote before.
 RUN adduser --disabled-password --uid 1000 agent
 USER agent
 

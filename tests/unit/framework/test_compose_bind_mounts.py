@@ -1,18 +1,15 @@
 """A script mounted over a command has to be executable in the repo.
 
 Bind mounting a file into a container replaces the image's copy *and* its
-permissions. A Dockerfile that carefully does `chmod +x` on the file it
-copied buys nothing once compose mounts the host's version over the top:
-what the container gets is whatever mode the file has in the working tree.
+permissions. A `chmod +x` in the Dockerfile has no effect once compose mounts
+the host's version over the file. The container gets the mode that the file
+has in the working tree.
 
-That is not hypothetical. Mounting `stacklets/agent/client/stack` over
-`/usr/local/bin/stack` so the shim could be edited without a rebuild took
-the agent's only route to the CLI offline, because the repo file was 644.
-Every vault tool failed at once with `executable file not found in $PATH` --
-from a two-line compose change that looked like pure convenience.
+Every call of the command then fails with `executable file not found in
+$PATH`, from a compose change that looks like pure convenience.
 
-The mode is tracked by git, so this is an audit of the repo rather than of
-one machine: a fresh clone gets the same bit, and so does CI.
+These tests check the repo and not one machine, because git tracks the mode.
+A fresh clone gets the same bit, and CI does too.
 """
 
 from __future__ import annotations

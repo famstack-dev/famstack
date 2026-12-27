@@ -1,17 +1,16 @@
 """Driving a threaded conversation from the terminal.
 
 A Matrix thread is a conversation, and the agent treats a thread it is
-part of as addressed to it (see `test_agent_thread_trigger.py`). That
+part of as addressed to it (see `tests/agent/unit/test_agent_activation.py`). That
 behaviour was unreachable from the CLI: `send` could only post at the
 top level, and `read` never showed the event ids you would thread onto.
-So the two flags here are a pair -- `read --ids` tells you what to pass
-to `send --thread`, and together they let a whole threaded exchange,
-including a reply to a message you did not send, be driven and checked
-without a Matrix client.
 
-What is pinned here is the wire format and the flag contract. That the
-agent then *answers* such a message is the shim's business, not this
-module's.
+The two flags here are a pair. `read --ids` tells you what to pass to
+`send --thread`. Together they drive and check a whole threaded exchange
+without a Matrix client. A reply to a message you did not send works too.
+
+What is pinned here is the wire format and the flag contract. Whether the
+agent then *answers* such a message is tested with its activation.
 """
 
 from __future__ import annotations

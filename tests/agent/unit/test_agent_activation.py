@@ -7,8 +7,7 @@ message is for it. These messages are for it:
 - a message inside its thread, or a reply to it;
 - the answer to the question it asked last.
 
-These are the rules the nanobot agent learned in daily use. A decision
-model can stand in front of them.
+A decision model can stand in front of them.
 """
 
 from __future__ import annotations

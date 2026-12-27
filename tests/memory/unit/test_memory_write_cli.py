@@ -174,15 +174,15 @@ def test_a_rewrite_replaces_the_page_and_says_what_it_did(store, tmp_path):
 def test_a_rewrite_that_drops_an_item_is_refused(store, tmp_path):
     """A whole-page rewrite must never lose a list item.
 
-    Removals go through list_edit, so a write that would drop an item is
-    refused with the item named, rather than committed and reported. This
-    is the guard that makes a restructure safe to hand a model.
+    Removals go through `stack memory list`. A write that would drop an
+    item is refused, and the refusal names the item. This guard makes a
+    restructure safe to hand a model.
     """
     result = _run(store, "# Camping\n\n- [ ] Wetter checken\n", tmp=tmp_path)
 
     assert "error" in result
     assert "Kühlbox mitbringen" in result["error"]
-    assert "list_edit" in result["error"]
+    assert "stack memory list" in result["error"]
     assert store.commits == [], "a refused write commits nothing"
 
 
@@ -351,7 +351,7 @@ def test_a_page_the_diary_builds_is_refused(store, tmp_path, page):
     result = _run(store, "---\ntitle: Oktober 2026\n---\n\n# Termine\n", path=page, tmp=tmp_path)
 
     assert "the diary builds" in result["error"]
-    assert "list_edit" in result["error"]
+    assert "stack memory list" in result["error"]
     assert store.commits == []
 
 
@@ -469,7 +469,7 @@ def test_a_list_file_is_guarded_like_a_todo_page(store, tmp_path):
 
 
 def test_adding_or_ticking_items_through_a_page_write_is_refused(store, tmp_path):
-    """Item changes go through list_edit, which keeps sections and finds duplicates.
+    """Item changes go through `stack memory list`, which keeps sections and finds duplicates.
 
     An agent that rewrote the page to add groceries put one item on the list
     twice and another under the wrong section.
@@ -478,7 +478,7 @@ def test_adding_or_ticking_items_through_a_page_write_is_refused(store, tmp_path
     ticked = _run(store, _edits(("- [ ] Wetter checken", "- [x] Wetter checken")),
                   "--patch", tmp=tmp_path)
 
-    assert "Joghurt" in added["error"] and "list_edit" in added["error"]
+    assert "Joghurt" in added["error"] and "stack memory list" in added["error"]
     assert "Wetter checken" in ticked["error"]
     assert store.commits == []
 

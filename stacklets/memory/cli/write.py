@@ -1,28 +1,21 @@
 """stack memory write: replace a vault page, or file a new note, and say what that did.
 
-The agent reads a page with `stack memory card <path>`, for the people in
-its room; no part of the memory is mounted into its container. Writing once had only
-domain verbs -- `topic <slug> todo strike "<item>" --by
-<person>` -- and a model that can describe the right list perfectly still
-could not perform twenty string-matched calls in a row to produce it.
+The domain verbs change one item for each call. A model can describe the right
+list and still fail to make twenty string-matched calls in a row.
 
 This is the write counterpart. One page in, one page out, attributed. That
 git and Forgejo are underneath is implementation detail, the same way
 `/go/topic/camping/todo` hides where a page actually lives.
 
 WHERE THE CONTENT COMES FROM
-    Not argv. The agent reaches the host through a plaintext socket that
-    splits on shlex, and a markdown document does not survive that. It writes
-    the page into its own data directory instead -- already mounted
-    read-write, no new transport -- and this command reads it from the host
-    side of the same mount. `--from` takes an ordinary host path for a person
-    at a terminal.
+    A file on the Mac, named by `--from`. The agent may not run this command,
+    because its lines name no path on the host.
 
 TWO WAYS TO SAY WHAT THE PAGE SHOULD BECOME
-    By default the buffer holds the finished page. With `--patch` it holds a
-    JSON list of the edits `apply_patch` produces, and they are applied here,
-    to the document Forgejo hands back at this instant -- not to the copy the
-    caller read some seconds ago.
+    By default the file holds the finished page. With `--patch` it holds a
+    JSON list of the edits that `apply_patch` produces. They are applied here,
+    to the document as Forgejo returns it now. The copy the caller read some
+    seconds ago does not matter.
 
     That difference is the reason `--patch` exists. A whole-page write asserts
     "the page is now this" and cannot tell that somebody changed it in the
@@ -35,27 +28,29 @@ TWO WAYS TO SAY WHAT THE PAGE SHOULD BECOME
     (splitting one list into two), where there is no smaller thing to say.
 
 WHAT COMES BACK
-    Not "ok". For a list page, `stack.list_doc` compares before and after and
-    reports what the edit actually did: ticked off, added, moved, reworded,
-    and -- named in full, always -- removed. A caller that rewrote a page and
-    silently dropped six items learns so immediately, which is the whole
-    reason a primitive write is safe to hand to a model at all. Any other
-    page gets the honest general answer, how many lines went each way.
+    Not "ok". For a list page, `stack.list_doc` compares before and after. It
+    reports the items that were ticked off, added, moved or reworded. It
+    always names the removed items in full. A caller that dropped six items
+    by accident learns so at once. For this reason a model can be given a
+    primitive write.
 
-    That same sentence is the commit subject. The vault's history is read --
+    Any other page gets the general answer: how many lines went each way.
+
+    That answer is also the commit subject. The vault's history is read --
     by a person scrolling Forgejo, and by anyone asking the agent what
     changed this week -- and a log of two hundred identical "updated
     todos.md" lines answers none of it. What the edit did is already known
     at the moment of writing, so it costs nothing to say it where it lasts.
 
 A NEW NOTE IS FILED, NOT WRITTEN
-    A page that does not exist yet, in a `notes/` folder, that is a note
-    (`type: note`, or no type at all) is filed the way a note sent in the
-    chat is: by the archivist's capture pipeline, the one `stack memory
-    capture` runs. It writes the clean version of the words, quotes them
-    under `## Sources` and keeps the sidecar (ADR-018), so the note can be
-    refiled from its words later. Written as given, it would have none of
-    that.
+
+    A new page in a `notes/` folder is filed when it is a note (`type: note`,
+    or no type at all). The archivist's capture pipeline files it, as it files
+    a note sent in the chat. `stack memory capture` runs the same pipeline.
+
+    The pipeline writes the clean version of the words and quotes them under
+    `## Sources`. It keeps the sidecar (ADR-018), from which the note can be
+    refiled later. A page written as given would have none of that.
 
         stack memory write homer/notes/grill.md --by homer --from note.md
           Filed a new note: Grill needs charcoal
@@ -75,9 +70,10 @@ A NEW NOTE IS FILED, NOT WRITTEN
 
 FOR WHOM IT WRITES
     `--audience bart` (or `bart,homer`) names who will see the reply, as
-    `search` and `find` take it. A write's reply says what the write
-    changed, so a page they may not all read (`stack.cards.audience.readable`)
-    is refused before it is read, and the refusal names nothing it holds.
+    `search` and `find` take it. A page they may not all read
+    (`stack.cards.audience.readable`) is refused before it is read, because a
+    write's reply says what the write changed. The refusal names nothing the
+    page holds.
     Without it, any page is written, as the admin does on the Mac.
 """
 
@@ -102,16 +98,11 @@ from stack.list_doc import diff
 from stack.lists import LISTS_DIR
 from stack.page_patch import apply_edits
 
-# Where the agent leaves a page it wants written. Its data dir is bind-mounted
-# read-write into the container at ~/.nanobot, so the container writes here and
-# the host reads the same bytes with no transport in between.
-_AGENT_BUFFER = "agent/.write-buffer"
-
 # The diary builds its index, year and month pages from the cards under
 # `diary/entries/` into the wiki's copy of the vault (`diary.pages_for`). A
-# write to one of those paths lands in the family's own files instead, and
-# the build skips a page it did not make, so the written text replaces the
-# diary's page for good.
+# write to one of those paths lands in the family's own files instead. It
+# would replace the diary's page for good, because the build skips a page it
+# did not make.
 _DIARY_PAGE = re.compile(r"^[^/]+/diary/(?!entries/).+\.md$")
 
 # The capture pipeline runs in the bot runner, beside the archivist, and is
@@ -124,8 +115,8 @@ _CAPTURED = re.compile(r"^Captured: (.*)$", re.MULTILINE)
 _FILED_AT = re.compile(r"^\s+(vault|card):\s*(\S+)\s*$", re.MULTILINE)
 
 _USAGE = ("usage: stack memory write <vault-path> --by <person> "
-          "[--from <file>] [--patch] [--dry-run] [--audience <people>]\n"
-          "  e.g. stack memory write family/camping/todos.md --by marge")
+          "--from <file> [--patch] [--dry-run] [--audience <people>]\n"
+          "  e.g. stack memory write family/camping/todos.md --by marge --from todos.md")
 
 
 def _check_frontmatter(before: str, after: str, page: str) -> None:
@@ -191,11 +182,10 @@ def run(args, stacklet, config):
     preview = "--dry-run" in argv
     paths = [a for a in argv if not a.startswith("-")]
 
-    if len(paths) != 1 or not actor:
+    if len(paths) != 1 or not actor or not source:
         return {"error": _USAGE}
 
-    data_dir = Path(config["data_dir"]) if config and config.get("data_dir") else None
-    if data_dir is None:
+    if not (config and config.get("data_dir")):
         return {"error": "no data_dir configured"}
 
     # The agent addresses pages the way it reads them, under `vault/`. Strip it
@@ -212,14 +202,14 @@ def run(args, stacklet, config):
         return {"error": (
             f"{repo_path} is a page the diary builds from its entries, and a write "
             "here would cover it. An appointment goes on the calendar with "
-            "list_edit (add with due); a diary entry is changed in its own card "
-            "under diary/entries/.")}
+            "`stack memory list add` (with --due); a diary entry is changed in its "
+            "own card under diary/entries/.")}
 
-    buffer = Path(source).expanduser() if source else data_dir / _AGENT_BUFFER
+    file = Path(source).expanduser()
     try:
-        content = buffer.read_text(encoding="utf-8")
+        content = file.read_text(encoding="utf-8")
     except OSError as e:
-        return {"error": f"nothing to write: cannot read {buffer} ({e})"}
+        return {"error": f"nothing to write: cannot read {file} ({e})"}
     if not content.strip():
         return {"error": "nothing to write: the page is empty"}
 
@@ -409,7 +399,7 @@ def _filed(receipt: str) -> dict[str, str]:
 
 
 def _check_list_write(change, *, as_patch: bool) -> None:
-    """Refuse a write to a list page that does what only `list_edit` should.
+    """Refuse a write to a list page that does what only `stack memory list` should.
 
     Writing a list page is for restructuring it: rewording an item, moving
     it under another heading, renaming a section. Adding or ticking off an
@@ -424,7 +414,7 @@ def _check_list_write(change, *, as_patch: bool) -> None:
     if items:
         raise ValueError(
             f"this write adds or ticks off items: {'; '.join(items)}. Item "
-            "changes go through list_edit (add, tick), which keeps their "
+            "changes go through `stack memory list` (add, tick), which keeps their "
             "sections and finds duplicates. Write a list page only to "
             "restructure it.")
     lost = list(change.reopened) + list(change.removed)
@@ -433,7 +423,7 @@ def _check_list_write(change, *, as_patch: bool) -> None:
             f"this rewrite reopens or removes items: {'; '.join(lost)}. A "
             "restructure keeps every item and every [x]. Resend the full "
             "page with them unchanged. To reopen or remove an item on "
-            "purpose, use list_edit.")
+            "purpose, use `stack memory list`.")
 
 
 def _is_list(repo_path: str) -> bool:

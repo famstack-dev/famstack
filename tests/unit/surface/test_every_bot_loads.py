@@ -322,7 +322,7 @@ def test_an_extension_bot_on_the_runtimes_old_name_still_loads(container, tmp_pa
     assert "from stack.bot import MicroBot" in report["log"]
 
 
-@pytest.mark.parametrize("runtime", ["nanobot", "kettle"])
+@pytest.mark.parametrize("runtime", ["older", "kettle"])
 def test_a_runtime_line_from_an_older_release_starts_no_bot_as_the_agent(container, tmp_path,
                                                                          runtime):
     """Given an `[agent] runtime` line from an older release in

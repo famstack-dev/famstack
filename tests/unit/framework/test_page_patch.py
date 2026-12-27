@@ -1,22 +1,19 @@
 """Applying a model's structured edits to a page, with no file involved.
 
-`apply_patch` is the tool nanobot advertises as the default way to change a
-file, so it is the one the model reaches for. Its edits are plain text
-substitutions against a file on disk; a family memory page is not on disk, so
-these tests pin the same operation performed on a string.
+`apply_patch` is a tool many agent runtimes give a model to change a file. Its
+edits are plain text substitutions against a file on disk. These tests pin the
+same operation on a string, because a family memory page is not on disk.
 
-Two promises, and the second is the reason the module exists separately from
-the tool at all:
+Two promises hold:
 
-  * the semantics match nanobot's exactly, because the model was trained on
-    those rules and told them again in the tool description, and
-  * an edit that no longer fits the page is refused with a reason, never
-    guessed at -- that refusal is what a stale read looks like when somebody
-    else changed the page first.
+  * The semantics match that tool's exactly. The model was trained on those
+    rules, and the tool description repeats them.
+  * An edit that no longer fits the page is refused with a reason. The module
+    exists for this promise. A stale read shows as such a refusal when
+    somebody else changed the page first.
 
-The fixture is the camping list as the rig actually had it the day two writers
-raced on it: the archivist appended three items at 16:14:24 and the agent
-rewrote the page at 16:14:26 from a read taken ten seconds earlier.
+The fixture is a camping list that two writers changed. The archivist appended
+three items. Two seconds later the agent rewrote the page from an older read.
 """
 
 from __future__ import annotations

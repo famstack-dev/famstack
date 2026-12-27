@@ -35,11 +35,6 @@ from pathlib import Path
 
 __all__ = ["main", "run"]
 
-# nanobot's runtime folder holds the modules the adapter still imports by
-# their bare names (`brief`, `join_greeting`, `voice_trigger`). It goes on
-# the path here and not through PYTHONPATH, because its `sitecustomize.py`
-# would then patch nanobot at every interpreter start.
-_RUNTIME = Path(__file__).resolve().parents[1] / "runtime"
 # The agent's data folder in the container.
 HOME = "/data/agent"
 # Seconds a stop request waits for the bot to end before the run is
@@ -50,8 +45,6 @@ STOP_GRACE = 5.0
 
 def main() -> None:
     """Run the agent until it ends. Exit 1 with one line when it cannot start."""
-    if str(_RUNTIME) not in sys.path:
-        sys.path.append(str(_RUNTIME))
     try:
         asyncio.run(run(os.environ))
     except RuntimeError as e:

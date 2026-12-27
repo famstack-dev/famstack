@@ -195,8 +195,8 @@ def bot_module(decl, stacklet_id):
     `"<stacklet>/<stem>"` one of another stacklet's, shipped or extension.
     The account stays the declaring stacklet's either way: its password,
     its login state, its settings. An empty `module` declares an account
-    something outside the runner answers as (the agent, while nanobot
-    does).
+    something outside the runner answers as (the agent, from its own
+    container).
     """
     if "module" not in decl:
         return stacklet_id, decl["id"].removesuffix("-bot")

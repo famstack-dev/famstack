@@ -113,13 +113,14 @@ joins them with ` OR ` for Paperless, because Whoosh and `re` disagree about
 what `|` means. Asked "What do we still need to buy for the camping trip?" it
 reports `Searched for: Travel, Shopping, Trip` and answers with a citation.
 
-The agent's `memory_search` tool sends the sentence itself. As a regex that
-looks for those exact words adjacent, which no file contains, so every
-natural-language question returns nothing. The tool's own parameter
-description says "Natural-language question or keywords", so the contract the
-model is handed is not the contract the CLI implements. What the model does
-with an empty non-answer is ask again, differently, which is the shape of the
-loop in [ADR-012](adr/adr-012-nanobot-fork.md) lesson 5.
+The agent's first `memory_search` tool, which is gone, sent the sentence
+itself. A regex looks for those exact words side by side. No file contains
+them, and every natural-language question returned nothing. The tool's own
+parameter description said "Natural-language question or keywords". That is
+not the contract the CLI implements.
+
+The model asked again in other words when it got nothing. This is the loop in
+[ADR-012](adr/adr-012-nanobot-fork.md) lesson 5.
 
 **Where the hop belongs.** Not in the archivist. Own the resource, own the
 concern: memory owns the vault and owns what a query means against it, the
