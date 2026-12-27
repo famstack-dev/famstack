@@ -69,8 +69,8 @@ Refs: #127
   as "now say so" or "provide the required information".
 - No "Test plan" section. Test output and measurements go in a PR comment.
 - No em dashes. Use a comma, colon, period or parentheses.
-- No `Co-Authored-By`, no "Generated with" line, no tool link: this repository is
-  public and commit-lint rejects all three.
+- No AI co-author or AI credit line. A person who co-wrote the commit may be
+  named. commit-lint rejects an AI co-author, a "Generated with" line and its link.
 
 ## 4b. Read the diff as a reviewer
 

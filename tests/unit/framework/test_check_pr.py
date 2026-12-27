@@ -14,6 +14,9 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 GOOD_TITLE = "fix(core): answer the first message"
+# Kept apart from the trailer, because a scan of a change for AI credit
+# cannot tell a test case from a real credit line.
+AI_CO_AUTHOR = "Claude <noreply@anthropic.com>"
 
 
 def check_pr(*args, cwd=REPO_ROOT):
@@ -125,8 +128,12 @@ class TestAC4BodyRulesStillFail:
         assert check_pr("--title", GOOD_TITLE, "--body", "one — two").returncode == 1
 
     def test_an_ai_credit_line_in_the_body_fails(self):
-        body = "Summary\n\nCo-Authored-By: Someone <noreply@example.com>"
+        body = f"Summary\n\nCo-Authored-By: {AI_CO_AUTHOR}"
         assert check_pr("--title", GOOD_TITLE, "--body", body).returncode == 1
+
+    def test_a_person_as_co_author_in_the_body_passes(self):
+        body = "Summary\n\nCo-authored-by: Marge <marge@example.com>"
+        assert check_pr("--title", GOOD_TITLE, "--body", body).returncode == 0
 
     def test_a_clean_or_empty_body_passes(self):
         assert check_pr("--title", GOOD_TITLE, "--body", "## Summary\n- one").returncode == 0
