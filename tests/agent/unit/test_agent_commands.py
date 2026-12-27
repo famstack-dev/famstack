@@ -72,6 +72,13 @@ class TestALineIsReadOnce:
         for line in ("memory list add groceries Coffee", "kettle boil", 'remind in 10m "Pasta"'):
             assert not TABLE.parse(line).read, line
 
+    def test_a_topic_is_read_by_its_name_and_a_rename_is_a_change(self):
+        for line in ("memory topic", "memory topic camping", "memory topic homer/camping"):
+            command = TABLE.parse(line)
+            assert (command.key, command.read) == ("memory topic", True), line
+
+        assert not TABLE.parse("memory topic rename camping tents").read
+
 
 # The commands that only read. Every other entry changes something.
 READS = {
@@ -79,7 +86,7 @@ READS = {
     "docs find", "docs search", "docs show",
     "memory card", "memory find", "memory history", "memory links", "memory list",
     "memory list show", "memory list show calendar", "memory person show", "memory search",
-    "memory topic show",
+    "memory topic",
 }
 
 

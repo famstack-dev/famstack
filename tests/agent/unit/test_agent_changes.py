@@ -258,6 +258,16 @@ class TestAChange:
         if voice:
             assert said == ["I can't find anything on that."]
 
+    async def test_a_topic_the_memory_does_not_have_is_the_models_to_answer(self, voice):
+        outcome, said, _ = await _turn(
+            Model("$ memory topic camping", "We have no topic for camping."),
+            Stack(memory_topic=("no topic 'camping'", 1)), voice=voice,
+            message="What is new on camping?")
+
+        assert outcome.text == "We have no topic for camping."
+        if voice:
+            assert said == ["We have no topic for camping."]
+
 
 async def test_the_turn_keeps_what_each_change_did():
     outcome, _, _ = await _turn(Model(ADD, "Good."), Stack(memory_list_add=REFUSED), voice=False)
