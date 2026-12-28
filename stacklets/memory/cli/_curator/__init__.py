@@ -4,6 +4,8 @@
         print(behind, file=sys.stderr)
 
 The clone is the curator's (ADR-019). No command pulls it itself.
+
+`update.py` beside it changes one file of the memory through the curator.
 """
 
 from __future__ import annotations

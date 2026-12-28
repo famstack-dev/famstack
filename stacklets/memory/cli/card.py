@@ -63,13 +63,11 @@ def run(args, stacklet, config):
     graph = graph_for(config, audience)
     if graph is None:
         return {"error": "no family memory found; is the memory stacklet installed?"}
-    vault = vault_path_for(Path(config["data_dir"]))
-    shared = shared_bucket(config)
     asked: dict[str, str] = {}
     gone: dict[str, str] = {}
     found = []
     for ref in refs:
-        card, said = _card(ref, graph, vault, audience, shared)
+        card, said = asked_card(ref, graph, config, audience)
         found.append((ref, card))
         if card is not None and said:
             asked[ref] = said
@@ -81,7 +79,7 @@ def run(args, stacklet, config):
         print(said)
     if not cards:
         if missing:
-            print(f"No card {', '.join(map(repr, missing))}. Find one with `stack memory find <words>`.")
+            print(no_card(missing))
         sys.exit(1)
     alone = len(cards) == 1
     budget = _TEXT_CHARS_ALONE if alone else _TEXT_CHARS_TOGETHER // len(cards)
@@ -102,16 +100,24 @@ def run(args, stacklet, config):
     return result
 
 
-def _card(ref: str, graph, vault: Path, audience, shared: str):
+def no_card(refs: list[str]) -> str:
+    """What a command says when no card has these ids, or none that the audience may read."""
+    return f"No card {', '.join(map(repr, refs))}. Find one with `stack memory find <words>`."
+
+
+def asked_card(ref: str, graph, config, audience):
     """The card `ref` names, and a line to say about how it was found.
 
-    A ref that is a card id is looked up in the memory repo, by its id or
-    a former one, and shown from the graph by its path, so an audience
-    that may not read it sees no card. One no card carries any more is
-    answered from the history, for an audience that could have read it.
+    `stack memory source` finds its card this way too.
+
+    A card id is looked up in the memory repo, by the card's id or a former
+    one. The card itself comes from the graph, because the graph holds only
+    what the audience may read. An id that no card carries any more is
+    answered from the history, for an audience that could have read the card.
     """
     if not is_card_id(ref):
         return graph.card(ref), ""
+    vault = vault_path_for(Path(config["data_dir"]))
     hit = find_by_card_id(ref, root=vault)
     if hit is not None:
         card = graph.card(hit.path)
@@ -120,7 +126,7 @@ def _card(ref: str, graph, vault: Path, audience, shared: str):
         return card, said
     removal = removal_of(ref, repo=vault)
     if removal is None or (audience is not None
-                           and not readable(removal.path, audience, shared_bucket=shared)):
+                           and not readable(removal.path, audience, shared_bucket=shared_bucket(config))):
         return None, ""
     return None, (f"Card {ref} is gone: {removal.who} removed it on {removal.day} "
                   f"(@{removal.sha}: {removal.subject}).")

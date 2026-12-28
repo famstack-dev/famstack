@@ -1,47 +1,41 @@
 """Finding a card by its id, in a copy of the family memory.
 
-The lookups:
+    find_card("capture", "$grill", root=vault)     # a card by the id of its kind (`CARD_ID_FIELDS`)
+    find_by_card_id("note-7f3a9c21e4", root=vault) # by its own `card_id`, or one it had before
+    find_document("72", root=vault)                # a document's card by its Paperless number
+    document_of(path, fields, repo=vault)          # the Paperless document a card was filed from
+    find_list("garage", root=vault, shared_bucket="family")   # a list by its name
+    find_filed_from("$grill", under="marge/notes", root=vault)   # a note by the message it was filed from
+    card_id_at(path, root=vault)                   # the id of the card at a path
+    renamed_topic("family", "nahprojekte", root=vault)   # a topic by an id from before a rename
+    paths_with_card_id("note-7f3a9c21e4", root=vault)    # every file with one id, copies too
+    removal_of("note-7f3a9c21e4", repo=vault)      # when a card that is gone was removed
 
-- `find_card` finds a card by the id of its kind
-  (`stack.cards.CARD_ID_FIELDS`), such as a capture's event id or a diary
-  card's entry id.
-- `find_document` finds a document card by its Paperless number.
-- `find_list` finds a list by its name.
-- `find_by_card_id` finds a card by its own `card_id` or one it had before.
-- `card_id_at` reads the id of the card at a path the others answered.
-- `renamed_topic` finds a topic by an id it had before a rename.
-- `find_filed_from` finds the note a capture was filed from by its message's
-  id. The curator asks it (`GET /filed-from/`).
-- `paths_with_card_id` lists every file that carries one `card_id`. A copy
-  carries its original's.
-- `removal_of` says when a card was removed whose id no file carries any
-  more.
+Every reader runs them over the copy of the family memory that it reads from:
 
-There is one implementation for every reader. Each reader runs it over the
-copy of the family memory it reads from. Core's tools server and the
-archivist use their own mount, and the curator's card check uses its clone.
+- Core's tools server reads its own mount.
+- The archivist reads its own mount before it corrects a capture.
+- The curator's card check reads the curator's clone. The curator also serves `GET /filed-from/`.
 
-Stdlib only, like `stack.cards`: the host CLI, the bot-runner and core's
-tools server all import it.
+There is one implementation, and no reader waits until another's copy catches up.
+
+It uses the standard library only, like `stack.cards`.
+The host CLI, the bot runner and core's tools server all import it.
 
 WHY A SCAN AND NOT AN INDEX
 
-An index the curator maintains would be faster, but it would be a second
-copy of the truth. It can go stale, disagree with the tree or be missing on
-a fresh clone. Every one of those failures looks like a dead link. A scan
-reads the files themselves.
+An index would be faster. It would also be a second copy of the truth.
+Such a copy can go stale, disagree with the tree or be missing on a fresh clone.
+Each of those failures looks like a dead link. A scan reads the files themselves.
 
-A family vault is hundreds to low thousands of small markdown files. A
-lookup happens when a person clicks a link or replies to a filing, which is
-rare enough for a scan. An index can be added behind `find_card` later
-without touching its callers or the link format.
+A family vault holds hundreds to low thousands of small markdown files.
+A lookup happens when a person clicks a link or replies to a filing, and a scan is fast enough for that.
+An index can be added behind `find_card` later, and neither its callers nor the link format would change.
 
-Only frontmatter and a record's sidecar count, because they are the
-machine-readable half of a card. An id someone quoted in prose must not make
-that page answer to it. The frontmatter is parsed with `stack.frontmatter`,
-the parser every writer of these files uses. A file whose frontmatter it
-rejects (a hand edit gone wrong) therefore answers to no id rather than to a
-guess.
+Only frontmatter and a record's sidecar count, because they are the machine-readable half of a card.
+An id that someone quoted in prose must not make that page answer to it.
+`stack.frontmatter` parses the frontmatter, as it does for every writer of these files.
+A file that it rejects answers to no id. A hand edit can leave such a file.
 """
 
 from __future__ import annotations
@@ -133,6 +127,50 @@ def find_document(paperless_id: str, *, root: Path | str) -> str | None:
     for rel, fields in _cards_in(Path(root)):
         if fields.get("type") == "document" and str(fields.get("paperless_id") or "").strip() == wanted:
             return rel
+    return None
+
+
+# git can wait on a large history, and a person is waiting on the answer.
+_HISTORY_TIMEOUT_SECS = 20
+
+# The archivist commits each document card under this account. The trailer
+# names the document (`stacklets/docs/bot/git_mirror.py`).
+_ARCHIVIST, _DOCUMENT_TRAILER = "archivist-bot", "Paperless-Id"
+
+
+def document_of(path: str, fields: dict, *, repo: Path | str) -> int | None:
+    """The Paperless document that the archivist filed the card at `path` from, or None.
+
+    `fields` is the card's frontmatter, and `repo` the memory's git repository.
+    The history decides. Since the file was last created, the archivist must
+    have committed it for the document that `paperless_id` names.
+
+        document_of("family/documents/2026/10/duff-insurance-policy-p72.md",
+                    {"type": "document", "paperless_id": 72}, repo=vault)      # 72
+        document_of("family/documents/2026/10/by-hand-p72.md",
+                    {"type": "document", "paperless_id": 72}, repo=vault)      # None
+
+    SAFETY: a reader of Paperless asks this first. A person or the agent can
+    write any card, with any number, folder and file name. `stack memory write`,
+    the card editor and Forgejo's web editor do not commit as the archivist.
+
+    Raises `OSError` or `subprocess.SubprocessError` when git cannot read the history.
+    """
+    number = str(fields.get("paperless_id") or "").strip()
+    if fields.get("type") != "document" or not (number.isascii() and number.isdigit()):
+        return None
+    log = subprocess.run(
+        ["git", "--literal-pathspecs", "-c", "safe.directory=*", "-C", str(repo), "log",
+         "--no-renames", "--name-status",
+         f"--format=%x1e%cn%x1f%(trailers:key={_DOCUMENT_TRAILER},valueonly)%x1f", "--", path],
+        capture_output=True, text=True, timeout=_HISTORY_TIMEOUT_SECS, check=True).stdout
+    for commit in log.split("\x1e")[1:]:
+        committer, filed_from, status = commit.split("\x1f")
+        if committer == _ARCHIVIST and filed_from.strip() == number:
+            return int(number)
+        # An older card at this path was another card.
+        if status.strip().startswith("A"):
+            return None
     return None
 
 
@@ -361,10 +399,6 @@ class Removal:
     who: str
     subject: str
     path: str
-
-
-# git can wait on a large history; a person is waiting on the answer.
-_HISTORY_TIMEOUT_SECS = 20
 
 
 def removal_of(card_id: str, *, repo: Path | str) -> Removal | None:

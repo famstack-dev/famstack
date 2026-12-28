@@ -46,7 +46,7 @@ from ._curator import pull_now
 from ._graph import may_read, take_audience
 from ._own_calendar import NotKept, OwnCalendar, Shown, keeper_of, shown_to
 from ._shared_bucket import shared_bucket
-from ._update import still_to_follow, update_memory
+from ._curator.update import still_to_follow, update_memory
 
 from stack import clock
 from stack.cards.list_edit import KEPT_OWN, KIND, change_subject, count as _count
