@@ -224,13 +224,8 @@ def _domain_allow():
     return [list(row.words) for row in commands_for_agent(_instance_stack())]
 
 
-def handle_request(data):
-    """Process a single JSON command by calling the stack CLI."""
-    try:
-        req = json.loads(data)
-    except json.JSONDecodeError:
-        return {"error": "Invalid JSON"}
-
+def handle_request(req):
+    """The answer to one JSON request, as `admit` parsed it: the stack CLI's."""
     cmd = req.get("cmd", "")
     if cmd not in json_commands.ALLOWED:
         return {"error": f"Unknown command: {cmd}", "allowed": sorted(json_commands.ALLOWED)}
@@ -845,9 +840,10 @@ JSON, PLAINTEXT = "JSON", "plaintext"
 TOOLS, RUNNER, AGENT = "core's tools", "the bot runner", "the agent"
 # The JSON surface starts, stops and configures stacklets and gives out
 # passwords. Therefore only core's tools open all of it. The bot runner runs
-# the bots of extensions too, and its token opens a few commands
-# (`json_commands.runner_refusal`). The agent is an LLM: its token opens only
-# the plaintext surface, whose allowlist still applies.
+# the bots of extensions too. Its token opens a few commands
+# (`json_commands.runner_refusal`). The login that a start prints is not in
+# its answer (`json_commands.runner_answer`). The agent is an LLM: its token
+# opens only the plaintext surface, whose allowlist still applies.
 SURFACE_CALLERS = {JSON: {TOOLS: ("core", "STACK_API_TOKEN"), RUNNER: ("core", "BOT_RUNNER_API_TOKEN")},
                    PLAINTEXT: {AGENT: ("agent", "STACK_API_TOKEN")}}
 TOKEN_REFUSAL = "the host API answers only a caller that sends its own token"
@@ -956,7 +952,9 @@ def handle_client(conn):
         elif request.get("stream"):
             _send_each(conn, stream_request(request), to_the_end=request.get("cmd") == "up")
         else:
-            conn.sendall((json.dumps(handle_request(json.dumps(request))) + "\n").encode())
+            answer = handle_request(request)
+            answer = json_commands.runner_answer(request, answer) if caller == RUNNER else answer
+            conn.sendall((json.dumps(answer) + "\n").encode())
     except Exception as e:
         try:
             conn.sendall(json.dumps({"error": str(e)}).encode() + b"\n")
