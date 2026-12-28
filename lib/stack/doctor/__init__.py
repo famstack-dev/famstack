@@ -307,6 +307,24 @@ def check_language(core_language: str, ai_language: str) -> Finding | None:
     )
 
 
+def check_admins(users: list[dict]) -> Finding | None:
+    """Whether one of `users`, the people in users.toml, is an admin.
+
+    Without one the chat's server room runs no command that changes
+    something. No people at all is an instance before its setup, and no
+    finding.
+    """
+    if not users or any(user.get("role") == "admin" for user in users):
+        return None
+    return Finding(
+        level=WARN,
+        title="no admin is configured",
+        detail=("Nobody in users.toml has the role admin, so nobody can start or stop "
+                "a stacklet from the chat."),
+        fix='set role = "admin" for a person in users.toml, then run: stack up core',
+    )
+
+
 # What the Whisper server keeps loaded, measured on a 16 GB Mac.
 WHISPER_RESIDENT = "1.6 GB"
 

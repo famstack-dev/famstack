@@ -1797,6 +1797,22 @@ Thus "Start all three" on the setup page starts the three stacklets one after th
 
 Each run writes its steps to the run log of the stacklet, `.stack/runs/<id>.jsonl`. The log holds the current run or the last run, because a new run replaces it. The dashboard reads the log and shows each run on the tile of the stacklet, wherever the run started.
 
+#### Which commands does the Server Room run?
+
+Write a command in the Server Room to run it on the server, for example `stack restart photos`. `stack help` lists the commands. Name one stacklet in each command.
+
+| Command | Who can run it |
+|---|---|
+| `stack status`, `stack config`, `stack help` | Everyone in the room |
+| `stack up <id>`, `stack down <id>`, `stack restart <id>` | An admin |
+| `stack devices allow <code>`, `stack devices dismiss <code>` | An admin |
+| `down` and `restart` of `all` or `core` | Nobody. Run them in the terminal of the Mac, because they also stop the bot that answers in the room. |
+
+An **admin** is a person with `role = "admin"` in [`users.toml`](#userstoml). While no person has this role, the room only reads. `./stack doctor` names this state. To end it:
+
+1. Set `role = "admin"` for a person in `users.toml`.
+2. Run `./stack up core`, because core reads the admins when it starts.
+
 #### Which setups need the terminal of the Mac?
 
 The `backup` stacklet needs a person at the Mac for its first start, because the setup asks questions and macOS asks for permissions. Run its first `./stack up` in the terminal of the Mac. The `ai` stacklet does not: the setup page answers its question.
@@ -2347,6 +2363,7 @@ Release 0.6 changes how Stacky answers, and it replaces the family wiki with the
 | Stacky's chats from the `familiar` extension | In `~/famstack-data/familiar/stacky/` | The first start of the agent copies them, and Stacky knows them. |
 | Reminders that Stacky set | In the scheduler | They stay and run at their times. |
 | Family wiki | On port 42070 | Gone. The old address opens the [memory pages](#what-is-memory). |
+| Commands in the Server Room | Without an admin, everyone in the room could start and stop stacklets | They need an [admin](#which-commands-does-the-server-room-run). `down` and `restart` of `all` or `core` run only on the Mac. |
 | Texts that people wrote on wiki pages | In the wiki's files | The first start of `memory` saves them as notes. |
 
 These settings and commands have no function in 0.6. Do not remove the settings before the update, because a rollback does not restore `stack.toml`.

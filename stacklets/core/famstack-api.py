@@ -179,9 +179,9 @@ def handle_request(req):
     if cmd == "search_tokens":
         return {"tokens": json_commands.search_tokens(_instance_stack())}
 
-    sid = req.get("stacklet", "")
-    if refusal := json_commands.stacklet_refusal(cmd, sid):
+    if refusal := json_commands.stacklet_refusal(cmd, req.get("stacklet")):
         return {"error": refusal}
+    sid = req.get("stacklet") or ""
 
     # Build the CLI command
     args = [str(STACK_BIN), cmd, "--json"]
@@ -439,9 +439,6 @@ STDERR_TAIL_LINES = 5
 SURFACE = re.compile(r"[a-z][a-z ]{0,29}")
 DEFAULT_SURFACE = "host API"
 
-# What a stacklet id looks like, for the requests that name one here.
-STACKLET_ID = re.compile(r"[a-z0-9_]+")
-
 
 def _instance_dir():
     """The instance whose runs are read: STACK_DIR, as the CLI has it."""
@@ -571,10 +568,10 @@ def stream_request(req):
         for run in follow.starts(_instance_dir(), heartbeat_secs=RUNS_HEARTBEAT_SECS):
             yield "\n" if run is None else run.to_line()
         return
-    sid = req.get("stacklet", "")
-    if not isinstance(sid, str) or not STACKLET_ID.fullmatch(sid):
-        yield json.dumps({"error": f"'{cmd}' requires a 'stacklet' field with a stacklet id"}) + "\n"
+    if refusal := json_commands.stacklet_refusal(cmd, req.get("stacklet")):
+        yield json.dumps({"error": refusal}) + "\n"
         return
+    sid = req["stacklet"]
     if cmd == "follow":
         after = req.get("after", 0)
         after = after if isinstance(after, int) else 0

@@ -206,13 +206,15 @@ async def test_a_member_who_is_no_admin_is_refused(room, host):
 
 @pytest.mark.asyncio
 async def test_with_no_admins_configured_nobody_allows(room, host, monkeypatch):
-    """Given no admins configured, which opens the other commands to
-    everyone, `devices allow` stays closed: nothing reaches the host."""
+    """Given no admins configured, the command and a reply `allow` never
+    reach the host. Each answer says how to name an admin."""
     monkeypatch.setenv("STACK_ADMIN_USER_IDS", "")
-    laptop, code, _ = waiting(host)
+    laptop, code, notice = waiting(host)
 
-    await room.write(HOMER, f"stack devices allow {code}")
+    replies = await room.write(HOMER, f"stack devices allow {code}")
+    replies += await room.write(HOMER, "allow", reply_to=notice_in(room, notice))
 
+    assert len(replies) == 2 and all("`users.toml`" in reply for reply in replies), replies
     assert allows_asked(host) == []
     assert who_is(laptop) == ""
 
