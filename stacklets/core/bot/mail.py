@@ -33,8 +33,8 @@ from loguru import logger
 
 from email_reply_parser import EmailReplyParser
 
-from stack.bot import MicroBot
-from stack.email_message import defang_links
+from stack.bot import MessageTooLarge, MicroBot, cut_to_size, message_size
+from stack.email_message import TOO_LONG, defang_links, skipped_email
 from stack.mail_fetcher import (
     MAX_MAIL_BYTES,
     FolderCursor,
@@ -43,6 +43,16 @@ from stack.mail_fetcher import (
     account_from_entry,
 )
 from stack.matrix.html import matrix_html
+
+# How much of a mail's text one message carries, in bytes as `cut_to_size`
+# counts them. An encrypted room leaves about 47,000 of an event's 65,536
+# bytes. The card also carries the subject and the sender, up to 15,000 bytes.
+_CARD_TEXT_BYTES = 30_000
+# The message in the thread holds its text twice, as markdown and as HTML. The
+# HTML can be several times longer, for example for a list. The second limit is
+# for both together and leaves room for the reference to the thread.
+_THREAD_TEXT_BYTES = 20_000
+_THREAD_MESSAGE_BYTES = 45_000
 
 
 # ── The bot's words ───────────────────────────────────────────────────────
@@ -69,6 +79,9 @@ _WORDS = {
                        "I cannot read its format. You find it in your email app."),
         "too_large": ("📭 I skipped one email{received} in the mailbox **{user}**, because "
                       "it is larger than {limit} MB. You find it in your email app."),
+        "too_long": ("📭 I skipped one email{received} in the mailbox **{user}**, because "
+                     "it does not fit into a chat message. You find it in your email app."),
+        "cut": "✂️ Long text, cut here. You find the whole email in your email app.",
     },
     "de": {
         "intro": "Hier ist der Mail-Bot. Neue E-Mails stelle ich in diesen Raum:",
@@ -88,6 +101,9 @@ _WORDS = {
                        "weil ich ihr Format nicht lesen kann. Du findest sie in deiner Mail-App."),
         "too_large": ("📭 Eine E-Mail{received} im Postfach **{user}** habe ich ausgelassen, "
                       "weil sie größer als {limit} MB ist. Du findest sie in deiner Mail-App."),
+        "too_long": ("📭 Eine E-Mail{received} im Postfach **{user}** habe ich ausgelassen, "
+                     "weil sie nicht in eine Chat-Nachricht passt. Du findest sie in deiner Mail-App."),
+        "cut": "✂️ Langer Text, hier gekürzt. Du findest die ganze E-Mail in deiner Mail-App.",
     },
 }
 
@@ -254,15 +270,17 @@ class MailBot(MicroBot):
                 continue
             deliver = self._report_skipped if parsed.skipped else self._post
             if not await deliver(parsed, room_id, account):
+                logger.warning("[mail-bot] the room did not take a mail; "
+                               "trying again at the next poll")
                 if parsed.uid is not None:
                     cursor.last_uid = min(cursor.last_uid, parsed.uid - 1)
                 break
         self._save_state()
 
     async def _report_skipped(self, parsed, room_id: str, account: MailAccount) -> bool:
-        """Tell the room about a mail that was not read; True once it arrived.
+        """Tell the room about a skipped mail; True once the line arrived.
 
-        The line names the mailbox and the day the server received the mail.
+        The line names the mailbox and the day of the mail.
         It never quotes the mail, because its text comes from outside.
         """
         words = self._words()
@@ -286,19 +304,31 @@ class MailBot(MicroBot):
 
         A False return tells the caller to hold the watermark so the message is
         retried; the archivist's mid: marker keeps a retried double-post from
-        duplicating the vault section.
+        duplicating the vault section. A card the chat refuses for its size is
+        reported as a skipped mail, because each retry would fail the same way
+        and hold back every later mail.
         """
         root = self._threads.get(parsed.thread_root) if parsed.thread_root else None
         # The timeline entry is a compact card; it carries the verbatim
         # raw_content for the archivist, so the visible card stays scannable.
-        event_id = await self.post_source_message(
-            room_id,
-            body=self._card(parsed),
-            source="email",
-            raw_content=self._raw_content(parsed),
-            fields=self._source_fields(parsed, account),
-            thread_root_event_id=root,
-        )
+        text = self._raw_content(parsed)
+        filed = self._cut(text, _CARD_TEXT_BYTES)
+        card = self._card(parsed)
+        if filed != text:
+            card += f"\n>\n> {self._words()['cut']}"
+        try:
+            event_id = await self.post_source_message(
+                room_id,
+                body=card,
+                source="email",
+                raw_content=filed,
+                fields=self._source_fields(parsed, account),
+                thread_root_event_id=root,
+            )
+        except MessageTooLarge as e:
+            logger.warning("[mail-bot] UID {} skipped: {}", parsed.uid, e)
+            skipped = skipped_email(TOO_LONG, uid=parsed.uid, date=parsed.date)
+            return await self._report_skipped(skipped, room_id, account)
         if event_id is None:
             return False
         if parsed.thread_root and parsed.thread_root not in self._threads:
@@ -395,13 +425,29 @@ class MailBot(MicroBot):
         return f"📧 **{subject}**\n\n> " + " · ".join(meta)
 
     def _full_body_text(self, p) -> str:
-        """The full email body for the threaded reply.
+        """The email body for the threaded reply, cut to what a message holds.
 
         Links defanged (a phishing URL shows as plain, non-clickable text);
         `_post` sends it with `line_breaks` so the email's own newlines survive
         markdown. The verbatim `raw_content` on the card stays untouched.
         """
-        return defang_links(self._raw_content(p).strip())
+        text = defang_links(self._raw_content(p).strip())
+        limit = _THREAD_TEXT_BYTES
+        while True:
+            shown = self._cut(text, limit)
+            html = matrix_html(shown, line_breaks=True)
+            if message_size(shown) + message_size(html) <= _THREAD_MESSAGE_BYTES:
+                return shown
+            limit = limit * 3 // 4
+
+    def _cut(self, text: str, limit: int) -> str:
+        """`text`, or its start and a last line that says it is cut.
+
+        The filed text needs the line too. Without it, the stored card of a
+        long mail would look complete.
+        """
+        start = cut_to_size(text, limit)
+        return text if start == text else f"{start}\n\n{self._words()['cut']}"
 
     def _raw_content(self, p) -> str:
         """The reproducibility anchor: this message's own text.

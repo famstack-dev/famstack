@@ -157,3 +157,13 @@ async def test_a_reply_filed_before_its_first_message_waits_for_it(archivist, me
     card = _email_card(memory)
     assert (card["from_name"], card["from_address"]) == (
         "Springfield Elementary office", "office@springfield-elementary.example")
+
+
+async def test_the_card_of_a_long_email_keeps_its_last_line(archivist, memory):
+    """Given an email with as much text as the mail bot files. Its last line
+    says that the text is cut. Then the stored card holds that line."""
+    cut = "Long text, cut here."
+    await _posted(archivist, _email(ROOT, f"{'The class visits. ' * 1700}\n\n{cut}", **OFFICE))
+
+    [card] = memory.pages("family/emails").values()
+    assert cut in card

@@ -74,7 +74,7 @@ from nio import (
 )
 from nio.api import RelationshipType
 
-from . import voice
+from . import source_message, voice
 from .due_rooms import GIVE_UP_AFTER_SECONDS, DueRooms, active_rooms
 from .room_context import RoomContext, context_for
 from stack.ai.client import LLM, LLMError, LLMUnavailableError, Transcriber
@@ -953,7 +953,9 @@ class MicroBot:
             content["m.relates_to"] = {"m.in_reply_to": {"event_id": reply_to}}
         if metadata:
             content.update(metadata)
-        await self._room_send(room_id, content)
+        answer = await self._room_send(room_id, content)
+        if getattr(answer, "event_id", None) is None:
+            logger.warning("[{}] a message was refused: {}", self.name, answer)
 
     # Whether a bot's answer to a processed item threads under the source
     # message (keeping the main timeline quiet) or posts inline. On by
@@ -1034,7 +1036,7 @@ class MicroBot:
     # The raw-ingest block on an inbound message: the verbatim original a
     # source posts before classification, distinct from the post-classify
     # `dev.famstack.event` filing envelope above.
-    SOURCE_KEY = "dev.famstack.source"
+    SOURCE_KEY = source_message.SOURCE_KEY
 
     # Marks a media event as bot-posted on behalf of a source (an email
     # attachment today): tells the archivist not to attribute the bot as a
@@ -1080,42 +1082,29 @@ class MicroBot:
     ) -> str | None:
         """Post a twofold ingest message and return its event id.
 
-        Two faces on one timeline event: a human-readable rendered ``body``
-        (markdown + HTML for rich clients) and a machine ``dev.famstack.source``
-        block carrying the verbatim ``raw_content`` plus per-source ``fields``
-        (an email's from / message_id / thread_root, a future source's own
-        descriptors). ``raw_content`` is the reproducibility anchor (ADR-010):
-        re-deriving the vault entry reads it, never the upstream server.
+        One timeline event has two faces. People read the rendered ``body``
+        (markdown, and HTML for rich clients). Bots read the
+        ``dev.famstack.source`` block: the verbatim ``raw_content`` plus the
+        source's own ``fields`` (an email's from, message_id, thread_root).
+        ``raw_content`` is the reproducibility anchor (ADR-010): re-deriving
+        the vault entry reads it, never the upstream server.
 
-        When ``thread_root_event_id`` is given the message is posted as an
-        ``m.thread`` reply under that root (with a reply fallback so
-        non-threaded clients still show it in context), so an email
-        conversation maps onto one Matrix thread. Returns the new event's id
-        — the caller uses the first message's id as the thread root for the
-        rest — or None on failure.
+        ``thread_root_event_id`` posts the message as an ``m.thread`` reply
+        under that root. A reply fallback shows it in context in clients
+        without threads. An email conversation then maps onto one thread.
+
+        Returns the new event's id, or None on failure. The caller uses the
+        first message's id as the thread root for the rest. Raises
+        `MessageTooLarge` when the homeserver refuses the message for its
+        size, because a retry cannot succeed.
 
         Framework plumbing: any ingest source posts through here and gets the
         twofold + threaded shape without reimplementing the wire format.
         """
-        source_block: dict = {"source": source, "raw_content": raw_content}
-        if fields:
-            source_block.update(fields)
-
-        html = matrix_html(body)
-        content: dict = {
-            "msgtype": "m.text",
-            "body": body,
-            "format": "org.matrix.custom.html",
-            "formatted_body": html,
-            self.SOURCE_KEY: source_block,
-        }
-        if thread_root_event_id:
-            content["m.relates_to"] = {
-                "rel_type": "m.thread",
-                "event_id": thread_root_event_id,
-                "is_falling_back": True,
-                "m.in_reply_to": {"event_id": thread_root_event_id},
-            }
+        content = source_message.source_content(
+            body=body, source=source, raw_content=raw_content, fields=fields,
+            thread_root_event_id=thread_root_event_id,
+        )
         try:
             resp = await self.client.room_send(
                 room_id=room_id, message_type="m.room.message", content=content,
@@ -1123,7 +1112,7 @@ class MicroBot:
         except Exception as e:
             logger.warning("[{}] post_source_message failed: {}", self.name, e)
             return None
-        return getattr(resp, "event_id", None)
+        return source_message.posted_event_id(resp)
 
     async def _reply_parent_envelope(self, room_id: str, event) -> dict | None:
         """Return the famstack envelope on the message ``event`` replies to.
