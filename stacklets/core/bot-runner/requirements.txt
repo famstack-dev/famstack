@@ -29,6 +29,10 @@ trafilatura>=2.2,<2.3
 # against any /v1/chat/completions provider (oMLX, Ollama, BYO) via
 # base_url. Pulls httpx + pydantic.
 openai>=1.50,<3.0
+# httpx opens its TLS connections through anyio. 4.14.2 hardens how it encodes
+# international host names. The floor also changes this file, because a cached
+# install layer would otherwise keep the version it first resolved.
+anyio>=4.14.2
 # Extract just the latest reply from an email body (drop quoted history +
 # signature) so the mail bot posts only the new message — the Matrix thread
 # already holds the prior ones. See stacklets/core/bot/mail.py.

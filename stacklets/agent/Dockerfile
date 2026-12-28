@@ -23,7 +23,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 #
 # Bump this deliberately, in its own change, and re-verify every symbol in
 # sitecustomize.py's PIN / RECHECK list against the new release.
-RUN uv pip install --system --no-cache "nanobot-ai==0.3.5"
+#
+# anyio carries the TLS connections of nanobot's HTTP clients. 4.14.2 hardens how it encodes
+# international host names. The floor also changes this line, because a
+# cached layer would otherwise keep the version it first resolved.
+RUN uv pip install --system --no-cache "nanobot-ai==0.3.5" "anyio>=4.14.2"
 
 # Since 0.3 a channel declares its own dependencies in its plugin manifest and
 # `nanobot plugins enable` installs them at runtime. Installed here instead,

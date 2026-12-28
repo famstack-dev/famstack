@@ -2,5 +2,9 @@
 fastapi>=0.135
 uvicorn>=0.34
 httpx>=0.28
+# httpx opens its TLS connections through anyio. 4.14.2 hardens how it encodes
+# international host names. The floor also changes this file, because a cached
+# install layer would otherwise keep the version it first resolved.
+anyio>=4.14.2
 # The setup page's QR code (qr_code.py): pure Python, no dependencies.
 segno>=1.6,<2
