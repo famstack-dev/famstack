@@ -54,8 +54,8 @@ class ParsedEmail:
     # Set at parse time from the headers; the mail bot drops these when
     # `[mail] filter_noise` is on, so the brain isn't filled with marketing.
     noise: bool = False
-    # Why this mail was not read: `UNREADABLE` or `TOO_LARGE`. None for a mail
-    # that was read. A skipped mail has only its `uid` and `date`.
+    # Why this mail was skipped: `UNREADABLE`, `TOO_LARGE` or `TOO_LONG`. None
+    # for a mail that is delivered. A skipped mail has only its `uid` and `date`.
     skipped: str | None = None
 
     @property
@@ -77,10 +77,16 @@ class ParsedEmail:
 
 UNREADABLE = "unreadable"
 TOO_LARGE = "too_large"
+# The mail was read, but the chat refused its card for its size.
+TOO_LONG = "too_long"
+
+# The longest subject and sender name, in characters. A header has no limit of
+# its own, and both stand several times in one chat message of limited size.
+_MAX_HEADER_CHARS = 200
 
 
-def skipped_email(reason: str, *, uid: int, date: str | None) -> ParsedEmail:
-    """A mail that was not read, for the bot to report. It holds nothing of
+def skipped_email(reason: str, *, uid: int | None, date: str | None) -> ParsedEmail:
+    """A mail that is not delivered, for the bot to report. It holds nothing of
     the mail's own text, because that text is what could not be trusted."""
     return ParsedEmail(subject=None, from_name=None, from_addr=None, message_id=None,
                        date=date, body="", uid=uid, skipped=reason)
@@ -112,8 +118,8 @@ def parse_email(raw: bytes) -> ParsedEmail:
 
     in_reply = _parse_msgids(msg["in-reply-to"])
     return ParsedEmail(
-        subject=_one_line(msg["subject"] or "") or None,
-        from_name=_one_line(from_name) or None,
+        subject=_shortened(_one_line(msg["subject"] or "")) or None,
+        from_name=_shortened(_one_line(from_name)) or None,
         from_addr=_one_line(from_addr) or None,
         message_id=mid,
         date=captured_at,
@@ -146,6 +152,13 @@ def _one_line(text: str) -> str:
     """`text` with each run of whitespace as one space. An encoded header can
     hold line breaks, which would break the room's card apart."""
     return " ".join(_sendable(text).split())
+
+
+def _shortened(text: str) -> str:
+    """`text`, cut with an ellipsis when it is over `_MAX_HEADER_CHARS`."""
+    if len(text) <= _MAX_HEADER_CHARS:
+        return text
+    return text[:_MAX_HEADER_CHARS - 1].rstrip() + "…"
 
 
 # Sender localparts that mark machine-sent mail (no human behind them).

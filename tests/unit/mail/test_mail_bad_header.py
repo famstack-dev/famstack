@@ -12,6 +12,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from loguru import logger
 
 from stack.mail_fetcher import MAX_MAIL_BYTES, FolderCursor, MailAccount, MailFetcher
 from tests.unit.mail.imap_folder import ImapFolder, mail
@@ -148,10 +149,15 @@ def test_text_the_chat_cannot_carry_is_replaced():
 class _Homeserver:
     """The bot's Matrix client at its edge. It keeps each accepted message and
     refuses, as nio does, by an answer without an event id. `raises_on` is a
-    text whose send breaks the connection."""
+    text whose send breaks the connection. As Matrix does, it refuses an event
+    over 65,536 bytes. In an `encrypted` room that counts the event as base64
+    of the JSON that nio writes, which escapes each character beyond ASCII."""
+
+    MAX_EVENT_BYTES = 65_536
 
     def __init__(self):
         self.sent: list[dict] = []
+        self.encrypted = False
         self.refuses: str | None = None
         self.raises_on: str | None = None
 
@@ -161,14 +167,27 @@ class _Homeserver:
             raise OSError("connection lost")
         if self.refuses and self.refuses in body:
             return SimpleNamespace(message="refused")
+        if self._event_bytes(content) > self.MAX_EVENT_BYTES:
+            return SimpleNamespace(message="event too large", status_code="M_TOO_LARGE")
         self.sent.append(content)
         return SimpleNamespace(event_id=f"${len(self.sent)}")
+
+    def _event_bytes(self, content: dict) -> int:
+        if self.encrypted:
+            return len(json.dumps(content)) * 4 // 3
+        return len(json.dumps(content, ensure_ascii=False).encode())
 
     @property
     def cards(self) -> list[str]:
         """The subjects of the mails delivered."""
         return [c["dev.famstack.source"]["subject"] for c in self.sent
                 if "dev.famstack.source" in c]
+
+    @property
+    def threaded(self) -> list[str]:
+        """The full texts posted under the cards."""
+        return [c["body"] for c in self.sent
+                if "dev.famstack.source" not in c and "m.relates_to" in c]
 
     @property
     def notes(self) -> list[str]:
@@ -272,3 +291,125 @@ async def test_a_lost_thread_reply_does_not_lose_the_next_mail(polled):
     await bot._poll_once()
 
     assert room.cards == ["First", "Last"]
+
+
+# ── A mail longer than a chat message ────────────────────────────────────
+
+LONG = "<long@springfield.example>"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("encrypted", [False, True])
+@pytest.mark.parametrize("long_mail", [
+    mail(message_id=LONG, body="See you on Friday.\r\n" * 3800),
+    mail(message_id=LONG, body="Grüße aus Köln 🎉 " * 4000),
+    mail(message_id=LONG, subject="s" * 70_000),
+    mail(message_id=LONG, sender=f"{'n' * 70_000} <marge@springfield.example>"),
+    mail(message_id=LONG, subject="🎉" * 9_000, body="🎉" * 20_000,
+         sender=f"{'🎉' * 9_000} <marge@springfield.example>"),
+    mail(message_id=LONG, body="ok\r\n" * 9000),
+    mail(message_id=LONG, body="- milk\r\n" * 3000),
+    mail(message_id=LONG, body="<a>&</a> " * 4000),
+], ids=["text", "text beyond ASCII", "subject", "sender", "all three",
+        "short lines", "bullets", "tags"])
+async def test_a_long_mail_arrives_and_so_does_the_next(polled, long_mail, encrypted):
+    """Given a mail with more text than one chat message holds. When the folder
+    is polled twice, then the mail and its thread arrive once. The mail after
+    it arrives too."""
+    bot, room = polled(ImapFolder({1: long_mail, 2: LAST}))
+    room.encrypted = encrypted
+
+    await bot._poll_once()
+    await bot._poll_once()
+
+    assert len(room.cards) == 2 and room.cards[1] == "Last"
+    assert len(room.threaded) == 2
+    assert room.notes == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("language", ["en", "de"])
+async def test_a_cut_text_is_marked_as_cut(polled, monkeypatch, language):
+    """Given a long mail, then the card and its thread both say that the text
+    is cut. The filed text is the start of the mail, unchanged, and ends with
+    the same line. A reader of the stored card then knows that text is missing."""
+    from stacklets.core.bot.mail import _WORDS
+
+    monkeypatch.setenv("LANGUAGE", language)
+    text = " ".join(f"word{n}" for n in range(10_000))
+    bot, room = polled(ImapFolder({1: mail(body=text)}))
+
+    await bot._poll_once()
+
+    card, thread = room.sent
+    filed = card["dev.famstack.source"]["raw_content"]
+    start, _, last_line = filed.rpartition("\n\n")
+    assert last_line == _WORDS[language]["cut"]
+    assert text.startswith(start) and len(start) > 20_000
+    assert _WORDS[language]["cut"] in card["body"]
+    assert _WORDS[language]["cut"] in thread["body"]
+
+
+@pytest.mark.asyncio
+async def test_a_text_cut_only_in_the_thread_is_marked_there(polled):
+    """Given a list whose HTML is much longer than its text. Then the whole
+    text is filed. The thread shows its start and says that it is cut."""
+    from stacklets.core.bot.mail import _WORDS
+
+    text = "\r\n".join(["- milk"] * 2000)
+    bot, room = polled(ImapFolder({1: mail(body=text)}))
+
+    await bot._poll_once()
+
+    card, thread = room.sent
+    assert card["dev.famstack.source"]["raw_content"].splitlines() == text.splitlines()
+    start, _, last_line = thread["body"].rpartition("\n\n")
+    assert last_line == _WORDS["en"]["cut"]
+    assert start.startswith("- milk\n- milk")
+
+
+@pytest.mark.asyncio
+async def test_a_refused_thread_text_is_logged(polled):
+    """Given the homeserver refuses the text under a card, then the log says
+    so. The mail after it is still delivered."""
+    bot, room = polled(ImapFolder({1: mail(body="Only here."), 2: LAST}))
+    room.refuses = "Only here."
+    warnings: list[str] = []
+    sink = logger.add(warnings.append, level="WARNING")
+    try:
+        await bot._poll_once()
+    finally:
+        logger.remove(sink)
+
+    assert len(room.cards) == 2
+    assert any("refused" in line for line in warnings)
+
+
+@pytest.mark.asyncio
+async def test_an_ordinary_mail_is_not_cut(polled):
+    """Given an ordinary mail, then its whole text arrives without a mark."""
+    from stacklets.core.bot.mail import _WORDS
+
+    bot, room = polled(ImapFolder({1: mail(body="See you on Friday.")}))
+
+    await bot._poll_once()
+
+    card, thread = room.sent
+    assert card["dev.famstack.source"]["raw_content"] == thread["body"] == "See you on Friday."
+    assert _WORDS["en"]["cut"] not in card["body"]
+
+
+@pytest.mark.asyncio
+async def test_a_mail_the_chat_finds_too_large_is_skipped(polled):
+    """Given a mail whose Message-ID alone makes its card too large. Then one
+    line names the mailbox and the mail after it arrives. A second poll
+    repeats nothing."""
+    bot, room = polled(ImapFolder({
+        1: FIRST, 2: mail(message_id=f"<{'i' * 70_000}@springfield.example>"), 3: LAST}))
+
+    await bot._poll_once()
+    await bot._poll_once()
+
+    assert room.cards == ["First", "Last"]
+    [note] = room.notes
+    assert "homer@springfield.example" in note
