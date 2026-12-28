@@ -62,7 +62,7 @@ famstack/
 
 ## Five framework invariants
 
-1. **`.env` is a derived artifact.** Generated on every `stack up` from `stack.toml` + `[env.defaults]` + secrets. Never edit, never commit, never read as source of truth. (See [adr-006](../adr/adr-006-env-as-derived-artifact.md).)
+1. **The rendered env (`.stack/env/<id>.env`) is a derived artifact.** Generated on every `stack up` from `stack.toml` + `[env.defaults]` + secrets. Never edit, never commit, never read as source of truth. (See [adr-006](../adr/adr-006-env-as-derived-artifact.md).)
 2. **The host CLI is stdlib-only.** `lib/stack/*.py` imports nothing from pip, because `./stack` runs on the host's system Python with no venv. A subpackage that only ever loads inside a container may use pip deps declared by the images that mount it: `lib/stack/ai/` imports `openai` and `loguru`. Container code carries its own deps; host-side tooling (tests, hooks) gets deps via `pyproject.toml [project.optional-dependencies] test`.
 3. **State is derived.** No "enabled stacklets" registry. `docker ps -a` + `~/famstack-data/<id>/` decide state. A stacklet without a compose file has no container to ask, so `stack up` writes `.stack/<id>.up` in its place once `on_start` has started its host services, holding the commit it started from, and `stack down` deletes it. Its health checks then say healthy or degraded, as they do for containers. A stacklet with a compose file never gets one.
 
@@ -185,7 +185,7 @@ Bot rules:
 - Visible event: `m.room.message` with `dev.famstack.event` content key (humans see it, bots read structured).
 - Silent event: `dev.famstack.event`-typed message (Element ignores it).
 - **Transport failures are logged, never raised.** A downstream bot offline must not break the emitter.
-- Bot passwords go in `[env].generate` (e.g. `ARCHIVIST_BOT_PASSWORD`). The stack renders them into core's `.env` for the bot runner (`lib/stack/bot_declarations/`), which does not mount `.stack/`.
+- Bot passwords go in `[env].generate` (e.g. `ARCHIVIST_BOT_PASSWORD`). The stack renders them into core's settings for the bot runner (`lib/stack/bot_declarations/`), which does not mount `.stack/`.
 
 ## Env templates
 

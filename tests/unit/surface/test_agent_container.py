@@ -52,9 +52,9 @@ RUNTIME_VARIABLES = {"AGENT_RUNTIME", "AGENT_MODULE"}
 # ── The container as compose would start it ──────────────────────────────
 
 def compose_service(checkout: Path) -> tuple[dict, dict[str, str]]:
-    """The agent's compose service and the `.env` the start wrote."""
+    """The agent's compose service and the settings the start wrote."""
     stacklet = checkout / "stacklets" / "agent"
-    env = env_file.read(stacklet / ".env")
+    env = env_file.read(checkout / ".stack" / "env" / "agent.env")
     service = yaml.safe_load((stacklet / "docker-compose.yml").read_text())["services"][SERVICE]
     return service, env
 
@@ -127,8 +127,7 @@ def test_up_agent_starts_the_agents_program_in_its_container(checkout, tmp_path)
 
 def test_the_container_mounts_its_stacklet_the_framework_and_its_data(checkout):
     """The container mounts only what the agent runs and reads. It mounts
-    no other stacklet, because their `.env` files hold their secrets. It
-    mounts no part of the memory. The agent reads that through the cards API."""
+    no other stacklet, because it needs none. It mounts no part of the memory. The agent reads that through the cards API."""
     assert stack("up", "agent") == 0
 
     data = (checkout / "data").resolve()
@@ -161,7 +160,7 @@ def test_a_runtime_line_from_an_older_release_changes_nothing(checkout, runtime)
     assert stack("up", "agent") == 0
 
     assert RUNTIME_VARIABLES.isdisjoint(environment(checkout))
-    assert RUNTIME_VARIABLES.isdisjoint(env_file.read(checkout / "stacklets" / "agent" / ".env"))
+    assert RUNTIME_VARIABLES.isdisjoint(env_file.read(checkout / ".stack" / "env" / "agent.env"))
 
 
 def test_without_its_password_the_program_stops_with_one_line(checkout, tmp_path):

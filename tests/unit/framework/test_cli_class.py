@@ -218,7 +218,9 @@ class TestCLIDown:
         cli, _ = _make_cli(tmp_path, {"myapp": {}})
         sdir = tmp_path / "stacklets" / "myapp"
         (sdir / "docker-compose.yml").write_text("services: {}\n")
-        (sdir / ".env").write_text("STALE=1\n")  # exists, but out of date
+        settings = tmp_path / ".stack" / "env" / "myapp.env"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text("STALE=1\n")  # exists, but out of date
         refreshed = []
         monkeypatch.setattr(cli.stack, "refresh_env",
                             lambda sid: refreshed.append(sid) or {})

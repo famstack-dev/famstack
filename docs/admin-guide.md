@@ -1676,7 +1676,7 @@ Key things to know:
 ### Lifecycle
 
 ```bash
-./stack up <stacklet>         # start (idempotent, regenerates .env)
+./stack up <stacklet>         # start (idempotent, renders the settings again)
 ./stack down <stacklet>       # stop (data stays); no name stops everything
 ./stack up                    # start again what stack down stopped
 ./stack restart <stacklet>    # down + up
@@ -2296,7 +2296,13 @@ These settings and commands have no function in 0.6. Do not remove the settings 
 4. Send Stacky a message in the chat, and open the memory pages.
 5. Keep the old settings and folders until you are sure that you stay on 0.6. Then remove what `./stack doctor` names.
 
-If 0.6 does not work for you, run `./stack rollback`. See [How to go back to the snapshot before an update](#how-to-go-back-to-the-snapshot-before-an-update).
+#### What if I wrote an extension?
+
+Look in the extension's `docker-compose.yml` for `env_file: .env`. Replace it with `env_file: ${STACK_ENV_FILE}`. Do this before the update restarts the extension, because 0.6 writes the settings outside of the extension's folder. Otherwise the extension does not start, and the error names this line. For a rollback, write the old line again, because 0.5 does not know `STACK_ENV_FILE`.
+
+#### What if 0.6 does not work for me?
+
+Run `./stack rollback`. See [How to go back to the snapshot before an update](#how-to-go-back-to-the-snapshot-before-an-update).
 
 #### What if Stacky ran on nanobot?
 

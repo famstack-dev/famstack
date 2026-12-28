@@ -2,7 +2,7 @@
 
     from stack import core_refresh
 
-    core_refresh.stale_services(core_compose, first_run=True)
+    core_refresh.stale_services(core_compose, env_file, first_run=True)
     # ["stack-core-bot-runner"]: what `stack.cli._refresh_core` recreates
 
     core_refresh.services_to_recreate(
@@ -14,26 +14,26 @@
     # ["stack-core-bot-runner"]
 
 At the end of `stack up <id>` the stack renders core's env again
-(`stack.cli._refresh_core`). Compose does not see a changed env file on
-its own, so a container keeps an old value until it is recreated. A
-recreate of core's tools server takes the setup page and the dashboard
-away for seconds, and on a fresh install the admin has the setup page
-open while the stacklets they picked finish their first runs. So only the
-containers that run with values that are no longer current are recreated,
-and the bot runner after a first run, because it finds bots only when it
-starts.
+(`stack.cli._refresh_core`). A container keeps an old value until it is
+recreated, because Compose does not see a changed env file on its own.
+
+A recreate of core's tools server takes the setup page and the dashboard
+away for seconds. On a fresh install, the admin has the setup page open
+while the first stacklets start. Therefore only a container with a value
+that is no longer current is recreated. The bot runner is also recreated
+after a first run, because it finds bots only when it starts.
 
 `expected` is what compose gives each service now (`docker compose
-config`), `running` what each container was created with (`docker
-inspect`), compared as `stack doctor` compares them (`doctor.env_drift`).
-Core names each container as its service, so one name serves both.
+config`). `running` is what each container was created with (`docker
+inspect`). `doctor.env_drift` compares them, as for `stack doctor`. Core
+names each container as its service.
 
-The tools server serves the setup page and the dashboard, and is given
-only the values of core's env its code reads (`environment:` in core's
-compose file), so the AI's new address and key, which only the bot runner
-reads, leave it running. `stale_services` reads Docker; the decision,
-`services_to_recreate`, is pure. Neither recreates anything: the caller
-does.
+The tools server gets only the values of core's env that its code reads
+(`environment:` in core's compose file). The AI's address and key are not
+among them, and a change of these leaves it running.
+
+`stale_services` reads Docker. The decision, `services_to_recreate`, is
+pure. Neither recreates anything, because the caller does.
 """
 
 from __future__ import annotations
@@ -45,15 +45,16 @@ from .bot_runner import BOT_RUNNER_CONTAINER
 from .doctor import env_drift
 
 
-def stale_services(core_compose: str | Path, first_run: bool) -> list[str] | None:
-    """The services of core to recreate, from what compose gives each
-    service now and what each container runs with; None for every service.
+def stale_services(core_compose: str | Path, env_file: Path, first_run: bool) -> list[str] | None:
+    """The services of core to recreate, or None for every service.
 
-    Compose that cannot read the file answers no service. Then every
-    service is recreated, as before, and the recreate reports compose's
-    error instead of a refresh that silently does nothing.
+    Compares what compose gives each service now with what its container
+    runs with. `env_file` is core's rendered settings.
+
+    When compose cannot read the file, it answers no service. Then every
+    service is recreated, because the recreate reports compose's error.
     """
-    expected = docker.compose_service_env(core_compose)
+    expected = docker.compose_service_env(core_compose, env_file)
     if not expected:
         return None
     running = {service: docker.container_env(service) for service in expected}

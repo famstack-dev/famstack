@@ -176,20 +176,20 @@ def call(entrypoint: str, command: str, *argv: str, input_text: str | None = Non
 
 def call_stacklet(stacklet: dict, command: str, *argv: str,
                   input_text: str | None = None) -> str:
-    """Run `stacklet`'s own entry point, `bot/cli_entrypoint.py <command>
-    <argv...>`, inside the bot-runner with the stacklet's settings, and
-    return its stdout. As `call` otherwise.
+    """Run `stacklet`'s own entry point inside the bot-runner and return its stdout.
+
+    The entry point is `bot/cli_entrypoint.py <command> <argv...>`, and it
+    gets the stacklet's settings. As `call` otherwise.
 
     `stacklet` is the stacklet a command is handed (`run(args, stacklet,
     config)`). Its entry point is where core mounts the stacklet
     (`runner_path`): the repo's under `/stacklets`, an extension's under
-    `/extensions`. Its settings are its rendered `.env`, the settings
-    `stack up` gave its containers, which the runner's own environment,
-    core's, does not hold.
+    `/extensions`. Its settings are in its rendered `env_file`, which its
+    containers got from `stack up`. The runner's own environment is core's.
 
-    Raises RuntimeError naming the fix when the runner cannot see the
-    stacklet (an extension outside the first extension dir), or when the
-    stacklet was never brought up, so nothing rendered its settings.
+    Raises RuntimeError and names the fix in two cases. The runner does not
+    see an extension outside the first extension dir. A stacklet that was
+    never brought up has no settings.
     """
     from . import env_file
 
@@ -199,7 +199,7 @@ def call_stacklet(stacklet: dict, command: str, *argv: str,
         raise RuntimeError(
             f"{sid} is in {where}, which {BOT_RUNNER_CONTAINER} does not see: it mounts only "
             f"the first of [core] extension_dirs. Put {where} first there, then: stack restart core")
-    rendered = Path(stacklet["path"]) / ".env"
+    rendered = Path(stacklet["env_file"])
     if not rendered.is_file():
         raise RuntimeError(f"{sid} has no settings yet: stack up {sid}")
     return call(f"{stacklet['runner_path']}/{ENTRYPOINT}", command, *argv,

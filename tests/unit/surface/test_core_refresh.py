@@ -159,7 +159,7 @@ def test_a_first_start_that_writes_a_secret_core_reads_recreates_core(checkout, 
     assert stack("up", "app") == 0
 
     assert compose_ups(docker) == ["app", "core"]
-    assert "token-from-the-first-run" in (checkout / "stacklets" / "core" / ".env").read_text()
+    assert "token-from-the-first-run" in (checkout / ".stack" / "env" / "core.env").read_text()
 
 
 def test_a_first_start_recreates_core_even_when_its_env_is_unchanged(checkout, docker):
@@ -172,12 +172,12 @@ def test_a_first_start_recreates_core_even_when_its_env_is_unchanged(checkout, d
     setup-done marker, which a first start writes."""
     assert stack("up", "core") == 0
     docker.forget()
-    env_before = (checkout / "stacklets" / "core" / ".env").read_text()
+    env_before = (checkout / ".stack" / "env" / "core.env").read_text()
 
     assert stack("up", "helper") == 0
 
     assert compose_ups(docker) == ["helper", "core"]
-    assert (checkout / "stacklets" / "core" / ".env").read_text() == env_before
+    assert (checkout / ".stack" / "env" / "core.env").read_text() == env_before
 
     docker.forget()
     assert stack("up", "helper") == 0

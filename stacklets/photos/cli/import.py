@@ -302,7 +302,8 @@ def _extract_years(source_root, rel_paths):
 # ── Upload ──────────────────────────────────────────────────────────────────
 
 def _get_immich_version(config):
-    env_file = Path(config.get("repo_root", "")) / "stacklets" / "photos" / ".env"
+    """The Immich version that `stack up` started, from the rendered settings."""
+    env_file = Path(config["env_file"])
     if env_file.exists():
         for line in env_file.read_text().splitlines():
             if line.startswith("IMMICH_VERSION="):
@@ -316,7 +317,6 @@ def _upload_batch(source_root, rel_paths, immich_version, api_key, album_name):
     Network/SMB mounts can't be bind-mounted into Docker containers on macOS,
     so we stage files locally first.
     """
-    import shutil as _shutil
     import tempfile
     from shlex import quote
 
@@ -326,7 +326,7 @@ def _upload_batch(source_root, rel_paths, immich_version, api_key, album_name):
             src = Path(source_root) / rel
             dst = staging / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
-            _shutil.copy2(str(src), str(dst))
+            shutil.copy2(str(src), str(dst))
 
         staged_count = sum(1 for _ in staging.rglob("*") if _.is_file())
         print(f"    staged {staged_count} files to {staging}", file=sys.stderr)
@@ -354,7 +354,7 @@ def _upload_batch(source_root, rel_paths, immich_version, api_key, album_name):
             print(f"    exit code: {result.returncode}", file=sys.stderr)
         return result.returncode == 0
     finally:
-        _shutil.rmtree(staging, ignore_errors=True)
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def _upload_files(source_root, rel_paths, immich_version, api_key, album_name):
@@ -693,6 +693,7 @@ def _cmd_reset_cursor(iroot, source_path=None):
 
 def run(args, stacklet, config):
     opts = _parse_args(args)
+    config = {**config, "env_file": stacklet["env_file"]}
     iroot = _import_root(config)
 
     if opts.reset_cursor:

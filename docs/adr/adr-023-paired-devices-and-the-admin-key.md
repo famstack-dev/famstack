@@ -259,7 +259,7 @@ installer's and is replaced. A list with entries is the admin's and is kept.
 | Who | Trusted |
 |---|---|
 | A browser with the admin key on the Mac's address | everything |
-| The containers of the stack, extensions in the bot runner included | what their stacklet does. The bot runner cannot read the secrets store or the admin key. It can read the rendered `.env` files of the stacklets. |
+| The containers of the stack, extensions in the bot runner included | what their stacklet does. The bot runner cannot read the secrets store or the admin key. It cannot read the rendered settings of the stacklets either, because `.stack/env/` is mounted by no container. |
 | A paired device | as much as its person. A shared device: as much as the household. |
 | Every other device on the home network | nothing but "This browser does not know you yet" |
 

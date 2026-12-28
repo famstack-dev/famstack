@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 ERROR = "error"
 WARN = "warn"
@@ -116,6 +117,22 @@ def check_exited(stacklet: str, container: str, exit_code: int, since: str) -> F
         detail=f"Stopped {since} and has not come back.",
         fix=f"stack logs {stacklet}",
     )
+
+
+def check_env_in_trees(paths: list[Path]) -> list[Finding]:
+    """Settings that an older release rendered into a stacklet's folder.
+
+    Containers mount these folders, and the files hold passwords. The next
+    render of any stacklet moves them (`stack.env_file.save`)."""
+    if not paths:
+        return []
+    return [Finding(
+        level=WARN,
+        title="rendered settings lie in folders that containers can read",
+        detail=(f"{', '.join(map(str, paths))}. An older release wrote them. "
+                "The next start of any stacklet moves them to .stack/env/."),
+        fix="stack restart core",
+    )]
 
 
 def check_stopped(stacklets: list[str]) -> Finding:

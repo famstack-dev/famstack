@@ -10,8 +10,11 @@ interpreter, and a compose file is YAML.
 Compose is answered for the environment of each service, as far as the
 stack reads it back. `compose config --format json` resolves each service's
 `env_file` and `environment:`. It fills `${VAR}` and `${VAR:-default}` from
-the project's `.env`. `compose up` creates the services it names, or all of
-them, with that environment. `inspect <container>` with the `.Config.Env`
+the file `--env-file` names, or from the project's `.env`. As in Compose, a
+named file that is missing fails the command.
+
+`compose up` creates the services it names, or all of them, with that
+environment. `inspect <container>` with the `.Config.Env`
 format then answers the environment the container was created with. A test
 sees which containers a `compose up` replaced and what they run with.
 
@@ -62,7 +65,7 @@ _VARIABLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?-([^}]*))?\}")
 
 
 def _dotenv(path: Path) -> dict[str, str]:
-    """A `.env` as `stack.env_file` writes it: `KEY="value"` lines."""
+    """An env file as `stack.env_file` writes it: `KEY="value"` lines."""
     if not path.exists():
         return {}
     found = (_DOTENV_LINE.match(line) for line in path.read_text().splitlines())
@@ -78,15 +81,36 @@ def _parsed(compose_file: Path) -> dict:
         return {}
 
 
-def _services(compose_file: Path) -> dict[str, dict]:
-    """Each service of `compose_file`, by name.
+def _env_file(argv: list[str]) -> Path:
+    """The file that fills the variables of a `docker compose` command."""
+    if "--env-file" in argv:
+        return Path(argv[argv.index("--env-file") + 1])
+    return _compose_file(argv).parent / ".env"
+
+
+def _missing_env_file(argv: list[str]) -> Path | None:
+    """The env file that Compose would refuse this command for, if any.
+
+    A named file must exist for every command. The `env_file` of a service
+    must exist for `up`, and for a `config` that fills the variables."""
+    if "--env-file" in argv and not _env_file(argv).is_file():
+        return _env_file(argv)
+    if "up" not in argv and ("config" not in argv or "--no-interpolate" in argv):
+        return None
+    needed = (path for s in _services(argv).values() for path in s["env_files"])
+    return next((path for path in needed if not path.is_file()), None)
+
+
+def _services(argv: list[str]) -> dict[str, dict]:
+    """Each service of the compose file that `argv` names, by name.
 
     It has the `container`, the `environment` that compose resolves, and
     whether a profile switches the service `off`.
     """
+    compose_file = _compose_file(argv)
     parsed = _parsed(compose_file)
     folder = compose_file.parent
-    variables = {**_dotenv(folder / ".env"), **os.environ}
+    variables = {**_dotenv(_env_file(argv)), **os.environ}
 
     def fill(value) -> str:
         return _VARIABLE.sub(lambda m: variables.get(m.group(1)) or (m.group(2) or ""), str(value))
@@ -95,14 +119,18 @@ def _services(compose_file: Path) -> dict[str, dict]:
     services = {}
     for name, service in (parsed.get("services") or {}).items():
         env: dict[str, str] = {}
-        for entry in service.get("env_file") or []:
-            env.update(_dotenv(folder / (entry if isinstance(entry, str) else entry["path"])))
+        entries = service.get("env_file") or []
+        env_files = [folder / fill(entry if isinstance(entry, str) else entry["path"])
+                     for entry in ([entries] if isinstance(entries, str) else entries)]
+        for path in env_files:
+            env.update(_dotenv(path))
         block = service.get("environment") or {}
         pairs = block.items() if isinstance(block, dict) else (
             item.partition("=")[::2] for item in block)
         env.update({key: fill(value) for key, value in pairs})
         profiles = service.get("profiles") or []
         services[name] = {"container": service.get("container_name", name), "environment": env,
+                          "env_files": env_files,
                           "off": bool(profiles) and not active & set(profiles)}
     return services
 
@@ -129,10 +157,17 @@ def stacklet_of(argv: list[str]) -> str:
     return _compose_file(argv).parent.name
 
 
+def _compose_config(argv: list[str]) -> str:
+    """`docker compose config --format json`: each service's environment."""
+    return json.dumps({"services": {name: {"container_name": s["container"],
+                                           "environment": s["environment"]}
+                                    for name, s in _services(argv).items()}})
+
+
 def _create(folder: Path, state: dict, argv: list[str]) -> None:
     """Record the containers a `compose up` creates: the services after
     `--force-recreate`, or every service of the file."""
-    services = _services(_compose_file(argv))
+    services = _services(argv)
     named = argv[argv.index("--force-recreate") + 1:] if "--force-recreate" in argv else []
     created = {services[n]["container"]: services[n]["environment"]
                for n in (named or services) if n in services and (named or not services[n]["off"])}
@@ -165,7 +200,7 @@ def _halt(state: dict, step: str, argv: list[str]) -> None:
         return
     reached = set(members)
     if "-f" in argv:
-        reached = {s["container"] for s in _services(_compose_file(argv)).values() if not s["off"]}
+        reached = {s["container"] for s in _services(argv).values() if not s["off"]}
     everyone[_project(argv)] = {name: runs and name not in reached for name, runs in members.items()}
 
 
@@ -269,11 +304,11 @@ def _answer(folder: Path, argv: list[str]) -> int:
         return 0
     if argv[:1] == ["info"] or argv[:2] in (["network", "inspect"], ["network", "create"]):
         return 0
+    if argv[:1] == ["compose"] and (missing := _missing_env_file(argv)):
+        print(f"env file {missing} not found", file=sys.stderr)
+        return 1
     if argv[:1] == ["compose"] and "config" in argv:
-        services = _services(_compose_file(argv))
-        print(json.dumps({"services": {name: {"container_name": s["container"],
-                                              "environment": s["environment"]}
-                                       for name, s in services.items()}}))
+        print(_compose_config(argv))
         return 0
     step = next((a for a in argv if a in COMPOSE_STEPS), None) if argv[:1] == ["compose"] else None
     if step:

@@ -455,19 +455,19 @@ class TestExtensionStackletLifecycle:
         assert not (test_stack.root / "stacklets" / "guest").exists(), \
             "the stacklet ran without ever being in the repo"
 
-    def test_env_is_derived_next_to_the_compose_file_it_feeds(self, test_stack, guest_stacklet):
-        """`.env` is a derived artifact, written beside the compose file
-        that reads it. For an extension that is the user's directory, not
-        anything in the repo."""
+    def test_env_is_rendered_outside_of_the_extensions_folder(self, test_stack, guest_stacklet):
+        """The rendered settings are in the instance's `.stack/env/`. Nothing is
+        written to the user's folder, because the bot runner mounts it."""
         test_stack.run_ok("up", "guest")
 
         rendered = {}
-        for line in (guest_stacklet / ".env").read_text().splitlines():
+        for line in (test_stack.root / ".stack" / "env" / "guest.env").read_text().splitlines():
             if "=" in line:
                 key, value = line.split("=", 1)
                 rendered[key] = value.strip('"')
         assert rendered["GUEST_DATA_DIR"] == str(test_stack.data / "guest")
         assert rendered["TZ"] == "Europe/Berlin"
+        assert not (guest_stacklet / ".env").exists()
 
     def test_first_run_state_is_keyed_by_id_not_location(self, test_stack, guest_stacklet):
         """Hooks, secrets and the setup marker all resolve by id, so an

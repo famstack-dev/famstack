@@ -325,7 +325,7 @@ def test_the_real_adapter_records_a_running_stacklet_from_dockers_answers(tmp_pa
         *image_answers(),
     ])
 
-    assert images_of(stacklet_dir, DockerImages()) == {
+    assert images_of(stacklet_dir, DockerImages(tmp_path)) == {
         "stack-docs-redis": Image(name=VALKEY, id=VALKEY_ID, digest=VALKEY_DIGEST),
         "stack-docs-db": Image(name="postgres:16-alpine", id=POSTGRES_ID, digest=POSTGRES_DIGEST),
     }
@@ -339,18 +339,18 @@ def test_the_real_adapter_reads_built_services_from_compose_config(tmp_path, doc
     compose_file = tmp_path / "docker-compose.yml"
     docker_answering([(["compose", "-f", str(compose_file), "config"], json.dumps(CORE_CONFIG), 0)])
 
-    assert DockerImages().services(compose_file) == [
+    assert DockerImages(tmp_path).services(compose_file) == [
         Service("stack-core-bot-runner", BOT_RUNNER, Path("/stacklets/core/bot-runner/Dockerfile")),
         Service("stack-core-watchtower", "nickfedor/watchtower:1.16"),
     ]
 
 
-def test_the_real_adapter_says_none_for_an_image_the_mac_does_not_hold(docker_answering):
+def test_the_real_adapter_says_none_for_an_image_the_mac_does_not_hold(tmp_path, docker_answering):
     """Given Docker that does not know an image, when `DockerImages`
     inspects it, then the answer is None."""
     docker_answering([(["image", "inspect"], "[]\n", 1)])
 
-    assert DockerImages().inspect(PAPERLESS_NEW) is None
+    assert DockerImages(tmp_path).inspect(PAPERLESS_NEW) is None
 
 
 def test_the_real_adapter_fails_on_a_compose_file_compose_cannot_read(tmp_path, docker_answering):
@@ -361,7 +361,7 @@ def test_the_real_adapter_fails_on_a_compose_file_compose_cannot_read(tmp_path, 
     docker_answering([(["compose"], "", 15)])
 
     with pytest.raises(ImageError) as error:
-        DockerImages().services(compose_file)
+        DockerImages(tmp_path).services(compose_file)
 
     assert str(compose_file) in str(error.value)
 
@@ -423,7 +423,7 @@ def test_a_stacklet_whose_new_compose_file_needs_new_settings_keeps_its_built_im
         *image_answers(),
     ])
 
-    assert images_of(stacklet_dir, DockerImages()) == {
+    assert images_of(stacklet_dir, DockerImages(tmp_path)) == {
         "stack-memory-pages": Image(name=PAGES, id=PAGES_ID, built=True, base=PYTHON_DIGEST),
         "stack-memory-curator": Image(name=CURATOR, id=CURATOR_ID, built=True, base=PYTHON_DIGEST),
     }

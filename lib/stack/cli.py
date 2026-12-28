@@ -116,25 +116,26 @@ def _refresh_core(stck, stacklet_id, first_run=False):
     if "core" not in running_project_ids():
         return
     core_dir = stck.root / "stacklets" / "core"
-    started_with = _read_env_file(core_dir)
+    started_with = env_file.text_of(stck.instance_dir, core_dir)
     stck.refresh_env("core")
-    if not first_run and _read_env_file(core_dir) == started_with:
+    if not first_run and env_file.text_of(stck.instance_dir, core_dir) == started_with:
         return
     if _core_runs_old_code(stck):
-        _restore_env_file(core_dir, started_with)
+        env_file.put_back(stck.instance_dir, core_dir, started_with)
         stck.output.warn(UPDATE_NOT_APPLIED)
         return
     core_compose = docker.find_compose_file(core_dir)
     if not core_compose:
         return
     from . import core_refresh
-    services = core_refresh.stale_services(core_compose, first_run)
+    rendered = env_file.located(stck.instance_dir, core_dir)
+    services = core_refresh.stale_services(core_compose, rendered, first_run)
     if services == []:
         return
     answering = _answering_checks(stck)
-    code, err = docker.compose_up(core_compose, services=services)
+    code, err = docker.compose_up(core_compose, rendered, services=services)
     if code != 0:
-        _restore_env_file(core_dir, started_with)
+        env_file.put_back(stck.instance_dir, core_dir, started_with)
         reason = err.strip().splitlines()[-1] if err and err.strip() else "unknown error"
         stck.output.error(f"core refresh failed: {reason}")
         return
@@ -256,22 +257,6 @@ def _core_runs_old_code(stck) -> bool:
     return bool(stale_stacklets(
         {"core": commit}, {"core"},
         lambda since: checkout.changed_paths(since, "HEAD")))
-
-
-def _read_env_file(stacklet_dir: Path) -> str | None:
-    """The text of a stacklet's rendered `.env`, or None when it has none."""
-    path = stacklet_dir / ".env"
-    return path.read_text(encoding="utf-8") if path.exists() else None
-
-
-def _restore_env_file(stacklet_dir: Path, text: str | None) -> None:
-    """Put back the `.env` a stacklet's containers still run with, after
-    a recreate failed. None removes it, as there was none before."""
-    path = stacklet_dir / ".env"
-    if text is None:
-        path.unlink(missing_ok=True)
-    else:
-        env_file.write(path, text)
 
 
 def _notify(stck, message):
@@ -683,7 +668,7 @@ class CLI:
                     return failed
 
             with self.stack.output.spinner("Starting containers"):
-                code, err = docker.compose_up(compose_file, env=compose_env)
+                code, err = docker.compose_up(compose_file, Path(stacklet["env_file"]), env=compose_env)
             if code != 0:
                 return {"error": "Failed to start services", "output": err}
 
@@ -823,7 +808,8 @@ class CLI:
                 self.stack.refresh_env(stacklet_id)
             except ValueError:
                 pass
-            code, output = docker.compose_stop(compose_file)
+            code, output = docker.compose_stop(
+                compose_file, env_file.located(self.stack.instance_dir, stacklet_dir))
             self._reload_proxy()
             result = {"stacklet": stacklet_id, "action": "down",
                       "ok": code == 0, "output": output}
@@ -975,13 +961,14 @@ class CLI:
         stacklet_dir = Path(stacklet["path"])
         compose_file = docker.find_compose_file(stacklet_dir)
         if compose_file:
-            if not (stacklet_dir / ".env").exists():
+            if not env_file.located(self.stack.instance_dir, stacklet_dir).exists():
                 try:
                     self.stack.refresh_env(stacklet_id)
                 except ValueError:
                     pass
             self.stack.output.step("Stopping containers...")
-            code, output = docker.compose_down(compose_file)
+            code, output = docker.compose_down(
+                compose_file, env_file.located(self.stack.instance_dir, stacklet_dir))
             if code != 0:
                 return {"error": "Failed to stop containers", "output": output}
             self.stack.output.step("Containers removed")
@@ -1796,6 +1783,20 @@ def _ai_key_findings(stck) -> list:
     return doctor.check_ai_key(shown)
 
 
+def _expected_env(stck, stacklets: list[dict]) -> dict[str, dict[str, str]]:
+    """What compose would give each service now, keyed by container name.
+
+    Doctor compares a container with this, and not with the rendered
+    settings of the stacklet. A compose file can override a setting on
+    purpose, and that would read as drift forever."""
+    expected = {}
+    for s in stacklets:
+        compose_file = docker.find_compose_file(Path(s["path"]))
+        if compose_file:
+            expected.update(docker.compose_service_env(compose_file, Path(s["env_file"])))
+    return expected
+
+
 def handle_doctor(stck, args):
     """Diagnose the instance: what is wrong, and what to type to fix it.
 
@@ -1820,15 +1821,7 @@ def handle_doctor(stck, args):
         required = manifests.get(stacklet_id, {}).get("required_secrets", [])
         return [name for name in required if not stck.secret(stacklet_id, name)]
 
-    # What compose would give each service now, keyed by container name.
-    # Comparing a container against this, rather than against the
-    # stacklet's rendered env, is what keeps a deliberate compose
-    # override from reading as drift forever.
-    expected = {}
-    for s in discovered:
-        compose_file = docker.find_compose_file(Path(s["path"]))
-        if compose_file:
-            expected.update(docker.compose_service_env(compose_file))
+    expected = _expected_env(stck, discovered)
 
     def migrations(stacklet_id):
         """Pending, failed and newer-than-checkout migrations, as data."""
@@ -1861,6 +1854,7 @@ def handle_doctor(stck, args):
         running={sid for sid in stacklets if docker.containers_for(sid)},
     )
 
+    findings += doctor.check_env_in_trees(env_file.left_in([stck.root / "stacklets", *stck.extension_dirs]))
     findings += _language_findings(stck)
     findings += retired.findings(stck.config, listed["replaced_extensions"])
     findings += _speech_findings(stck)
@@ -2058,7 +2052,7 @@ def handle_logs(stck, args):
     if not compose_file:
         print_error({"error": f"No compose file for {args.stacklet}"}); sys.exit(1)
     code, stdout, stderr = docker.compose(
-        compose_file, "logs", "--tail", str(args.tail), "--no-color")
+        compose_file, Path(stacklet["env_file"]), "logs", "--tail", str(args.tail), "--no-color")
 
     output = stdout or stderr
 

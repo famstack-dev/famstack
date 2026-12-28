@@ -132,7 +132,7 @@ def plan(stck, name: str | None = None, source: ImageSource | None = None) -> Pl
         plan(stck)                         # Plan(snapshot=Snapshot(name="2026-11-25T2114Z", …), …)
         plan(stck, "2026-11-01T0900Z")     # that snapshot
     """
-    source = source or DockerImages()
+    source = source or DockerImages(stck.instance_dir)
     stopped = unfinished(stck.data)
     if stopped:
         return _resumed(stck, stopped[0], name, source)

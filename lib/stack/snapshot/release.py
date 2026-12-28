@@ -312,7 +312,7 @@ def _record(stck, stacklets: dict[str, Path], commits: dict[str, str]) -> Manife
     record cannot be made."""
     from ..updater import Checkout
 
-    up, images = anything_up(stck), DockerImages()
+    up, images = anything_up(stck), DockerImages(stck.instance_dir)
     try:
         records = {sid: manifests.record_stacklet(path, stck.data / sid, up=up(sid),
                                                   started_from=commits[sid], docker=images)

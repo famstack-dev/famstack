@@ -63,7 +63,7 @@ services:
       - ${AGENT_DATA_DIR}:/data/agent
       # The stacklet itself, read-only, under its package name. The
       # program imports `stacklets.agent.bot`, as the tests do. No other
-      # stacklet is mounted, because their `.env` files hold their secrets.
+      # stacklet is mounted, because the agent needs none.
       - .:/app/stacklets/agent:ro
       # The framework (`stack.bot`, `stack.ai`, `stack.memory`, `stack.agent_audience`).
       - ../../lib/stack:/app/stack:ro
