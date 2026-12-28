@@ -1745,7 +1745,8 @@ Key things to know:
   Detection reads headers only, never body text. Personal mail that only mentions "unsubscribe" is not dropped. To ingest everything, set `filter_noise = false`.
 - **Read-only.** The fetcher never marks mail read and never deletes it. It remembers what it has handled by Message-ID and IMAP UID. Because of this, a restart does not file mail twice.
 - **Skipped mail.** The bot skips a mail that it cannot read, or that is larger than 50 MB. It also skips a mail that does not fit into a chat message, which is rare. It says so once in the room, with the mailbox and the date. The mail stays in the mailbox.
-- **Long mail.** A chat message holds a limited amount of text. The bot files about 30,000 characters of a mail. The thread shows at most 20,000, and less of a long list or table. Special characters and emoji count more. The last line of a cut text says so in the room and on the filed card.
+- **Long mail.** A chat message holds a limited amount of text. The bot files about 30,000 characters of a mail. Special characters and emoji count more. The last line of a cut card says so.
+- **Preview of a long mail.** The thread shows about the first 1,500 characters. The archivist's reply in the thread links the card with the rest.
 - **Links are defanged.** The archivist files URLs in mail as non-clickable plain text. Nobody can tap a phishing link by reflex.
 
 ---

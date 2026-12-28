@@ -14,8 +14,9 @@ Let's say bills, school notices and booking confirmations land in one email inbo
 1. Pick or create the chat room where the mailbox should deliver. To keep work mail and family mail apart, use separate rooms.
 2. Ask the admin to connect the mailbox to that room, and invite both `@mail-bot` and `@archivist-bot` into the room.
 3. Read new emails as they appear in the room, together with their attachments.
-4. Open the thread under an email to see the **email** card. Reply in the thread to correct it.
-5. To file an email and its attachments together as one document in the document archive, react with 📎.
+4. Open the thread under an email to read it and to see the **email** card. Reply in the thread to correct the card.
+5. To read the whole of a long email, tap the title of the **email** card. The thread shows only the start of a long email.
+6. To file an email and its attachments together as one document in the document archive, react with 📎.
 
 ## Where emails are filed
 
