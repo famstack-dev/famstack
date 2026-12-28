@@ -24,7 +24,7 @@ TODAYS_LINES = [
     'stack memory source ask <id> "<question>"',
     "stack memory links <id> [--depth 2]",
     "stack memory history",
-    "stack memory list show|add|create|tick|untick|remove|move|set|reset ...",
+    "stack memory list show|create|set|reset ...",
     'stack memory capture "<text>"',
     "stack core schedule list|remove <name>",
 ]

@@ -588,7 +588,7 @@ class TestTheRuntimeTellsAFailureAndTheModelConfirmsTheRest:
 
     async def test_a_change_that_worked_is_confirmed_by_the_model_once(
             self, bot, homeserver, model_server, stack_api, voice):
-        model_server.calls(("stack", {"command": "memory list add groceries Donuts"})) \
+        model_server.calls(("change_list", {"action": "add", "list": "groceries", "items": ["Donuts"]})) \
             .answers("Donuts are on it now.")
 
         await bot.types("Put donuts on the shopping list.")
@@ -602,7 +602,7 @@ class TestTheRuntimeTellsAFailureAndTheModelConfirmsTheRest:
 
     async def test_a_change_that_failed_is_the_answer(self, bot, homeserver, model_server,
                                                        stack_api, voice):
-        model_server.calls(("stack", {"command": "memory list add groceries Batteries"})) \
+        model_server.calls(("change_list", {"action": "add", "list": "groceries", "items": ["Batteries"]})) \
             .answers("No problem, batteries are on it.")
 
         await bot.types("Put batteries on the shopping list.")
@@ -619,8 +619,8 @@ class TestTheRuntimeTellsAFailureAndTheModelConfirmsTheRest:
 
     async def test_a_wrong_list_name_repaired_leaves_only_the_models_answer(
             self, bot, homeserver, model_server, stack_api):
-        model_server.calls(("stack", {"command": "memory list add shopping Donuts"})) \
-            .calls(("stack", {"command": "memory list add groceries Donuts"})) \
+        model_server.calls(("change_list", {"action": "add", "list": "shopping", "items": ["Donuts"]})) \
+            .calls(("change_list", {"action": "add", "list": "groceries", "items": ["Donuts"]})) \
             .answers("Donuts are on it now.")
 
         await bot.types("Put donuts on the shopping list.")

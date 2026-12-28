@@ -2,8 +2,8 @@
 
 `build_agent` asks this module for two things (`familiar.agent.assembly`):
 
-- `capabilities_for` makes the model's offer: the `stack` tool and the
-  `remind` tool. The `stack` tool holds the command lines, the bot's own
+- `capabilities_for` makes the model's offer: the `stack` tool, the
+  `remind` tool and the `change_list` tool. The `stack` tool holds the command lines, the bot's own
   commands and the skills. It also makes `aloud` when the settings name it
   and the bot has a speaker.
 - `plugins_for` makes the plugins that `Settings.plugins` names, in that
@@ -41,7 +41,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..household import remind, remind_tool
+from ..household import list_tool, remind, remind_tool
 from ..kernel import Plugin, Ports
 from ..presence import IN_A_VOICE_ROOM, Aloud, Personality, StatusLines, VoiceMode
 from ..toolbox import CommandTable, Local, Skills, Tools
@@ -141,11 +141,13 @@ def _skills(settings: Settings, *, speaker: bool) -> Skills:
 def _tools(settings: Settings, ports: Ports, skills: Skills, table: CommandTable,
            aloud: Aloud | None, local_commands: LocalCommands) -> Tools:
     """The command tool (the command lines, the bot's own commands, the
-    skills) and the `remind` tool.
+    skills), the `remind` tool and the `change_list` tool.
 
     A reminder is set with the `remind` tool's fields: the text command
     still runs (a person's `!remind`), but is not offered, because two ways to do one thing leave
-    the model choosing between them (`familiar.household.reminders`). With a speaker the agent speaks only through its plugins: two commands
+    the model choosing between them (`familiar.household.reminders`). The
+    `change_list` tool changes list items, and the model's item commands are
+    refused with its name (`familiar.household.lists`). With a speaker the agent speaks only through its plugins: two commands
     that both speak left the model choosing between them, and it chose
     unreliably. A call to `ai say` is told, per turn, that every answer is
     spoken already (a voice room), or pointed to `aloud`.
@@ -160,7 +162,8 @@ def _tools(settings: Settings, ports: Ports, skills: Skills, table: CommandTable
     if aloud:
         local["aloud"] = aloud.command
     return Tools(ports.commands, commands=commands, local=local, skills=skills, table=table,
-                 typed=[remind_tool(ports.commands, speak=speak)])
+                 typed=[remind_tool(ports.commands, speak=speak),
+                        list_tool(ports.commands, settings.tool)])
 
 
 def _ai_say(aloud: Aloud | None, tool: str) -> Local:

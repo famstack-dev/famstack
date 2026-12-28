@@ -43,12 +43,13 @@ in `status/<stacklet>.toml`. A stacklet ships its data in
 | `repairs` | on a read: the change whose failure it repairs when it works (`familiar.toolbox.changes`) |
 | `takes` | what follows: `rest`, `list`, `list items`, `items`. Absent: options only |
 | `timed = true` | an entry of the calendar kind, which can start with its time: its words are one item (`whole_entry`) |
-| `flags` | the options that take no value, on a `timed` entry: the word after one belongs to the item |
+| `flags` | the options that take no value, of this command and the longer ones: the word after one belongs to an item |
 | `list_left_out_with` | the option that means the line names no list |
 | `actor` | the option the runtime adds with the person who asked (`--as`, `--by`) |
 | `refuse` | `{option, reason}`: an option the agent may not pass |
 | `en`, `de`, ... | the status line, with `{rest}` and `{list}` |
 | `done`, `done_many`, `failed` | what the runtime tells after a change, and its line in the receipt (`familiar.toolbox.changes`) |
+| `done_all`, `failed_all` | the same for a line with `--all` that names no item, such as `memory list tick groceries --all` |
 | `identity = "all"` | a change is known by all its words, not only its free text. Options count too |
 | `whole = true` | a list read: a text room shows the list whole, as written |
 | `exact_with` | the option without which a line names its change only loosely (`familiar.toolbox.changes`) |
@@ -102,6 +103,11 @@ The list a command names is the family's title for it when `names` (slug
 "Shopping" both give "Shopping". Otherwise the list is the word
 as written, when items follow it. A single word is an item: `memory list add Donuts`
 names no list, and goes where donuts were last bought.
+
+With `--all` a single word is the list: `memory list tick camping --all` is
+for every item on it. The CLI reads a word that names no list as an item. The
+`change_list` tool looks the list up before such a line runs. A refused `stack`
+line keeps the word as an item (`familiar.toolbox.tools`).
 """
 
 from __future__ import annotations
@@ -126,6 +132,8 @@ ANY = "*"
 OWN_STATUS = Path(__file__).resolve().parents[2] / "status"
 # The file of the bot's own commands, whose keys carry no stacklet name.
 _OWN_COMMANDS = "agent.toml"
+# The option that makes a line without items mean every item of its list.
+_EVERY_ITEM = "--all"
 # A word that is only a time: "9:30".
 _CLOCK = re.compile(r"\d{1,2}:\d{2}")
 # The kinds of a command that only reads, and the kind of one that changes something.
@@ -251,6 +259,24 @@ class CommandTable:
         end = next((n for n in range(start, len(words)) if words[n].startswith("--")), len(words))
         return shlex.join([*words[:start], " ".join(words[start:end]), *words[end:]])
 
+    def options_last(self, command: str, words: list[str]) -> str:
+        """The line of `command` with `words` after it, its options behind the items.
+
+        The table reads no item after an option, but the CLI does.
+
+            table.options_last("memory list tick", ["--private", "calendar", "Kino"])
+            # "memory list tick calendar Kino --private"
+        """
+        flags = self.parse(command).flags
+        given: list[str] = []
+        options: list[str] = []
+        value_next = False
+        for word in words:
+            option = word.startswith("-")
+            (options if option or value_next else given).append(word)
+            value_next = option and "=" not in word and word not in flags
+        return shlex.join([*command.split(), *given, *options])
+
     def words_of(self, line: str) -> list[str]:
         """A command line's words, without the tool's name in front.
 
@@ -320,6 +346,19 @@ class Command:
         return self.reading.items if self.reading else ()
 
     @property
+    def acted_on(self) -> tuple[str, ...]:
+        """What a change of a list acts on: its items, else the words after the list,
+        else the list as a whole.
+
+        A move reads as free text, and its first word is the list.
+
+            table.parse("memory list move groceries Milk --to market").acted_on    # ("Milk",)
+            table.parse("memory list tick camping --all").acted_on                 # ("camping",)
+        """
+        after_list = tuple(_until_options(list(self.words[len(self.key.split()):]))[1:])
+        return self.items or after_list or ((self.list,) if self.list else ())
+
+    @property
     def many(self) -> bool:
         """Whether the entry has a sentence for several items (`done_many`).
 
@@ -376,6 +415,8 @@ class Command:
         """What the runtime tells the person once this change ran, or "" for nothing.
 
         It is the entry's `done` (`done_many` for several items) or `failed`.
+        A line with `--all` and no item can have its own, `done_all` and `failed_all`.
+        Without `--all` they never fit, because they tell of a whole list.
         The general sentence comes when the entry has none, or when the line
         lacks a value the sentence needs (a list it does not name). An entry's empty
         sentence tells nothing (`ai say`: the house heard it). The sentence
@@ -401,6 +442,8 @@ class Command:
         """
         kinds = ("failed",) if not ok else ("done_many", "done") if len(self.items) > 1 \
             else ("done",)
+        if not self.items and _EVERY_ITEM in self.words:
+            kinds += ("done_all",) if ok else ("failed_all",)
         reading = self.reading
         for kind in kinds:
             text = _in(reading.entry.get(kind), language) if reading else None
@@ -439,8 +482,8 @@ class Command:
 
     @property
     def flags(self) -> tuple[str, ...]:
-        """The options that take no value: the entry's `flags` (`--private`)."""
-        return tuple(self._entry("flags") or ())
+        """The options that take no value: the declared `flags` (`--private`)."""
+        return tuple(self._declared("flags") or ())
 
     @property
     def exact(self) -> bool:
@@ -554,7 +597,8 @@ def _reading(key: str, entry: dict, words: list[str], names: dict[str, str]) -> 
     named = _list_of(args[0], names) if args else ""
     if takes == "list":
         return _Reading(key, entry, True, list=named or rest, rest=names.get(rest, rest))
-    if not args or (left_out and left_out in after) or (len(args) == 1 and not named):
+    list_alone = named or _EVERY_ITEM in after
+    if not args or (left_out and left_out in after) or (len(args) == 1 and not list_alone):
         return _Reading(key, entry, True, items=tuple(args), rest=rest)
     return _Reading(key, entry, True, list=named or args[0], items=tuple(args[1:]), rest=rest)
 

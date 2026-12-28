@@ -12,8 +12,8 @@
 #                    "items"; without `takes` nothing may follow but options
 #   timed = true     an item is a calendar entry, which can start with its time
 #                    ("9:30 Dentist"): words the model split are one item
-#   flags            on a timed entry: the options that take no value, so the
-#                    word after one belongs to the item
+#   flags            the options that take no value, of this command and the
+#                    longer ones: the word after one belongs to an item
 #   list_left_out_with  the option that means the list is not named
 #   actor            the option the runtime adds with the person who asked
 #   refuse           an option the agent may not pass, and why
@@ -21,6 +21,8 @@
 #                    person once a change ran; {items} are the items, {list}
 #                    the list's title, {rest} the words after the command. An
 #                    empty sentence tells nothing.
+#   done_all, failed_all  the same for a line with `--all` that names no item,
+#                    because `list tick groceries --all` means every item
 
 ["list show calendar"]
 kind = "memory"
@@ -30,7 +32,6 @@ de = "Schaue in den Kalender…"
 ["list add calendar"]
 takes = "items"
 timed = true
-flags = ["--private"]
 en = "Adding it to the calendar"
 de = "Trage es in den Kalender ein"
 done = {en = "{items} is on the calendar.", de = "{items} steht im Kalender."}
@@ -47,6 +48,7 @@ de = "Schaue auf die Liste {rest}…"
 ["list"]
 kind = "memory"
 actor = "--as"
+flags = ["--all", "--json", "--private"]
 en = "Going through the lists…"
 de = "Schaue in die Listen…"
 
@@ -66,6 +68,8 @@ de = "Hake es ab"
 done = {en = "{items} is ticked off.", de = "{items} ist abgehakt."}
 done_many = {en = "{items} are ticked off.", de = "{items} sind abgehakt."}
 failed = {en = "I could not tick off {items}.", de = "{items} konnte ich nicht abhaken."}
+done_all = {en = "Everything on the {list} list is ticked off.", de = "Auf der Liste {list} ist alles abgehakt."}
+failed_all = {en = "I could not tick off the items on the {list} list.", de = "Die Einträge auf der Liste {list} konnte ich nicht abhaken."}
 
 ["find"]
 kind = "memory"
@@ -109,6 +113,8 @@ takes = "list items"
 done = {en = "{items} is open again.", de = "{items} ist wieder offen."}
 done_many = {en = "{items} are open again.", de = "{items} sind wieder offen."}
 failed = {en = "I could not reopen {items}.", de = "{items} konnte ich nicht wieder öffnen."}
+done_all = {en = "Everything on the {list} list is open again.", de = "Auf der Liste {list} ist alles wieder offen."}
+failed_all = {en = "I could not reopen the items on the {list} list.", de = "Die Einträge auf der Liste {list} konnte ich nicht wieder öffnen."}
 
 ["list remove calendar"]
 takes = "items"

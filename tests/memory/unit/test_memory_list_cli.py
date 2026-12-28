@@ -17,6 +17,7 @@ person and pulled by the curator, never written into the clone.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -35,6 +36,8 @@ list_cli = load(_REPO_ROOT / "stacklets" / "memory", _REPO_ROOT / "stacklets" / 
 TODAY = datetime.now(UTC).date().isoformat()
 GROCERIES = "family/lists/einkaufsliste.md"
 STORE = ["--section", "Gemüse & Obst", "--section", "Milchprodukte & Eier"]
+# How the refusal of an unclear tick ends: the command for "all of them".
+ALL = "If every one is meant, add --all to tick every one."
 PEOPLE = {"homer": "Homer Simpson", "marge": "Marge Simpson"}
 
 
@@ -395,16 +398,16 @@ class TestTickingOff:
     def test_a_name_that_fits_several_items_names_them_all(self, run, store, stocked):
         before = store.text(stocked)
         result = run("tick", "einkaufsliste", "hafer", "--as", "homer")
-        assert result["error"] == ("'hafer' matches several items: Hafermilch; Haferflocken. "
-                                   "Name the item more exactly.")
+        assert result["error"] == ("'hafer' matches several items: \"Hafermilch\"; \"Haferflocken\". "
+                                   "Name the item more exactly. " + ALL)
         assert store.text(stocked) == before
 
     def test_a_name_inside_one_item_and_at_the_start_of_another_asks_which(self, run, store, groceries):
         run("add", "einkaufsliste", "Hafermilch", "Mandel Milch", "Milch 1,5%", "--as", "marge")
         before = store.text(groceries)
         result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
-        assert result["error"] == ("'Milch' matches several items: Hafermilch; Mandel Milch; "
-                                   "Milch 1,5%. Name the item more exactly.")
+        assert result["error"] == ("'Milch' matches several items: \"Hafermilch\"; \"Mandel Milch\"; "
+                                   "\"Milch 1,5%\". Name the item more exactly. " + ALL)
         assert store.text(groceries) == before
 
     def test_an_exact_name_wins_over_longer_items(self, run, store, groceries):
@@ -429,8 +432,8 @@ class TestTickingOff:
             "--as", "marge")
         run("tick", "einkaufsliste", "Milch 1,5%", "--as", "homer")
         result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
-        assert result["error"] == ("'Milch' matches several items: Milch fettarm; Milch laktosefrei. "
-                                   "Name the item more exactly.")
+        assert result["error"] == ("'Milch' matches several items: \"Milch fettarm\"; \"Milch laktosefrei\". "
+                                   "Name the item more exactly. " + ALL)
 
     def test_a_refused_tick_names_an_item_that_is_open_twice_once(self, run, store, groceries, tmp_path):
         """`add` keeps an open item once, but a person who edits the list in
@@ -441,8 +444,8 @@ class TestTickingOff:
                   {groceries: twice})
         before = store.text(groceries)
         result = run("tick", "einkaufsliste", "Joghurt", "--as", "homer")
-        assert result["error"] == ("'Joghurt' matches several items: Joghurt natur; Joghurt Erdbeer. "
-                                   "Name the item more exactly.")
+        assert result["error"] == ("'Joghurt' matches several items: \"Joghurt natur\"; \"Joghurt Erdbeer\". "
+                                   "Name the item more exactly. " + ALL)
         assert store.text(groceries) == before
 
     def test_one_name_in_two_sections_asks_which_as_the_page_does(self, run, store, groceries,
@@ -456,8 +459,8 @@ class TestTickingOff:
                   {groceries: twice})
         before = store.text(groceries)
         result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
-        assert result["error"] == ("'Milch' matches several items: Milch (Gemüse & Obst); "
-                                   "Milch (Milchprodukte & Eier). Name the item more exactly.")
+        assert result["error"] == ("'Milch' matches several items: \"Milch (Gemüse & Obst)\"; "
+                                   "\"Milch (Milchprodukte & Eier)\". Name the item more exactly. " + ALL)
         assert store.text(groceries) == before
 
     def test_an_untick_ignores_items_that_are_still_open(self, run, store, groceries):
@@ -485,6 +488,125 @@ class TestTickingOff:
         result = run("reset", "einkaufsliste", "--as", "marge")
         assert result["summary"] == "reopened Hafermilch; Milch on Einkaufsliste"
         assert "- [x]" not in store.text(stocked)
+
+
+class TestTickingSeveralAtOnce:
+    """One unclear name does not hold back the clear ones.
+
+    `--all` ticks every item a name fits. Without a name it ticks every open item."""
+
+    ASKED = ("'Joghurt' matches several items: \"Joghurt natur\"; \"Joghurt Erdbeer\". "
+             "Name the item more exactly. " + ALL)
+
+    @pytest.fixture
+    def yoghurts(self, run, groceries):
+        run("add", "einkaufsliste", "Milch", "Brot", "Joghurt natur", "Joghurt Erdbeer", "--as", "marge")
+        return groceries
+
+    @staticmethod
+    def _ticked(store, page):
+        return re.findall(r"- \[x\] (.+?) \u2705", store.text(page))
+
+    def test_the_clear_names_are_ticked_and_the_unclear_one_is_named_with_its_items(
+            self, run, store, yoghurts, capsys):
+        capsys.readouterr()
+        result = run("tick", "einkaufsliste", "Milch", "Joghurt", "Brot", "--as", "homer")
+
+        assert "error" not in result and result["committed"] is True
+        assert self._ticked(store, yoghurts) == ["Milch", "Brot"]
+        assert result["summary"] == "ticked off Milch; Brot on Einkaufsliste"
+        assert result["unclear"] == [self.ASKED]
+        said = capsys.readouterr().out
+        assert "ticked off Milch; Brot on Einkaufsliste" in said and self.ASKED in said.splitlines()
+        assert store.commits[-1][2] == "chore(lists): homer ticked off Milch; Brot on Einkaufsliste"
+
+    def test_an_untick_reopens_the_clear_names(self, run, store, yoghurts):
+        run("tick", "einkaufsliste", "--all", "--as", "homer")
+        result = run("untick", "einkaufsliste", "Joghurt", "Milch", "--as", "homer")
+        assert result["summary"] == "reopened Milch on Einkaufsliste"
+        assert result["unclear"] == [self.ASKED.replace("to tick", "to untick")]
+        assert self._ticked(store, yoghurts) == ["Brot", "Joghurt natur", "Joghurt Erdbeer"]
+
+    def test_a_remove_with_an_unclear_name_removes_nothing(self, run, store, yoghurts):
+        before = store.text(yoghurts)
+        result = run("remove", "einkaufsliste", "Milch", "Joghurt", "--as", "homer")
+        assert result["error"] == self.ASKED.removesuffix(f" {ALL}")  # it names no way to remove all
+        assert store.text(yoghurts) == before
+
+    def test_only_unclear_names_change_nothing_and_are_each_asked_once(self, run, store, yoghurts):
+        run("add", "einkaufsliste", "Käse jung", "Käse alt", "--as", "marge")
+        before = store.text(yoghurts)
+        result = run("tick", "einkaufsliste", "Joghurt", "Käse", "Joghurt", "--as", "homer")
+        assert result["error"].splitlines() == [
+            self.ASKED,
+            "'Käse' matches several items: \"Käse jung\"; \"Käse alt\". Name the item more exactly. " + ALL]
+        assert store.text(yoghurts) == before
+
+    def test_unclear_names_on_two_lists_each_have_their_line(self, run, store, yoghurts):
+        run("create", "education", "--title", "Education", "--as", "marge")
+        run("add", "education", "Trip fee", "Club fee", "--as", "marge")
+        commits = len(store.commits)
+        result = run("tick", "Joghurt", "fee", "--as", "homer")
+        asked = [self.ASKED, "'fee' matches several items: \"Trip fee\"; \"Club fee\". "
+                             "Name the item more exactly. " + ALL]
+        assert result["error"].splitlines() == asked and result["unclear"] == asked
+        assert len(store.commits) == commits
+
+    def test_a_name_on_no_list_still_refuses_the_whole_tick(self, run, store, yoghurts):
+        before = store.text(yoghurts)
+        result = run("tick", "einkaufsliste", "Milch", "Joghurt", "Kaffee", "--as", "homer")
+        assert result["error"].startswith("no item matching 'Kaffee'")
+        assert store.text(yoghurts) == before
+
+    def test_without_a_list_the_other_lists_items_are_ticked(self, run, store, yoghurts):
+        run("create", "education", "--title", "Education", "--as", "marge")
+        run("add", "education", "Pay the trip fee", "--as", "marge")
+        result = run("tick", "Joghurt", "trip fee", "--as", "homer")
+        assert "error" not in result
+        assert "- [x] Pay the trip fee" in store.text("family/lists/education.md")
+        assert result["unclear"] == [self.ASKED]
+
+    @pytest.mark.parametrize("name", ["einkaufsliste", "Einkaufsliste"])
+    def test_all_ticks_every_open_item(self, run, store, yoghurts, name):
+        run("tick", "einkaufsliste", "Milch", "--as", "marge")
+        commits = len(store.commits)
+        result = run("tick", name, "--all", "--as", "homer")
+        assert result["summary"] == "ticked off Brot; Joghurt natur; Joghurt Erdbeer on Einkaufsliste"
+        assert "- [ ]" not in store.text(yoghurts)
+        assert len(store.commits) == commits + 1
+
+    def test_all_on_a_list_with_nothing_open_says_so(self, run, store, yoghurts):
+        run("tick", "einkaufsliste", "--all", "--as", "homer")
+        commits = len(store.commits)
+        result = run("tick", "einkaufsliste", "--all", "--as", "homer")
+        assert result["summary"] == "nothing is open on Einkaufsliste"
+        assert len(store.commits) == commits
+
+    def test_all_with_a_name_ticks_every_item_it_fits(self, run, store, yoghurts):
+        result = run("tick", "einkaufsliste", "Joghurt", "--all", "--as", "homer")
+        assert result["summary"] == "ticked off Joghurt natur; Joghurt Erdbeer on Einkaufsliste"
+        assert self._ticked(store, yoghurts) == ["Joghurt natur", "Joghurt Erdbeer"]
+
+    def test_all_reopens_every_ticked_item(self, run, store, yoghurts):
+        run("tick", "einkaufsliste", "--all", "--as", "homer")
+        run("untick", "einkaufsliste", "Joghurt", "--all", "--as", "homer")
+        assert self._ticked(store, yoghurts) == ["Milch", "Brot"]
+        run("untick", "einkaufsliste", "--all", "--as", "homer")
+        assert self._ticked(store, yoghurts) == []
+
+    def test_remove_takes_no_all_so_nothing_is_removed(self, run, store, yoghurts):
+        before = store.text(yoghurts)
+        for line in (("remove", "einkaufsliste", "Joghurt", "--all"), ("remove", "einkaufsliste", "--all")):
+            assert run(*line, "--as", "homer")["error"].startswith("usage: ")
+        assert store.text(yoghurts) == before
+
+    def test_a_list_alone_without_all_is_still_refused(self, run, yoghurts):
+        assert run("tick", "einkaufsliste", "--as", "homer")["error"] == "name at least one item"
+
+    def test_the_help_names_both_uses_of_all(self, run, capsys):
+        run()
+        said = capsys.readouterr().out
+        assert "tick groceries --all" in said and "tick groceries yogurt --all" in said
 
 
 class TestTickingWithoutNamingTheList:

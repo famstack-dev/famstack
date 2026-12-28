@@ -51,14 +51,16 @@ TABLE_FILE = "command-table.json"
 # one account for the stack and would show any person's document in any room.
 # `memory card` reads a document's card for the room, and `memory source ask`
 # the document itself. `core schedule` covers `add` too: the agent's reminder
-# tool adds, and the API checks what a reminder runs.
+# tool adds, and the API checks what a reminder runs. `memory list` covers
+# `add`, `tick`, `untick`, `remove` and `move` too: the agent's `change_list`
+# tool runs them.
 BUILT_IN: tuple[tuple[tuple[str, ...], str], ...] = (
     (("memory", "find"), "stack memory find <words> [--type <type>] [--since YYYY-MM-DD]"),
     (("memory", "card"), "stack memory card <id> [<id> ...]"),
     (("memory", "source"), 'stack memory source ask <id> "<question>"'),
     (("memory", "links"), "stack memory links <id> [--depth 2]"),
     (("memory", "history"), "stack memory history"),
-    (("memory", "list"), "stack memory list show|add|create|tick|untick|remove|move|set|reset ..."),
+    (("memory", "list"), "stack memory list show|create|set|reset ..."),
     (("memory", "capture"), 'stack memory capture "<text>"'),
     (SPEECH, 'stack ai say "<text>"'),
     (("core", "schedule"), "stack core schedule list|remove <name>"),

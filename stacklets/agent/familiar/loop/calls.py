@@ -19,6 +19,10 @@ A change that failed can be tried again. A read always runs, because
 its answer can differ after a change. A command that the table does not
 know always runs too, because it can be a read (`Command.known_change`).
 
+A command that a typed tool took over runs nothing here (`Tools.replaced`).
+The model reads which tool to call. The refusal is a failed change, which
+the call of that tool repairs.
+
 The rule for command lines that the model writes as its answer is in
 `familiar.loop.written_commands`.
 """
@@ -85,6 +89,8 @@ class Calls:
 
     async def _call(self, name: str, arguments: dict | None, turn: Turn) -> Result:
         """The call's result. Of a call with several lines, only the new lines run."""
+        if refused := self._tools.replaced(name, arguments, turn):
+            return refused
         command = self._tools.line(name, arguments or {}) or ""
         lines = [line.strip() for line in command.splitlines() if line.strip()]
         repeated = [line for line in lines if self._words(line) in self._worked]

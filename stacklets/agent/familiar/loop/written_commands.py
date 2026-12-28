@@ -8,11 +8,11 @@ wrote it again in every later turn of the room.
 
 A line can echo one already run, in this turn or as the conversation's
 last change before it. Such a line does not run again and is not posted,
-because a "Thanks!" would add the item again.
+because a "Thanks!" would make the change again.
 
-    reply.text                           # "stack memory list add groceries Donuts"
+    reply.text                           # "stack memory capture 'Bart likes donuts'"
     as_meant(reply, tools, talk).tool_calls[0].arguments
-    # {"command": "stack memory list add groceries Donuts"}
+    # {"command": "stack memory capture 'Bart likes donuts'"}
 """
 
 from __future__ import annotations
