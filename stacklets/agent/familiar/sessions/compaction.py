@@ -7,8 +7,8 @@ restorable, as Manus puts it. It keeps who asked what and what was
 answered. It also keeps the id and version of each card a turn used
 (`list-groceries@9f8e7d6`), because then any card can be read again.
 
-What the tools returned is dropped. The reasoning a stored reply can hold
-is dropped too (`familiar.model.answer_in`).
+What the tools returned is dropped. The reasoning and the markup a stored
+reply can hold are dropped too (`familiar.model.answer_in`).
 
     digest(messages, "stack")
     # [Earlier in this room, in short. Open any card again with `stack memory card <id>`; ...]
