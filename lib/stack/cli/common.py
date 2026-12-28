@@ -5,7 +5,8 @@
     common._notify(stck, "Photos is back online.")     # to the Server room
 
 It makes the `Stack` of a checkout and puts the ids of a command line in
-order. It has the waits, the error output and the Server room's notices.
+order. It reads a command's input and prints its answer, its JSON and its
+refusal. It has the waits and the Server room's notices.
 
 This module is a leaf. It imports no other module of `stack.cli`, because
 those and `stack.removal`, `stack.installer` and `stack.stopped.down` import
@@ -13,15 +14,14 @@ it at their top. Nothing that `stack.stack` loads may
 import it, because it loads `Stack` itself.
 """
 
-from __future__ import annotations
-
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import NoReturn
 
-from .. import docker, output, profile, render, run_log, runs, users
-from ..config_file import configured_data_dir, read_stack_toml
+from .. import config_file, docker, output, profile, render, run_log, runs, users
 from ..prompt import DIM, ORANGE, RED, RESET
 from ..snapshot import restart_cli
 from ..stack import Stack
@@ -67,11 +67,11 @@ def create_stack(repo_root: Path, instance_dir: Path | None = None) -> Stack:
     """
     instance = instance_dir or repo_root
     config_path = instance / "stack.toml"
-    cfg = read_stack_toml(config_path)
+    cfg = config_file.read_stack_toml(config_path)
 
     stck = Stack(
         root=repo_root,
-        data=configured_data_dir(cfg),
+        data=config_file.configured_data_dir(cfg),
         instance_dir=instance,
         # What the terminal shows also goes to the run log of a run that
         # is going on (`stack.run_log`), whichever surface started it.
@@ -266,7 +266,18 @@ def _wait_for_health(stck, manifest: dict) -> list[dict]:
     return failed
 
 
-# ── Errors ──────────────────────────────────────────────────────────────────
+# ── What a command reads and answers ────────────────────────────────────────
+
+def read_input(source: str) -> str:
+    """The text of the file a command names, or of stdin for `-`."""
+    return sys.stdin.read() if source == "-" else Path(source).read_text()
+
+
+def print_json(result, **options) -> None:
+    """The answer of a command on stdout, as JSON. `options` go to `json.dump`."""
+    json.dump(result, sys.stdout, indent=2, **options)
+    print()
+
 
 def print_error(result: dict) -> None:
     """Print an error with stack colors."""
@@ -283,6 +294,18 @@ def print_error(result: dict) -> None:
         print(f"      {p}", file=sys.stderr)
     if result.get("hint"):
         print(f"\n  {result['hint']}\n", file=sys.stderr)
+
+
+def refuse(error: str | None, **more) -> NoReturn:
+    """Say why the command does nothing, and exit 1.
+
+    `more` has the `problems` and the `hint` of `print_error`. Stdout is
+    flushed first, because a refusal after a warning must not arrive before
+    it when both streams go to a pipe.
+    """
+    sys.stdout.flush()
+    print_error({"error": error, **more})
+    sys.exit(1)
 
 
 # ── The Server room's notices ───────────────────────────────────────────────

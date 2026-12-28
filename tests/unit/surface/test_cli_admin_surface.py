@@ -16,8 +16,8 @@ Other files hold the rest of these commands:
 - `extensions list` and `add`: `test_extensions.py`.
 - `configure`: `test_stack_configure.py`.
 - What `config --json` hides: `test_config_report.py`.
-- `app install` has no test here, because it builds the app and writes to
-  `/Applications`.
+- An `app install` that succeeds has no test, because it builds the app and
+  writes to `/Applications`.
 """
 
 from __future__ import annotations
@@ -247,6 +247,15 @@ def test_setup_of_a_stopped_stacklet_names_stack_up(house):
 def test_app_without_a_verb_lists_the_verbs(house):
     assert "./stack app install" in house.stack("app").out
     assert list(house.stack("app", "--json").answer["commands"]) == ["install"]
+
+
+def test_app_install_refuses_a_checkout_without_the_app(house):
+    """Nothing is built, because the small checkout has no `apps/macos`."""
+    ran = house.stack("app", "install", "--json")
+
+    assert ran.code == 1
+    assert "apps/macos" in ran.err
+    assert ran.out == ""
 
 
 def test_app_refuses_a_verb_it_does_not_have(house):

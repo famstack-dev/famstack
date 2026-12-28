@@ -1,8 +1,8 @@
 """Foreign-repository warning and consent prompt for `stack extensions`.
 
-Used by `stack.cli` (`add`) and `stack.extensions.update_cli` (`update`). Kept
-separate from `update_cli` so `add` does not depend on update orchestration,
-and separate from `repo.py` so git/archive code stays free of terminal output.
+Used by `stack.cli.extensions` (`add`) and `stack.extensions.update_cli`
+(`update`). Kept separate from `update_cli` so `add` does not depend on update
+orchestration, and separate from `repo.py` so git/archive code stays free of terminal output.
 """
 
 from __future__ import annotations

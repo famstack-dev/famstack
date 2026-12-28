@@ -105,7 +105,7 @@
 "tests/unit/surface/test_host_api_restarts.py" = 2
 "tests/unit/surface/test_host_api_stream.py" = 3
 "tests/unit/surface/test_infra_setup.py" = 1
-"tests/unit/surface/test_install_from_file.py" = 10
+"tests/unit/surface/test_install_from_file.py" = 6
 "tests/unit/surface/test_installer_ai_route.py" = 27
 "tests/unit/surface/test_join_a_device.py" = 2
 "tests/unit/surface/test_join_notice.py" = 4

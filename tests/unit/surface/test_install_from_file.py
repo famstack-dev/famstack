@@ -186,15 +186,8 @@ def checkout(tmp_path, monkeypatch, docker, brew, notify):
 
 def install(capfd, monkeypatch, *argv: str) -> tuple[int, str]:
     """Run `stack install <argv>` without a terminal: (exit code, everything printed)."""
-    monkeypatch.setattr(sys, "argv", ["stack", "install", *argv])
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
-    try:
-        cli.main()
-        code = 0
-    except SystemExit as exit_:
-        code = exit_.code or 0
-    out, err = capfd.readouterr()
-    return code, out + err
+    return typed(capfd, monkeypatch, "install", *argv)
 
 
 def read_toml(path):
@@ -469,12 +462,12 @@ class Opened:
 @pytest.fixture
 def terminal(checkout, monkeypatch, brew):
     """`./stack` in a terminal: what the browser was asked to open, and the
-    folder the `famstack` command goes to."""
-    bin_dir = checkout / "brew-bin"
-    bin_dir.mkdir()
+    Homebrew folder the `famstack` command goes to."""
+    prefix = checkout / "homebrew"
+    (prefix / "bin").mkdir(parents=True)
+    _executable(brew.folder, "brew", f'[ "$1" = --prefix ] && echo "{prefix}"')
     log = brew.folder / "opened.log"
     _executable(brew.folder, "open", f'echo "$1" >> "{log}"')
-    monkeypatch.setattr("stack.global_command.bin_dir", lambda: bin_dir)
     monkeypatch.setattr("stack.installer.REPO_ROOT", checkout)
     # Enter to start, then "No AI for now" and yes: these tests are about
     # core and the browser; the AI's routes are in test_installer_ai_route.py.
@@ -517,7 +510,7 @@ def test_in_a_terminal_it_says_what_it_does_and_asks_before_it_starts(checkout, 
                                                                      monkeypatch):
     """The question holds the welcome on screen. No starts nothing and
     writes nothing."""
-    monkeypatch.setattr(sys, "stdin", Terminal(["n"]))
+    sys.stdin.lines = ["n"]
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -545,7 +538,7 @@ def test_run_again_before_the_first_run_it_opens_the_dashboard_again(checkout, t
     typed(capfd, monkeypatch, "install")
     secrets = (checkout / ".stack" / "secrets.toml").read_bytes()
 
-    monkeypatch.setattr(sys, "stdin", Terminal())
+    sys.stdin.lines = [""]
     code, _ = typed(capfd, monkeypatch, "install")
 
     assert code == 0
