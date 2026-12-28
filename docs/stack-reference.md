@@ -751,14 +751,18 @@ tested end-to-end (see `tests/e2e/test_archivist_e2e.py`).
 
 ### Persistent links and card ids
 
-A link a bot posts into a room stays in the timeline for good, so it
-never points at a service or a file path. It points at
-`<home>/go/card/<card_id>` for a card, or `<home>/go/<kind>/<name or id>`, and
-core's tools server resolves it when someone opens it. `stack.links` builds
-these paths (`go_card` for a card, `go_docs`, `go_topic`, `go_person`,
-`go_list`, `go_capture`, `go_diary`, and `go_page` for a page an edit
-touched); `stacklets/core/tools-server/resolver.py` is the only place that
-knows what they resolve to.
+A link in a room never points at a service or a file path, because it stays in the timeline for good.
+A card's link is `<home>/go/card/<card_id>`. Every other link is `<home>/go/<kind>/<name or id>`. Core's tools server
+resolves a link when someone opens it.
+
+`stack.links` builds these paths:
+
+- `go_card`: a card.
+- `go_document_page`: a page of a card's document.
+- `go_page`: a page that an edit touched.
+- `go_docs`, `go_topic`, `go_person`, `go_list`, `go_capture`, `go_diary`: the other kinds.
+
+`stacklets/core/tools-server/resolver.py` is the only place that knows what they resolve to.
 
 The pages that a link opens, the dashboard and the setup page are core's. They are described in
 [core-reference.md](core-reference.md#what-does-the-home-address-serve).

@@ -9,6 +9,7 @@ sheet, from the top:
     │ Duff Insurance · 2 October · Policy              │  facts line
     │ Insurance                                        │  the type's extra
     │ ┃ OPEN IN PAPERLESS  Paperless  …/72/details ↗   │  outside link
+    │ Read the pages                                   │  a document's page view
     │ ▣ photo, Open the image ↗  · "caption"           │  a note from a photo
     │ The policy covers the car.                       │  the text
     │ ▶ 1:12  "Grandma is here! ..."                   │  a diary entry's sections
@@ -79,7 +80,7 @@ from memory_ui.due_days import due_days
 from memory_ui.entry import draw, sections_of
 from memory_ui.entry.body import rendered
 from memory_ui.entry.made import correction, mark
-from memory_ui.addresses import diary_month, history_address, media_address, text_address
+from memory_ui.addresses import diary_month, history_address, media_address, page_address, text_address
 from memory_ui.editing import controls
 from memory_ui.file_notes import FileNote, file_of
 from memory_ui.frame import Frame, icon
@@ -92,11 +93,11 @@ from memory_ui.text import to_html
 from memory_ui.words import created, words
 from stack.cards import ARCHIVE
 
-__all__ = ["page", "description_of", "notice", "full_text"]
+__all__ = ["page", "description_of", "notice", "full_text", "head_html"]
 
 
 def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: str, frame: Frame,
-         tones: dict[str, str], kept: Mapping | None = None, paperless: str = "",
+         tones: dict[str, str], kept: Mapping | None = None, paperless: str = "", has_pages: bool = False,
          media: Mapping[str, Mapping | None] | None = None, route: str = "", editor: str = "") -> str:
     """The whole page of `card`, its sheet in `frame` (the memory's header
     and menu for the device, `frame.Frame`).
@@ -108,6 +109,7 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
     - `tones` is each person's avatar tone (`person_tone.tones`).
     - `paperless` is Paperless's public address today, for a document's
       "Open in Paperless" (`card_types`).
+    - `has_pages` says that the card opens the pages of a document (`Reads.document_of`).
     - `media` is the store's record of each file of a diary entry, by its
       path (`entry.media_paths`).
     - `route` is the AI's (`ai_route.of`), which ✦ names.
@@ -135,8 +137,9 @@ def page(card: Mapping, *, names: Mapping[str, str], now: datetime, language: st
         f'{controls.data(card, w) if editing else ""}>',
         f'<div class="cardtop">{_created(card, now, language)}'
         f'{controls.pencil(w) + controls.script() if editing else ""}</div>',
-        _head(head, title),
+        head_html(head, title),
         panel(head.outside),
+        _pages_link(card, w) if has_pages else "",
         _photo(found, kept, title, w),
         (f'<div class="body">{_body(card, body, names, now, language, editor)}</div>'
          if body.strip() or not sections else ""),
@@ -229,11 +232,22 @@ def _created(card: Mapping, now: datetime, language: str) -> str:
             f'aria-label="{escape(full)}">{escape(plain)}</time>')
 
 
-def _head(head: Head, title: str) -> str:
+def head_html(head: Head, title: str, *, back: str = "") -> str:
+    """The head of a card's page: the kicker, the title and the facts.
+
+    `back` makes the title a link, for a page that belongs to the card (`document_page`).
+    """
+    name = f'<a class="internal quiet" href="{escape(back)}">{escape(title)}</a>' if back else escape(title)
     extra = f'<p class="extra">{_parts(head.extra)}</p>' if head.extra else ""
     facts = f'<p class="facts">{_parts(head.facts)}</p>' if head.facts else ""
     return (f'<div class="family-head"><p class="kicker">{icon(head.icon)}{escape(head.label)}</p>'
-            f'<h1 class="title">{escape(title)}</h1>{facts}{extra}</div>')
+            f'<h1 class="title">{name}</h1>{facts}{extra}</div>')
+
+
+def _pages_link(card: Mapping, w: dict) -> str:
+    """"Read the pages" of the card's document, from its first page."""
+    href = page_address(str(card.get("id") or ""), 1)
+    return f'<p class="pages-link"><a class="internal" href="{escape(href)}">{escape(w["page_view"]["read"])}</a></p>'
 
 
 def _parts(parts: list[Part]) -> str:

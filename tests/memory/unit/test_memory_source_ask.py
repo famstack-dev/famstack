@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import fcntl
 from dataclasses import dataclass
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -145,6 +146,45 @@ def test_an_answer_comes_first_with_its_quotes(asks, paperless, model):
     assert len(checked) == 1 and CLAUSE in checked[0]
     assert homer.answer["why_none"] is None
     assert {s["model"] for s in model.settings} == {"a-large-model"}
+
+
+HOME = "http://192.168.1.20:42000/go"
+PAGE_VIEW = f"{HOME}/card/{POLICY}/page"
+
+
+def test_each_page_links_its_page_view_with_its_quote(asks, paperless, model, memory):
+    """Given core has a home address. Then a quoted page's link asks to mark its
+    quote, the checked one when there are two. A page that only fits has no quote to mark."""
+    memory.bot_runner_reads(LINK_BASE_URL=HOME)
+    model.answers({"found": True, "answer": "Three months.", "citations": [
+        {"page": 6, "quote": "at any time"}, {"page": 6, "quote": CLAUSE}]})
+
+    homer = asks("ask", *IN_THE_FAMILY_ROOM, POLICY, QUESTION, **LARGE)
+
+    links = {p["page"]: p["link"] for p in homer.answer["pages"]}
+    assert links.pop(6) == f"{PAGE_VIEW}/6?q=three+months+before+its+end."
+    assert links and links == {page: f"{PAGE_VIEW}/{page}" for page in links}
+    assert f"{PAGE_VIEW}/6?q=three+months+before+its+end." in homer.told
+
+
+def test_a_long_quote_is_linked_in_whole_words(asks, httpserver, model, memory):
+    """Given a quote that is too long to print whole. Then its link has only words of the page."""
+    clause = " ".join(f"clause{n} applies" for n in range(40))
+    httpserver.expect_request(DOWNLOAD).respond_with_data(pdf_of([clause[i:i + 60] for i in range(0, len(clause), 60)]))
+    memory.bot_runner_reads(LINK_BASE_URL=HOME)
+    model.answers({"found": True, "answer": "Yes.", "citations": [{"page": 1, "quote": clause}]})
+
+    homer = asks("ask", *IN_THE_FAMILY_ROOM, POLICY, "Which clause applies?", **LARGE)
+
+    asked = parse_qs(urlsplit(homer.answer["pages"][0]["link"]).query)["q"][0]
+    assert homer.answer["quotes"][0]["checked"] and homer.answer["quotes"][0]["text"].endswith("…")
+    assert len(asked) > 250 and clause.startswith(asked) and clause[len(asked)] == " "
+
+
+def test_without_a_home_address_a_page_links_the_document_in_paperless(asks, paperless):
+    homer = asks("ask", *IN_THE_FAMILY_ROOM, POLICY, QUESTION)
+
+    assert {p["link"] for p in homer.answer["pages"]} == {paperless.url_for("/documents/72/details")}
 
 
 def test_a_question_without_an_answer_names_the_document(asks, paperless, model):

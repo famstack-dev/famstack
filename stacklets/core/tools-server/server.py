@@ -52,9 +52,7 @@ import status_pills
 import wiki_door
 from access import (CARD_PREFIX, CARDS_PORT, DASHBOARD_PREFIX, INTERNAL_PORT, PUBLIC_PORT,
                     SETUP_PATH, WIKI_PORT, OnlyOnTheMac, here, mac_only, serves)
-from memory_ui.addresses import card_address
 from resolver import build_redirect
-from stack.cards import is_card_id
 from stack.cards.audience import audience_of, readable
 from stack.cards.lookup import card_id_at, find_card, find_document, find_list, renamed_topic
 from stack.live import client
@@ -217,7 +215,7 @@ async def discover(request: Request):
 # forwards only this `/<prefix>/*` and `/card/*` to core, so the ops
 # endpoints stay internal.
 
-async def _resolved(kind: str, rest: list[str], request: Request) -> Response | None:
+async def _resolved(kind: str, rest: list[str], request: Request, *, quote: str = "") -> Response | None:
     """The redirect for a `/<prefix>/<kind>/...` link, None when it names
     nothing the request's audience may read. The card lookups scan the
     vault. They run in a worker thread, because the loop must not wait."""
@@ -238,7 +236,7 @@ async def _resolved(kind: str, rest: list[str], request: Request) -> Response | 
         return None
 
     url = await asyncio.to_thread(
-        build_redirect, kind, rest, docs_base=DOCS_PUBLIC_URL,
+        build_redirect, kind, rest, quote=quote, docs_base=DOCS_PUBLIC_URL,
         shared_bucket=LINK_SHARED_BUCKET,
         find_card=lambda kind, cid: readable_at(find_card(kind, cid, root=VAULT_DIR)),
         find_document=lambda n: readable_at(find_document(n, root=VAULT_DIR)),
@@ -379,23 +377,22 @@ async def go_app_sign_in(request: Request):
                     media_type="text/html; charset=utf-8", headers=devices.NO_STORE)
 
 
-@app.get(f"/{LINK_PREFIX}/card/{{card_id}}", summary="Resolve a link to any card by its card id")
-async def go_card(card_id: str, request: Request):
-    """Redirect `/<prefix>/card/<card_id>` to the card's page, `/card/<card id>`.
+@app.get(f"/{LINK_PREFIX}/card/{{address:path}}", summary="Resolve a link to any card by its card id")
+async def go_card(address: str, request: Request, q: str = ""):
+    """Redirect `/<prefix>/card/<card_id>` to the card's page, and
+    `/<prefix>/card/<card_id>/page/<n>?q=<quote>` to a page of its document.
 
-    The card id is the card's address, so it goes there without a lookup.
-    The page decides which card the id names: a former id goes on to the
-    card that carries it, a removed card answers 410 with who removed it
-    and when, an id no card ever carried is a 404 (`memory_ui.open_card`).
-    Text that is no card id is a 404 here.
+    No lookup is needed, because the card id is the card's address. The page
+    decides which card the id names (`memory_ui.open_card`):
 
-    A link names its kind, as `/<prefix>/docs/<n>` does: `/<prefix>/<card
-    id>` without `card/` was never written by a released version and is a
-    404 like any unknown path.
+    - A former id goes on to the card that carries it.
+    - A removed card answers 410, with who removed it and when.
+    - An id that no card ever carried is a 404.
+
+    Text that is no card id is a 404 here. `/<prefix>/<card id>` without
+    `card/` is one too, because every link names its kind.
     """
-    if not is_card_id(card_id):
-        return await _no_card(request)
-    return RedirectResponse(card_address(card_id), status_code=302)
+    return await _resolved("card", address.split("/"), request, quote=q) or await _no_card(request)
 
 
 # ── Logs ───────────────────────────────────────────────────────────────────
@@ -675,6 +672,13 @@ async def card_history(card_id: str, request: Request):
 @app.get(f"{CARD_PREFIX}/{{card_id}}/text", include_in_schema=False)
 async def card_text(card_id: str, request: Request):
     return _answer(await memory_ui.open_text(card_id, _reads(request), language=_language(request)))
+
+
+# One page of a card's document, before the route that takes any card address.
+memory_ui.document_page.routes(
+    app, reads=lambda request: _reads(request), language=lambda request: _language(request), answer=lambda answer: _answer(answer),
+    framing=memory_home.framing_of, never_set_up=lambda: _memory_never_set_up(), today=lambda: _now().date(), paperless=lambda: DOCS_PUBLIC_URL,
+    archive=lambda: memory_ui.document_page.Archive(os.environ.get("PAPERLESS_URL", ""), token=lambda: _core_value("PAPERLESS_TOKEN")))
 
 
 @app.get(f"{CARD_PREFIX}/{{ref:path}}", include_in_schema=False)

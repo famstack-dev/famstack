@@ -71,7 +71,7 @@
 "tests/unit/stacklets/test_pipeline.py" = 1
 "tests/unit/stacklets/test_reprocess_note.py" = 2
 "tests/unit/stacklets/test_stacker.py" = 1
-"tests/unit/surface/conftest.py" = 4
+"tests/unit/surface/conftest.py" = 6
 "tests/unit/surface/setup_stand_in.py" = 2
 "tests/unit/surface/stack_listing.py" = 1
 "tests/unit/surface/test_a_requirement_starts_first.py" = 1
@@ -113,9 +113,7 @@
 "tests/unit/surface/test_installer_ai_route.py" = 27
 "tests/unit/surface/test_join_a_device.py" = 2
 "tests/unit/surface/test_join_notice.py" = 4
-"tests/unit/surface/test_memory_card_page.py" = 2
 "tests/unit/surface/test_memory_links.py" = 5
-"tests/unit/surface/test_memory_list_page.py" = 1
 "tests/unit/surface/test_memory_pages.py" = 1
 "tests/unit/surface/test_omlx_key.py" = 1
 "tests/unit/surface/test_one_run_per_stacklet.py" = 2

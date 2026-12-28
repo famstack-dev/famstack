@@ -161,6 +161,14 @@ WORDS = {
         "history": "History", "loading": "Loading the history…", "show_all": "Show all", "show_less": "Show less",
         "details": "Details", "card_id": "Card", "lives": "Where it lives", "sources": "Sources",
         "nothing": "Nothing written here yet.",
+        # One page of a filed document (`document_page`).
+        "page_view": {
+            "read": "Read the pages", "page_of": "page {n} of {count}",
+            "before": "‹ Page {n}", "after": "Page {n} ›",
+            "marked": "Marked: the words Stacky quoted.",
+            "not_marked": "Nothing is marked: the quoted words are not on this page.",
+            "pages": ("This document has {count} page.", "This document has {count} pages."),
+            "no_archive": "The document archive does not answer."},
         "unreachable": "The family memory does not answer. Is the memory stacklet running? "
                        "(stack up memory)",
         "missing": "No card has this address.",
@@ -251,6 +259,13 @@ WORDS = {
         "history": "Verlauf", "loading": "Verlauf wird geladen…", "show_all": "Alle anzeigen", "show_less": "Weniger anzeigen",
         "details": "Details", "card_id": "Karte", "lives": "Wo sie liegt", "sources": "Quellen",
         "nothing": "Hier steht noch nichts.",
+        "page_view": {
+            "read": "Seiten ansehen", "page_of": "Seite {n} von {count}",
+            "before": "‹ Seite {n}", "after": "Seite {n} ›",
+            "marked": "Markiert: die Worte, die Stacky zitiert hat.",
+            "not_marked": "Nichts markiert: Die zitierten Worte stehen nicht auf dieser Seite.",
+            "pages": ("Dieses Dokument hat {count} Seite.", "Dieses Dokument hat {count} Seiten."),
+            "no_archive": "Das Dokumentenarchiv antwortet nicht."},
         "unreachable": "Das Familiengedächtnis antwortet nicht. Läuft das memory-Stacklet? "
                        "(stack up memory)",
         "missing": "Unter dieser Adresse gibt es keine Erinnerung.",

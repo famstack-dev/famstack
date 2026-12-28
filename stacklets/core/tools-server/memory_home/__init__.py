@@ -58,7 +58,7 @@ words and reads. None of them imports it.
 
 from __future__ import annotations
 
-from memory_home.card_pages import card_looking, no_card, open_card
+from memory_home.card_pages import card_looking, framing_of, no_card, open_card
 from memory_home.graph_pages import (open_documents, open_kind, open_person, open_sender, open_senders,
                                      open_tag, open_topic)
 from memory_home.looking import Looking, view_of
@@ -68,4 +68,4 @@ from memory_home.static_files import asset
 
 __all__ = ["Looking", "open_mine", "open_family", "open_person", "open_topic", "open_sender",
            "open_documents", "open_kind", "open_tag", "open_senders", "open_search", "open_preview", "view_of", "asset", "routes",
-           "open_card", "no_card", "card_looking"]
+           "open_card", "framing_of", "no_card", "card_looking"]

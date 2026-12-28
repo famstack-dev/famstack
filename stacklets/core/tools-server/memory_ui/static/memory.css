@@ -349,6 +349,17 @@ blockquote p { margin: 0; }
 details.history + details.more { margin-top: 0; }
 .fulltext-body { margin: 0.2rem 0 0.8rem; }
 
+/* One page of a filed document (document_page): the picture as a sheet of paper, the line
+   about the mark, and the ways on. The picture opens alone, where a phone can zoom. */
+.pages-link { margin: -0.8rem 0 1.4rem; font-size: 0.95rem; }
+figure.page-picture { margin: 1rem 0 0; }
+figure.page-picture img { display: block; width: 100%; max-width: 760px; height: auto; background: #fff;
+  border: 1px solid var(--fs-panel-edge); }
+.mark-line { margin: 0.6rem 0 0; font-size: 0.86rem; color: var(--gray); }
+.page-ways { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.2rem; margin: 0.6rem 0 0; font-size: 0.95rem; }
+.page-ways .pages { display: flex; gap: 1.2rem; }
+.page-ways a, .pages-link a { display: inline-flex; align-items: center; gap: 0.3em; min-height: var(--tap); }
+
 /* A note made from a photo: the photo in the bookmark panel's border, the
    link to it at full size, then the sender's caption, quoted. */
 figure.photo { margin: 0 0 1rem; padding: 0.6rem; border: 1px solid var(--fs-panel-edge);

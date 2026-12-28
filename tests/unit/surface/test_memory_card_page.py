@@ -24,7 +24,7 @@ import pytest
 from tests.memory.unit.instance import running_memory
 from tests.memory.unit.simpsons_cards import VAULT
 
-from .conftest import tools_server
+from .conftest import app_over, tools_server
 from .dsl import Browser, Page
 
 PUBLIC_PORT = tools_server("access").PUBLIC_PORT
@@ -72,13 +72,7 @@ def memory(tmp_path_factory):
 @pytest.fixture
 def tools(memory, monkeypatch):
     """Core's tools server, reaching the memory's curator, in UTC."""
-    server = tools_server("server")
-
-    monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
-    monkeypatch.setenv("TIMEZONE", "UTC")
-    monkeypatch.setattr(server, "DOCS_PUBLIC_URL", "http://localhost:42020")
-    monkeypatch.setattr(server, "VAULT_DIR", memory.vault)
-    return server.app
+    return app_over(memory, monkeypatch, paperless="http://localhost:42020")
 
 
 def phone(app, language: str = "en", *, person: str = "") -> Browser:

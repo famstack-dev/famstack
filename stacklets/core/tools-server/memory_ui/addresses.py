@@ -10,6 +10,7 @@ which also decides who may read them.
     card_address("homer/notes/grill.md")     '/card/homer/notes/grill.md'
     history_address("note-0b6e2d91aa")       '/card/note-0b6e2d91aa/history'
     text_address("note-4e1a9b7c2d")          '/card/note-4e1a9b7c2d/text'
+    page_address("document-3f9a0c1b2d", 4)   '/card/document-3f9a0c1b2d/page/4'
     media_address("2026/11/Q7uno.pdf")       '/card/api/media/2026/11/Q7uno.pdf'
     asset_address("memory.css")              '/card/static/memory.css'
     paperless_page("http://mac.lan:42020", 72)
@@ -47,11 +48,11 @@ Pure: strings in, strings out.
 
 from __future__ import annotations
 
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from access import CARD_PREFIX, MEMORY_PREFIX
 
-__all__ = ["card_address", "history_address", "text_address", "media_address",
+__all__ = ["card_address", "history_address", "text_address", "page_address", "picture_address", "media_address",
            "asset_address", "paperless_page", "memory_page", "memory_search"]
 
 
@@ -86,6 +87,26 @@ def text_address(card_id: str) -> str:
         '/card/note-4e1a9b7c2d/text'
     """
     return f"{CARD_PREFIX}/{_part(card_id)}/text"
+
+
+def page_address(card_id: str, number: int, words: str = "") -> str:
+    """The page view of page `number` of a card's document, with `words` to mark.
+
+        >>> page_address("document-3f9a0c1b2d", 4, "three months")
+        '/card/document-3f9a0c1b2d/page/4?q=three+months'
+    """
+    page = f"{CARD_PREFIX}/{_part(card_id)}/page/{number}"
+    return f"{page}?{urlencode({'q': words})}" if words else page
+
+
+def picture_address(card_id: str, number: int, mark: str = "") -> str:
+    """The picture that the page view shows. `mark` names the marked letters by their places.
+
+        >>> picture_address("document-3f9a0c1b2d", 4, "812-838")
+        '/card/document-3f9a0c1b2d/page/4/picture?mark=812-838'
+    """
+    picture = f"{page_address(card_id, number)}/picture"
+    return f"{picture}?{urlencode({'mark': mark})}" if mark else picture
 
 
 def media_address(path: str) -> str:

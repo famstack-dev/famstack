@@ -26,7 +26,7 @@ import pytest
 from tests.memory.unit.instance import running_memory
 from tests.memory.unit.simpsons_cards import VAULT
 
-from .conftest import tools_server
+from .conftest import app_over, tools_server
 from .dsl import Browser, Page
 
 PUBLIC_PORT = tools_server("access").PUBLIC_PORT
@@ -77,12 +77,7 @@ def memory(tmp_path_factory):
 @pytest.fixture
 def tools(memory, monkeypatch):
     """Core's tools server, reading the memory as it does on an instance."""
-    server = tools_server("server")
-
-    monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
-    monkeypatch.setenv("TIMEZONE", "UTC")
-    monkeypatch.setattr(server, "VAULT_DIR", memory.vault)
-    return server.app
+    return app_over(memory, monkeypatch)
 
 
 def opens(app, path: str, language: str = "en", *, person: str = "") -> Page:

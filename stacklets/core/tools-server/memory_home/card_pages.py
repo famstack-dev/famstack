@@ -52,7 +52,7 @@ from memory_ui.frame import Frame, Framing
 from memory_ui.pages import Answer
 from memory_ui.reads import Reads
 
-__all__ = ["card_looking", "open_card", "no_card"]
+__all__ = ["card_looking", "open_card", "framing_of", "no_card"]
 
 
 async def card_looking(request: Request) -> Looking:
@@ -74,6 +74,14 @@ async def open_card(ref: str, reads: Reads, looking: Looking, *, now: datetime, 
                                  never_set_up=never_set_up, ai_plan=ai_plan,
                                  framing=_framing(reads, looking, language=language),
                                  tones=looking.tones, editor_of=_editor_of(reads, looking))
+
+
+def framing_of(request: Request, reads: Reads, *, language: str) -> Framing:
+    """The memory's frame for the device that asks, for a page under a card's
+    address that is not the card (`memory_ui.document_page`)."""
+    async def framing() -> Frame:
+        return await _framing(reads, await card_looking(request), language=language)()
+    return framing
 
 
 async def no_card(reads: Reads, looking: Looking, *, language: str, never_set_up: NeverSetUp) -> Answer:

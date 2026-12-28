@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from stack.links import go_docs, go_document, go_person, go_topic, public
+from stack.links import go_docs, go_document, go_document_page, go_person, go_topic, public
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -53,6 +53,11 @@ class TestLogicalPaths:
         # No card written (no memory, or its write failed): the Paperless
         # number, which lands on the card later or in Paperless.
         assert go_document(247, "") == "/docs/247"
+
+    def test_a_page_of_a_document_with_its_quote(self):
+        page = "/card/document-3f9a0c1b2d/page/4"
+        assert go_document_page("document-3f9a0c1b2d", 4) == page
+        assert go_document_page("document-3f9a0c1b2d", 4, "3 Monate & mehr") == f"{page}?q=3+Monate+%26+mehr"
 
     def test_scope_slashes_are_tolerated(self):
         # Scopes arrive from vault paths and room bindings, which carry

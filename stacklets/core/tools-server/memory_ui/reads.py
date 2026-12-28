@@ -1,12 +1,12 @@
 """What the memory's pages read from the memory: its cards API over HTTP,
 and its repository's history for a removed card.
 
-The memory stacklet owns the cards and serves them (its cards API,
-`stacklets/memory/cards_api.py`); core's pages only read. Every read here
-goes through the route check of `cards_page.upstream`, with the pages' own
-list (`PAGE_ROUTES`): the routes these reads use, on the stack network.
-A browser's list (`cards_page.BROWSER_ROUTES`) is narrower, because the
-pages render here and a browser reads only their media and fonts.
+The memory stacklet owns the cards and serves them through its cards API
+(`stacklets/memory/cards_api.py`). Core's pages only read. Every read here
+goes through the route check of `cards_page.upstream`. The pages have their own
+list of routes for it (`PAGE_ROUTES`), on the stack network. A browser's list
+(`cards_page.BROWSER_ROUTES`) is narrower, because the pages render here and a
+browser reads only their media and fonts.
 
     memory = Reads("http://stack-memory-curator:8090", audience="marge")
     status, card = await memory.card("note-0b6e2d91aa")
@@ -17,26 +17,32 @@ pages render here and a browser reads only their media and fonts.
 
     memory = Reads("http://stack-memory-curator:8090", vault=Path("/vault"))
     gone = await memory.removal("note-6e5d4c3b2a")   # Removal(who="marge", day="2026-11-03", ...)
+    document = await memory.document_of(card)        # 72, the Paperless document it was filed from
 
-Every read is for one audience, the request's (`Who.audience`): a person's
-slug on their own phone, the shared folder's name on a household device,
-"" (the admin's view) only on the Mac's address. The memory answers a card
-outside the audience as missing (`stack.cards.audience.readable`), so
-its history and text are never read for another person. The page says
-only whose card it is (`owner`), from the folder's name. Reads are made
-per request for that reason.
+Every read is for the audience of one request (`Who.audience`):
 
-A memory that does not answer is not an error here: each read says so
-with None, and the page says the memory does not answer.
+- a person's slug on their own phone;
+- the shared folder's name on a household device;
+- "" on the Mac's address only, which is the admin's view.
 
-A removed card is the one read that does not go through the cards API:
-the API knows the cards there are, not the ones there were. Who removed
-a card is in the memory's git history, which core reads from its
-read-only mount of the memory's repository (`stack.cards.lookup.removal_of`).
-Git knows no audience, so a removal is told only when the removed file's
-folder is one the audience reads.
+The memory answers a card outside the audience as missing
+(`stack.cards.audience.readable`). Its history and text are never read for
+another person. The page says only whose card it is (`owner`), from the
+folder's name. Reads are made per request for that reason.
 
-The I/O edge of the pages and of the dashboard's activity widget; the
+A memory that does not answer is not an error here. Each read then gives None,
+and the page says that the memory does not answer.
+
+Two reads do not go through the cards API, because only the memory's git history
+knows the answer. Core reads it from its read-only mount of the memory's repository:
+
+- who removed a card (`stack.cards.lookup.removal_of`);
+- which document the archivist filed a card from (`stack.cards.lookup.document_of`).
+
+A removal is told only when the removed file's folder is one the audience
+reads, because git knows no audience.
+
+This is the I/O edge of the pages and of the dashboard's activity widget. The
 pages themselves are pure (`card_page.py`, `home.py`, `history.py`), and
 `pages.py` joins the reads to them.
 """
@@ -45,6 +51,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
@@ -52,7 +59,7 @@ import httpx
 
 import cards_page
 from stack.cards.audience import audience_of, readable
-from stack.cards.lookup import Removal, find_by_card_id, removal_of
+from stack.cards.lookup import Removal, document_of, find_by_card_id, removal_of
 
 __all__ = ["Reads"]
 
@@ -121,6 +128,23 @@ class Reads:
                                                  shared_bucket=self.shared_bucket):
             return None
         return removal
+
+    async def document_of(self, card: dict) -> int | None:
+        """The Paperless document that the archivist filed `card` from (`stack.cards.lookup.document_of`).
+
+        None for a card of another kind, and for one that a person wrote or
+        moved. None also without a history to read. This is the one rule for a
+        page of a document and for the link to it on the card's page. git runs
+        in a worker thread, and only for a document's card.
+        """
+        if self.vault is None:
+            return None
+        fields = {**(card.get("meta") or {}), "type": card.get("type")}
+        try:
+            return await asyncio.to_thread(document_of, str(card.get("path") or ""), fields, repo=self.vault)
+        except (OSError, subprocess.SubprocessError):
+            # SAFETY: without the history nobody knows whose document it is.
+            return None
 
     async def owner(self, card_id: str) -> str | None:
         """The person whose own folder holds the card with `card_id` when

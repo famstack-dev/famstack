@@ -8,3 +8,6 @@ httpx>=0.28
 anyio>=4.14.2
 # The setup page's QR code (qr_code.py): pure Python, no dependencies.
 segno>=1.6,<2
+# A page of a filed PDF as a picture (stack.documents), in the bot runner's versions.
+Pillow>=10.0,<12.0
+pypdfium2>=4.0,<6.0

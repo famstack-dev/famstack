@@ -135,6 +135,9 @@ by another id opens the card's page at its id, in one redirect. These links are 
 - `/go/docs/<paperless_id>`, when a document card has that number;
 - `/go/list/<slug>`.
 
+**A page of a document.** `/go/card/<card_id>/page/<n>?q=<quote>` opens [that page](core-reference.md#how-does-a-page-of-a-document-open)
+with the quote marked.
+
 A link to a topic opens the topic's memory page, and its `todo` link opens the list named after it. The link is
 `/go/topic/<slug>` for a shared topic and `/go/topic/<member>/<slug>` for a person's own. An id that the topic had
 before a rename opens the topic. A shared folder without a topic card, or without that list, opens `/memory`. A person's
