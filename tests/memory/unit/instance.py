@@ -568,7 +568,7 @@ def _bot_runner_environ(root: Path, host: RunningMemory, *, model: str,
             "PYTHONPATH": str(_REPO / "lib"),
             "OPENAI_URL": model, "OPENAI_KEY": "k", "AI_DEFAULT_MODEL": "stand-in",
             "LANGUAGE": "en", "SHARED_BUCKET": "family", "TIMEZONE": "UTC",
-            "PAPERLESS_URL": paperless, "PAPERLESS_TOKEN": "t",
+            "PAPERLESS_URL": paperless, "PAPERLESS_PUBLIC_URL": paperless, "PAPERLESS_TOKEN": "t",
             "MATRIX_HOMESERVER": NOWHERE, "STACK_COMMIT": "9a5bdc9",
             "WIKI_CALLS_LOG": str(host.calls_log)}
 

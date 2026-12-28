@@ -63,7 +63,7 @@ import re
 from pathlib import Path
 
 from ..lib import body_only
-from ._update import still_to_follow, update_memory
+from ._curator.update import still_to_follow, update_memory
 
 from stack.bot_runner import call
 from stack.cards.commits import commit_subject

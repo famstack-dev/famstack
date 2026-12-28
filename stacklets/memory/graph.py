@@ -83,7 +83,7 @@ from stack.cards import (
 from stack.cards.activity import log_command, parse_log
 from stack.cards.audience import readable
 from stack.cards.commits import is_machine, kind_of
-from stack.cards.lookup import SIDECAR_SUFFIX, renamed_topic
+from stack.cards.lookup import SIDECAR_SUFFIX, document_of, renamed_topic
 from stack.card_render import Rendered, render, split_body
 from stack.frontmatter import FrontmatterError, parse
 from stack.lists import list_path
@@ -269,6 +269,10 @@ class Graph:
         """The card of the file at `path` (vault-relative), or None."""
         cid = self._by_path.get(path)
         return self.cards[cid] if cid else None
+
+    def document_of(self, card: Card) -> int | None:
+        """The Paperless document `card` was filed from (`stack.cards.lookup.document_of`), or None."""
+        return document_of(card.path, card.meta, repo=self._vault) if self._vault else None
 
     def rendered(self, card: Card, *, language: str = "en") -> Rendered:
         """`card` as its type's renderer shows it, its people by first name."""

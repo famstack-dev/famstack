@@ -20,7 +20,7 @@ from __future__ import annotations
 import difflib
 
 from ..lib import BOT_USERNAME, ONTOLOGY_PATH_IN_REPO, SEED_ONTOLOGY_PATH
-from ._update import still_to_follow
+from ._curator.update import still_to_follow
 from stack.memory import CuratorDown, MemoryAPI, Refused, put
 
 HELP = "Sync the live vault ontology with the shipped seed"

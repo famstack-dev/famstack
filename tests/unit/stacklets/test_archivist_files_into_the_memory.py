@@ -34,6 +34,7 @@ from stack.memory import MemoryAPI  # noqa: E402
 from tests.memory.unit.instance import git, running_memory  # noqa: E402
 from stacklets.docs.bot.vault_context import VaultContext  # noqa: E402
 
+from stack.cards.lookup import document_of  # noqa: E402
 from stack.cards.sources import Source  # noqa: E402
 from stack.frontmatter import parse  # noqa: E402
 from stack.lists import read_list  # noqa: E402
@@ -114,6 +115,16 @@ async def test_a_filed_document_names_its_card(archivist, memory):
     assert filed.card_id.startswith("document-")
     assert await archivist.document_card_id(247) == filed.card_id
     assert await archivist.document_card_id(999) == ""
+
+
+async def test_a_filed_document_may_be_opened_from_its_card(archivist, memory):
+    """Given a filed document, and then a refile that moves its card. Then the
+    card opens the document each time, because the archivist's commit names it."""
+    for title in ("Duff Beer invoice", "Duff Beer reminder"):
+        await a_document(archivist, title=title)
+        [path] = files_in(memory, r"-p247\.md$")
+
+        assert document_of(path, parse(memory.text(path)), repo=memory.vault) == 247
 
 
 async def test_a_document_is_one_commit_by_the_archivist_saying_what_was_learnt(archivist, memory):

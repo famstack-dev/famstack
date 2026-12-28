@@ -31,7 +31,7 @@ from ..lib import vault_path_for
 from ._shared_bucket import shared_bucket
 from ._curator import pull_now
 from ._graph import graph_for, person_slug, take_audience
-from ._update import update_memory
+from ._curator.update import update_memory
 from .card import shown_alone
 
 from stack.people import (

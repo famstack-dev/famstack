@@ -1,10 +1,10 @@
-"""Docs CLI dispatcher — executed inside stack-core-bot-runner.
+"""Docs CLI dispatcher, executed inside stack-core-bot-runner.
 
 The host-side `stack docs <cmd>` dispatchers `docker exec` into the
 bot-runner container and invoke this entry point. The container already
-has aiohttp, loguru, yaml, and the rendered Paperless / AI env vars —
-so the host CLI stays stdlib-only while the pipeline logic is shared
-verbatim with the archivist bot.
+has aiohttp, loguru, yaml and the rendered Paperless and AI settings.
+The host CLI therefore needs only the standard library, and the pipeline
+is the one that the archivist bot runs.
 
 The pattern is deliberately reusable: any stacklet CLI that needs
 non-stdlib deps can grow its own `cli_entrypoint.py` here and a thin
@@ -12,6 +12,7 @@ dispatcher on the host. Beats either "install aiohttp on the host" or
 "duplicate HTTP code in urllib".
 
 Commands:
+
     show <id> [--content]           pretty-print Paperless state
     classify <id> [--dry] [--json]  classify + apply (--dry previews,
                                     --json dumps raw LLM output)
@@ -40,6 +41,11 @@ Commands:
                                     stdin as JSON, the proposed file out.
                                     Reached as `stack memory reprocess`.
                                     See cli/reprocess_note.py.
+    source                          the pages of a document that fit a
+                                    question: JSON on stdin and stdout.
+                                    Reached as `stack memory source`,
+                                    which checks who may read it first.
+                                    See cli/source.py.
     migrate-photos-to-notes [--trailer "<line>"]
                                     move the photos filed as bookmarks
                                     to notes; run by migration
@@ -53,9 +59,9 @@ Commands:
 
 Every write command accepts `--dry` and `--dry-run` interchangeably.
 
-Each subcommand lives in cli/<name>.py as a single `async def run(...)`;
-this file just routes on argv[0] and provides the shared aiohttp session
-+ Paperless/Classifier instances.
+Each subcommand lives in cli/<name>.py as a single `async def run(...)`.
+This file routes on argv[0]. It provides the shared aiohttp session, the
+Paperless client and the classifier.
 """
 
 from __future__ import annotations
@@ -82,7 +88,7 @@ from stacklets.docs.bot.pipeline import Classifier, PaperlessAPI  # noqa: E402
 
 from stacklets.docs.bot.cli import (  # noqa: E402
     capture, classify, migrate_photos_to_notes, mirror, reformat, reprocess,
-    reprocess_note, show, tags,
+    reprocess_note, show, source, tags,
 )
 from stacklets.docs.bot.cli._shared import err  # noqa: E402
 
@@ -111,7 +117,7 @@ async def main(argv: list[str]) -> int:
         return await migrate_photos_to_notes.run(rest)
 
     fn = _HANDLERS.get(cmd)
-    if not fn:
+    if not fn and cmd != "source":
         err(f"Unknown command: {cmd}")
         _usage()
         return 2
@@ -124,6 +130,9 @@ async def main(argv: list[str]) -> int:
 
     async with aiohttp.ClientSession() as http:
         paperless = PaperlessAPI(http, paperless_url, paperless_token)
+        # It runs before the model client is made, because a stack can have no AI server.
+        if cmd == "source":
+            return await source.run(paperless)
         classifier = Classifier.from_endpoint(
             os.environ.get("OPENAI_URL", ""),
             os.environ.get("OPENAI_KEY", ""),

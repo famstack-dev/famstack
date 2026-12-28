@@ -30,7 +30,7 @@ import sys
 from ._common import dispatch_report
 from ._curator import pull_now
 from ._graph import graph_for, take_audience, topics_for
-from ._update import still_to_follow
+from ._curator.update import still_to_follow
 from .card import shown_alone
 
 HELP = "Show a topic's card, or rename a topic"

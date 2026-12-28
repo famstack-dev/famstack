@@ -29,6 +29,7 @@ units = [
     "devices",
     "docker",
     "doctor",
+    "documents",
     "env_file",
     "extensions",
     "family",
