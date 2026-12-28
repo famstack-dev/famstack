@@ -1,9 +1,9 @@
-"""Shared types, the five ports, plugins, language data and clock helpers.
+"""Shared types, the six ports, plugins, language data and clock helpers.
 
 Every engine package builds on this package. It holds the shared data types
 (`Message`, `ThreadRoot`, `Turn`, `TurnResult`, `TurnFailed`, `Change`) and the
-five port protocols (`Model`, `CommandRunner`, `Speaker`, `ContextSource`,
-`Channel`). It also holds `Ports`, the `Plugin` interface, language tables and
+six ports (`Model`, `CommandRunner`, `Speaker`, `ContextSource`,
+`Channel`, `FindPeople`). It also holds `Ports`, the `Plugin` interface, language tables and
 clock helpers.
 
     from familiar.kernel import LANGUAGES, Message, Plugin, Ports, Turn
@@ -23,7 +23,7 @@ from .clock import DAYS_AHEAD, days_ahead, sent_at, when_sent
 from .language import FALLBACK, LANGUAGE_NAMES, LANGUAGES, PHRASES, Languages
 from .pace import Pace
 from .plugins import Plugin, Plugins
-from .ports import Channel, CommandRunner, ContextSource, Model, Ports, Speaker
+from .ports import Channel, CommandRunner, ContextSource, FindPeople, Model, Ports, Speaker
 from .types import Change, Message, ThreadRoot, Turn, TurnFailed, TurnResult, without_receipt
 
 __all__ = [
@@ -36,6 +36,7 @@ __all__ = [
     "Channel",
     "CommandRunner",
     "ContextSource",
+    "FindPeople",
     "Languages",
     "Message",
     "Model",

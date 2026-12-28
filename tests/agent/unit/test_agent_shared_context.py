@@ -94,6 +94,27 @@ def test_the_facts_come_in_the_same_order_every_time(memory):
                                        "- person-lisa: Lisa Simpson"]
 
 
+def test_a_name_two_people_share_is_on_nobodys_line(tmp_path):
+    """Marge and Jacqueline are both "Mama", in a different spelling.
+
+    A line that names her would let the model pick one of them. Without it,
+    the model passes "Mama" on, and `send` asks which person is meant. Names
+    that one person has stay."""
+    vault = tmp_path / "vault"
+    _card(vault, "family/people/jacqueline.md", card_id="person-jacqueline", type="person",
+          title="Jacqueline Bouvier", aliases="[mama]")
+    _card(vault, "family/people/marge.md", card_id="person-marge", type="person",
+          title="Marge Simpson", aliases="[Mama, Midge]")
+    server = serve(MemoryCards(vault=_committed(vault)), host="127.0.0.1", port=0)
+    try:
+        lines = shared_context(CardsAPI(f"http://127.0.0.1:{server.server_address[1]}"))
+    finally:
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    assert lines == ["- person-jacqueline: Jacqueline Bouvier",
+                     "- person-marge: Marge Simpson, also Midge"]
+
+
 def test_without_an_answer_from_memory_there_are_no_facts_to_read():
     """The curator may still be starting when the agent does."""
     with pytest.raises(OSError):

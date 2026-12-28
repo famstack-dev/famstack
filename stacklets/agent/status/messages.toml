@@ -1,0 +1,20 @@
+# What the agent's status line says while it sends a message to a person, and
+# what the runtime tells once it ran (`familiar/toolbox/changes.py`). The line
+# is the `send` tool's (`familiar/household/sending.py`): `messages send Marge
+# --text 'Dinner is ready'`. `done` is also its line in the receipt.
+
+["send"]
+takes = "rest"
+# A message is known by all its words: another text to the same person does
+# not repair one that was refused.
+identity = "all"
+# A line without its text names only the person: a refused link. The next
+# message to that person repairs it. A message without a link tells the
+# refusal again, so only the corrected message repairs it (`sending.py`).
+exact_with = "--text"
+# A command line would leave out who asked, so only the tool sends to a person.
+refuse = {option = "--to", reason = "use the `send` tool for a message to a person: it says who asked."}
+en = "Sending it to {rest}"
+de = "Schicke es an {rest}"
+done = {en = "Sent to {rest}.", de = "An {rest} geschickt."}
+failed = {en = "I sent nothing to {rest}.", de = "An {rest} habe ich nichts geschickt."}

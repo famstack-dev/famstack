@@ -17,6 +17,7 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import json
+import shlex
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -134,12 +135,15 @@ def test_every_line_in_the_list_passes_the_api(instance, api):
 
 # Allowed and not offered in the list: the brief of a topic's room names it.
 NAMED_BY_THE_BRIEF = "memory topic"
+# Allowed and not offered in the list: the agent's `send` tool runs it.
+RUN_BY_THE_SEND_TOOL = "messages send --to"
 
 
-def test_every_command_the_api_allows_is_offered_or_named_by_the_brief(instance, api):
+def test_every_command_the_api_allows_is_offered_or_named_elsewhere(instance, api):
     """The agent may run no command that nothing tells it about."""
     path = start_agent(instance())
-    told = [line_of(entry["usage"]) for entry in offered(path)] + [NAMED_BY_THE_BRIEF]
+    told = [line_of(entry["usage"]) for entry in offered(path)]
+    told += [NAMED_BY_THE_BRIEF, RUN_BY_THE_SEND_TOOL]
 
     for words in api._domain_allow():
         assert any(line.split()[:len(words)] == words for line in told), words
@@ -149,6 +153,52 @@ def test_the_command_the_brief_names_passes_the_api(instance, api):
     instance()
 
     assert ask(api, f"{NAMED_BY_THE_BRIEF} camping")[1] is None
+
+
+def test_the_agent_sends_to_a_person_as_itself(instance, api):
+    """The API passes the message on unchanged, whatever its text holds."""
+    instance()
+    text = shlex.quote("Von Homer: see --as homer and https://home.test/go/card/note-1")
+
+    args, refusal = ask(api, f"messages send --to marge --as agent {text}")
+
+    assert refusal is None
+    assert args == ["messages", "send", "--to", "marge", "--as", "agent", *shlex.split(text)]
+
+
+@pytest.mark.parametrize("line", [
+    "messages send famchat hello --as agent", "messages send famchat hello --to marge",
+    "messages send --to marge --as homer hello", "messages send --to marge hello",
+    "messages upload famchat letter.pdf"])
+def test_the_agent_sends_to_no_room_and_as_no_person(instance, api, line):
+    """Without a grant of the admin, a message goes to one person only."""
+    instance()
+
+    assert ask(api, line)[1] is not None
+
+
+@pytest.mark.parametrize("allow", [(), ("messages",)], ids=["built-in", "messages granted"])
+@pytest.mark.parametrize("line", [
+    "messages send --to marge hello",
+    "messages send --to marge --mention --as agent hello",
+    "messages send --to --as agent hello",
+    'core schedule add remind-x "in 1m" -- messages send --to marge hello',
+], ids=["no sender", "--as is another option's value", "--as is the person", "a reminder"])
+def test_a_message_to_a_person_names_the_agent_as_its_sender(instance, api, allow, line):
+    """Without a sender, the message would come from the system account."""
+    instance(allow=allow)
+
+    args, refusal = ask(api, line)
+
+    assert args is None and "--as agent" in refusal
+
+
+def test_a_reminder_to_a_person_runs_as_the_agent(instance, api):
+    instance()
+
+    line = 'core schedule add remind-x "in 1m" -- messages send --to marge --as agent hello'
+
+    assert ask(api, line)[1] is None
 
 
 @pytest.mark.parametrize("line", [

@@ -1900,7 +1900,7 @@ line from an earlier release is ignored.
 The agent (the `agent` stacklet) runs `stack` commands through the core
 API, never the CLI itself. One table says what the agent may run
 (`stack.agent.commands`). It has a fixed set of `memory` commands,
-`ai say` and `core schedule`, plus the stacklet commands the admin lists
+`ai say`, `core schedule` and `messages send --to <member>`, plus the stacklet commands the admin lists
 in `stack.toml`:
 
 ```toml
@@ -1935,10 +1935,18 @@ allow = ["kettle"]                    # every command of the kettle stacklet
   refuses each other `--by` and `--bucket`, also when shortened. A folder
   such as `family/lists` is not a topic. A reminder cannot run
   `memory capture`, because a note needs an author from the room.
+- `messages send --to <member>` is allowed and not offered as a command.
+  The agent's `send` tool runs it for a message to one person. It adds who
+  asked. A message to a room needs the admin's `allow`.
+- A `messages` command with `--to` runs only with `--as agent`, also in a
+  reminder and also when `allow` names `messages`. Without a sender, the
+  message would come from the system account. Put `--as agent` after the
+  member or the text, because an `--as` right after another option does
+  not count.
 - A `messages` command that names its sender with `--as`
-  runs only as `--as agent`. Allowing `messages` lets the agent send as
-  itself or as the system account, never as a person; writing in a
-  person's name stays a tool for the terminal.
+  runs only as `--as agent`. Allowing `messages` lets the agent send to a
+  room as itself or as the system account. It never sends as a person.
+  Writing in a person's name stays a tool for the terminal.
 - No command from the agent may name a path on the host, allowed or
   not: `--vault`, `--file`, `memory write --from`, `photos import
   --source` and `messages upload` are refused before they run, because

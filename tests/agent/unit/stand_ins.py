@@ -134,7 +134,8 @@ class Homeserver:
 
 class MemoryCards:
     """memory's cards API (`GET /people`, `/card/<id>`, `/find?type=`): the
-    family's `people` and `lists` as card dicts, nothing for a type it lacks."""
+    family's `people` and `lists` as card dicts, nothing for a type it lacks.
+    A person's card has the `meta` its dict names."""
 
     def __init__(self, httpserver):
         self.people: list[dict] = []
@@ -142,9 +143,14 @@ class MemoryCards:
         httpserver.expect_request("/people").respond_with_handler(
             lambda _: Response(json.dumps({"people": self.people}),
                                content_type="application/json"))
-        httpserver.expect_request(re.compile(r"/card/.+")).respond_with_json({"meta": {}})
+        httpserver.expect_request(re.compile(r"/card/.+")).respond_with_handler(self._card)
         httpserver.expect_request("/find").respond_with_handler(self._find)
         self.url = httpserver.url_for("").rstrip("/")
+
+    def _card(self, request):
+        card_id = unquote(request.path.rsplit("/", 1)[1])
+        meta = next((p.get("meta", {}) for p in self.people if p["id"] == card_id), {})
+        return Response(json.dumps({"meta": meta}), content_type="application/json")
 
     def _find(self, request):
         cards = self.lists if request.args.get("type") == "list" else []

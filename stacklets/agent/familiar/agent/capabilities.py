@@ -3,7 +3,8 @@
 `build_agent` asks this module for two things (`familiar.agent.assembly`):
 
 - `capabilities_for` makes the model's offer: the `stack` tool, the
-  `remind` tool and the `change_list` tool. The `stack` tool holds the command lines, the bot's own
+  `remind` tool, the `change_list` tool and, when the bot can find people,
+  the `send` tool. The `stack` tool holds the command lines, the bot's own
   commands and the skills. It also makes `aloud` when the settings name it
   and the bot has a speaker.
 - `plugins_for` makes the plugins that `Settings.plugins` names, in that
@@ -41,7 +42,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..household import list_tool, remind, remind_tool
+from ..household import list_tool, remind, remind_tool, send_tool
 from ..kernel import Plugin, Ports
 from ..presence import IN_A_VOICE_ROOM, Aloud, Personality, StatusLines, VoiceMode
 from ..toolbox import CommandTable, Local, Skills, Tools
@@ -141,7 +142,7 @@ def _skills(settings: Settings, *, speaker: bool) -> Skills:
 def _tools(settings: Settings, ports: Ports, skills: Skills, table: CommandTable,
            aloud: Aloud | None, local_commands: LocalCommands) -> Tools:
     """The command tool (the command lines, the bot's own commands, the
-    skills), the `remind` tool and the `change_list` tool.
+    skills), the `remind` tool, the `change_list` tool and the `send` tool.
 
     A reminder is set with the `remind` tool's fields: the text command
     still runs (a person's `!remind`), but is not offered, because two ways to do one thing leave
@@ -161,9 +162,11 @@ def _tools(settings: Settings, ports: Ports, skills: Skills, table: CommandTable
         local["ai"] = ("", "", _ai_say(aloud, settings.tool))
     if aloud:
         local["aloud"] = aloud.command
+    typed = [remind_tool(ports.commands, speak=speak), list_tool(ports.commands, settings.tool)]
+    if ports.find_people:
+        typed.append(send_tool(ports.commands, ports.find_people))
     return Tools(ports.commands, commands=commands, local=local, skills=skills, table=table,
-                 typed=[remind_tool(ports.commands, speak=speak),
-                        list_tool(ports.commands, settings.tool)])
+                 typed=typed)
 
 
 def _ai_say(aloud: Aloud | None, tool: str) -> Local:

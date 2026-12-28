@@ -1,9 +1,11 @@
-"""The `ContextSource` port over the cards API of famstack's memory.
+"""The `ContextSource` and `FindPeople` ports over the cards API of famstack's memory.
 
     context = MemoryContext.from_env()
     await context.shared_context()             # who is who, for the prompt every room shares
     await context.list_titles(message)         # {"groceries": "Groceries"}
     await context.message_context(message)     # the brief (`bot.room_brief`)
+    await context.find_people("Marge")         # [("Marge Simpson", "marge")]
+    await context.named_people("Tell Mom hi")  # {"Mom": [("Marge Simpson", "marge")]}
 
 The agent reads no file of the memory. Each read for a message names the
 people in its room, and the API leaves out what they may not all read.
@@ -22,7 +24,7 @@ from loguru import logger
 
 from ..familiar import Message
 
-from .cards_api import CardsAPI, RoomCards, shared_context
+from .cards_api import CardsAPI, RoomCards, match_person, named_people, shared_context
 from .join_greeting import greeting_for
 from .room_brief import room_brief, room_topic
 
@@ -52,6 +54,17 @@ class MemoryContext:
     async def shared_context(self) -> list[str]:
         """Return shared household facts from the cards API, one line each."""
         return await asyncio.to_thread(shared_context, self.cards)
+
+    async def find_people(self, name: str) -> list[tuple[str, str]]:
+        """Everyone `name` fits, as `(full name, chat account)`. The account is ""
+        for a person without one. Raises `OSError` when the memory does not answer."""
+        return _contacts(match_person(name, await asyncio.to_thread(self.cards.family)))
+
+    async def named_people(self, text: str) -> dict[str, list[tuple[str, str]]]:
+        """Each name that `text` uses for a person, with everyone it fits.
+        A person is as in `find_people`. Raises `OSError` when the memory does not answer."""
+        named = named_people(text, await asyncio.to_thread(self.cards.family))
+        return {name: _contacts(people) for name, people in named.items()}
 
     async def list_titles(self, message: Message) -> dict[str, str]:
         """The titles of the lists the room's people may read, by name.
@@ -86,3 +99,7 @@ class MemoryContext:
             logger.warning("[agent] topic not read: {}", e)
             topic = None
         return greeting_for(topic.id if topic else "")
+
+
+def _contacts(people: list[dict]) -> list[tuple[str, str]]:
+    return [(person["title"], person["meta"].get("account") or "") for person in people]

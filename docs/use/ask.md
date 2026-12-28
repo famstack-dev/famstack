@@ -41,6 +41,17 @@ Stacky, the family agent, also answers from the family's memory. It answers only
 | A room where Stacky cannot tell who is in it | Nothing from the family's memory. |
 | A [reminder](reminders.md) | Nothing from the memory, because it runs later when nobody is in the room. |
 
+## How to send something to another person
+
+Ask Stacky to tell someone something, or to send them a link: `Stacky, send Alex the link to the dental insurance`. In your own chat with Stacky you leave out the name.
+
+- Stacky posts the message in that person's own chat with Stacky. It starts with your name: "From Sam: ...".
+- Under the answer you see "✓ Sent to Alex."
+- When a name fits two people, Stacky asks who you mean and sends nothing. Capitals make no difference: "mama" is the same as "Mama".
+- Stacky writes only to people of the family who have their own chat with it. It sends at most three messages at once.
+- Stacky sends only links that it looked up for this message, such as the link of a card. It does not send a link with an address after its host that no lookup gave, such as one that you type yourself. A bare host name, such as `www.example.org`, goes out as text.
+- A link opens only for people who may see the card.
+
 ## What is on my memory page?
 
 Your **memory page** shows the cards that name you and the cards in your own folder. Open it in the browser on any paired phone or computer. Its heading greets you by name.

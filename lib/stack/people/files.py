@@ -178,17 +178,68 @@ def members(people: list[Person]) -> list[Person]:
     return [p for p in people if p.member]
 
 
+def matching(name: str, people: list[Person]) -> list[Person]:
+    """Everyone who goes by `name`: the one rule for which names mean a person.
+
+    A person goes by their id, their card id (`person-<id>`) and `all_names`.
+    Case and spaces around a name make no difference. More than one person
+    means that the name is ambiguous.
+
+        >>> mama = [Person("marge", "Marge Simpson", ("Mama",)),
+        ...         Person("jacqueline", "Jacqueline Bouvier", ("Mama",))]
+        >>> [p.id for p in matching("mama", mama)]
+        ['marge', 'jacqueline']
+    """
+    wanted = _folded(name)
+    return [p for p in people
+            if wanted and wanted in map(_folded, (p.id, f"person-{p.id}", *p.all_names()))]
+
+
+def named_people(text: str, people: list[Person]) -> dict[str, list[Person]]:
+    """Each name that `text` uses for a person, with everyone who goes by it (`matching`).
+
+    The names are as `text` writes them, in its order. A name with more than one
+    person is ambiguous. The caller decides what that means.
+
+    A name of one person counts only with a capital (`name_mentions`). A name of
+    several people counts in any case, because a caller that misses the doubt
+    would act on one of them.
+
+        >>> mama = [Person("marge", "Marge Simpson", ("Mama",)),
+        ...         Person("jacqueline", "Jacqueline Bouvier", ("Mama",))]
+        >>> {name: [p.id for p in who] for name, who in named_people("tell mama", mama).items()}
+        {'mama': ['marge', 'jacqueline']}
+    """
+    names = {name.strip() for p in people for name in (p.id, *p.all_names())} - {""}
+    found = sorted({(m.start(), m.group(0)) for name in names for m in _whole_words(text, name)})
+    named = {name: matching(name, people) for _, name in found}
+    return {name: who for name, who in named.items() if len(who) > 1 or name[0].isupper()}
+
+
+def name_mentions(text: str, name: str) -> list[re.Match[str]]:
+    """Where `text` uses `name` as a name: a whole word that starts with a capital.
+
+    "Will" in "Will and Sam" is a person. "will" in "Sam will bake" is not.
+    """
+    return [m for m in _whole_words(text, name) if m.group(0)[0].isupper()]
+
+
+def _whole_words(text: str, name: str) -> list[re.Match[str]]:
+    """Where `name` stands in `text` as a whole word, in any case."""
+    return list(re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE))
+
+
 def resolve(name: str, people: list[Person]) -> Person | None:
-    """The person a name means, by any name they go by, or None.
+    """The first person who goes by `name` (`matching`), or None.
 
         >>> resolve("Margaret", [Person("maggie", "Maggie Simpson", ("Margaret",))]).id
         'maggie'
     """
-    wanted = name.strip().lower()
-    for person in people:
-        if wanted == person.id or wanted in (n.lower() for n in person.all_names()):
-            return person
-    return None
+    return next(iter(matching(name, people)), None)
+
+
+def _folded(name: str) -> str:
+    return name.strip().casefold()
 
 
 def _report(report: Report | None, message: str) -> None:

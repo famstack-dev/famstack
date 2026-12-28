@@ -15,6 +15,7 @@ A row has a usage line when the agent is offered it. A row without one is
 allowed and not offered:
 
     `memory topic`, which the brief of a topic's room names
+    `messages send --to`, which the agent's `send` tool runs
     the bare stacklet of a whole-stacklet grant
     `ai say` while nothing speaks
 
@@ -25,6 +26,10 @@ Then neither the API nor the list names it, whatever `[agent] allow` says.
 The admin's `[agent] allow` adds rows after the built-in ones (`judge_allow`).
 The API reads them on every request, which makes a grant run at once. The
 agent's list names it after the next `stack up agent`.
+
+A row names leading words only. `stack.agent.refusals.sender_refusal` adds the limit on a
+`messages` line: the agent sends to a person only as itself. The API asks it,
+because the agent's container can send the API any line.
 """
 
 from __future__ import annotations
@@ -39,7 +44,8 @@ from ..agent_audience import reads_of
 from ..plugins import plugin_help, stacklet_commands
 from ..profile import speech_is_silent
 
-__all__ = ["AgentCommand", "BUILT_IN", "commands_for_agent", "judge_allow", "write_command_list"]
+__all__ = ["AgentCommand", "BUILT_IN", "commands_for_agent", "judge_allow",
+           "write_command_list"]
 
 SPEECH = ("ai", "say")
 # The command table's file, next to the list. The adapter reads it by this
@@ -67,6 +73,12 @@ BUILT_IN: tuple[tuple[tuple[str, ...], str], ...] = (
     # Allowed and not offered: the brief names it in the room of a topic
     # with a card (`stacklets/agent/bot/room_brief.py`).
     (("memory", "topic"), ""),
+    # Allowed and not offered: the agent's `send` tool runs it
+    # (`stacklets/agent/familiar/household/sending.py`). SAFETY: the row
+    # holds `--to`, because `messages send <room>` would post into any room.
+    # The command refuses an empty `--to`. No word after it is a room. The
+    # API refuses the line without `--as agent` (`stack.agent.refusals.sender_refusal`).
+    (("messages", "send", "--to"), ""),
 )
 
 

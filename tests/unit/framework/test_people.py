@@ -10,10 +10,14 @@ and never guessed at, and that "no people" is a different answer from
 
 from __future__ import annotations
 
+import pytest
+
 from stack.people import (
     Person,
     load_people,
+    matching,
     members,
+    named_people,
     people_dir,
     people_from_accounts,
     read_person,
@@ -133,6 +137,60 @@ class TestWhoIsWho:
         assert resolve("margaret", [maggie]) is maggie
         assert resolve("Maggie Simpson", [maggie]) is maggie
         assert resolve("Simpson", [maggie]) is None
+
+    def test_a_name_matches_everyone_who_goes_by_it(self):
+        """`resolve` takes the first of them. A caller that acts on one person
+        asks which one is meant."""
+        marge = Person("marge", "Marge Simpson", ("Mama",))
+        jacqueline = Person("jacqueline", "Jacqueline Bouvier", ("Mama",))
+        assert matching("mama", [marge, jacqueline]) == [marge, jacqueline]
+        assert resolve("mama", [marge, jacqueline]) is marge
+        assert matching("Ned", [marge, jacqueline]) == []
+
+    @pytest.mark.parametrize("name", [
+        "maggie", "MAGGIE", " Maggie Simpson ", "mags", "STRASSE", "person-maggie"])
+    def test_case_spaces_and_the_card_id_make_no_difference(self, name):
+        """The agent's prompt shows a person by card id, `person-maggie`."""
+        maggie = Person("maggie", "Maggie Simpson", (" Mags ", "Straße"))
+        assert matching(name, [maggie]) == [maggie]
+        assert resolve(name, [maggie]) is maggie
+
+    @pytest.mark.parametrize("name", ["", " "])
+    def test_no_name_is_nobodys(self, name):
+        assert matching(name, [Person("maggie", "Maggie Simpson", (" ",))]) == []
+
+
+class TestWhoATextNames:
+    MARGE = Person("marge", "Marge Simpson", ("Mama",))
+    JACQUELINE = Person("jacqueline", "Jacqueline Bouvier", ("Mama", " "))
+    WILL = Person("will", "Will Smithers")
+    PEOPLE = [MARGE, JACQUELINE, WILL]
+
+    def test_a_shared_synonym_gives_everyone_who_goes_by_it(self):
+        assert named_people("schreib Mama, dass ich komme", self.PEOPLE) == {
+            "Mama": [self.MARGE, self.JACQUELINE]}
+
+    def test_a_shared_synonym_counts_in_lowercase_and_a_clear_name_does_not(self):
+        """"will" is mostly a verb. A shared name must not be missed, because the
+        caller would then pick one of its people."""
+        assert named_people("schreib mama, will kommt", self.PEOPLE) == {
+            "mama": [self.MARGE, self.JACQUELINE]}
+
+    def test_a_clear_name_gives_one_person(self):
+        assert named_people("Schick das Marge", self.PEOPLE) == {"Marge": [self.MARGE]}
+
+    def test_the_names_come_in_the_order_of_the_text(self):
+        assert list(named_people("Will und MAMA und Jacqueline", self.PEOPLE)) == [
+            "Will", "MAMA", "Jacqueline"]
+
+    def test_a_name_with_a_sharp_s_is_found_as_it_is_written(self):
+        strauss = Person("levi", "Levi Strauß", ("Strauß",))
+        assert named_people("Frag Strauß", [strauss]) == {"Strauß": [strauss]}
+
+    @pytest.mark.parametrize("text", [
+        "Sam will bake", "Margerine und Mamas Kuchen", "Wer kommt heute?", ""])
+    def test_an_ordinary_word_or_a_part_of_one_names_nobody(self, text):
+        assert named_people(text, self.PEOPLE) == {}
 
 
 class TestTheFilesFamstackWrites:

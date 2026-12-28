@@ -2,6 +2,7 @@
 
     shared_context(CardsAPI.from_env())                  # the lines every room shares
     CardsAPI.from_env().for_room(("homer", "marge"))     # `RoomCards`: what these two may read
+    match_person("Marge", CardsAPI.from_env().family())  # everyone the name "Marge" fits
 
 Each read for a room says who will see the answer (`audience=homer,marge`).
 The API leaves out what they may not all read. Without an audience it answers as
@@ -54,10 +55,10 @@ import urllib.request
 from collections.abc import Iterable
 from functools import cached_property
 
-from stack import memory, vault
+from stack import memory, people, vault
 from stack.agent_audience import audience_of
 
-__all__ = ["EVERY", "TIMEOUT", "CardsAPI", "RoomCards", "shared_context"]
+__all__ = ["EVERY", "TIMEOUT", "CardsAPI", "RoomCards", "match_person", "named_people", "shared_context"]
 
 TIMEOUT = 10.0
 # Every card of a type: the most `/find` hands out in one answer.
@@ -88,6 +89,15 @@ class CardsAPI:
     def people(self) -> list[dict]:
         """`GET /people`: every person card, as `{"id", "title", "path", ...}`."""
         return self.get("people")["people"]
+
+    def family(self) -> list[dict]:
+        """Every person as `people()` gives them, with their card's `meta`, sorted by card id.
+
+        `meta` holds the `aliases` and the chat `account`. A person without an
+        account has none there. One request for each person, because
+        `GET /people` leaves `meta` out."""
+        return [{**card, "meta": self.card(card["id"]).get("meta") or {}}
+                for card in sorted(self.people(), key=lambda c: c["id"])]
 
     def card(self, card_id: str) -> dict:
         """`GET /card/<id>`: one card with its `meta`, such as its `aliases`."""
@@ -183,6 +193,7 @@ def shared_context(api: CardsAPI) -> list[str]:
     The lines are sorted by id. The reason is that the engine serves the
     prompt from its cache only while it stays the same, byte for byte.
 
+    A name that two people share is on neither person's line (`_person`).
     Only cards under `api.shared` count, and none under an `archive/` folder.
     A request the API does not answer raises `OSError`.
 
@@ -194,8 +205,8 @@ def shared_context(api: CardsAPI) -> list[str]:
     def ours(card: dict, under: str = "") -> bool:
         return card["path"].startswith(f"{api.shared}/{under}") and not _archived(card)
 
-    people = sorted(api.people(), key=lambda c: c["id"])
-    lines = [_person(card, api.card(card["id"]).get("meta") or {}) for card in people]
+    family = api.family()
+    lines = [_person(person, family) for person in family]
     lines += [f"- list {c['name'].split('/', 1)[1]}: {c['title']}"
               for c in sorted(api.of_type("list"), key=lambda c: c["id"]) if ours(c, "lists/")]
     lines += [f"- {c['id']}: {c['title']}"
@@ -203,11 +214,49 @@ def shared_context(api: CardsAPI) -> list[str]:
     return lines
 
 
+# ── People ──
+
+
+def match_person(name: str, cards: Iterable[dict]) -> list[dict]:
+    """The cards of everyone who goes by `name`, by the family's one rule (`stack.people.matching`).
+
+    `cards` are person cards as `CardsAPI.family` gives them. Two or more
+    matches mean that the name is ambiguous. A caller that acts on one person
+    asks which one is meant, and never takes the first.
+
+        [marge] = match_person("mom", api.family())
+        marge["meta"].get("account")   # "marge"
+    """
+    return [card for card in cards if people.matching(name, [_declared(card)])]
+
+
+def named_people(text: str, cards: Iterable[dict]) -> dict[str, list[dict]]:
+    """Each name that `text` uses for a person, with the cards of everyone who goes
+    by it (`stack.people.named_people`). `cards` are as for `match_person`.
+
+        named_people("Tell Mom hi", api.family())    # {"Mom": [<Marge's card>]}
+    """
+    cards = list(cards)
+    named = people.named_people(text, [_declared(card) for card in cards])
+    return {name: match_person(name, cards) for name in named}
+
+
+def _declared(card: dict) -> people.Person:
+    """The person a card declares."""
+    aliases = card["meta"].get("aliases") or []
+    return people.Person(card["id"].removeprefix("person-"), card["title"], tuple(map(str, aliases)))
+
+
 # ── Lines ──
 
 
-def _person(card: dict, meta: dict) -> str:
+def _person(card: dict, family: list[dict]) -> str:
     """`- person-homer: Homer Simpson, also Homie, Dad`: the id the commands
-    take, the name, and the other names the family calls them."""
-    also = [str(a) for a in meta.get("aliases") or [] if str(a) != card["title"]]
+    take, the name, and the other names that mean only this person.
+
+    A name that fits two people in `family` is left out. The model would pick
+    one of them from the lines, and `send` asks which one is meant only when
+    it gets the shared name itself."""
+    also = [str(a) for a in card["meta"].get("aliases") or []
+            if str(a) != card["title"] and len(match_person(str(a), family)) < 2]
     return f"- {card['id']}: {card['title']}" + (f", also {', '.join(also)}" if also else "")

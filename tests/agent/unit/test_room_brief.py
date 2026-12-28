@@ -48,6 +48,8 @@ MEMORY = {
                                     aliases=["Homie", "Dad"]),
     "family/people/marge.md": _card("person", "Marge Simpson", card_id="person-marge"),
     "family/people/lisa.md": _card("person", "Lisa Simpson", card_id="person-lisa"),
+    # Abe goes by "Dad" too, so the name means two people.
+    "family/people/abe.md": _card("person", "Abe Simpson", card_id="person-abe", aliases=["Dad", "Grampa"]),
     "family/camping/topic.md": _card("topic", "Camping", card_id="topic-camping"),
     "family/gartenhaus/topic.md": _card("topic", "Gartenhaus", card_id="topic-gartenhaus"),
     "family/naehprojekte/topic.md": _card("topic", "Nähprojekte", card_id="topic-nahprojekte",
@@ -139,10 +141,20 @@ async def test_the_brief_names_the_speaker_the_topic_and_its_open_list(room):
     """Given a topic with two lists, the brief names the one with an open item."""
     prompt = await room("Topic: Camping")
 
-    assert "Homer Simpson (@homer)" in prompt and "Homie, Dad" in prompt
+    assert "You are speaking with Homer Simpson (@homer)." in prompt
     assert "stack memory topic camping" in prompt
     line = next(text for text in prompt.splitlines() if LISTS in text)
     assert "packing" in line and "done" not in line
+
+
+async def test_a_name_that_two_people_share_is_not_tied_to_the_speaker(room):
+    """Given Homer and Abe both go by "Dad". Then the speaker line names no other
+    name, because a line that ties "Dad" to Homer would let the model pick him for
+    a send to "Dad", and `send` asks which person is meant only when it gets the name."""
+    prompt = await room("Topic: Camping")
+
+    speaker = next(text for text in prompt.splitlines() if "You are speaking with" in text)
+    assert "Dad" not in speaker
 
 
 async def test_a_renamed_topic_is_known_in_its_old_room(room):
