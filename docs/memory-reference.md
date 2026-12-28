@@ -96,13 +96,19 @@ agent's container mounts no file of the memory. It reads the [cards API](#what-d
 | `stack memory topic` | The path of each topic card, `<bucket>/<id>/topic.md`. An older memory can have `<bucket>/<id>/about.md`. |
 | `stack memory topic <name>` | The topic's card and its links. The name is an id, `<bucket>/<id>`, or an id from before a rename. |
 | `stack memory person show <name>` | The person's card and its links. The name is any name that the person goes by. |
-| `stack memory source ask <id> "<question>"` | The pages of the card's document that fit the question, each with a link to the document |
+| `stack memory source ask <id> "<question>"` | An answer from the card's document with quotes and pages, or only the pages that fit the question |
 
 `stack memory source ask` reads the document's PDF from Paperless and stores nothing. It opens a document only for a card
 that the archivist filed from it. The memory's git history decides this: the archivist's account committed the card, and
 the commit's `Paperless-Id` trailer is the card's `paperless_id`. A card that a person or the agent wrote opens no
-document, whatever its number, folder and file name are. For such a card the command says "This card has no document." It gives no answer yet. Below the large memory
-profile (32 GB), it says that an answer needs a larger Mac.
+document, whatever its number, folder and file name are. For such a card the command says "This card has no document."
+
+The model answers only with the large memory profile (32 GB) and a model other than the light one. On every other Mac the
+command shows the pages that fit. The model reads the document in the bot runner, through tools that only read.
+
+The code checks each quote: "checked" means that the quote stands on its page. The answer's own words are not checked.
+The bot runner answers one question at a time, and a question ends after 90 seconds at most. The JSON fields are in the header of
+`stacklets/docs/bot/questions/__init__.py`.
 
 With `--audience`, a command names only the cards that all these people may read. A topic that they may not read
 answers as an unknown topic, also by an id that it had before.

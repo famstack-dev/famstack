@@ -1,13 +1,21 @@
-"""`stack memory source ask <id> "<question>"`: the pages of a filed document that fit a question.
+"""`stack memory source ask <id> "<question>"`: a question about a filed document.
 
-The command reads a document only for a card that the people in the room may
-see. The archivist must have filed that card from that document. The tests run it
-as `./stack` does, against memory's test instance. Paperless is a stand-in on
-localhost, which records each request: a refusal must come before the first.
+Above the answer gate, the command prints an answer with its quotes. Without an
+answer it prints the pages that fit and says why. Below the gate that is always so.
+
+It reads a document only for a card that the people in the room may see. The
+archivist must have filed that card from that document. It refuses a second
+question while one runs.
+
+The tests run it as `./stack` does, against memory's test instance. Paperless and
+the model are stand-ins on localhost. The server records each request, because a
+refusal must come before the first one. What the loop does with the model's
+replies is in `tests/unit/stacklets/test_document_questions.py`.
 """
 
 from __future__ import annotations
 
+import fcntl
 from dataclasses import dataclass
 
 import pytest
@@ -16,6 +24,7 @@ from stack.memory import put
 
 from tests.fabricated_pdf import pdf_of
 from tests.memory.unit.instance import running_memory
+from tests.model import Calls, Model
 
 POLICY = "document-3f9a0c1b2d"
 MARGES_LETTER = "document-7f3a9c21e4"
@@ -58,8 +67,13 @@ class Asked:
 
 
 @pytest.fixture
-def memory(tmp_path, httpserver):
-    with running_memory(tmp_path, SEED, paperless=httpserver.url_for("").rstrip("/")) as running:
+def model(httpserver) -> Model:
+    return Model(httpserver)
+
+
+@pytest.fixture
+def memory(tmp_path, httpserver, model):
+    with running_memory(tmp_path, SEED, model=model.url, paperless=httpserver.url_for("").rstrip("/")) as running:
         _files_the_policy(running)
         yield running
 
@@ -107,6 +121,87 @@ def test_the_five_best_pages_come_with_links(asks, paperless):
     assert all(p["link"] == paperless.url_for("/documents/72/details") for p in pages)
     assert (homer.answer["answer"], homer.answer["quotes"]) == (None, [])
     assert homer.answer["why_none"] == NEEDS_32_GB
+
+
+LARGE = {"profile": "large", "core": '\n[ai]\ndefault = "a-large-model"\n'}
+CLAUSE = "three months before its end."
+
+
+def test_an_answer_comes_first_with_its_quotes(asks, paperless, model):
+    """Given a Mac above the answer gate. Then the first line is the answer.
+    Each quote says whether it is checked, and the quoted pages come first."""
+    model.answers(Calls(("search", {"query": "cancel"})), {
+        "found": True, "answer": "Three months before its end.",
+        "citations": [{"page": 6, "quote": CLAUSE}, {"page": 5, "quote": "at any time"}]})
+
+    homer = asks("ask", *IN_THE_FAMILY_ROOM, POLICY, QUESTION, **LARGE)
+
+    assert homer.answer["answer"] == homer.told.splitlines()[0] == "Three months before its end."
+    assert homer.answer["quotes"] == [{"page": 6, "text": CLAUSE, "checked": True},
+                                      {"page": 5, "text": "at any time", "checked": False}]
+    pages = [p["page"] for p in homer.answer["pages"]]
+    assert pages[:2] == [6, 5] and len(pages) == len(set(pages)) == 5
+    checked = [line for line in homer.told.splitlines() if line.endswith("checked")]
+    assert len(checked) == 1 and CLAUSE in checked[0]
+    assert homer.answer["why_none"] is None
+    assert {s["model"] for s in model.settings} == {"a-large-model"}
+
+
+def test_a_question_without_an_answer_names_the_document(asks, paperless, model):
+    model.answers({"found": False, "answer": "", "citations": []})
+
+    homer = asks("ask", *IN_THE_FAMILY_ROOM, POLICY, QUESTION, **LARGE)
+
+    assert homer.answer["why_none"] == homer.told.splitlines()[0]
+    assert "Duff Insurance policy" in homer.answer["why_none"]
+    assert homer.answer["answer"] is None and len(homer.answer["pages"]) == 5
+
+
+def test_a_model_that_fails_leaves_the_pages(asks, paperless, model):
+    model.refuses(500)
+
+    homer = asks("ask", *IN_THE_FAMILY_ROOM, POLICY, QUESTION, **LARGE)
+
+    assert (homer.exit, homer.answer["why_none"]) == (0, "I cannot answer now.")
+    assert len(homer.answer["pages"]) == 5
+
+
+def test_a_question_in_other_words_still_reaches_the_model(asks, paperless, model):
+    """Given no page has the question's words. Then the model searches with its own."""
+    model.answers({"found": True, "answer": "Three months.", "citations": [{"page": 6, "quote": CLAUSE}]})
+
+    homer = asks("ask", *IN_THE_FAMILY_ROOM, POLICY, "Kündigungsfrist?", **LARGE)
+
+    assert homer.answer["answer"] == "Three months."
+    assert [p["page"] for p in homer.answer["pages"]] == [6]
+
+
+def test_a_second_question_is_refused_at_once(asks, paperless, model, memory):
+    """Given another process of the bot runner reads a document. Then the second
+    question asks neither Paperless nor the model, and below the gate nobody waits."""
+    with (memory.root / "bot-runner" / "home" / "document-question.lock").open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        second = asks("ask", *IN_THE_FAMILY_ROOM, POLICY, QUESTION, **LARGE)
+        assert paperless.log == []
+        below_the_gate = asks("ask", *IN_THE_FAMILY_ROOM, POLICY, QUESTION)
+
+    assert second.answer == {"error": "I am reading another document. Ask again in a minute."}
+    assert len(below_the_gate.answer["pages"]) == 5
+
+
+def test_below_the_gate_no_model_is_asked(asks, paperless, model):
+    asks("ask", *IN_THE_FAMILY_ROOM, POLICY, QUESTION)
+
+    assert model.requests == []
+
+
+def test_a_document_without_text_asks_no_model(asks, httpserver, model):
+    httpserver.expect_request(DOWNLOAD).respond_with_data(pdf_of([]))
+
+    homer = asks("ask", *IN_THE_FAMILY_ROOM, POLICY, QUESTION, **LARGE)
+
+    assert homer.answer["why_none"] == "This document has no text."
+    assert model.requests == []
 
 
 def test_the_agents_line_names_the_audience_before_ask(asks, paperless):
@@ -198,13 +293,15 @@ def test_an_archive_that_is_down_is_an_error(tmp_path):
     assert homer.answer == {"error": "The document archive does not answer."}
 
 
-def test_a_stack_without_an_ai_server_shows_the_pages(tmp_path, paperless):
+@pytest.mark.parametrize("core, why_none", [('profile = "small"\n', NEEDS_32_GB),
+                                            ('profile = "large"\n', "I cannot answer now.")])
+def test_a_stack_without_an_ai_server_shows_the_pages(tmp_path, paperless, core, why_none):
     with running_memory(tmp_path, SEED, model="", paperless=paperless.url_for("").rstrip("/")) as memory:
         _files_the_policy(memory)
-        homer = memory.person("homer")
-        homer.runs("memory", "source", ["ask", POLICY, QUESTION])
+        answer = memory.stack_with(core).run_cli_command("memory", "source", ["ask", POLICY, QUESTION])
 
-    assert homer.answer["pages"][0]["page"] == 6
+    assert answer["pages"][0]["page"] == 6
+    assert answer["why_none"] == why_none
 
 
 def test_a_file_that_is_no_pdf_is_an_error(asks, httpserver):
@@ -230,16 +327,15 @@ def test_a_document_without_a_fitting_page_says_why(asks, httpserver, pages, que
     assert (homer.answer["pages"], homer.answer["why_none"]) == ([], said)
 
 
-@pytest.mark.parametrize("profile, model, gated", [
-    ("small", "", True), ("medium", "", True), ("large", "", False),
+@pytest.mark.parametrize("profile, default, gated", [
+    ("small", "a-large-model", True), ("medium", "a-large-model", True), ("large", "a-large-model", False),
     ("large", "mlx-community/Qwen3.5-9B-MLX-4bit", True)])
-def test_the_gate_reads_the_profile_and_the_model(asks, paperless, profile, model, gated):
+def test_the_gate_reads_the_profile_and_the_model(asks, paperless, model, profile, default, gated):
     """Given `[core] profile`, whatever memory this Mac has.
-    Then only a large profile with a large model gets no reason for a missing answer."""
-    ai = f'\n[ai]\ndefault = "{model}"\n' if model else ""
-    homer = asks("ask", POLICY, QUESTION, profile=profile, core=ai)
+    Then only a large profile with a large model asks the model."""
+    homer = asks("ask", POLICY, QUESTION, profile=profile, core=f'\n[ai]\ndefault = "{default}"\n')
 
-    assert bool(homer.answer["why_none"]) is gated
+    assert (model.requests == []) is gated
     assert len(homer.answer["pages"]) == 5
 
 

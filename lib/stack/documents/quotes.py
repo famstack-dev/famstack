@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import difflib
 import unicodedata
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from .pages import Page
@@ -33,8 +34,13 @@ class Span:
 # pieces of at least this many letters.
 _FOUND_SHARE = 0.9
 _MIN_PIECE = 5
+# A shorter quote proves nothing, because it stands on nearly every page.
+_MIN_QUOTE = 4
 # What a misread letter leaves between two pieces: "m" for "rn" is one for two.
 _MISREAD_LETTERS = 2
+# What stands inside one number: "12,50", "1.500.000", "1'500". A space is not
+# here, because "1 500" can also be two cells of a table.
+_NUMBER_SEPARATORS = (".", ",", "'", "\u2019")
 
 
 def locate(page: Page, quote: str) -> Span | None:
@@ -43,20 +49,59 @@ def locate(page: Page, quote: str) -> Span | None:
     Case, spaces, punctuation and accents do not count. A tenth of the letters
     may be misread, each in its place. No word may be missing or added, because
     "is insured" is not a quote of "is not insured".
-    A digit must be right: "90 days" for "30 days" is a wrong answer.
+    A digit must be right: "90 days" for "30 days" is a wrong answer. A quote
+    starts and ends with a word, because "30 days" is no quote of "130 days".
+
     This is the one rule for a checked quote and for the mark in the page's picture.
 
     The limit: one exchanged letter counts as misread, also when it makes another word.
     """
     wanted, _ = _letters(quote)
-    there, at = _letters(page.as_drawn)
-    if not wanted:
+    text = page.as_drawn
+    there, at = _letters(text)
+    if len(wanted) < _MIN_QUOTE:
         return None
-    start = there.find(wanted)
-    pieces = [(0, start, len(wanted))] if start >= 0 else _pieces(wanted, there)
-    if not pieces or not _only_misread(wanted, pieces):
+    start = next((i for i in _places(wanted, there)
+                  if _between_words(text, at, i) and _between_words(text, at, i + len(wanted))), None)
+    pieces = [(0, start, len(wanted))] if start is not None else _pieces(wanted, there)
+    if not pieces or not _only_misread(wanted, pieces) or not _whole_words(wanted, pieces, text, at):
         return None
     return Span(page.number, tuple((at[b], at[b + size - 1] + 1) for _, b, size in pieces))
+
+
+def _places(wanted: str, there: str) -> Iterator[int]:
+    """Every place where `wanted` stands in `there`."""
+    start = there.find(wanted)
+    while start >= 0:
+        yield start
+        start = there.find(wanted, start + 1)
+
+
+def _between_words(text: str, at: list[int], i: int) -> bool:
+    """Whether a word or a number starts or ends before letter `i` of `text`.
+
+    Something that is no letter stands there, and it does not part the digits of one number.
+    """
+    if i in (0, len(at)):
+        return True
+    before, after = at[i - 1], at[i]
+    between = text[before + 1:after]
+    in_a_number = text[before].isdigit() and text[after].isdigit() and between in _NUMBER_SEPARATORS
+    return bool(between) and not in_a_number
+
+
+def _whole_words(wanted: str, pieces: list[tuple[int, int, int]], text: str, at: list[int]) -> bool:
+    """Whether the quote starts and ends with a word of the page.
+
+    An end of the quote that was misread may be one or two letters on the page.
+    """
+    (first_a, first_b, _), (last_a, last_b, size) = pieces[0], pieces[-1]
+    after = len(wanted) - last_a - size
+    misread = range(1, _MISREAD_LETTERS + 1)
+    starts = [first_b - n for n in (misread if first_a else (0,))]
+    ends = [last_b + size + n for n in (misread if after else (0,))]
+    return (any(_between_words(text, at, i) for i in starts if i >= 0)
+            and any(_between_words(text, at, i) for i in ends if i <= len(at)))
 
 
 def _pieces(wanted: str, there: str) -> list[tuple[int, int, int]]:

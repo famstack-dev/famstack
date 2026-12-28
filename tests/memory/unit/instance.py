@@ -565,6 +565,8 @@ def _bot_runner_environ(root: Path, host: RunningMemory, *, model: str,
     home.mkdir(parents=True)
     return {**{k: v for k, v in host.environ.items() if v},
             "PATH": os.environ.get("PATH", os.defpath), "HOME": str(home), "LANG": "C.UTF-8",
+            # A container's own /tmp: what its processes share, and no other instance sees.
+            "TMPDIR": str(home),
             "PYTHONPATH": str(_REPO / "lib"),
             "OPENAI_URL": model, "OPENAI_KEY": "k", "AI_DEFAULT_MODEL": "stand-in",
             "LANGUAGE": "en", "SHARED_BUCKET": "family", "TIMEZONE": "UTC",

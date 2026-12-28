@@ -130,6 +130,42 @@ def test_a_quote_that_changes_the_words_is_not_located(lines, quote):
     assert locate(_page(*lines), quote) is None
 
 
+@pytest.mark.parametrize("quote", ["30 days", "30 days before the end of the insurence year", "S", "at"])
+def test_a_piece_of_a_word_or_a_number_is_not_a_quote(quote):
+    """Given "130 days" on the page. Then "30 days" is not located, and neither is a bare letter."""
+    page = _page("S: You have 130 days before the end of the insurance year")
+
+    assert locate(page, quote) is None
+
+
+@pytest.mark.parametrize("line, quote", [
+    ("The fee is 12,50 EUR per month.", "50 EUR per month"),
+    ("The fee is 12,50 EUR per month.", "The fee is 12"),
+    ("Bis 1.500.000 Euro", "500.000 Euro"),
+    ("A notice of 3.5 months applies", "5 months applies"),
+    ("Bis 1'500 Franken im Jahr", "500 Franken im Jahr"),
+])
+def test_a_part_of_a_number_is_not_a_quote(line, quote):
+    """Given an amount with a separator. Then the digits after it are no amount of their own."""
+    assert locate(_page(line), quote) is None
+    assert locate(_page(line), line) is not None
+
+
+def test_a_number_after_a_sentence_or_a_list_is_its_own():
+    page = _page("We paid in 2025. 30 days later, 14, 50 EUR came.")
+
+    assert locate(page, "30 days later") is not None
+    assert locate(page, "50 EUR came") is not None
+
+
+def test_a_quote_is_found_where_it_stands_as_whole_words():
+    page = _page("After 130 days we ask again.", "You have 30 days to answer.")
+
+    span = locate(page, "30 days")
+
+    assert span is not None and span.parts[0][0] == page.as_drawn.index("30 days to")
+
+
 def test_a_misread_letter_is_forgiven_beside_a_similar_sentence():
     """Given a page that repeats its wording. Then the quote is found at the sentence it quotes."""
     page = _page("The policy covers damage to the car at home", "The policy covers damage to the bike at home")
