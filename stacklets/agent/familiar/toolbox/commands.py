@@ -42,7 +42,8 @@ in `status/<stacklet>.toml`. A stacklet ships its data in
 | `runtime = true` | a command of the runtime itself that is run as a read, whatever its kind (`aloud`) |
 | `repairs` | on a read: the change whose failure it repairs when it works (`familiar.toolbox.changes`) |
 | `takes` | what follows: `rest`, `list`, `list items`, `items`. Absent: options only |
-| `timed = true` | an item can start with its time: a time and the words after it are one item (`whole_entry`) |
+| `timed = true` | an entry of the calendar kind, which can start with its time: its words are one item (`whole_entry`) |
+| `flags` | the options that take no value, on a `timed` entry: the word after one belongs to the item |
 | `list_left_out_with` | the option that means the line names no list |
 | `actor` | the option the runtime adds with the person who asked (`--as`, `--by`) |
 | `refuse` | `{option, reason}`: an option the agent may not pass |
@@ -219,15 +220,20 @@ class CommandTable:
         return " ".join([self.tool, *head, *words[overlap:]])
 
     def whole_entry(self, line: str) -> str:
-        """The line with a time and the title after it as one item, for a command
-        whose entry is `timed`. Any other line comes back as it is.
+        """The line with an entry's words as one item, for a command whose
+        entry is `timed`. Any other line comes back as it is.
 
         Qwen splits a calendar entry into words in some calls, and each word
-        would become an entry. The time shows where the entry starts. A line
+        would become an entry. A time shows where the entry starts. A line
         with two times stays as it is, because it can hold two entries or a range.
+        Without a time, each run of words up to an option is one entry
+        (`_whole_runs`). Two entries of one word each then become one. That is
+        rare, because the calendar takes one date per call.
 
             table.whole_entry("memory list add calendar 9:30 Parents evening --due 2026-12-28")
             # "memory list add calendar '9:30 Parents evening' --due 2026-12-28"
+            table.whole_entry("memory list add calendar School trip --due 2026-12-28")
+            # "memory list add calendar 'School trip' --due 2026-12-28"
         """
         command = self.parse(line)
         if not command.timed or not _splits(line):
@@ -235,6 +241,9 @@ class CommandTable:
         words = list(command.words)
         first = len(command.key.split())
         times = [n for n in range(first, len(words)) if _CLOCK.fullmatch(words[n])]
+        if not times:
+            whole = [*words[:first], *_whole_runs(words[first:], command.flags)]
+            return line if whole == words else shlex.join(whole)
         # Only options may come before the time: another word there is an item of its own.
         if len(times) != 1 or (times[0] > first and not words[first].startswith("--")):
             return line
@@ -424,8 +433,14 @@ class Command:
 
     @property
     def timed(self) -> bool:
-        """Whether an item can start with its time: the entry declares `timed = true` (a calendar)."""
+        """Whether the words of an item are one entry, which can start with its time:
+        the entry declares `timed = true` (a calendar)."""
         return bool(self._entry("timed"))
+
+    @property
+    def flags(self) -> tuple[str, ...]:
+        """The options that take no value: the entry's `flags` (`--private`)."""
+        return tuple(self._entry("flags") or ())
 
     @property
     def exact(self) -> bool:
@@ -551,6 +566,31 @@ def _splits(line: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+def _whole_runs(words: list[str], flags: tuple[str, ...]) -> list[str]:
+    """`words` with each run of items up to an option as one item.
+
+    An item that holds a space shows that the model quoted its entries, so
+    the words come back as they are. The word after an option is its value,
+    unless the option is one of `flags`, which take none.
+
+        _whole_runs(["--private", "School", "trip", "--due", "2026-12-28"], ("--private",))
+        # ["--private", "School trip", "--due", "2026-12-28"]
+    """
+    whole: list[str] = []
+    in_run = value_next = False
+    for word in words:
+        option = word.startswith("--")
+        item = not option and not value_next
+        if item and " " in word:
+            return words
+        if item and in_run:
+            whole[-1] += f" {word}"
+        else:
+            whole.append(word)
+        in_run, value_next = item, option and "=" not in word and word not in flags
+    return whole
 
 
 def _list_of(word: str, names: dict[str, str]) -> str:

@@ -312,7 +312,7 @@ class Tools:
     def line(self, name: str, arguments: dict) -> str | None:
         """The command line that a call runs, one line for each command.
 
-        A calendar entry the model split after its time is one item again
+        A calendar entry the model split into words is one item again
         (`CommandTable.whole_entry`).
 
         None when its arguments make no line, or when the call is for no
