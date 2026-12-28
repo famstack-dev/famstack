@@ -1,21 +1,21 @@
 """A stacklet's long setup runs outside the stack's queue: `on_prepare`.
 
-One run of the stack at a time (`stack.runs`) keeps the end of a first
-start, which recreates core, from breaking another run. A setup step that
-needs neither Docker nor core (a Homebrew install, a model download) has
-no reason to hold every other start for half an hour. A stacklet puts such
-a step into its `on_prepare` hook. The framework runs it holding only that
-stacklet's run lock:
+The stack does one run at a time (`stack.runs`), because the end of a first
+start recreates core and would break another run. Some setup steps need
+neither Docker nor core: a Homebrew install, a model download. Such a step
+must not hold every other start for half an hour. A stacklet puts it into its
+`on_prepare` hook. The framework runs the hook holding only that stacklet's
+run lock:
 
-- `stack <id> prepare` runs it on its own;
+- `stack <id> prepare` runs it on its own.
 - `stack up <id>` runs it after its setup questions and before its turn in
-  the queue, so a start whose preparation was done takes its turn at once.
+  the queue. A start whose preparation was done takes its turn at once.
 
-The preparing run is a real `stack engine prepare` or `stack up engine --events`
-in a process of its own, held inside its hook until the test writes a line
-to its stdin, as another surface would start it. Docker is a stand-in that
-answers every command with success. The command that must not wait is
-`stack.cli.main` in the test.
+The preparing run is a real `stack engine prepare` or `stack up engine
+--events`. It runs in a process of its own, as another surface would start
+it. Its hook holds until the test writes a line to its stdin. Docker is the
+stand-in on `PATH` (`tests/docker_with_projects.py`), for both processes. The
+command that must not wait is `stack.cli.main` in the test.
 """
 
 from __future__ import annotations
@@ -26,7 +26,6 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -57,14 +56,12 @@ FAILING_PREPARATION = textwrap.dedent("""
 
 
 @pytest.fixture(autouse=True)
-def no_docker():
-    with patch("stack.docker.ensure_network", return_value=("mocked", None)), \
-         patch("stack.docker.compose_pull", return_value=None), \
-         patch("stack.docker.compose_up", return_value=(0, "")), \
-         patch("stack.docker.compose_stop", return_value=(0, "")), \
-         patch("stack.docker.compose_down", return_value=(0, "")), \
-         patch("stack.docker.all_project_ids", return_value=["engine"]):
-        yield
+def docker(docker_with_projects):
+    """A Mac where nothing runs yet, and where a start and a stop do what
+    they do in a real daemon."""
+    docker = docker_with_projects()
+    docker.follows_compose()
+    return docker
 
 
 @pytest.fixture
@@ -82,10 +79,6 @@ def checkout(tmp_path, monkeypatch, notify):
         (stacklet / "stacklet.toml").write_text(f'id = "{sid}"\nname = "{sid.title()}"\n')
         (stacklet / "docker-compose.yml").write_text(f"services:\n  {sid}:\n    image: busybox\n")
     (tmp_path / "stacklets" / "engine" / "hooks" / "on_prepare.py").write_text(HOLD_WHILE_PREPARING)
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    (bin_dir / "docker").write_text("#!/bin/sh\nexit 0\n")
-    (bin_dir / "docker").chmod(0o755)
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("STACK_DIR", raising=False)
     monkeypatch.delenv("STACK_RUN_SURFACE", raising=False)
@@ -99,8 +92,7 @@ class Preparing:
     until `finish`. Its events are read when the command has `--events`."""
 
     def __init__(self, root: Path, *argv: str):
-        env = {**os.environ, "PATH": f"{root / 'bin'}:{os.environ['PATH']}",
-               "PYTHONPATH": str(REPO / "lib"), "HOLD_PREPARE": "1"}
+        env = {**os.environ, "PYTHONPATH": str(REPO / "lib"), "HOLD_PREPARE": "1"}
         env.pop("STACK_DIR", None)
         env.pop("STACK_RUN_SURFACE", None)
         self.log = root / ".stack" / "runs" / "engine.jsonl"
@@ -218,7 +210,6 @@ def test_a_stacklet_without_a_preparation_has_no_prepare_command(checkout, capfd
     assert not (checkout / ".stack" / "runs" / "other.jsonl").exists()
 
 
-@pytest.mark.usefixtures("docker_with_no_containers")
 @pytest.mark.parametrize("argv", [["down", "all"], ["uninstall", "--yes"]],
                          ids=["down all", "uninstall"])
 def test_a_command_for_every_stacklet_is_refused_while_one_prepares(
@@ -256,7 +247,6 @@ def test_an_uninstall_that_keeps_the_preparing_stacklet_is_refused_too(
         assert preparing.finish()[0] == 0
 
 
-@pytest.mark.usefixtures("docker_with_no_containers")
 @pytest.mark.parametrize("argv", [["down", "all"], ["restart", "all"]],
                          ids=["down all", "restart all"])
 def test_a_command_for_all_leaves_the_run_log_of_a_stacklet_it_does_not_touch(
@@ -325,21 +315,18 @@ def _last_result(checkout: Path, sid: str) -> dict:
     return [json.loads(line) for line in log.read_text().splitlines()][-1]["data"]
 
 
-@pytest.mark.usefixtures("docker_with_no_containers")
 @pytest.mark.parametrize("argv", [["up", "all"], ["up", "engine", "other"],
                                   ["restart", "all"], ["restart", "engine", "other"]],
                          ids=["up all", "up two", "restart all", "restart two"])
-def test_one_failed_preparation_leaves_the_others_to_start(checkout, capfd, monkeypatch, argv):
+def test_one_failed_preparation_leaves_the_others_to_start(checkout, docker, capfd, monkeypatch, argv):
     """Given engine and other are set up, when a command for both runs and
     engine's preparation fails, then other still starts, engine is
     reported as failed with its reason, and the command exits 1. engine is
     not stopped: a restart leaves it as it was."""
     _both_set_up(checkout)
     (checkout / "stacklets" / "engine" / "hooks" / "on_prepare.py").write_text(FAILING_PREPARATION)
-    from stack import docker
-    stops = docker.compose_stop
     # Both run: a restart of all stops what runs, here only other.
-    monkeypatch.setattr(docker, "running_project_ids", lambda: {"engine", "other"})
+    docker.running(engine="running", other="running")
 
     code, _, err = stack(capfd, monkeypatch, *argv)
 
@@ -347,7 +334,8 @@ def test_one_failed_preparation_leaves_the_others_to_start(checkout, capfd, monk
     assert "6.2 GB" in err
     assert _last_result(checkout, "other").get("ok") is True, err
     assert "error" in _last_result(checkout, "engine")
-    assert not any("engine" in str(call) for call in stops.call_args_list)
+    assert docker.state_of("engine") == "running"
+    assert not any("stop" in argv and "engine" in str(argv) for argv in docker.commands())
 
 
 WRITES_A_TOKEN = textwrap.dedent("""
@@ -381,21 +369,19 @@ def with_core(checkout, notify):
     return notify(checkout)
 
 
-def _fails_while_core_runs(checkout, monkeypatch) -> None:
+def _fails_while_core_runs(checkout, docker) -> None:
     """engine's preparation fails, and Docker runs all three stacklets."""
     (checkout / "stacklets" / "engine" / "hooks" / "on_prepare.py").write_text(FAILING_PREPARATION)
-    from stack import docker
-    monkeypatch.setattr(docker, "running_project_ids", lambda: {"core", "engine", "other"})
+    docker.running(core="running", engine="running", other="running")
 
 
-@pytest.mark.usefixtures("docker_with_no_containers")
 @pytest.mark.parametrize("argv", [["up", "all"], ["up", "engine", "other"]], ids=["up all", "up two"])
 def test_core_is_refreshed_for_what_started_beside_a_failure(
-        checkout, with_core, capfd, monkeypatch, argv):
+        checkout, with_core, docker, capfd, monkeypatch, argv):
     """Given engine's preparation fails, when engine and other start, then
     the command exits 1. Before that, other gets its success line and core
     gets the token that other wrote."""
-    _fails_while_core_runs(checkout, monkeypatch)
+    _fails_while_core_runs(checkout, docker)
 
     code, out, _ = stack(capfd, monkeypatch, *argv)
 
@@ -404,14 +390,13 @@ def test_core_is_refreshed_for_what_started_beside_a_failure(
     assert "a-token-core-reads" in env_file.text_of(checkout, checkout / "stacklets" / "core")
 
 
-@pytest.mark.usefixtures("docker_with_no_containers")
 @pytest.mark.parametrize("argv", [["restart", "all"], ["restart", "core", "engine", "other"]],
                          ids=["restart all", "restart three"])
-def test_a_restart_says_how_to_pair_beside_a_failure(checkout, with_core, capfd, monkeypatch, argv):
+def test_a_restart_says_how_to_pair_beside_a_failure(checkout, with_core, docker, capfd, monkeypatch, argv):
     """Engine's preparation fails and no device is paired. A restart of all
     three then exits 1. Before that, other gets its
     success line. The terminal and the Server room say how to pair."""
-    _fails_while_core_runs(checkout, monkeypatch)
+    _fails_while_core_runs(checkout, docker)
 
     code, out, _ = stack(capfd, monkeypatch, *argv)
 
@@ -449,14 +434,13 @@ def test_every_failed_preparation_is_in_the_errors(checkout, capfd, monkeypatch,
 
 # ── `stack setup <id>` ───────────────────────────────────────────────────
 
-def test_setup_prepares_first(checkout, capfd, monkeypatch):
+def test_setup_prepares_first(checkout, docker, capfd, monkeypatch):
     """Given engine runs and a setting changed that its preparation reads
     (a new default model), when `stack setup engine` runs, then the
     preparation runs first: the setup hooks install and download nothing
     themselves. A failed preparation ends the setup with its reason."""
     _both_set_up(checkout)
-    from stack import docker
-    monkeypatch.setattr(docker, "running_project_ids", lambda: {"engine"})
+    docker.running(engine="running")
     (checkout / "stacklets" / "engine" / "hooks" / "on_prepare.py").write_text(FAILING_PREPARATION)
 
     code, _, err = stack(capfd, monkeypatch, "setup", "engine")

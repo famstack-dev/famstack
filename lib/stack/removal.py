@@ -5,8 +5,8 @@
     ./stack uninstall                  the whole stack; asks about the data last
     ./stack uninstall --yes --not ai   without the first question, keeping ai
 
-What it does: `destroy` stops a stacklet and removes its containers,
-secrets, setup markers and data folder (`CLI.destroy`, `Stack.destroy`).
+What it does: `destroy` (`CLI.destroy`, `Stack.destroy`) stops a stacklet.
+It removes its containers, secrets, setup markers and data folder.
 A destroyed stacklet also drops the record of a failed snapshot
 (`stack.snapshot.pending`), because it starts again as a new install.
 `uninstall` tears every stacklet down (`Stack.tear_down`: no secrets, no
@@ -16,28 +16,28 @@ question: "Type 'delete' to remove all data".
 Why it exists as its own module: both commands decide what of the
 family's data goes, and both follow one rule. The stack deletes nothing
 of the family's without a confirmation that names it (AGENTS.md,
-non-negotiable 13). So:
+non-negotiable 13):
 
 - **The uninstall's data waits for its answer.** The data folders and
   the secrets that open them (the databases' passwords in
   `.stack/secrets.toml`) stay until the admin types `delete`. Any other
-  answer, a closed terminal and Ctrl+C keep both, and a new install over
-  the kept data opens it with the old passwords.
+  answer, a closed terminal and Ctrl+C keep both. A new install over the
+  kept data opens it with the old passwords.
   The secrets go only with the data this run deleted, or when nothing
-  was ever set up (`_secrets_may_go`). A data folder that is not known
-  (no stack.toml, one that does not parse or names no `data_dir`) or not
-  there (a disk that is not mounted, a moved folder) gets no question,
-  and its secrets stay.
+  was ever set up (`_secrets_may_go`). Two kinds of data folder get no question, and their secrets stay:
+  - one that is not known: no stack.toml, or one that does not parse or
+    names no `data_dir`;
+  - one that is not there: a disk that is not mounted, or a moved folder.
 - **`destroy` asks before it deletes leftover data with files in it.** A
-  stacklet that is not set up can still have a data folder: a failed
-  setup leaves one, and so does a declined uninstall, whose folder holds
-  the family's photos. The two look the same, so a folder with files
-  is deleted only after `destroy` is typed or with `--yes`; without a
-  terminal it refuses.
+  stacklet that is not set up can still have a data folder. A failed setup
+  leaves one. A declined uninstall leaves one too, and that one holds the
+  family's photos. A folder with files is deleted only after `destroy` is
+  typed or with `--yes`, because the two look the same. Without a terminal
+  it refuses.
 
 `stack.cli` dispatches to `handle_destroy` and `handle_uninstall`. What
-the commands share is in `stack.cli.common`. `CLI` is imported inside the
-functions, because `stack.cli` imports this module.
+the commands share is in `stack.cli.common`, and `CLI` is in
+`stack.cli.orchestrate`.
 """
 
 from __future__ import annotations
@@ -51,6 +51,7 @@ from . import docker, env_file, global_command, run_log, runs, secrets, stopped
 from .cli.common import (
     _many_ids, _notify, _reverse_dependency_order, _server_room_lines, _waiting, print_error,
 )
+from .cli.orchestrate import CLI, refresh_core
 from .prompt import DIM, GREEN, ORANGE, RED, RESET, TEAL, short_path
 from .snapshot import pending
 
@@ -82,8 +83,6 @@ def handle_destroy(stck, args):
 
 def _destroy_one(stck, args):
     """Destroy `args.stacklet` after its confirmation; exit 1 on a failure."""
-    from .cli import CLI, _refresh_core
-
     stacklet = stck._find_stacklet(args.stacklet)
     if not stacklet:
         print_error({"error": f"Stacklet '{args.stacklet}' not found"})
@@ -122,7 +121,7 @@ def _destroy_one(stck, args):
             # Core's env still lists the stacklet, and the record of its
             # migrations is gone. At its next start the bot runner would
             # hold every bot until they have run.
-            _refresh_core(stck, args.stacklet)
+            refresh_core(stck, args.stacklet)
     if result.get("ok"):
         # A destroyed stacklet starts again as a new install, so it waits
         # for no snapshot of what it ran before.
@@ -250,8 +249,6 @@ def _uninstall(stck, exclude: list[str], name: str) -> None:
     Whether the secrets go is `_secrets_may_go`'s decision, made from
     what this run saw before it removed anything.
     """
-    from .cli import CLI
-
     # Read before the teardown and `_remove_config` remove what they read:
     # stack.toml, the setup markers.
     data = _named_data_dir(stck)

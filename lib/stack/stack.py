@@ -1243,7 +1243,7 @@ class Stack:
 
             self.output.step(Said("Configuring", "up.configure"))
             # Asked already in this command, before the run took its turn
-            # in the queue of runs (`stack.cli._ask_first`).
+            # in the queue of runs (`stack.cli.turns`).
             configured = (dict(NOTHING_TO_ASK) if stacklet_id in self._configured
                           else run_on_configure(stacklet_dir, ctx, answers, ask))
             if "error" in configured:

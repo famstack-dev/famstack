@@ -424,17 +424,22 @@ def test_an_install_whose_tools_server_does_not_answer_still_succeeds(checkout, 
 # ── Typed in a terminal ──────────────────────────────────────────────────
 
 class Terminal(io.StringIO):
-    """A terminal where the admin types `lines`, one per question; a
-    question past them fails the test."""
+    """A terminal where the admin types `lines`, one per question. A
+    question past them fails the test, or gets Ctrl-C with `interrupts`."""
 
     def __init__(self, lines=("",)):
         super().__init__()
-        self.lines = list(lines)
+        self.types(*lines)
+
+    def types(self, *lines: str, interrupts: bool = False) -> None:
+        self.lines, self.interrupts = list(lines), interrupts
 
     def isatty(self) -> bool:
         return True
 
     def readline(self, *args):
+        if not self.lines and self.interrupts:
+            raise KeyboardInterrupt
         if not self.lines:
             raise AssertionError("the install asked a question nobody answers")
         return self.lines.pop(0) + "\n"
@@ -510,7 +515,7 @@ def test_in_a_terminal_it_says_what_it_does_and_asks_before_it_starts(checkout, 
                                                                      monkeypatch):
     """The question holds the welcome on screen. No starts nothing and
     writes nothing."""
-    sys.stdin.lines = ["n"]
+    sys.stdin.types("n")
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -538,7 +543,7 @@ def test_run_again_before_the_first_run_it_opens_the_dashboard_again(checkout, t
     typed(capfd, monkeypatch, "install")
     secrets = (checkout / ".stack" / "secrets.toml").read_bytes()
 
-    sys.stdin.lines = [""]
+    sys.stdin.types("")
     code, _ = typed(capfd, monkeypatch, "install")
 
     assert code == 0

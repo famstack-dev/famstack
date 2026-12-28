@@ -25,6 +25,7 @@ from .prompt import (
     heading, banner, rule, Spinner, confirm, kv, status_list,
 )
 from .cli.common import create_stack
+from .cli.orchestrate import CLI
 from .family import LANGUAGES
 from .install_release import offer_a_release
 from .profile import CHAT_MODELS, Profile, memory_gb, profile_for
@@ -488,7 +489,6 @@ def _write_config(stck):
 def _start_core(stck) -> tuple[str, list[str]] | None:
     """The Docker network, the data dir and core. None when core runs, else
     what went wrong and what to do, for `_stop`."""
-    from .cli import CLI
     _, err = docker.ensure_network()
     if err:
         return "Could not create the Docker network.", [err]

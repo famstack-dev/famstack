@@ -106,7 +106,7 @@
 "tests/unit/surface/test_host_api_stream.py" = 3
 "tests/unit/surface/test_infra_setup.py" = 1
 "tests/unit/surface/test_install_from_file.py" = 6
-"tests/unit/surface/test_installer_ai_route.py" = 27
+"tests/unit/surface/test_installer_ai_route.py" = 8
 "tests/unit/surface/test_join_a_device.py" = 2
 "tests/unit/surface/test_join_notice.py" = 4
 "tests/unit/surface/test_memory_links.py" = 5
@@ -114,7 +114,7 @@
 "tests/unit/surface/test_omlx_key.py" = 1
 "tests/unit/surface/test_one_run_per_stacklet.py" = 1
 "tests/unit/surface/test_pair_a_phone.py" = 1
-"tests/unit/surface/test_prepare_before_the_turn.py" = 10
+"tests/unit/surface/test_prepare_before_the_turn.py" = 1
 "tests/unit/surface/test_run_log.py" = 1
 "tests/unit/surface/test_server_room_setup.py" = 2
 "tests/unit/surface/test_setup_ai_step.py" = 4

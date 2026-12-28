@@ -4,8 +4,6 @@
 finds running to the list in `stack.stopped`, which a bare `stack up`
 starts again. A bare `stack down` is `down all`. It lives beside the list
 because both are one action of the admin. `stack.cli` dispatches to it.
-`CLI` and the core refresh are imported inside the functions, because
-`stack.cli` imports this module.
 """
 
 from __future__ import annotations
@@ -14,6 +12,7 @@ import sys
 
 from .. import runs
 from ..cli.common import _many_ids, _notify, _server_room_lines, print_error
+from ..cli.orchestrate import CLI, refresh_core
 from ..prompt import DIM, GREEN, RESET
 from ..snapshot import restart_cli
 from . import add
@@ -21,7 +20,6 @@ from . import add
 
 def handle_down(stck, args):
     """`stack down [<id>...|all]`: record the running ids, then stop them."""
-    from ..cli import CLI
     cli = CLI(stck)
     if not args.stacklet:
         args.stacklet = ["all"]
@@ -46,7 +44,6 @@ def handle_down(stck, args):
 
 def _down_in_its_run(stck, cli, args, ids) -> None:
     """`handle_down` once its run holds its locks."""
-    from ..cli import _refresh_core
     if ids:
         result = cli.down_many(ids)
         if not result.get("ok"):
@@ -56,7 +53,7 @@ def _down_in_its_run(stck, cli, args, ids) -> None:
         for sid in result["stopped"]:
             print(f"  {GREEN}✓{RESET} {sid}: stopped")
         if "core" not in ids:
-            _refresh_core(stck, ids[0])
+            refresh_core(stck, ids[0])
         return
 
     if args.stacklet == "all":
@@ -81,7 +78,7 @@ def _down_in_its_run(stck, cli, args, ids) -> None:
         print(f"  {GREEN}✓{RESET} {args.stacklet}: stopped")
         if args.stacklet != "messages":
             _notify(stck, _server_room_lines(stck)["stopped"].format(name=name))
-        _refresh_core(stck, args.stacklet)
+        refresh_core(stck, args.stacklet)
     else:
         print_error(result)
         sys.exit(1)
