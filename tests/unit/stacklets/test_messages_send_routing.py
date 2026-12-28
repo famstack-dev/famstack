@@ -375,6 +375,22 @@ def test_to_a_person_without_a_private_chat_sends_nothing(send, synapse, docker)
     assert synapse.sent == [] and docker.execs == []
 
 
+@pytest.mark.parametrize("words", [
+    ["--to", "", "famchat", "hello", "--as", "agent"],
+    ["--to", "homer", "--to", "", "famchat", "hello"],
+    ["--to", " ", "famchat", "hello"],
+])
+def test_to_nobody_is_refused_and_never_a_room(send, synapse, docker, words):
+    """Given `--to` without a name, then nothing is sent. The word after it must
+    not become a room, because the agent may send only with `--to`."""
+    synapse.room("!famchat:simpson", "stacky-bot", "stacker-bot", "homer", alias="famchat")
+
+    result = send(*words)
+
+    assert "--to" in result["error"]
+    assert synapse.sent == [] and docker.execs == []
+
+
 def test_of_two_private_chats_the_one_used_last_gets_the_message(send, synapse):
     synapse.room("!old:simpson", "stacker-bot", "homer", last_active=1_000)
     synapse.room("!recent:simpson", "stacker-bot", "homer", last_active=2_000)

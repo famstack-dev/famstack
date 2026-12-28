@@ -176,6 +176,10 @@ def parse_request(argv):
         return values[flag][-1] if values[flag] else None
 
     to = last("--to")
+    # SAFETY: the agent may send only with `--to` (`stack.agent.commands`). An
+    # empty name must not turn the next word into a room.
+    if to is not None and not to.strip():
+        return None, f"--to needs {_VALUE_FLAGS['--to']}"
     room = None if to else (rest.pop(0) if rest else None)
     if not rest:
         return None, _USAGE
