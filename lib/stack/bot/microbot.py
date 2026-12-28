@@ -899,7 +899,7 @@ class MicroBot:
         self, room_id: str, text: str, reply_to: str | None = None,
         *, metadata: dict | None = None, thread_root_event_id: str | None = None,
         line_breaks: bool = False, msgtype: str = "m.text", html: str | None = None,
-    ) -> None:
+    ):
         """Send a formatted ``m.room.message``: markdown body + HTML.
 
         The single formatted-reply path for every bot. ``text`` is sent
@@ -933,6 +933,9 @@ class MicroBot:
         ``html`` replaces the converted HTML, for a message whose HTML
         shows more than its markdown can, such as a part folded into
         ``<details>``; ``text`` stays what a client without HTML reads.
+
+        Returns the homeserver's answer from ``_room_send``. A refusal is an
+        error response, so a caller that must know checks the answer.
         """
         if html is None:
             html = matrix_html(text, line_breaks=line_breaks)
@@ -956,6 +959,7 @@ class MicroBot:
         answer = await self._room_send(room_id, content)
         if getattr(answer, "event_id", None) is None:
             logger.warning("[{}] a message was refused: {}", self.name, answer)
+        return answer
 
     # Whether a bot's answer to a processed item threads under the source
     # message (keeping the main timeline quiet) or posts inline. On by

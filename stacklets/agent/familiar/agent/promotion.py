@@ -29,7 +29,9 @@ because the model would copy them.
 
 A restart ends the background turns, and the channel does not hand their
 messages over again. While a room waits for such an answer, a marker file
-says so (`Markers`). The next start finds it and tells the room:
+says so (`Markers`). It also stays when the chat took neither the answer
+nor the notice that the turn failed. The next start finds it and tells the
+room:
 
     await promotion.tell_cut_answers()     # "... Please ask me again."
 """
@@ -77,6 +79,8 @@ class Job:
         self.turn: Turn | None = None
         self.background = False
         self.answered = False
+        # Whether the room has its answer, or read that there is none.
+        self.told = False
         self._slow_down = slow_down
         # Held while a fixed line is on its way to the room.
         self.line = asyncio.Lock()
@@ -168,6 +172,9 @@ class Promotion:
         self.conversations, self.plugins, self.channel = conversations, plugins, channel
         self.markers, self.language_of = markers, language_of
         self.after, self.seconds = after, seconds
+        # The conversations with an answer that never reached the room. Their
+        # markers stay for the next start, whatever is answered there later.
+        self._owed: set[str] = set()
         # The event loop holds tasks only weakly.
         self._tasks: set[asyncio.Task] = set()
 
@@ -220,6 +227,8 @@ class Promotion:
         for message, language in self.markers.leftovers():
             if await self._say(message, LANGUAGES.text("restarted", language)):
                 self.markers.remove(message)
+            else:
+                self._owed.add(message.conversation)
 
     # ── Into the background ───────────────────────────────────────────────
 
@@ -259,27 +268,33 @@ class Promotion:
         """Answer the job. The room hears of a failure from here once no handler waits."""
         began = time.monotonic()
         try:
-            return await answer(job)
+            result = await answer(job)
+            job.told = True
+            return result
         except Exception as e:
             await job.ready()
             if not job.background:
                 raise
             _log.warning("the background turn in %s failed after %.0f s: %r",
                          job.message.conversation, time.monotonic() - began, e)
-            await self._report(job.message, e)
+            job.told = await self._report(job.message, e)
             return None
 
     def _ended(self, job: Job, task: asyncio.Task) -> None:
         """Forget the task. Its conversation's hold is released by now, so a
         handler that takes the next message there does not wait for it.
 
-        The marker goes with the conversation's last background turn. A
-        cancelled turn leaves it, because its room got no answer."""
+        The marker goes with the conversation's last background turn. It
+        stays when one of them, cancelled or not delivered, told the room
+        nothing."""
         self._tasks.discard(task)
         if not job.background:
             return
-        self.conversations.demote(job.message.conversation)
-        if not task.cancelled() and job.message.conversation not in self.conversations.promoted:
+        key = job.message.conversation
+        self.conversations.demote(key)
+        if not job.told:
+            self._owed.add(key)
+        if key not in self.conversations.promoted and key not in self._owed:
             self.markers.remove(job.message)
 
     # ── What the room reads ───────────────────────────────────────────────
@@ -296,8 +311,11 @@ class Promotion:
             return False
         return True
 
-    async def _report(self, message: Message, error: Exception) -> None:
+    async def _report(self, message: Message, error: Exception) -> bool:
+        """Tell the room that the turn failed. False when the channel could not."""
         try:
             await self.channel.failed(message, error)
-        except Exception as e:  # noqa: BLE001  (nobody is left to tell)
+        except Exception as e:  # noqa: BLE001  (the next start tells the room)
             _log.error("the failure in %s was not told: %s", message.conversation, e)
+            return False
+        return True

@@ -77,9 +77,9 @@ from .promotion import Job, Markers, Promotion
 if TYPE_CHECKING:
     from ..answering import Answerers
     from ..cache import PromptCache
-    from ..kernel import Channel, Plugins
+    from ..kernel import Channel, Plugins, Turn
     from ..loop import Turns
-    from ..sessions import Conversations, Records
+    from ..sessions import Conversation, Conversations, Records
     from .activation import Activation
 
 __all__ = ["Agent"]
@@ -150,7 +150,8 @@ class Agent:
         later: the turn is slow, or its conversation has a background turn.
 
         Raises `TurnFailed` when the turn could not be answered, after it
-        delivered and recorded what the turn did before.
+        delivered and recorded what the turn did before. An answer the
+        channel could not deliver raises the channel's error.
 
             await agent.answer(Message(room="!kitchen:simpson", sender="@marge:simpson",
                                        text="add milk to the groceries list",
@@ -176,13 +177,11 @@ class Agent:
                 result = await self.answerers.answer(turn, conversation)
             except TurnFailed as failure:
                 await job.ready()
-                sent = await self._deliver(message, failure.partial, failed=True)
-                self.records.keep(turn, conversation, failure.partial, sent=sent, failed=True)
+                await self._deliver(message, turn, conversation, failure.partial, failed=True)
                 raise
             await job.ready()
-            sent = await self._deliver(message, result)
+            await self._deliver(message, turn, conversation, result)
             self.activation.agent_said(message.room, to=message.sender, text=result.text)
-            self.records.keep(turn, conversation, result, sent=sent)
             return result
 
     async def greet(self, room: str, *, room_name: str, audience: tuple[str, ...]) -> TurnResult | None:
@@ -233,10 +232,20 @@ class Agent:
         """
         self.records.feedback(room, said)
 
-    async def _deliver(self, message: Message, result: TurnResult, *,
-                       failed: bool = False) -> list[str]:
-        """Hand the result to the channel; the events it sent.
+    async def _deliver(self, message: Message, turn: Turn, conversation: Conversation,
+                       result: TurnResult, *, failed: bool = False) -> None:
+        """Hand the result to the channel, and record the turn with the events it sent.
 
         A failed turn that did nothing yet delivers nothing: the adapter
-        says the turn failed."""
-        return await self.channel.deliver(message, result) if result.text or not failed else []
+        says the turn failed. A result the channel could not deliver raises,
+        and its turn is on record as failed.
+        """
+        sent: list[str] = []
+        try:
+            if result.text or not failed:
+                sent = await self.channel.deliver(message, result)
+        except BaseException:  # a stop during the delivery too
+            failed = True
+            raise
+        finally:
+            self.records.keep(turn, conversation, result, sent=sent, failed=failed)

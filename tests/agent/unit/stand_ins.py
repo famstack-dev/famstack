@@ -40,7 +40,8 @@ class Homeserver:
     data: `config` by room id, 404 for a room nobody configured.
 
     With `refuses` set to an HTTP status, it answers each message with that
-    error and keeps it in `refused`.
+    error and keeps it in `refused`. `refuses_what` picks the messages by
+    their content, every one unless set.
 
     Serves the files of its media repository: `media` by media id, 404 for
     one it has not, 500 for `None`. Serves the events a room has: `events`
@@ -51,6 +52,7 @@ class Homeserver:
     def __init__(self, httpserver):
         self.sent: list[dict] = []
         self.refuses = 0
+        self.refuses_what = lambda content: True
         self.refused: list[dict] = []
         self.uploads: list[bytes] = []
         self.config: dict[str, dict] = {}
@@ -76,7 +78,7 @@ class Homeserver:
         self.url = httpserver.url_for("").rstrip("/")
 
     def _send(self, request):
-        if self.refuses:
+        if self.refuses and self.refuses_what(json.loads(request.data)):
             self.refused.append(json.loads(request.data))
             return Response(json.dumps({"errcode": "M_UNKNOWN", "error": "refused"}),
                             status=self.refuses, content_type="application/json")

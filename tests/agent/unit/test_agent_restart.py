@@ -116,6 +116,63 @@ async def test_a_line_the_homeserver_refuses_is_sent_at_the_next_start(
     assert _bodies(synapse)[before:] == [CUT]
 
 
+@pytest.mark.parametrize("status", [403, 500])
+async def test_a_late_answer_the_homeserver_refuses_is_told_at_the_next_start(
+        bot, synapse, model_server, slow_find, tmp_path, status):  # noqa: F811
+    """Given Synapse refuses the late answer, and the error notice after it.
+    Then the record says failed. The next start tells the room once to ask
+    again, because it read nothing after the line that promised an answer."""
+    model_server.calls(("stack", {"command": "memory find handy"})).answers("Die Hausrat.")
+    await asyncio.wait_for(bot.types(QUESTION), WAIT)
+    before = len(synapse.sent)
+    synapse.refuses = status
+    slow_find.set()
+    await _until(lambda: not bot.bot.agent.conversations.promoted)
+    assert "Die Hausrat." in [m.get("body") for m in synapse.refused]
+    assert bot.turns()[-1]["failed"] is True
+
+    synapse.refuses = 0
+    second = await _restarted(bot, synapse, tmp_path)
+    await _starts_and_stops(second)
+    third = await _restarted(second, synapse, tmp_path)
+    await _starts_and_stops(third)
+    assert _bodies(synapse)[before:] == [CUT]
+
+
+async def test_a_refused_answer_the_room_read_an_error_for_is_not_told_again(
+        bot, synapse, model_server, slow_find, tmp_path):  # noqa: F811
+    """Given only the answer is refused, for example because it is too long.
+    Then the room reads the error notice, and a restart adds nothing."""
+    model_server.calls(("stack", {"command": "memory find handy"})).answers("Die Hausrat.")
+    await asyncio.wait_for(bot.types(QUESTION), WAIT)
+    line = len(synapse.sent)
+    synapse.refuses, synapse.refuses_what = 413, lambda m: m.get("body") == "Die Hausrat."
+    slow_find.set()
+    await _until(lambda: not bot.bot.agent.conversations.promoted)
+    assert [m["msgtype"] for m in synapse.sent[line:] if "body" in m] == ["m.notice"]
+    before = len(synapse.sent)
+
+    await _starts_and_stops(await _restarted(bot, synapse, tmp_path))
+
+    assert synapse.sent[before:] == []
+
+
+async def test_a_failure_notice_the_homeserver_refuses_is_told_at_the_next_start(
+        bot, synapse, model_server, slow_find, tmp_path):  # noqa: F811
+    """Given the turn fails and Synapse refuses the notice that says so, then a restart tells it."""
+    model_server.calls(("stack", {"command": "memory find handy"})).breaks_off().breaks_off()
+    await asyncio.wait_for(bot.types(QUESTION), WAIT)
+    before = len(synapse.sent)
+    synapse.refuses = 500
+    slow_find.set()
+    await _until(lambda: not bot.bot.agent.conversations.promoted)
+
+    synapse.refuses = 0
+    await _starts_and_stops(await _restarted(bot, synapse, tmp_path))
+
+    assert _bodies(synapse)[before:] == [CUT]
+
+
 # ── The markers, through the engine ───────────────────────────────────────
 
 def _slow_agent(tmp_path, model, channel):
@@ -151,6 +208,31 @@ async def test_the_marker_stays_until_the_last_waiting_message_is_answered(tmp_p
     channel = Channel()
     await _slow_agent(tmp_path, ScriptedModel(), channel).tell_cut_answers()
 
+    assert len(channel.lines) == 1
+
+
+async def test_a_later_answer_does_not_hide_one_that_never_came(tmp_path):
+    """Given the first answer is refused and the one that waited is delivered.
+    Then the next start still tells the room about the first."""
+    class RefusesOne(Channel):
+        async def deliver(self, message, result):
+            if result.text == "One.":
+                raise RuntimeError("refused")
+            return await super().deliver(message, result)
+
+        async def failed(self, message, error):
+            raise RuntimeError("refused")
+
+    first, refusing = asyncio.Event(), RefusesOne()
+    agent = _slow_agent(tmp_path, ScriptedModel(first, "One.", "Two."), refusing)
+    await agent.answer(_from_ann("first"))
+    await agent.answer(_from_ann("second"))
+    first.set()
+    await _until(lambda: not agent.conversations.promoted)
+    assert [r.text for _, r in refusing.delivered] == ["Two."]
+
+    channel = Channel()
+    await _slow_agent(tmp_path, ScriptedModel(), channel).tell_cut_answers()
     assert len(channel.lines) == 1
 
 

@@ -198,7 +198,9 @@ class Channel(Protocol):
     """
 
     async def deliver(self, message: Message, result: TurnResult) -> list[str]:
-        """Post the result in the message's room or thread. Returns the ids of the events sent."""
+        """Post the result in the message's room or thread. Returns the ids of the events sent.
+
+        Raises when the chat did not take it."""
         ...
 
     async def say(self, message: Message, line: str) -> None:
@@ -208,7 +210,9 @@ class Channel(Protocol):
         ...
 
     async def failed(self, message: Message, error: Exception) -> None:
-        """Tell the message's room that its answer failed after the handler had returned."""
+        """Tell the message's room that its answer failed after the handler had returned.
+
+        Raises when the chat did not take it."""
         ...
 
     async def sent_by_agent(self, room: str, event_id: str) -> bool:

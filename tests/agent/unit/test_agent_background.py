@@ -145,6 +145,32 @@ async def test_the_line_replaces_the_status_notice_for_good(bot, homeserver, mod
     assert answer["body"] == "Die Hausrat."
 
 
+async def test_the_line_is_a_message_of_its_own_when_the_notice_does_not_take_it(
+        bot, homeserver, model_server, slow_find):
+    """Given Synapse refuses the edit that puts the line in the notice's place.
+    Then the room reads the line as a new notice."""
+    for command in ("list show a", "list show b", "find handy"):
+        model_server.calls(("stack", {"command": f"memory {command}"}))
+    homeserver.refuses, homeserver.refuses_what = 500, lambda m: "m.new_content" in m
+    bot.bot.agent.promotion.after = AFTER_SOME_WORK
+    await asyncio.wait_for(bot.types(QUESTION), 2 * WAIT)
+
+    assert len(homeserver.refused) == 1
+    assert _bodies(homeserver)[-1] == ON_IT
+
+
+async def test_a_quick_answer_the_homeserver_refuses_is_told_as_a_failure(bot, homeserver,
+                                                                          model_server):
+    """Given Synapse refuses the answer of a turn in the foreground.
+    Then the room reads the error notice, and the record says failed."""
+    homeserver.refuses, homeserver.refuses_what = 413, lambda m: m.get("body") == "Milch."
+    model_server.answers("Milch.")
+    await bot.types("Was steht auf der Liste?")
+
+    assert homeserver.sent[-1]["msgtype"] == "m.notice"
+    assert bot.turns()[-1]["failed"] is True
+
+
 async def test_a_turn_that_fails_in_the_background_is_told_in_the_room(bot, homeserver,
                                                                        model_server, slow_find):
     """Given no handler waits for the turn any more.

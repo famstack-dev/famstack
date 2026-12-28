@@ -23,7 +23,7 @@ from ..familiar import CommandTable, Plugin, StatusLine, StatusLines
 
 from .bot_settings import TOOL
 from .layout import BotPaths
-from .matrix_channel import record_sent
+from .matrix_channel import accepted, record_sent
 
 __all__ = ["RoomNotice", "StatusLineNotice", "TypingPlugin", "own_plugins"]
 
@@ -90,12 +90,12 @@ class StatusLineNotice(Plugin):
         """Put `line` in the notice's place and leave it there.
 
         The status line stays closed, because a later round of tools would
-        write over it.
+        write over it. False when the homeserver refused the line. The
+        engine then posts it as a message of its own.
         """
         notice, status = self._status_of(turn)
         status.close()
-        await notice.show(line)
-        return True
+        return await notice.show(line)
 
     @override
     async def agent_end(self, result, turn) -> None:
@@ -123,8 +123,10 @@ class RoomNotice:
         self.bot, self.room_id, self.thread = bot, room_id, thread
         self.event_id: str | None = None
 
-    async def show(self, line: str) -> None:
-        """Send `line` as a new notice or replace the previous notice in place."""
+    async def show(self, line: str) -> bool:
+        """Send `line` as a new notice or replace the previous notice in place.
+
+        Returns whether the homeserver took it."""
         content: dict = {"msgtype": "m.notice", "body": line}
         if self.event_id:
             content = {"msgtype": "m.notice", "body": f"* {line}",
@@ -137,3 +139,4 @@ class RoomNotice:
             self.event_id = getattr(resp, "event_id", None)
             record_sent(self.event_id)
         await self.bot._set_typing(self.room_id, on=True)
+        return accepted(resp)
