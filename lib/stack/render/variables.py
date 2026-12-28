@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from .. import users
+from .. import manifests, users
 from ..bot_declarations import runner_env
 from .addresses import home_url, public_url
 from .ai_variables import ai_vars
@@ -29,7 +29,7 @@ def _core_vars(stack) -> dict:
     """`[core]`: folders, language, time zone."""
     return {
         "data_dir":        str(stack.data),
-        "extension_mount": str(stack.extension_mount_source),
+        "extension_mount": str(manifests.extension_mount_source(stack)),
         "domain":          stack._cfg("core", "domain"),
         "language":        stack._cfg("core", "language", stack._cfg("ai", "language", "en")),
         "timezone":        stack._cfg("core", "timezone", "UTC"),
@@ -131,5 +131,5 @@ def _runner_vars(stack) -> dict:
     """The agent's name, login and home room, all from `[agent] name`, and
     what the bot runner needs of the instance (`runner_env.template_vars`)."""
     return runner_env.template_vars(
-        stack.instance_dir, [stack.root / "stacklets", stack.mounted_extension_dir],
+        stack.instance_dir, [stack.root / "stacklets", manifests.mounted_extension_dir(stack)],
         agent_name(stack.config), agent_handle(stack.config), stack.secrets.all())

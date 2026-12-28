@@ -47,7 +47,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from . import docker, env_file, global_command, run_log, runs, secrets, stopped
+from . import docker, env_file, global_command, manifests, run_log, runs, secrets, stopped
 from .cli.common import (
     _many_ids, _notify, _reverse_dependency_order, _server_room_lines, _waiting, print_error,
 )
@@ -457,7 +457,7 @@ def _data_deleted(stck, data: Path, exclude: list[str]) -> bool:
     print(f"  {RED}This contains all your photos, messages, documents, etc.{RESET}")
     # Extension stacklets are source code, not data, and they live in
     # the data dir by default. Say so before the wipe, not after.
-    for d in stck.extension_dirs:
+    for d in manifests.extension_dirs(stck):
         if d.exists() and d.is_relative_to(data):
             print(f"  {RED}It also contains your extension stacklets ({short_path(d)}).{RESET}")
     print(f"  {RED}This action is irreversible.{RESET}\n")

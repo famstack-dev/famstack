@@ -27,7 +27,8 @@ REPO_ROOT = Path(__file__).parent.parent.parent
 TEST_STACKLET = REPO_ROOT / "tests" / "fixtures" / "extensions" / "test"
 sys.path.insert(0, str(REPO_ROOT / "lib"))
 
-from stack.caddy import DNS_PROVIDERS, assemble, fill, upstream  # noqa: E402
+from stack.caddy import DNS_PROVIDERS, assemble, fill  # noqa: E402
+from stack.host_address import upstream  # noqa: E402
 
 try:
     subprocess.run(["docker", "info"], capture_output=True, timeout=5, check=True)

@@ -136,7 +136,7 @@ def _dependency_order(stacklets: list[dict], include: set[str]) -> list[str]:
     if not by_id:
         return []
 
-    # The same provider Stack.oidc_provider() picks: the first declared.
+    # The same provider `stack.render` picks: the first declared.
     provider = next((s["id"] for s in stacklets
                      if "oidc_provider" in s.get("manifest", {})), None)
 

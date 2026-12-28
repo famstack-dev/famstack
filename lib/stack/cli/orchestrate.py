@@ -20,7 +20,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from .. import compose_images, core_refresh, docker, env_file, render, run_log, runs, stopped
+from .. import caddy, compose_images, core_refresh, docker, env_file, render, run_log, runs, stopped
 from ..hooks import HookResolver, build_hook_ctx
 from ..snapshot import guard as snapshot_guard
 from ..stack import Stack
@@ -489,7 +489,7 @@ class CLI:
 
         Called after every change to which stacklets are up.
         """
-        self.stack.load_caddyfile()
+        caddy.load_caddyfile(self.stack)
 
 
 # ── Core reads what a start wrote ─────────────────────────────────────────────

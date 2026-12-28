@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from stack import Stack
+from stack import Stack, listing
 
 pytestmark = pytest.mark.usefixtures("docker_with_no_containers")
 
@@ -34,7 +34,7 @@ def instance(tmp_path, monkeypatch):
 
 
 def _rows(stck: Stack) -> dict:
-    return {s["id"]: s for s in stck.list()["stacklets"]}
+    return {s["id"]: s for s in listing.list_stacklets(stck)["stacklets"]}
 
 
 def test_port_mode_names_this_macs_address_and_the_port(instance):

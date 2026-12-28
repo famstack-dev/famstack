@@ -16,7 +16,7 @@ keeps its own login.
 """
 
 from pathlib import Path
-from stack import render
+from stack import manifests, render
 
 
 def _write(root: Path, sid: str, body: str) -> None:
@@ -75,7 +75,7 @@ class TestClientEnvironment:
         show a button that cannot work."""
         stck = make_stack()
         _write(stck.root / "stacklets", "files", CLIENT)
-        _write(stck.mounted_extension_dir, "idp", PROVIDER)
+        _write(manifests.mounted_extension_dir(stck), "idp", PROVIDER)
         assert _login_env(stck) == EMPTY
 
     def test_registered_client_gets_issuer_and_credentials(self, make_stack):
@@ -84,7 +84,7 @@ class TestClientEnvironment:
         stck = make_stack()
         _on_domain(stck, "home.test")
         _write(stck.root / "stacklets", "files", CLIENT)
-        _write(stck.mounted_extension_dir, "idp", PROVIDER)
+        _write(manifests.mounted_extension_dir(stck), "idp", PROVIDER)
 
         stck.store_oidc_client("files", client_id="c-123", client_secret="s-456")
 
@@ -99,7 +99,7 @@ class TestClientEnvironment:
         fall back to its own login instead of pointing at a dead issuer."""
         stck = make_stack()
         _write(stck.root / "stacklets", "files", CLIENT)
-        _write(stck.mounted_extension_dir, "idp", PROVIDER)
+        _write(manifests.mounted_extension_dir(stck), "idp", PROVIDER)
         stck.store_oidc_client("files", client_id="c-123", client_secret="s-456")
 
         stck.secrets.clear("idp")
@@ -117,7 +117,7 @@ class TestProviderView:
         _on_domain(stck, "home.test")
         _write(stck.root / "stacklets", "files", CLIENT)
         _write(stck.root / "stacklets", "plain", "port = 42030\n")
-        _write(stck.mounted_extension_dir, "idp", PROVIDER)
+        _write(manifests.mounted_extension_dir(stck), "idp", PROVIDER)
 
         assert stck.oidc_clients() == [{
             "stacklet": "files",
@@ -132,7 +132,7 @@ class TestProviderView:
         only reads it when its containers are recreated."""
         stck = make_stack()
         _write(stck.root / "stacklets", "files", CLIENT)
-        _write(stck.mounted_extension_dir, "idp", PROVIDER)
+        _write(manifests.mounted_extension_dir(stck), "idp", PROVIDER)
         stck.store_oidc_client("files", client_id="c-123", client_secret="s-456")
 
         [client] = stck.oidc_clients()
@@ -142,7 +142,7 @@ class TestProviderView:
         stck = make_stack()
         _write(stck.root / "stacklets", "files",
                'name = "Family Files"\nport = 42020\n[oidc]\ncallbacks = []\n')
-        _write(stck.mounted_extension_dir, "idp", PROVIDER)
+        _write(manifests.mounted_extension_dir(stck), "idp", PROVIDER)
 
         [client] = stck.oidc_clients()
         assert client["name"] == "Family Files"

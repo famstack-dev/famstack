@@ -367,7 +367,7 @@ def test_an_install_stopped_at_the_question_goes_on_with_the_next_run(checkout, 
     assert terminal == [installer_tests.dashboard_here(checkout)]
 
 
-def test_an_instance_with_a_family_is_no_unfinished_install(checkout, mac, docker, status, capfd,
+def test_an_instance_with_a_family_is_no_unfinished_install(checkout, mac, docker, capfd,
                                                             monkeypatch):
     """Given core was never set up but the instance has a family (a family
     set after a stop, a partial restore, core destroyed or failed after the
@@ -430,14 +430,7 @@ def test_an_install_whose_core_did_not_start_goes_on_with_the_next_run(checkout,
     assert docker.started == ["core"]
 
 
-@pytest.fixture
-def status(monkeypatch):
-    """The status `./stack` prints for an installed instance asks Docker
-    for its version; the stand-in answers."""
-    monkeypatch.setattr("stack.stack.Stack._docker_version", lambda _self: "27.3.1")
-
-
-def test_a_finished_install_shows_the_status_and_asks_nothing(checkout, mac, docker, status, capfd,
+def test_a_finished_install_shows_the_status_and_asks_nothing(checkout, mac, docker, capfd,
                                                              monkeypatch):
     answers("3")
     typed(capfd, monkeypatch)
@@ -452,7 +445,7 @@ def test_a_finished_install_shows_the_status_and_asks_nothing(checkout, mac, doc
 
 
 def test_an_instance_installed_before_the_question_existed_is_no_unfinished_install(
-        checkout, mac, docker, status, capfd, monkeypatch):
+        checkout, mac, docker, capfd, monkeypatch):
     """An instance an update brought here: core set up long ago, `[ai]`
     without a route. `./stack` shows its status and asks nothing."""
     (checkout / "stack.toml").write_text(f'[core]\nlanguage = "en"\ndata_dir = "{checkout / "data"}"\n\n'
@@ -667,7 +660,7 @@ def test_a_second_run_leaves_a_run_that_goes_on_alone(checkout, mac, capfd, monk
 
 # ── Another instance ─────────────────────────────────────────────────────
 
-def test_another_instance_shows_its_status_and_never_the_installer(checkout, tmp_path, mac, docker, status,
+def test_another_instance_shows_its_status_and_never_the_installer(checkout, tmp_path, mac, docker,
                                                                   capfd, monkeypatch):
     """Given STACK_DIR names another instance whose core was never set up,
     when `./stack` runs in a terminal, then it shows that instance's

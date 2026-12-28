@@ -52,6 +52,7 @@ units = [
     "live",
     "logscan",
     "manifest",
+    "manifests",
     "matrix",
     "memory",
     "message_groups",

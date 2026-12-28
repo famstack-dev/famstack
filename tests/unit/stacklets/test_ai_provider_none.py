@@ -23,7 +23,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from stack import Stack, render
+from stack import Stack, listing, render
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -78,7 +78,7 @@ def test_an_empty_ai_keeps_the_address_it_had(tmp_path):
 # ── What the listing says ────────────────────────────────────────────────
 
 def _rows(stck: Stack) -> dict:
-    return {s["id"]: s for s in stck.list()["stacklets"]}
+    return {s["id"]: s for s in listing.list_stacklets(stck)["stacklets"]}
 
 
 def test_the_listing_says_the_ai_is_off_and_who_waits_for_it(tmp_path):

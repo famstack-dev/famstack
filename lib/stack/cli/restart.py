@@ -14,7 +14,7 @@ from __future__ import annotations
 import html
 import sys
 
-from .. import compose_images, runs
+from .. import compose_images, listing, runs
 from ..devices import cli as devices_cli, first_pairing, notice as devices_notice
 from ..prompt import BOLD, DIM, GREEN, RED, RESET, TEAL, confirm
 from ..snapshot import restart_cli
@@ -130,9 +130,9 @@ def _restart_stale(stck, cli, yes=False, with_snapshot=False):
 def _stale_or_said(stck) -> list[str]:
     """The stacklets that run old code, after naming them and those
     nobody can tell for. Empty when everything is current, and said so."""
-    listing = stck.list()
-    stale = listing.get("stale", [])
-    running = {s["id"] for s in listing["stacklets"] if s.get("online") or s.get("starting")}
+    listed = listing.list_stacklets(stck)
+    stale = listed.get("stale", [])
+    running = {s["id"] for s in listed["stacklets"] if s.get("online") or s.get("starting")}
     unknown = sorted(running - set(stale) - set(stck.started_commits()))
 
     if not stale:

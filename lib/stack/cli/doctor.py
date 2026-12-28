@@ -15,7 +15,8 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from .. import docker, doctor, env_file, retired, stopped
+from .. import docker, doctor, env_file, listing, retired, stopped
+from ..manifests import extension_dirs
 from ..migrations import MigrationError
 from ..prompt import BOLD, DIM, GREEN, ORANGE, RED, RESET, TEAL
 from . import findings as checks
@@ -30,7 +31,7 @@ def handle_doctor(stck, args):
     Exits 1 on an error, because an agent or a script gates on it.
     """
     docker.init_runtime(stck._cfg("core", "runtime", "orbstack"))
-    listed = stck.list()
+    listed = listing.list_stacklets(stck)
     findings = _stacklet_findings(stck, listed)
     findings += checks.of_settings(stck, retired.findings(stck.config, listed["replaced_extensions"]))
     findings += checks.of_the_mac(stck)
@@ -56,7 +57,7 @@ def handle_doctor(stck, args):
 def _stacklet_findings(stck, listed: dict) -> list:
     """The findings about the stacklets: their containers, credentials,
     migrations, sign-in and rendered settings left in their folders.
-    `listed` is the answer of `Stack.list`."""
+    `listed` is the answer of `list_stacklets`."""
     discovered = stck.discover()
     stacklets = sorted(s["id"] for s in discovered)
     manifests = {s["id"]: s["manifest"] for s in discovered}
@@ -93,7 +94,7 @@ def _stacklet_findings(stck, listed: dict) -> list:
         running={sid for sid in stacklets if docker.containers_for(sid)},
     )
     return found + doctor.check_env_in_trees(
-        env_file.left_in([stck.root / "stacklets", *stck.extension_dirs]))
+        env_file.left_in([stck.root / "stacklets", *extension_dirs(stck)]))
 
 
 def _compose_env(discovered: list[dict]) -> dict[str, dict]:

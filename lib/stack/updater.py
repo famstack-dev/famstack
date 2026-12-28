@@ -266,6 +266,15 @@ class Checkout:
         code, out, _ = self._run("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
         return out if code == 0 else ""
 
+    def short_commit(self) -> str:
+        """The short commit HEAD is at, or "unknown" without git or outside
+        a git tree. Every container keeps it as its `stack.commit` label."""
+        try:
+            code, out, _ = self._run("rev-parse", "--short", "HEAD")
+        except (OSError, subprocess.SubprocessError):
+            return "unknown"
+        return out if code == 0 else "unknown"
+
     def commits_ahead_of(self, ref: str) -> int:
         """How many commits HEAD carries that `ref` does not."""
         code, out, _ = self._run("rev-list", "--count", f"{ref}..HEAD")

@@ -39,6 +39,14 @@ def handle_version(stck, args):
     print(f"{stck.product_name()} {running_version_of(stck)}")
 
 
+def print_source_version(stck) -> None:
+    """`./stack --version`: the version in the source and the commit.
+    `stck` is None outside a checkout."""
+    name = stck.product_name() if stck else "stack"
+    commit = Checkout(stck.root).short_commit() if stck else "unknown"
+    print(f"{name} {VERSION} ({commit})")
+
+
 def print_list(result: dict, stck=None) -> None:
     """Stacklet list with status colors."""
     if not result.get("stacklets"):
@@ -56,7 +64,7 @@ def print_list(result: dict, stck=None) -> None:
 
 
 def handle_list(stck, args):
-    print_list(stck.list(), stck)
+    print_list(listing.list_stacklets(stck), stck)
 
 
 def print_status(result: dict) -> None:
@@ -116,7 +124,7 @@ def print_status(result: dict) -> None:
 def handle_status(stck, args):
     preferred = stck._cfg("core", "runtime", "orbstack")
     docker.init_runtime(preferred)
-    result = stck.status()
+    result = listing.system_status(stck)
     print_status(result)
 
 

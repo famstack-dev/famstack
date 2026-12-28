@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from stack import Stack, render
+from stack import Stack, caddy, render
 from stack.ai.voice import speech_request, voice_for, voices
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -122,7 +122,7 @@ class TestWithSpeechOff:
         docker_with_projects(infra="running", ai="running", core="running")
         stck = Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path)
 
-        stck.write_caddyfile()
+        caddy.write_caddyfile(stck)
 
         caddyfile = (tmp_path / "data" / "infra" / "Caddyfile").read_text()
         assert "openai.{$STACK_DOMAIN}" in caddyfile

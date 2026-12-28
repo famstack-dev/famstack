@@ -2,31 +2,31 @@
 
 In domain mode every service is reached by name (`photos.<domain>`)
 through one reverse proxy, the Caddy container of the proxy stacklet.
-A stacklet that serves something ships its routes as a `caddy.snippet`;
-this module joins the snippets of the stacklets that are up into the one
+A stacklet that serves something ships its routes as a `caddy.snippet`.
+This module joins the snippets of the stacklets that are up into the one
 Caddyfile that container mounts.
 
-Snippets describe routes only. Everything that applies to the proxy as a
-whole, the catch-all for hosts no stacklet claims and how certificates
-are obtained, is emitted here, so a snippet never has to know about any
-other.
+Snippets describe routes only. What applies to the proxy as a whole is
+emitted here, because a snippet should not have to know about any other.
+That is the catch-all for hosts no stacklet claims, and how certificates
+are obtained.
 
 With `[core] dns_provider` set, every certificate comes from Let's
-Encrypt through a DNS-01 challenge at that provider: Caddy writes a TXT
-record through the provider's API, so nothing on the LAN has to be
-reachable from the internet. That is also the only challenge that can
-issue the wildcard certificate. The `*.<domain>` site makes Caddy manage
-one, and every subdomain site uses it rather than getting its own. The
-bare domain is not covered by the wildcard, and gets a second
-certificate the same way.
+Encrypt through a DNS-01 challenge at that provider. Caddy writes a TXT
+record through the provider's API. Nothing on the LAN has to be reachable
+from the internet for that. It is also the only challenge that can issue
+the wildcard certificate. The `*.<domain>` site makes Caddy manage one,
+and every subdomain site uses it rather than getting its own. The bare
+domain is not covered by the wildcard, and gets a second certificate the
+same way.
 
 The domain is left as the `{$STACK_DOMAIN}` placeholder, in snippets and
-here alike. Caddy fills it in from its own environment when it loads the
-file, so a change of the domain needs no new file.
+here alike. A change of the domain needs no new file, because Caddy fills
+the placeholder from its own environment when it loads the file.
 
-A snippet may also name the stack's template variables, the ones
-`[env.defaults]` uses, for a route that depends on a setting. The ai
-stacklet's routes go wherever `[ai]` points:
+A route can depend on a setting. Its snippet then names one of the stack's
+template variables, as `[env.defaults]` does. The ai stacklet's routes go
+wherever `[ai]` points:
 
     openai.{$STACK_DOMAIN} {
         reverse_proxy {ai_openai_upstream} {
@@ -36,25 +36,33 @@ stacklet's routes go wherever `[ai]` points:
 
 `fill` replaces `{ai_openai_upstream}` with `http://host.docker.internal:8888`
 for `[ai] openai_url = "http://localhost:8888/v1"`. Only a `{name}` that
-is a template variable is replaced, outside comments; Caddy's own
+is a template variable is replaced, outside comments. Caddy's own
 placeholders (`{host}`, `{upstream_hostport}`, `{env.X}`) stay for Caddy.
-So the file is a function of which stacklets are up and of the stack's
-settings.
+The file therefore depends only on which stacklets are up and on the
+stack's settings.
 
-A snippet that cannot be filled (a route to an address that is no usable
-upstream, or to the proxy's own site) is refused with `UnfillableSnippet`
-and left out by the caller with a warning. Caddy refuses a whole file for
-one bad site, and one stacklet must not take the other routes down. A
-snippet that needs a variable that is empty is refused with `NotSet`, a
-kind of `UnfillableSnippet`: the setting it routes to is not made, so the
-caller leaves it out without a warning.
+A snippet that cannot be filled is refused with `UnfillableSnippet`. It
+routes to an address that is no usable upstream, or to the proxy's own
+site. The caller leaves it out with a warning. Caddy refuses a whole file
+for one bad site, and one stacklet must not take the other routes down.
+
+A snippet that needs an empty variable is refused with `NotSet`, a kind of
+`UnfillableSnippet`. The caller leaves it out without a warning, because
+the setting it routes to is not made.
+
+`write_caddyfile` and `load_caddyfile` do this for an instance: every start
+and stop writes the file, and the running proxy then loads it. A command
+that changed a setting does both with `reload_proxy`.
 """
 from __future__ import annotations
 
 import re
+import subprocess
 import urllib.parse
+from pathlib import Path
 
-from .host_address import for_containers, usable
+from . import docker, render
+from .host_address import usable
 
 # The stacklet that runs the proxy, and where it expects its config.
 STACKLET = "infra"
@@ -139,30 +147,6 @@ class NotSet(UnfillableSnippet):
     """
 
 
-def upstream(url: str) -> str:
-    """The address the proxy forwards to for a client's `url`, or "".
-
-    Scheme, host and port only: Caddy refuses an upstream with a path, and
-    the client's own path (`/v1/...`) passes through as it was sent. A
-    server on the Mac's loopback is reached through Docker's host gateway
-    (`stack.host_address`). An empty `url` gives "", the address is not
-    set. An unusable one comes back as it was, so that `fill` refuses it
-    by name.
-
-        >>> upstream("http://localhost:8888/v1")
-        'http://host.docker.internal:8888'
-        >>> upstream("https://ai.example.lan/v1")
-        'https://ai.example.lan'
-        >>> upstream("http://ai.lan:abc/v1")
-        'http://ai.lan:abc/v1'
-    """
-    if not usable(url):
-        return url.strip()
-    address = for_containers(url)
-    parts = urllib.parse.urlsplit(address)
-    return f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}"
-
-
 def fill(snippet: str, variables: dict[str, str]) -> str:
     """The snippet with every `{name}` of a template variable filled in.
 
@@ -199,6 +183,127 @@ def assemble(snippets: list[tuple[str, str]], dns_provider: str = "") -> str:
     for source, snippet in snippets:
         parts.append(f"# ── {source} ──\n\n{snippet.strip()}\n")
     return "\n".join(parts)
+
+
+# ── The proxy of an instance (domain mode) ────────────────────────────────
+
+
+def write_caddyfile(stack, starting: str = "", stopping: str = "") -> Path | None:
+    """Write the proxy's Caddyfile from the snippets of the stacklets up.
+
+    `starting` and `stopping` name a stacklet that is changing state as
+    this runs. Its routes follow where it is going rather than where its
+    containers are right now. The file is written before a starting
+    stacklet's containers exist, because the proxy's own container reads
+    it the moment it starts.
+
+    Returns the path written, or None when there is nothing to write.
+    Port mode has no proxy, and a proxy that is not up reads nothing. An unsupported `[core] dns_provider` also writes nothing:
+    the proxy keeps the config it has, which still works, and the
+    warning names the value. Infra's on_start refuses it outright.
+    """
+    if not stack._cfg("core", "domain"):
+        return None
+    up = (_serving(stack) | {starting}) - {stopping, ""}
+    if STACKLET not in up:
+        return None
+
+    path = stack.data / STACKLET / "Caddyfile"
+    snippets = _filled_snippets(stack, up)
+    # Sites for services that are not stacklets. They go in this Caddyfile
+    # too, because only one proxy can own ports 80 and 443. The file is
+    # the admin's, read and never written.
+    local = path.with_name(LOCAL_FILE)
+    if local.is_file():
+        try:
+            snippets.append((LOCAL_FILE, local.read_text()))
+        except (OSError, UnicodeDecodeError) as e:
+            # The admin's file, perhaps saved in another encoding. The
+            # proxy keeps the config it has rather than lose these sites.
+            stack.output.warn(f"Caddyfile not updated: {local} cannot be read ({e})")
+            return None
+
+    try:
+        caddyfile = assemble(snippets, stack._cfg("core", "dns_provider"))
+    except ValueError as e:
+        stack.output.warn(f"Caddyfile not updated: {e}")
+        return None
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Written in place, because the file is bind-mounted into the proxy
+    # container. A single-file bind mount follows the inode. After a
+    # replace by rename, Caddy would go on reading the old file.
+    path.write_text(caddyfile)
+    return path
+
+
+def load_caddyfile(stack) -> None:
+    """Have the running proxy load the Caddyfile written last.
+
+    Nothing in port mode or with the proxy down. After a rejected reload
+    Caddy serves its previous config. The step that asked for it still
+    succeeded, and a warning tells the admin that the routes did not
+    change. A `docker exec` that times out or cannot run is told the
+    same way, never raised.
+    """
+    if not stack._cfg("core", "domain") or STACKLET not in _serving(stack):
+        return
+    try:
+        code, err = docker.exec_in(CONTAINER, *RELOAD_COMMAND)
+    except (subprocess.SubprocessError, OSError) as e:
+        # A `docker exec` that timed out, or no docker command at all.
+        code, err = 1, str(e) or type(e).__name__
+    if code != 0:
+        reason = err.strip().splitlines()[-1] if err.strip() else f"exit {code}"
+        stack.output.warn(f"Caddy kept its previous routes: {reason}")
+
+
+def reload_proxy(stack) -> None:
+    """Write the Caddyfile from the settings as they are now, and have
+    the running proxy load it.
+
+    For a command that changed a setting a snippet reads (`stack ai
+    switch`). Port mode has no proxy, and a proxy that is not up reads
+    the file when it starts: nothing is written then. Every failure
+    is a warning and never raised: an unreadable file, or a docker that
+    does not answer. The caller has written its setting already and still has
+    work to finish.
+    """
+    try:
+        if write_caddyfile(stack):
+            load_caddyfile(stack)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        stack.output.warn(f"Caddy kept its previous routes: {e}")
+
+
+def _serving(stack) -> set[str]:
+    """The stacklets the proxy routes to: those that are up, crash-looping
+    ones included. A stacklet with one container restarting usually has
+    others still serving, so it keeps its routes."""
+    return {sid for sid, state in stack.states().items()
+            if state in ("running", "starting", "failing")}
+
+
+def _filled_snippets(stack, up: set[str]) -> list[tuple[str, str]]:
+    """The filled snippet of every stacklet in `up` that ships one.
+
+    One that cannot be filled is left out with a warning, because Caddy
+    refuses the whole file for one bad site. One whose setting is not made
+    (no `[ai] openai_url`) has nothing to route to, which is no fault.
+    """
+    variables = render.template_vars(stack)
+    snippets = []
+    for s in stack.discover():
+        snippet = Path(s["path"]) / "caddy.snippet"
+        if s["id"] not in up or not snippet.is_file():
+            continue
+        try:
+            snippets.append((s["id"], fill(snippet.read_text(), variables)))
+        except NotSet:
+            continue
+        except UnfillableSnippet as e:
+            stack.output.warn(f"{s['id']} is not served by name: {e}")
+    return snippets
 
 
 # ── Filling a snippet ─────────────────────────────────────────────────────

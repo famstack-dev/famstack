@@ -2,26 +2,28 @@
 
     for_containers("http://localhost:8888/v1")   # "http://host.docker.internal:8888/v1"
     for_containers("http://ai.lan:abc/v1")       # "http://ai.lan:abc/v1": unchanged
+    upstream("http://localhost:8888/v1")         # "http://host.docker.internal:8888"
     usable("http://ai.lan:abc/v1")               # False
     on_this_mac("http://127.0.0.2:8000/v1")      # True
 
 `[ai]` names its servers as the Mac sees them, often on the Mac's own
 loopback. Inside a container, and inside the proxy, the loopback is the
-container itself; Docker's host gateway (`host.docker.internal`) is the
-way to the Mac. Every address of the Mac's own (`localhost`, the whole
-loopback range `127.0.0.0/8` and `::1`, and `0.0.0.0`) is mapped to it.
-The rule is one (`on_this_mac`), so it is the same for the containers'
-environment (`{ai_openai_url_docker}`), the proxy's routes
-(`stack.caddy.upstream`) and the CLI, which lists such a server as
-`localhost` (`stack.ai.probe`).
+container itself. Docker's host gateway (`host.docker.internal`) is the way
+to the Mac. Every address of the Mac's own is mapped to it: `localhost`, the
+whole loopback range `127.0.0.0/8`, `::1` and `0.0.0.0`.
 
-An address a person edited by hand can be unusable: no scheme, a port
-that is no number, a broken IPv6 address. `for_containers` then returns
-it unchanged, never an exception, because every `stack` command renders
-the template variables that read it. It never returns "" for it either:
-a client given an empty address may fall back to a public server, and an
-address that fails to connect keeps the family's text at home. The
-proxy asks `usable` and leaves its route out instead.
+One rule decides what the Mac's own is (`on_this_mac`), because three places
+have to agree. These are the containers' environment
+(`{ai_openai_url_docker}`), the proxy's routes (`upstream`) and the CLI. The
+CLI lists such a server as `localhost` (`stack.ai.probe`).
+
+An address a person edited by hand can be unusable: no scheme, a port that
+is no number, a broken IPv6 address. `for_containers` then returns it
+unchanged and raises nothing, because every `stack` command renders the
+template variables that read it. It never returns "" for it either. A client
+given an empty address may fall back to a public server. An address that
+fails to connect keeps the family's text at home. The proxy asks `usable`
+and leaves its route out instead.
 """
 from __future__ import annotations
 
@@ -29,7 +31,7 @@ import ipaddress
 import re
 import urllib.parse
 
-__all__ = ["HOST_GATEWAY", "for_containers", "usable", "on_this_mac"]
+__all__ = ["HOST_GATEWAY", "for_containers", "upstream", "usable", "on_this_mac"]
 
 # Docker's route from a container to the Mac.
 HOST_GATEWAY = "host.docker.internal"
@@ -66,6 +68,24 @@ def for_containers(url: str) -> str:
     if userinfo:
         netloc = f"{userinfo}@{netloc}"
     return urllib.parse.urlunsplit((scheme, netloc, *rest))
+
+
+def upstream(url: str) -> str:
+    """The address the proxy forwards to for a client's `url`, or "".
+
+    Scheme, host and port only, because Caddy refuses an upstream with a
+    path. The client's own path (`/v1/...`) passes through as it was sent.
+    An empty `url` gives "": the address is not set. An unusable one comes
+    back as it was, because `stack.caddy.fill` refuses it by name.
+
+        upstream("http://localhost:8888/v1")    # "http://host.docker.internal:8888"
+        upstream("https://ai.example.lan/v1")   # "https://ai.example.lan"
+        upstream("http://ai.lan:abc/v1")        # "http://ai.lan:abc/v1"
+    """
+    if not usable(url):
+        return url.strip()
+    parts = urllib.parse.urlsplit(for_containers(url))
+    return f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}"
 
 
 def usable(url: str) -> bool:

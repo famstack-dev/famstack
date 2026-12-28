@@ -391,7 +391,7 @@ class DashboardHost:
             stack.docker.check_health = lambda url, headers=None: url not in self.silent and \
                 not any(url.startswith(prefix) for prefix in self.silent)
             try:
-                return json.loads(json.dumps(stck.list(), default=str))
+                return json.loads(json.dumps(stack.listing.list_stacklets(stck), default=str))
             finally:
                 stack.docker.project_states, stack.docker.check_health = saved
 

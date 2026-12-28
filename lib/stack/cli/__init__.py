@@ -41,7 +41,7 @@ import json
 import os
 import sys
 
-from .. import docker, runs
+from .. import docker, listing, runs
 from ..config_file import StackTomlUnreadable
 from ..devices import cli as devices_cli
 from ..plugins import plugin_help, plugin_words, stacklet_commands
@@ -50,7 +50,6 @@ from ..removal import handle_destroy, handle_uninstall
 from ..secrets import SecretsUnreadable
 from ..snapshot import cli as snapshot_cli, lifecycle, rollback_cli
 from ..stopped.down import handle_down
-from ..version import VERSION
 from .admin import handle_family, handle_install, installing
 from .common import (
     _notify_up, _stacklet_ids,  # noqa: F401 (imported from here by their tests)
@@ -63,7 +62,7 @@ from .host import handle_errors, handle_host
 from .orchestrate import CLI, refresh_core as _refresh_core  # noqa: F401 (_refresh_core: imported from here by its tests)
 from .report import (
     env_result, handle_app, handle_env, handle_init, handle_list, handle_logs, handle_status,
-    handle_version, print_status, running_version_of,
+    handle_version, print_source_version, print_status, running_version_of,
     print_list,  # noqa: F401 (imported from here by its test)
 )
 from .restart import handle_restart
@@ -402,9 +401,7 @@ def _main():
     args, _remaining = parser.parse_known_args()
 
     if args.version:
-        name = stck.product_name() if stck else "stack"
-        sha = stck._git_commit() if stck else "unknown"
-        print(f"{name} {VERSION} ({sha})")
+        print_source_version(stck)
         return
 
     if args.help:
@@ -417,7 +414,7 @@ def _main():
             stck = create_stack(repo_root, instance_dir)
             preferred = stck._cfg("core", "runtime", "orbstack")
             docker.init_runtime(preferred)
-            result = stck.status()
+            result = listing.system_status(stck)
             if json_mode:
                 json.dump(result, sys.stdout, indent=2, default=str)
                 print()
@@ -442,11 +439,11 @@ def _main():
     _JSON_COMMANDS = {"status", "list", "env"}
     if json_mode and args.command in _JSON_COMMANDS:
         if args.command == "status":
-            json.dump(stck.status(), sys.stdout, indent=2, default=str)
+            json.dump(listing.system_status(stck), sys.stdout, indent=2, default=str)
             print()
             return
         if args.command == "list":
-            result = stck.list()
+            result = listing.list_stacklets(stck)
         else:
             result = env_result(stck, args.stacklet, args.show)
         json.dump(result, sys.stdout, indent=2, default=str)

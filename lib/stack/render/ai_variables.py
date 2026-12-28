@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import json
 
-from .. import caddy
 from ..ai.routes import AI_EXTERNAL, ai_off
 from ..ai.server import openai_key
 from ..ai.voice import speech_server, transcription_server, voice_table
-from ..host_address import for_containers
+from ..host_address import for_containers, upstream
 from ..profile import speech_is_off
 
 
@@ -40,8 +39,8 @@ def ai_vars(stack) -> dict:
         "ai_speech_url_docker":  for_containers(speech_url),
         "ai_speech_key":         speech_key,
         # Where the proxy sends `openai.<domain>` and `stt.<domain>`.
-        "ai_openai_upstream":    caddy.upstream(url),
-        "ai_whisper_upstream":   caddy.upstream(heard.upstream),
+        "ai_openai_upstream":    upstream(url),
+        "ai_whisper_upstream":   upstream(heard.upstream),
         # `[ai.voices]` over the stack's own, as `stack.ai.voice.voices` reads them.
         "ai_speech_voices_json": json.dumps(voice_table(ai.get("voices"))),
         # Set only when the AI is served elsewhere: the ai stacklet's `remote`.

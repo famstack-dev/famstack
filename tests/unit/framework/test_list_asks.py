@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from stack import Stack
+from stack import Stack, listing
 
 pytestmark = pytest.mark.usefixtures("docker_with_no_containers")
 
@@ -71,7 +71,7 @@ def listed(tmp_path, monkeypatch, server_name: str, kettle: str = "", toml: str 
         f'\n[messages]\nserver_name = "{server_name}"\n{toml}')
     (tmp_path / ".stack").mkdir(exist_ok=True)
     # No Docker in the unit lane: every stacklet reads as not running.
-    answer = Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path).list()
+    answer = listing.list_stacklets(Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path))
     return {s["id"]: s for s in answer["stacklets"]}
 
 

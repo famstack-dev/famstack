@@ -21,6 +21,7 @@ from ..extensions import (
     is_url, leftover_incoming, load_catalog, read_source, recordable_source, same_repo,
     save_catalog, short_url,
 )
+from ..manifests import mounted_extension_dir
 from ..prompt import BOLD, DIM, GREEN, ORANGE, RESET, TEAL, ask, short_path
 from .common import refuse
 
@@ -176,9 +177,9 @@ def _install_from(stck, repo, wanted, trusted, yes):
         print(f"  {DIM}Nothing installed{RESET}\n")
         return None
     try:
-        return offer, install(repo, offer, stck.mounted_extension_dir)
+        return offer, install(repo, offer, mounted_extension_dir(stck))
     except CopyFailed as e:
-        refuse(f"Could not copy {offer.id} into {stck.mounted_extension_dir}", problems=[str(e)])
+        refuse(f"Could not copy {offer.id} into {mounted_extension_dir(stck)}", problems=[str(e)])
 
 
 def _pick_offer(repo, wanted, trusted):
@@ -219,6 +220,6 @@ def _refuse_if_taken(stck, sid: str) -> None:
             refuse(f"{sid} ships with {stck.product_name()}",
                    problems=["The release wins a clash of ids, so this one would never load."])
         refuse(f"{sid} is already installed in {s['path']}")
-    if (target := stck.mounted_extension_dir / sid).exists():
+    if (target := mounted_extension_dir(stck) / sid).exists():
         refuse(f"{target} already exists")
 

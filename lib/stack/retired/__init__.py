@@ -1,6 +1,6 @@
 """What a release retired and an instance can still hold.
 
-    replaced = retired.replaced_extensions(stck.extension_dirs)
+    replaced = retired.replaced_extensions(manifests.extension_dirs(stck))
     warnings = retired.findings(stck.config, replaced)
 
 An update changes neither `stack.toml` nor the extension folders, because

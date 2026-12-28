@@ -13,7 +13,7 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from .. import docker, logscan
+from .. import docker, listing, logscan
 from ..prompt import BOLD, DIM, GREEN, RED, RESET, TEAL
 from .common import print_json, refuse
 
@@ -92,7 +92,7 @@ def handle_host(stck, args):
         entry["containers"] += 1
 
     report = {
-        **stck._host_stats(),
+        **listing.host_stats(stck),
         "uptime_seconds": _uptime_seconds(),
         "stacklets": sorted(per_stacklet.values(), key=lambda e: e["memory_bytes"], reverse=True),
     }

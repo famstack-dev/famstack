@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from stack import render
+from stack import listing, render
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent / "lib"))
 
@@ -71,18 +71,18 @@ class TestStackEnv:
 
 @pytest.mark.usefixtures("docker_with_no_containers")
 class TestStackList:
-    """Stack.list discovers all stacklets with their state."""
+    """The listing has all stacklets with their state."""
 
     def test_returns_stacklets(self, tmp_path):
         stck, _ = _make_stack(tmp_path, {"myapp": {}, "other": {}})
-        result = stck.list()
+        result = listing.list_stacklets(stck)
         ids = {s["id"] for s in result["stacklets"]}
         assert "myapp" in ids
         assert "other" in ids
 
     def test_includes_counts(self, tmp_path):
         stck, _ = _make_stack(tmp_path, {"myapp": {}})
-        result = stck.list()
+        result = listing.list_stacklets(stck)
         assert "total" in result
         assert "online" in result
 

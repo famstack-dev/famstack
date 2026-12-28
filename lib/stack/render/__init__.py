@@ -10,11 +10,13 @@
 A manifest names variables in braces, such as `{data_dir}`. They fill its
 `[env.defaults]`, its health checks and its proxy snippet. `variables.py`
 collects them, with those of the AI from `ai_variables.py`. `addresses.py`
-has the URLs and `health.py` the checks.
+has the URLs and `health.py` the checks. `sign_in.py` has the variables of
+single sign-on, and the clients that a provider registers.
 
 Every function takes the `Stack` and reads its files at that moment. Nothing
 is kept between two calls, because the admin can edit stack.toml at any time.
-Only `env` changes something: it creates the secrets that a manifest declares.
+Two functions change something. `env` creates the secrets that a manifest
+declares, and `store_oidc_client` stores what a provider issued.
 """
 
 from __future__ import annotations
@@ -24,12 +26,14 @@ from collections import defaultdict
 from pathlib import Path
 
 from ..stacklet_code import render_env
+from ..updater import Checkout
 from .addresses import browser_url, home_url, own_template_vars, public_url, remote_pages
 from .health import fill, health_checks
+from .sign_in import oidc_clients, oidc_template_vars, store_oidc_client
 from .variables import template_vars
 
-__all__ = ["browser_url", "env", "fill", "health_checks", "home_url", "own_template_vars",
-           "public_url", "remote_pages", "template_vars"]
+__all__ = ["browser_url", "env", "fill", "health_checks", "home_url", "oidc_clients",
+           "own_template_vars", "public_url", "remote_pages", "store_oidc_client", "template_vars"]
 
 
 def env(stack, stacklet_id: str) -> dict:
@@ -61,7 +65,7 @@ def env(stack, stacklet_id: str) -> dict:
     rendered["WATCHTOWER_ENABLE"] = "true" if channel == "patch" else "false"
     # Every container keeps it as the label `stack.commit`. The commit that a
     # container was started from can then be compared with the one on disk.
-    rendered["STACK_COMMIT"] = stack._git_commit()
+    rendered["STACK_COMMIT"] = Checkout(stack.root).short_commit()
     # The LAN reaches the ports in port mode, only Caddy in domain mode.
     rendered["PORT_BIND_IP"] = "127.0.0.1" if stack._cfg("core", "domain") else "0.0.0.0"
 
@@ -80,7 +84,7 @@ def _filled_defaults(stack, stacklet: dict, defaults: dict) -> dict:
     sid = stacklet["id"]
     variables = defaultdict(str, template_vars(stack), stacklet_id=sid)
     variables.update(own_template_vars(stack, sid, stacklet.get("port", 0)))
-    variables.update(stack._oidc_template_vars(stacklet))
+    variables.update(oidc_template_vars(stack, stacklet))
     rendered = {}
     for key, template in defaults.items():
         if not isinstance(template, str):
