@@ -149,8 +149,8 @@ _LEADING_SYNTAX = "[]{},&*!|>#%@`"
 _LEADING_SYNTAX_BEFORE_SPACE = "-?:"
 
 # The escapes a double-quoted value may carry. `dump` writes the first
-# two; the rest are YAML's own that a hand edit may use.
-_ESCAPES = {'"': '"', "\\": "\\", "n": "\n", "t": "\t", "/": "/"}
+# four. The rest are YAML's own that a hand edit may use.
+_ESCAPES = {'"': '"', "\\": "\\", "n": "\n", "r": "\r", "t": "\t", "/": "/"}
 
 
 def _parse_flow_list(value: str, line_no: int) -> list[str]:
@@ -300,8 +300,9 @@ def dump(fm: dict) -> str:
     """Serialize a frontmatter dict to the §2 subset.
 
     Rules:
-      - Top-level keys only; values are scalars or one-deep string lists
+      - Top-level keys only. Values are scalars or one-deep string lists
       - Quote strings containing ':', '#', or leading special characters
+      - Keep every value on one line: a line break is written as an escape
       - Preserve boolean and integer types where possible
       - Omit keys with empty string or empty list values (present-when-nonempty)
       - Deterministic output: keys appear in insertion order
@@ -385,27 +386,31 @@ def _quote_value(s: str) -> str:
 
     Strings that are purely numeric or boolean-like are also quoted to
     prevent YAML from interpreting them as numbers or booleans.
-    """
-    # Already quoted: leave as-is
-    if s and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
-        return s
 
+    The result is always one line, because `with_field` replaces a card's
+    frontmatter line by line. Quotes in `s` are part of the value.
+    """
     # Check for characters that require quoting
     needs_quote = (
         ":" in s
         or "#" in s
         or (s and s[0] in "-?[]{}&*|>#!%@`")  # Leading special chars
-        # A value that opens with a quote it does not close at its end,
-        # `"Krusty" Burger`, would read as a quoted value with text after it.
+        # A leading quote would read as the start of a quoted value.
         or (s and s[0] in "\"'")
+        or "\n" in s
+        or "\r" in s
+        # The parser strips the ends of an unquoted value, and a Unicode line
+        # separator counts as whitespace there.
+        or s != s.strip()
         or s in ("true", "false", "yes", "no", "on", "off")  # Boolean-like
         or s == "null"
         or (s and s[0].isdigit())  # Leading digit (might be interpreted as number)
     )
 
     if needs_quote:
-        # Use double quotes and escape any internal quotes
-        escaped = s.replace("\\", "\\\\").replace('"', '\\"')
+        # Backslashes go first, or the ones the later escapes add would double.
+        escaped = (s.replace("\\", "\\\\").replace('"', '\\"')
+                   .replace("\n", "\\n").replace("\r", "\\r"))
         return f'"{escaped}"'
 
     return s
