@@ -468,7 +468,9 @@ The commit's subject comes from `stack.cards.list_edit.change_subject`, the same
 
 A change that changes nothing makes no commit. An `index` outside the list answers 422. A card that is not a list answers 409. An `add` of an item that is open already answers 409, and nothing is written.
 
-`stack memory list` names an item by its words instead (`stack.cards.list_pick`).
+`stack memory list` names an item by its words instead (`stack.cards.list_pick`). A `tick` or an `untick` changes the items that are named clearly. The answer names the choices for a name that fits several items. With `--json`, the message is in `unclear`. When every name is unclear, the command fails and nothing changes. A `remove` with an unclear name removes nothing.
+
+With `--all`, a name means every item it fits: `stack memory list tick groceries yogurt --all`. A list without items means every open item: `stack memory list tick groceries --all`. For `untick`, it means every ticked item.
 
 The endpoint turns the patch into one change of the card's record (ADR-027). It writes the card and the sidecar in one commit.
 

@@ -57,7 +57,9 @@ LISTS (the store is the truth, asked every time; every verb takes all the items 
   no list fits at all               -> memory list create <name> --title "<Title>" (family's language), add, say I started it
   a to-do for someone               -> add <to-do list> "<what>" --for <person> [--due YYYY-MM-DD]; no such list -> create one
   bought|done|"we did that"         -> memory list tick <list> <item> <item> ...; never remove
-  "bought all|got everything but X" -> tick what they got; ticked items leave the list overnight
+  "bought all|everything is done"   -> memory list tick <list> --all   # every open item; they leave the list overnight
+  "got everything but X"            -> tick what they got, by name
+  "both|all of them", after I asked which X -> memory list tick <list> <X> --all   # every item X fits, in one call
   not needed any more               -> remove
   belongs elsewhere ("get X at the market instead", "Y sells X") -> move <list> <item> --to <list>
   into another section of this list -> move <list> <items> --to <section>
@@ -73,7 +75,7 @@ LISTS (the store is the truth, asked every time; every verb takes all the items 
                                        add its items --section <new>; set without the old one
   "fresh list|start the week"       -> memory list reset <list>       # reopens every ticked item
   "delete|drop list X"              -> memory list show <list>; say what is open; the family deletes lists
-  two items or lists fit            -> ask which, naming only those; change nothing until they answer
+  two items or lists fit            -> ask which, naming only those; until they answer, change only what is clear
   answer "no item|no section|no list" -> pick from the choices it names, retry once
 
 CALENDAR (never read as a file):

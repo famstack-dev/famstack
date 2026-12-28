@@ -21,6 +21,8 @@
 #                    person once a change ran; {items} are the items, {list}
 #                    the list's title, {rest} the words after the command. An
 #                    empty sentence tells nothing.
+#   done_all, failed_all  the same for a line that names no item, because
+#                    `list tick groceries --all` means every item
 
 ["list show calendar"]
 kind = "memory"
@@ -66,6 +68,8 @@ de = "Hake es ab"
 done = {en = "{items} is ticked off.", de = "{items} ist abgehakt."}
 done_many = {en = "{items} are ticked off.", de = "{items} sind abgehakt."}
 failed = {en = "I could not tick off {items}.", de = "{items} konnte ich nicht abhaken."}
+done_all = {en = "Everything on the {list} list is ticked off.", de = "Auf der Liste {list} ist alles abgehakt."}
+failed_all = {en = "I could not tick off the items on the {list} list.", de = "Die Einträge auf der Liste {list} konnte ich nicht abhaken."}
 
 ["find"]
 kind = "memory"
@@ -103,17 +107,23 @@ takes = "list items"
 done = {en = "{items} is open again.", de = "{items} ist wieder offen."}
 done_many = {en = "{items} are open again.", de = "{items} sind wieder offen."}
 failed = {en = "I could not reopen {items}.", de = "{items} konnte ich nicht wieder öffnen."}
+done_all = {en = "Everything on the {list} list is open again.", de = "Auf der Liste {list} ist alles wieder offen."}
+failed_all = {en = "I could not reopen the items on the {list} list.", de = "Die Einträge auf der Liste {list} konnte ich nicht wieder öffnen."}
 
 ["list remove calendar"]
 takes = "items"
 done = {en = "{items} is off the calendar.", de = "{items} ist aus dem Kalender gestrichen."}
 failed = {en = "I could not take {items} off the calendar.", de = "{items} konnte ich nicht aus dem Kalender streichen."}
+done_all = {en = "The open dates are off the calendar.", de = "Die offenen Termine sind aus dem Kalender gestrichen."}
+failed_all = {en = "I could not take the dates off the calendar.", de = "Die Termine konnte ich nicht aus dem Kalender streichen."}
 
 ["list remove"]
 takes = "list items"
 done = {en = "{items} is off the {list} list.", de = "{items} ist von der Liste {list} gestrichen."}
 done_many = {en = "{items} are off the {list} list.", de = "{items} sind von der Liste {list} gestrichen."}
 failed = {en = "I could not take {items} off the {list} list.", de = "{items} konnte ich nicht von der Liste {list} streichen."}
+done_all = {en = "The open items are off the {list} list.", de = "Die offenen Einträge sind von der Liste {list} gestrichen."}
+failed_all = {en = "I could not take the items off the {list} list.", de = "Die Einträge konnte ich nicht von der Liste {list} streichen."}
 
 # These four change a list and have no sentence of their own: the receipt
 # shows their words.

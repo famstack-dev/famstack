@@ -10,13 +10,16 @@ and Milk 2%.
 
 from __future__ import annotations
 
+import pytest
+
 from .test_agent_changes import Model, Stack, VOICE, _turn  # noqa: E402
 
 from stacklets.agent.familiar.sessions import Conversation  # noqa: E402
 
 # The stack's own refusal, as famstack pins it in
 # `tests/memory/unit/test_memory_list_cli.py`.
-LINE = "'Milk' matches several items: Oat milk; Almond milk; Milk 2%. Name the item more exactly."
+LINE = "'Milk' matches several items: \"Oat milk\"; \"Almond milk\"; \"Milk 2%\". " \
+       "Name the item more exactly."
 AMBIGUOUS = (f"✗  {LINE}", 1)
 QUESTION = "Which one do you mean by Milk: Oat milk, Almond milk or Milk 2%?"
 PICK = "$ memory list tick groceries 'Milk 2%'"
@@ -87,6 +90,88 @@ class TestAnAmbiguousNameEndsTheTurnWithTheQuestion:
             voice=voice, message="Stacky, find milk")
 
         assert outcome.calls == 2 and outcome.text == "There are three."
+
+
+@VOICE
+class TestATickThatLeftOneNameOpen:
+    """The stack ticks the clear names and names the unclear one with its items."""
+
+    TICK = "$ memory list tick groceries Bread Milk Eggs"
+    PARTLY = (f"ticked off Bread; Eggs on Groceries (by marge)\n  http://home/go/x\n{LINE}", 0)
+
+    async def test_the_person_sees_the_receipt_and_one_question(self, voice):
+        stack = Stack(memory_list_tick=self.PARTLY)
+
+        outcome, said, _ = await _turn(Model(self.TICK, PICK, SAID), stack, voice=voice,
+                                       message="Stacky, bread, milk and eggs are done")
+
+        assert outcome.calls == 1 and len(stack.lines) == 1
+        assert outcome.text == f"Bread and Eggs are ticked off.\n\n{QUESTION}"
+        assert said == (["Bread and Eggs are ticked off.", QUESTION] if voice else [])
+
+    async def test_the_record_keeps_the_receipt_and_the_question(self, voice):
+        outcome, _, _ = await _turn(Model(self.TICK, SAID), Stack(memory_list_tick=self.PARTLY),
+                                    voice=voice, message="Stacky, bread, milk and eggs are done")
+
+        assert [(c["ok"], c["sentence"]) for c in outcome.changes] == [
+            (True, "Bread and Eggs are ticked off."), (False, QUESTION)]
+        assert outcome.changes[1]["reason"] == LINE
+
+    async def test_two_unclear_names_are_both_asked(self, voice):
+        lisas = '"Lisa\'s yoghurt" matches several items: "A"; "B". Name the item more exactly.'
+        outcome, _, _ = await _turn(
+            Model('$ memory list tick groceries Milk "Lisa\'s yoghurt"', SAID),
+            Stack(memory_list_tick=(f"  ✗  {LINE}\n{lisas}", 1)), voice=voice,
+            message="Stacky, milk and Lisa's yoghurt are done")
+
+        assert outcome.text == f"{QUESTION} Which one do you mean by Lisa's yoghurt: A or B?"
+
+    async def test_both_ticks_every_item_the_name_fits_in_one_call(self, voice):
+        stack, talk = Stack(memory_list_tick=self.PARTLY), Conversation(None)
+        await _turn(Model(self.TICK, SAID), stack, voice=voice, talk=talk,
+                    message="Stacky, bread, milk and eggs are done")
+        stack.rules = {}
+
+        outcome, _, _ = await _turn(Model("$ memory list tick groceries Milk --all", "All three are done."),
+                                    stack, voice=voice, message="all of them", talk=talk)
+
+        assert stack.lines[-1] == "memory list tick groceries Milk --all --as marge"
+        assert outcome.failed == [] and outcome.text == "All three are done.\n\n✓ Milk is ticked off."
+
+
+@VOICE
+class TestAChangeOfAWholeList:
+    """`--all` without an item names only the list. The person reads a sentence, not the command."""
+
+    async def _told(self, line, answer, voice, language="en"):
+        outcome, _, _ = await _turn(Model(f"$ {line}", "Done."), Stack(memory_list=answer),
+                                    voice=voice, language=language, message="bought all")
+        return outcome.text
+
+    @pytest.mark.parametrize("line, receipt", [
+        ("memory list tick groceries --all", "Everything on the Shopping list is ticked off."),
+        ("memory list untick groceries --all", "Everything on the Shopping list is open again."),
+        ("memory list remove groceries --all", "The open items are off the Shopping list."),
+        ("memory list remove calendar --all", "The open dates are off the calendar."),
+    ])
+    async def test_the_receipt_is_a_sentence(self, voice, line, receipt):
+        assert await self._told(line, ("ok", 0), voice) == f"Done.\n\n✓ {receipt}"
+
+    async def test_the_receipt_is_in_german_too(self, voice):
+        told = await self._told("memory list tick groceries --all", ("ok", 0), voice, "de")
+
+        assert told == "Done.\n\n✓ Auf der Liste Shopping ist alles abgehakt."
+
+    @pytest.mark.parametrize("line, sentence", [
+        ("memory list tick groceries --all", "I could not tick off the items on the Shopping list."),
+        ("memory list untick groceries --all", "I could not reopen the items on the Shopping list."),
+        ("memory list remove groceries --all", "I could not take the items off the Shopping list."),
+        ("memory list remove calendar --all", "I could not take the dates off the calendar."),
+    ])
+    async def test_a_failure_names_the_list_and_the_reason(self, voice, line, sentence):
+        told = await self._told(line, ("✗ the store is down", 1), voice)
+
+        assert sentence in told and "the store is down" in told
 
 
 @VOICE

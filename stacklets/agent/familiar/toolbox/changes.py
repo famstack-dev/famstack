@@ -53,6 +53,8 @@ The rules (familiar's `AGENTS.md`, principle 1):
   The turn ends at once. The runtime asks which item is meant and names
   the stack's choices. The model does not pick one (`Changes.asking`). A
   read that fits several things stays as it is.
+- A tick can work for the clear names and leave an unclear one open. It is
+  then two changes: a success on the clear names, and the question.
 - A change is known by its command and what it acts on (`Change.identity`).
   For a list command that is its items, else the words of its free text in
   any order.
@@ -90,15 +92,17 @@ import re
 from dataclasses import dataclass, field, replace
 
 from ..kernel import LANGUAGES, Change
-from .commands import CommandTable
+from .commands import Command, CommandTable
 
 __all__ = ["REASON_CHARS", "Changes", "Reporter"]
 
 # The stack's refusal of a name that fits several items, as `stack memory list tick`
 # prints it. famstack pins the text in `tests/memory/unit/test_memory_list_cli.py`
 # (`test_a_name_that_fits_several_items_names_them_all`): change both together.
-_SEVERAL = re.compile(r"'(?P<name>.*)' matches several items: (?P<choices>.*)\. Name the item "
-                      r"more exactly\.")
+# Each unclear name has its own line, also below the line of what a tick did.
+# The name is a Python repr: in double quotes when it holds an apostrophe.
+_SEVERAL = re.compile(r"""^[^'"\n]*(?P<quote>['"])(?P<name>.*)(?P=quote) matches several items: """
+                      r""""(?P<choices>.*)"\. Name the item more exactly\.""", re.MULTILINE)
 
 # A failure's reason, as the chat shows it, at most this long.
 REASON_CHARS = 300
@@ -148,6 +152,9 @@ class Changes:
         A `loose` failure is a call that did not run as a whole, because some
         lines were no command. It names only its command. It is told with the
         general sentence. The next change of that command that works repairs it.
+
+        A command that worked but left a name unclear is noted twice: the
+        returned success on the other items, and the question.
         """
         command = self.table.parse(line, self.names)
         if command.read and not loose:
@@ -158,15 +165,22 @@ class Changes:
             change = Change(line, False, self.table.parse("").sentence(False, self.language),
                             _reason(output), identity=(command.identity[0], ()), exact=False)
             return self._fail(change)
+        unclear = list(_SEVERAL.finditer(output))
+        if ok and unclear:
+            command = _without(command, {m["name"] for m in unclear})
         change = Change(line, ok, command.sentence(ok, self.language),
                         "" if ok else _reason(output), identity=command.identity,
                         exact=command.exact, text=tuple(command.rest.split()), command=command)
         if not ok:
-            return self._fail(self._question(change, output))
+            return self._fail(self._question(change, unclear) if unclear else change)
         self._round.append(False)
         # A success repairs the failures of the same command on the same items.
         self._repair([f for f in self.failed if change.repairs(f)])
         self.worked.append(change)
+        if unclear:
+            left = replace(change, ok=False, reason=_reason("\n".join(m[0] for m in unclear)),
+                           identity=(change.identity[0], tuple(m["name"] for m in unclear)))
+            self._fail(self._question(left, unclear))
         return change
 
     def _repair(self, fixed: list[Change]) -> None:
@@ -190,17 +204,18 @@ class Changes:
         ends with the question."""
         return any(c.question for c in self.failed)
 
-    def _question(self, change: Change, output: str) -> Change:
-        """`change` as the question it is when the stack names several fitting items,
-        else as it is: the question in the turn's language, the stack's choices in it."""
-        several = _SEVERAL.search(output)
-        if not several:
-            return change
-        choices = several["choices"].split("; ")
+    def _question(self, change: Change, unclear: list[re.Match]) -> Change:
+        """`change` as a question in the turn's language, one sentence for each unclear
+        name, with the stack's choices in it."""
+        return replace(change, sentence=" ".join(map(self._which, unclear)), command=None,
+                       question=True)
+
+    def _which(self, several: re.Match) -> str:
+        """The question which of the stack's choices one name means."""
+        choices = several["choices"].split('"; "')
         joined = f"{', '.join(choices[:-1])} {LANGUAGES.format('or', self.language)} {choices[-1]}"
-        sentence = LANGUAGES.text("ambiguous", self.language).format(name=several["name"],
-                                                                     choices=joined)
-        return replace(change, sentence=sentence, command=None, question=True)
+        return LANGUAGES.text("ambiguous", self.language).format(name=several["name"],
+                                                                 choices=joined)
 
     def _fail(self, change: Change) -> Change:
         """A failure, in place of the earlier one it retries: the latest reason wins.
@@ -281,6 +296,11 @@ def _group(change: Change, n: int) -> tuple:
     if command and command.items:
         return ("items", command.key, command.list, change.reason) if command.many else (n,)
     return ("same", change.sentence, change.reason)
+
+
+def _without(command: Command, names: set[str]) -> Command:
+    """`command` without the items in `names`, which the stack left as they were."""
+    return command.with_items(tuple(i for i in command.items if " ".join(i.split()) not in names))
 
 
 def _reason(output: str) -> str:

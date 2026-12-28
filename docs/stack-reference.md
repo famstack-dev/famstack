@@ -1993,6 +1993,7 @@ the entries of the commands that `[agent] allow` grants to
 | `en`, `de` | The status line while the command runs. `{rest}` is the words after the command, `{list}` is the list's title. |
 | `done`, `done_many` | The sentence for a change that worked, for one item and for several. `{items}` is the items. |
 | `failed` | The sentence for a change that failed. |
+| `done_all`, `failed_all` | The same sentences for a line that names no item, such as `list tick groceries --all`. |
 
 The header of `stacklets/agent/familiar/toolbox/commands.py` describes the
 other keys.

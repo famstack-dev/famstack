@@ -49,6 +49,7 @@ in `status/<stacklet>.toml`. A stacklet ships its data in
 | `refuse` | `{option, reason}`: an option the agent may not pass |
 | `en`, `de`, ... | the status line, with `{rest}` and `{list}` |
 | `done`, `done_many`, `failed` | what the runtime tells after a change, and its line in the receipt (`familiar.toolbox.changes`) |
+| `done_all`, `failed_all` | the same for a line that names no item, such as `memory list tick groceries --all` |
 | `identity = "all"` | a change is known by all its words, not only its free text. Options count too |
 | `whole = true` | a list read: a text room shows the list whole, as written |
 | `exact_with` | the option without which a line names its change only loosely (`familiar.toolbox.changes`) |
@@ -376,6 +377,7 @@ class Command:
         """What the runtime tells the person once this change ran, or "" for nothing.
 
         It is the entry's `done` (`done_many` for several items) or `failed`.
+        A line without an item can have its own, `done_all` and `failed_all`.
         The general sentence comes when the entry has none, or when the line
         lacks a value the sentence needs (a list it does not name). An entry's empty
         sentence tells nothing (`ai say`: the house heard it). The sentence
@@ -401,6 +403,8 @@ class Command:
         """
         kinds = ("failed",) if not ok else ("done_many", "done") if len(self.items) > 1 \
             else ("done",)
+        if not self.items:
+            kinds += ("done_all",) if ok else ("failed_all",)
         reading = self.reading
         for kind in kinds:
             text = _in(reading.entry.get(kind), language) if reading else None
