@@ -38,6 +38,7 @@ from pathlib import Path
 
 import pytest
 
+from stack.agent.refusals import REMINDER_READS
 from stack.agent_audience import sign
 from stack.agent_confirm import confirm_delete
 from tests.memory.unit.instance import running_memory
@@ -655,7 +656,7 @@ REMINDERS = {
 
 
 @pytest.mark.parametrize("command", REMINDERS)
-def test_a_reminder_cannot_carry_a_memory_command(stacky, api, command):
+def test_a_reminder_cannot_carry_a_memory_command(stacky, command):
     """Given Bart's chat, when Stacky sets a reminder that runs a memory
     command, then it is refused, and the answer says a reminder cannot read
     the memory: the scheduler runs it later as the admin, without the
@@ -664,4 +665,4 @@ def test_a_reminder_cannot_carry_a_memory_command(stacky, api, command):
     line = f'core schedule add remind-x "in 1 minute" -- {REMINDERS[command]}'
 
     assert stacky.in_room(BARTS_CHAT).exit_code(line) == REFUSED
-    assert api.REMINDER_READS in stacky.runs(line)
+    assert REMINDER_READS in stacky.runs(line)

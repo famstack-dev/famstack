@@ -1926,6 +1926,11 @@ allow = ["kettle"]                    # every command of the kettle stacklet
   from every person's own notes.
 - A reminder runs no command of `AUDIENCE_COMMANDS`, because the scheduler
   runs it later without the people in the room.
+- `memory capture` files for a person in the agent's room (`--by`), or into
+  the shared folder or one topic in it (`--bucket family/camping`). The API
+  refuses each other `--by` and `--bucket`, also when shortened. A folder
+  such as `family/lists` is not a topic. A reminder cannot run
+  `memory capture`, because a note needs an author from the room.
 - A `messages` command that names its sender with `--as`
   runs only as `--as agent`. Allowing `messages` lets the agent send as
   itself or as the system account, never as a person; writing in a

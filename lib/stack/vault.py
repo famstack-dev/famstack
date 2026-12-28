@@ -25,8 +25,17 @@ import posixpath
 import re
 import unicodedata
 
-
-DEFAULT_SHARED_BUCKET = "family"
+# The names inside a bucket. Their home is `stack.bucket`, which the host may
+# import too. Stacklets read them here, with the rest of the layout.
+from .bucket import (  # noqa: F401
+    CAPTURE_FOLDERS,
+    DEFAULT_SHARED_BUCKET,
+    DIARY_DIR,
+    NOT_TOPIC_IDS,
+    PEOPLE_DIR,
+    RESERVED_TOPIC_IDS,
+    is_topic_id,
+)
 
 
 def slug(text: str) -> str:
@@ -69,19 +78,7 @@ def correspondent_path(name: str, shared_bucket: str = DEFAULT_SHARED_BUCKET) ->
     return f"{correspondents_dir(shared_bucket)}/{slug(name)}.md"
 
 
-# The folders a bucket files records into. A folder of a bucket that holds
-# one of them is a topic (`family/itchy-scratchy-land/notes/...`).
-CAPTURE_FOLDERS = ("notes", "bookmarks", "emails", "documents")
-
 TOPIC_CARD = "topic.md"
-
-# Names a topic never gets, because a bucket's own folders and pages use them. They
-# are the capture folders the mirror writes, the correspondents and the family's
-# lists. The rescue folder and the `about` pages of older releases are reserved
-# too. Topics nest inside a bucket, and only names inside one can collide.
-RESERVED_TOPIC_IDS = frozenset({
-    "notes", "bookmarks", "documents", "correspondents", "lists", "_unfiled", "about",
-})
 
 
 def topic_of(path: str) -> tuple[str, str] | None:

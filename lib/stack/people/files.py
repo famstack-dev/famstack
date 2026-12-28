@@ -39,9 +39,7 @@ from typing import Callable
 
 from ..cards import CARD_ID, is_view, new_card_id
 from ..frontmatter import FrontmatterError, dump, parse
-from ..vault import DEFAULT_SHARED_BUCKET, slug
-
-PEOPLE_DIR = "people"
+from ..vault import DEFAULT_SHARED_BUCKET, PEOPLE_DIR, slug
 
 # An id as the vault uses it for buckets and Matrix for localparts. A
 # file name that is not one is slugged ("Grampa Simpson.md" is

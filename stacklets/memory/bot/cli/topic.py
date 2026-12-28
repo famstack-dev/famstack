@@ -59,21 +59,10 @@ from stack.cards.links import topic_card
 from stack.frontmatter import FrontmatterError, parse, with_field
 from stack.lists import ARCHIVE_DIR, LISTS_DIR, ListError, list_path, read_list, relink
 from stack.ontology import Ontology
-from stack.people import PEOPLE_DIR
-from stack.vault import CAPTURE_FOLDERS, RESERVED_TOPIC_IDS, TOPIC_CARD, topic_card_path
+from stack.vault import CAPTURE_FOLDERS, NOT_TOPIC_IDS, TOPIC_CARD, is_topic_id, topic_card_path
 
 from ...lib import load_seed_ontology
 from stack.memory import MEMORY_BOT, CuratorDown, File, MemoryAPI, Refused, put, remove
-from ..diary.pages import DIARY_DIR
-
-# A topic id is a folder name and a tag: lowercase ASCII letters and digits
-# joined by hyphens, with at least one letter, as the archivist derives them.
-TOPIC_ID = re.compile(r"^(?=[a-z0-9-]*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*$")
-
-# Names a topic is never renamed from or to: the bucket's own folders, the
-# archivist's reserved names and the folders a bucket files into, the
-# people and the diary among them.
-NOT_TOPIC_IDS = RESERVED_TOPIC_IDS | set(CAPTURE_FOLDERS) | {PEOPLE_DIR, DIARY_DIR}
 
 # A markdown link's target: `[label](target)`.
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -229,12 +218,13 @@ def _check(memory: Mapping[str, File], *, bucket: str, shared: str, old: str, ne
            ontology_topics: Collection[str]) -> None:
     """`Refusal` unless `old` is a topic of `bucket` and `new` a free topic id."""
     for topic in (old, new):
-        if not TOPIC_ID.match(topic):
-            raise Refusal(f"{topic!r} is not a topic id: lowercase letters, digits and hyphens, "
-                          "with at least one letter")
         if topic in NOT_TOPIC_IDS:
             raise Refusal(f"{topic!r} is a folder a bucket uses for itself, never a topic: "
                           + ", ".join(sorted(NOT_TOPIC_IDS)))
+        # A rename asks for a letter too, which an id from a room's name can lack.
+        if not is_topic_id(topic) or not re.search("[a-z]", topic):
+            raise Refusal(f"{topic!r} is not a topic id: lowercase letters, digits and hyphens, "
+                          "with at least one letter")
     for topic in (old, new):
         if topic in ontology_topics:
             # The id is on every document the classifier filed under it, in

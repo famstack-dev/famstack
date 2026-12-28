@@ -55,12 +55,12 @@ from stack.cards.sources import (NOTE, ORIGINAL, REPLY, UNKNOWN, Source, Sources
 from stack.frontmatter import dump as frontmatter_dump
 from stack.frontmatter import FrontmatterError
 from stack.frontmatter import parse as frontmatter_parse
+from stack.vault import DIARY_DIR
 
 from ...card_fields import SCHEMA_DIR
 from .dating import basis_text
 from .entries import Entry, verify_moments
 from .extraction import Extraction
-from .pages import DIARY_DIR
 from .sources import sources_of_parts
 from .texts import plain_title
 
