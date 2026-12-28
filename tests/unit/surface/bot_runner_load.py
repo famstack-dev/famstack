@@ -40,16 +40,7 @@ sys.path.insert(0, str(app))
 import main  # noqa: E402  (the runner itself, as /app/main.py)
 
 
-class _AnyPassword(dict):
-    """Every bot has a password: which one is not what this checks."""
-
-    def get(self, key, default=None):
-        return "springfield"
-
-
-main.SETUP_STATE_DIR = state
 main.DATA_DIR = state / "data"
-main._read_secrets = _AnyPassword
 main.STACKLET_ROOTS = (stacklets, state / "extensions")
 
 
@@ -61,10 +52,7 @@ def _report(**answer):
     sys.exit(0)
 
 
-import tomllib  # noqa: E402
-
-with open(bot_toml, "rb") as f:
-    bot_id = main._subst_env(tomllib.load(f).get("id", ""))
+bot_id = main.read(bot_toml, os.environ).get("id", "")
 cfg = next((c for c in main.discover_bots() if c["bot_id"] == bot_id), None)
 if cfg is None:
     _report(outcome="error", error=f"the runner did not discover {bot_id!r} from {bot_toml}")

@@ -46,6 +46,12 @@ DATA_DIR = "{data_dir}"
 # directory does not exist.
 EXTENSIONS_DIR = "{extension_mount}"
 
+# What the bot runner needs of `.stack/`, which it does not mount: the ids of
+# the set up stacklets, and the password of each bot they declare as JSON.
+# The runner exits when one of them is missing.
+ENABLED_STACKLETS  = "{enabled_stacklets}"
+BOT_PASSWORDS_JSON = "{bot_passwords_json}"
+
 # Matrix — bot runner connects to Synapse for all bots
 MATRIX_HOMESERVER  = "http://stack-messages-synapse:8008"
 MATRIX_SERVER_NAME = "{messages_server_name}"

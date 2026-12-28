@@ -18,6 +18,7 @@ units = [
     "ai",
     "app",
     "bot",
+    "bot_declarations",
     "bot_runner",
     "caddy",
     "cli",

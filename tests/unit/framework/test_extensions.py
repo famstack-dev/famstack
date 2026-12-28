@@ -14,6 +14,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from stack.bot_declarations import bot_dir
+
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 CORE = REPO_ROOT / "stacklets" / "core"
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -336,9 +338,8 @@ class TestBotRunnerMount:
         (extensions / "drive" / "bot").mkdir(parents=True)
         roots = (repo, extensions)
 
-        bot_dir_for = _runner().bot_dir_for
-        assert bot_dir_for("docs", roots) == repo / "docs" / "bot"
-        assert bot_dir_for("drive", roots) == extensions / "drive" / "bot"
+        assert bot_dir("docs", roots) == repo / "docs" / "bot"
+        assert bot_dir("drive", roots) == extensions / "drive" / "bot"
 
     def test_the_repo_tree_wins(self, tmp_path):
         """Same rule as discovery: an extension never shadows a release."""
@@ -346,5 +347,5 @@ class TestBotRunnerMount:
         (repo / "docs" / "bot").mkdir(parents=True)
         (extensions / "docs" / "bot").mkdir(parents=True)
 
-        found = _runner().bot_dir_for("docs", (repo, extensions))
+        found = bot_dir("docs", (repo, extensions))
         assert found == repo / "docs" / "bot"

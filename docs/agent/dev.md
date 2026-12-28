@@ -185,7 +185,7 @@ Bot rules:
 - Visible event: `m.room.message` with `dev.famstack.event` content key (humans see it, bots read structured).
 - Silent event: `dev.famstack.event`-typed message (Element ignores it).
 - **Transport failures are logged, never raised.** A downstream bot offline must not break the emitter.
-- Bot passwords go in `[env].generate` (e.g. `ARCHIVIST_BOT_PASSWORD`). The bot runner reads them from `secrets.toml`.
+- Bot passwords go in `[env].generate` (e.g. `ARCHIVIST_BOT_PASSWORD`). The stack renders them into core's `.env` for the bot runner (`lib/stack/bot_declarations/`), which does not mount `.stack/`.
 
 ## Env templates
 

@@ -46,8 +46,6 @@ services:
       # comes from the framework, so a bot in an extension stacklet is
       # discovered exactly like one the release ships.
       - ${EXTENSIONS_DIR}:/extensions:ro
-      # Setup state — knows which stacklets are enabled, holds secrets
-      - ../../.stack:/setup-state:ro
       # Shared library, the bot runtime (`stack.bot`) among it
       - ../../lib/stack:/app/stack:ro
       # The runner itself, live like the library above. The Dockerfile also
@@ -65,6 +63,12 @@ services:
       # Per-stacklet bot data (sessions, crypto stores)
       - ${DATA_DIR}:/data
       # API is TCP on host.docker.internal:42001 — no socket mount needed
+    # Never mount `.stack/` here: it holds the secrets store and the Mac's
+    # admin key. The runner gets the set up stacklets and its bots' passwords
+    # from `.env` (ENABLED_STACKLETS, BOT_PASSWORDS_JSON). Each snapshot in
+    # the data folder has a copy of `.stack/`, so an empty folder covers them.
+    tmpfs:
+      - /data/.snapshots
     restart: unless-stopped
 
   # Tools HTTP server — OpenAPI endpoints for Open WebUI tool calling.

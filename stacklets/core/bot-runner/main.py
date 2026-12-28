@@ -18,16 +18,15 @@ A declaration's `module` names another file, or another stacklet's
 """
 
 import asyncio
+import json
 import os
-import re
 import signal
 import sys
 from pathlib import Path
 
-import tomllib
-
 from loguru import logger
 
+from stack.bot_declarations import bot_dir, declaration_files, password_name, read
 from stack.migrations import Migrations, until_migrated
 from stack.stacklet_code import import_stacklets, load
 
@@ -50,47 +49,41 @@ STACKLETS_DIR = Path("/stacklets")
 # them in the order the CLI discovers them: repo first, extensions second.
 EXTENSIONS_DIR = Path("/extensions")
 STACKLET_ROOTS = (STACKLETS_DIR, EXTENSIONS_DIR)
-SETUP_STATE_DIR = Path("/setup-state")
 # How often held bots look again at the migrations they wait for: the
 # longest a message waits once the last migration has run.
 MIGRATIONS_POLL_SECS = 5
 
 
-def _read_secrets():
-    """Read secrets from the mounted .stack/secrets.toml."""
-    secrets_path = SETUP_STATE_DIR / "secrets.toml"
-    if not secrets_path.exists():
-        return {}
-    try:
-        with open(secrets_path, "rb") as f:
-            return tomllib.load(f)
-    except Exception as e:
-        logger.warning("Failed to read secrets: {}", e)
-        return {}
+def _old_env(name):
+    """The exit of the runner when core's env has no usable value for `name`.
+
+    An env of an older release lacks it, after an update whose restart has
+    not run. A runner that went on would find no bots and look healthy.
+    """
+    logger.error("Core's settings are from an older release: {} is missing or not "
+                 "readable. Run on the Mac: ./stack restart", name)
+    return SystemExit(1)
 
 
 def _enabled_stacklets():
-    """Find enabled stacklets by checking setup-done markers."""
-    enabled = set()
-    for marker in SETUP_STATE_DIR.glob("*.setup-done"):
-        enabled.add(marker.stem)
-    # Core is always enabled (always_on), may not have a marker
-    enabled.add("core")
+    """The ids of the stacklets that are set up, as core's env lists them.
+    Core is always among them, so an empty list ends the runner."""
+    enabled = {sid for sid in os.environ.get("ENABLED_STACKLETS", "").split(",") if sid}
+    if not enabled:
+        raise _old_env("ENABLED_STACKLETS")
     return enabled
 
 
-def _subst_env(value: str) -> str:
-    """Expand ${VAR} references in a bot.toml value from the environment.
-
-    Lets a declaration be config-driven instead of hardcoded — the agent's
-    id/name/room come from core's rendered env (AGENT_BOT_ID, AGENT_NAME),
-    which trace back to `stack.toml [agent] name`. Unknown vars are left as-is.
-    """
-    return re.sub(
-        r"\$\{(\w+)\}",
-        lambda m: os.environ.get(m.group(1), m.group(0)),
-        value,
-    )
+def _bot_passwords():
+    """The bots' passwords from core's env, by the name each has in the
+    secrets store (`stack.bot_declarations`). The store is not mounted."""
+    try:
+        passwords = json.loads(os.environ.get("BOT_PASSWORDS_JSON", ""))
+    except ValueError:
+        passwords = None
+    if not isinstance(passwords, dict):
+        raise _old_env("BOT_PASSWORDS_JSON")
+    return passwords
 
 
 def discover_bots():
@@ -106,25 +99,20 @@ def discover_bots():
     enabled = _enabled_stacklets()
     logger.info("Enabled stacklets: {}", ", ".join(sorted(enabled)))
 
-    secrets = _read_secrets()
-    logger.debug("Loaded {} secrets", len(secrets))
+    passwords = _bot_passwords()
 
     bots = []
 
     for stacklet_id in sorted(enabled):
-        bot_dir = bot_dir_for(stacklet_id)
-        for bot_toml in _bot_toml_files(bot_dir):
+        own_dir = bot_dir(stacklet_id, STACKLET_ROOTS)
+        for bot_toml in declaration_files(own_dir):
             logger.info("Found bot declaration: {}", bot_toml)
 
             try:
-                with open(bot_toml, "rb") as f:
-                    decl = tomllib.load(f)
+                decl = read(bot_toml, os.environ)
             except Exception as e:
                 logger.warning("Failed to parse {}: {}", bot_toml, e)
                 continue
-
-            decl = {k: _subst_env(v) if isinstance(v, str) else v
-                    for k, v in decl.items()}
 
             bot_id = decl.get("id", "")
             if not bot_id:
@@ -135,15 +123,12 @@ def discover_bots():
                 logger.error("MATRIX_SERVER_NAME not set — run 'stack up messages' first")
                 continue
 
-            # Password resolution. A bot may declare a fixed `password_key`
-            # (e.g. the agent's "AGENT_BOT_PASSWORD") so its credential is
-            # decoupled from its handle; otherwise derive {BOT_ID}_PASSWORD.
-            key_name = decl.get("password_key") or f"{bot_id.upper().replace('-', '_')}_PASSWORD"
-            secret_key = f"{stacklet_id}__{key_name}"
-            password = secrets.get(secret_key, "")
+            secret_key = password_name(stacklet_id, decl)
+            password = passwords.get(secret_key, "")
 
             if not password:
-                logger.warning("Bot {} has no password (expected {} in secrets.toml), skipping", bot_id, secret_key)
+                logger.warning("Bot {} has no password (expected {} in the secrets store), skipping",
+                               bot_id, secret_key)
                 continue
 
             # Session dir: per-stacklet under data. Multiple bots in one
@@ -155,11 +140,11 @@ def discover_bots():
 
             module = bot_module(decl, stacklet_id)
             if module is None:
-                module_dir, module_stem, class_name = bot_dir, None, None
+                module_dir, module_stem, class_name = own_dir, None, None
                 logger.info("Bot {}: account only, no module answers as it here", bot_id)
             else:
                 code_stacklet, module_stem = module
-                module_dir = bot_dir_for(code_stacklet)
+                module_dir = bot_dir(code_stacklet, STACKLET_ROOTS)
                 class_name = module_stem.capitalize() + "Bot"
                 logger.info("Bot {} -> {}/{}.py -> class {}",
                             bot_id, module_dir, module_stem, class_name)
@@ -205,39 +190,6 @@ def bot_module(decl, stacklet_id):
         return None
     code_stacklet, _, stem = module.rpartition("/")
     return code_stacklet or stacklet_id, stem
-
-
-def bot_dir_for(stacklet_id, roots=None):
-    """Where a stacklet's bot/ dir is mounted, in `roots` (`STACKLET_ROOTS`
-    as it is when called).
-
-    The repo tree wins, matching the CLI: an extension can add a stacklet,
-    never replace one the release ships. Falls back to the repo path when
-    neither exists, so a missing bot logs a path an operator recognises.
-    """
-    for root in STACKLET_ROOTS if roots is None else roots:
-        candidate = root / stacklet_id / "bot"
-        if candidate.is_dir():
-            return candidate
-    return STACKLETS_DIR / stacklet_id / "bot"
-
-
-def _bot_toml_files(bot_dir):
-    """Every bot declaration in a stacklet's bot/ dir.
-
-    The primary `bot.toml` plus any `<name>.bot.toml` siblings, so one
-    stacklet can ship several bots — core hosts both stacker-bot
-    (`bot.toml`) and mail-bot (`mail.bot.toml`). Email is a core ingestion
-    capability, not its own stacklet, so it rides here.
-    """
-    if not bot_dir.is_dir():
-        return []
-    files = []
-    primary = bot_dir / "bot.toml"
-    if primary.exists():
-        files.append(primary)
-    files.extend(sorted(bot_dir.glob("*.bot.toml")))
-    return files
 
 
 async def wait_for_matrix(timeout=None):

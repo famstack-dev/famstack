@@ -302,15 +302,18 @@ def is_entry_name(name: str) -> bool:
 # ── Writing a snapshot ───────────────────────────────────────────────────
 
 def _snapshots_folder(data_root: Path, volume: Volume) -> Path:
-    """`.snapshots/` in `data_root`. When it is missing, it is made and
-    excluded from Time Machine."""
+    """`.snapshots/` in `data_root`, made when it is missing, and excluded
+    from Time Machine.
+
+    It is excluded every time, because Docker makes the empty folder too:
+    core's compose file mounts over it."""
     folder = data_root / SNAPSHOTS_FOLDER
     if not folder.is_dir():
         try:
             folder.mkdir(parents=True)
         except OSError as error:
             raise SnapshotError(f"{folder}: cannot be made: {error}") from error
-        volume.exclude_from_backups(folder)
+    volume.exclude_from_backups(folder)
     return folder
 
 

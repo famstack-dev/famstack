@@ -37,6 +37,7 @@ from pathlib import Path
 
 import pytest
 
+from stack.bot_declarations.runner_env import passwords
 from stack.stack import Stack
 
 from .conftest import REPO
@@ -142,12 +143,26 @@ def _load(toml: Path, container: dict[str, Path]) -> dict:
                        container)
 
 
+class _AnyPassword(dict):
+    """Every bot has a password: which one is not what this checks."""
+
+    def __contains__(self, name):
+        return True
+
+    def __getitem__(self, name):
+        return "springfield"
+
+
 def _run_runner(bot_toml: Path, container: dict[str, Path], env: dict | None = None) -> dict:
     """Load the bot `bot_toml` declares in a fresh interpreter, with core's
     environment as `RUNNER_ENV` and `env` give it; its report, with what
     the runner logged while loading it under `log`."""
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8",
            "HOME": str(container["state"]), **RUNNER_ENV, **(env or {})}
+    enabled = sorted({m.stem for m in container["state"].glob("*.setup-done")} | {"core"})
+    roots = [container["stacklets"], container["state"] / "extensions"]
+    env = {"ENABLED_STACKLETS": ",".join(enabled),
+           "BOT_PASSWORDS_JSON": json.dumps(passwords(enabled, roots, env, _AnyPassword())), **env}
     result = subprocess.run(
         [sys.executable, "-I", str(DRIVER), str(container["app"]),
          str(container["stacklets"]), str(container["state"]), str(bot_toml)],

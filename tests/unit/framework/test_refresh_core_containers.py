@@ -204,3 +204,28 @@ def test_up_core_recreates_every_container_of_core(checkout, docker):
 
     assert docker.recreated("core") == [[BOT_RUNNER, TOOLS, "stack-core-watchtower"]]
 
+
+
+def test_destroy_takes_the_stacklet_from_the_bot_runner(checkout, docker):
+    """Given core and helper are up. When the admin destroys helper, then
+    the bot runner is recreated without helper in its list.
+
+    The runner holds every bot while a listed stacklet has a migration left
+    to run. A destroyed stacklet has no record of its migrations. A runner
+    that still lists it would hold every bot at its next start."""
+    assert stack("up", "helper") == 0
+    docker.forget()
+
+    assert stack("destroy", "helper", "--yes") == 0
+
+    assert docker.recreated("core") == [[BOT_RUNNER]]
+    assert docker.container_env(BOT_RUNNER)["ENABLED_STACKLETS"] == "core"
+
+
+def test_up_of_core_with_a_new_stacklet_tells_the_bot_runner_of_it(checkout, docker):
+    """Given core is up and helper was never started. When the admin starts
+    both in one command, then the bot runner ends with helper in its list.
+    Core starts before helper is set up."""
+    assert stack("up", "core", "helper") == 0
+
+    assert docker.container_env(BOT_RUNNER)["ENABLED_STACKLETS"] == "core,helper"
