@@ -35,10 +35,9 @@ non-negotiable 13). So:
   is deleted only after `destroy` is typed or with `--yes`; without a
   terminal it refuses.
 
-`cli.py` dispatches to `handle_destroy` and `handle_uninstall`. The
-helpers this module shares with the other commands (`CLI`, `print_error`,
-the Server room's notices) stay in `cli.py` and are imported inside the
-functions, because `cli.py` imports this module.
+`stack.cli` dispatches to `handle_destroy` and `handle_uninstall`. What
+the commands share is in `stack.cli.common`. `CLI` is imported inside the
+functions, because `stack.cli` imports this module.
 """
 
 from __future__ import annotations
@@ -48,8 +47,10 @@ import sys
 import tomllib
 from pathlib import Path
 
-from . import docker, env_file, global_command, run_log, runs, stopped
-from .secrets import SecretsUnreadable
+from . import docker, env_file, global_command, run_log, runs, secrets, stopped
+from .cli.common import (
+    _many_ids, _notify, _reverse_dependency_order, _server_room_lines, _waiting, print_error,
+)
 from .prompt import DIM, GREEN, ORANGE, RED, RESET, TEAL, short_path
 from .snapshot import pending
 
@@ -64,8 +65,6 @@ SECRETS_FILE = "secrets.toml"
 
 def handle_destroy(stck, args):
     """`stack destroy <id>...`: each stacklet named, dependents first."""
-    from .cli import _many_ids, _reverse_dependency_order, print_error
-
     ids = _many_ids(args)
     if not ids:
         _destroy_one(stck, args)
@@ -83,7 +82,7 @@ def handle_destroy(stck, args):
 
 def _destroy_one(stck, args):
     """Destroy `args.stacklet` after its confirmation; exit 1 on a failure."""
-    from .cli import CLI, _notify, _refresh_core, _server_room_lines, print_error
+    from .cli import CLI, _refresh_core
 
     stacklet = stck._find_stacklet(args.stacklet)
     if not stacklet:
@@ -144,8 +143,6 @@ def _delete_leftover(stck, args, name: str, data_path: Path) -> None:
     it (`_leftover_confirmed`), because it can be the family's data that
     a declined uninstall kept. A folder with no file in it goes at once.
     """
-    from .cli import _waiting, print_error
-
     if not data_path.exists():
         print(f"  {DIM}{name} is not set up, nothing to destroy.{RESET}")
         return
@@ -173,8 +170,6 @@ def _leftover_confirmed(args, name: str, data_path: Path) -> bool:
     was given, or the admin typed `destroy` at the question, which names
     the folder and its file count. Without a terminal and without `--yes`
     it refuses: exit 1, nothing deleted."""
-    from .cli import print_error
-
     files = sum(1 for path in data_path.rglob("*") if path.is_file())
     if not files or getattr(args, "yes", False):
         return True
@@ -195,8 +190,6 @@ def _leftover_confirmed(args, name: str, data_path: Path) -> bool:
 def handle_uninstall(stck, args):
     """`stack uninstall [--yes] [--not <id>...]`: the whole stack, after
     the confirmation; the data after a second one."""
-    from .cli import print_error
-
     # `--not X [Y ...]` excludes one or more stacklets from the uninstall.
     # The state of excluded stacklets (container, setup marker, data dir)
     # is preserved across this call so expensive state, most notably the
@@ -257,7 +250,7 @@ def _uninstall(stck, exclude: list[str], name: str) -> None:
     Whether the secrets go is `_secrets_may_go`'s decision, made from
     what this run saw before it removed anything.
     """
-    from .cli import CLI, print_error
+    from .cli import CLI
 
     # Read before the teardown and `_remove_config` remove what they read:
     # stack.toml, the setup markers.
@@ -412,7 +405,7 @@ def _ever_set_up(stck) -> bool:
     try:
         if any(key.startswith(f"{sid}__") for key in stck.secrets.all() for sid in ids):
             return True
-    except SecretsUnreadable:
+    except secrets.SecretsUnreadable:
         return True
     if docker.all_project_ids():
         return True
@@ -435,10 +428,10 @@ def _secrets_may_go(stck, data: Path | None, set_up: bool, exclude: list[str]) -
 def _keep_secrets(stck, data: Path | None) -> None:
     """Say that the secrets stay, why, where they are, and how to delete
     them with the data later."""
-    secrets = stck.instance_dir / ".stack" / SECRETS_FILE
-    if not secrets.exists():
+    kept = stck.instance_dir / ".stack" / SECRETS_FILE
+    if not kept.exists():
         return
-    print(f"\n  {ORANGE}Kept the secrets in {short_path(secrets)}{RESET}")
+    print(f"\n  {ORANGE}Kept the secrets in {short_path(kept)}{RESET}")
     if data is None:
         print("  No stack.toml names the data folder ([core] data_dir), so no data was deleted.")
     else:

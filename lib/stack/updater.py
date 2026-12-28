@@ -106,7 +106,7 @@ def offered_tag(tags, describe: str) -> str | None:
 def running_version(describe: str, constant: str) -> str:
     """What this checkout is, rather than what the source says it is.
 
-    `VERSION` in `lib/stack/cli.py` is the last number a human typed, and
+    `VERSION` in `lib/stack/version.py` is the last number a human typed, and
     between tags it names every tree since: a checkout 102 commits past
     beta.3 still calls itself beta.3. `git describe --tags --dirty`
     answers exactly the right question, comparing the working tree

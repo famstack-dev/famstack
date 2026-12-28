@@ -31,6 +31,7 @@ from .migrations import ForgejoHistory, MigrationContext, MigrationError, Migrat
 from .output import SilentOutput
 from .said import Said, fields
 from .secrets import TomlSecretStore
+from .version import VERSION
 
 
 def _oidc_secret_names(stacklet_id: str) -> tuple[str, str]:
@@ -641,7 +642,6 @@ class Stack:
 
     def status(self) -> dict:
         """Full system status: version, runtime, host, stacklets."""
-        from .cli import VERSION
         from .updater import Checkout, running_version
 
         checkout = Checkout(self.root)

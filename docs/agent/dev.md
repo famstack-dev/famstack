@@ -523,7 +523,7 @@ unit test fails when the two disagree.
 Pre-tag gate, in order. A published tag is never moved; anything missed here ships in the next one.
 
 1. Working tree clean - `git status` shows nothing modified, no stale `uv.lock` (the version bump touches `pyproject.toml` AND the lock; commit them together).
-2. Version bumped in `lib/stack/cli.py` (`VERSION`) and `pyproject.toml`.
+2. Version bumped in `lib/stack/version.py` (`VERSION`) and `pyproject.toml`.
 3. Full test round green: framework, stacklets, integration.
 3b. Every commit since the previous tag parses as a changelog entry. An unclassified subject blocks the tag: it would be missing from the release notes and from the website. Reword it if it has not shipped, add the entry by hand if it has. `script/release-notes` shows such a subject under Unclassified.
 4. Fresh-instance install verified.
@@ -534,7 +534,7 @@ Pre-tag gate, in order. A published tag is never moved; anything missed here shi
 
 **The tag format is load-bearing.** `stack update` parses `v?MAJOR.MINOR.PATCH[-label.N]` and ignores anything else, so a tag spelled `v0.3.0.beta1` is invisible: `stack update` would keep offering the previous release and never mention it. Hyphen before the label, dot before its number, as SemVer has it. The prerelease sorts below the release it leads to, and label numbers compare as numbers, so `beta.10` is newer than `beta.9`.
 
-Two spellings of the same version exist by necessity: the tag and `lib/stack/cli.py VERSION` are SemVer (`0.3.0-beta.3`), while `pyproject.toml` is PEP 440 (`0.3.0b3`), because Python packaging requires it. Step 2 bumps both.
+Two spellings of the same version exist by necessity: the tag and `lib/stack/version.py VERSION` are SemVer (`0.3.0-beta.3`), while `pyproject.toml` is PEP 440 (`0.3.0b3`), because Python packaging requires it. Step 2 bumps both.
 
 ## Pre-1.0 conventions
 

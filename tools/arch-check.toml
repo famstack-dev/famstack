@@ -79,6 +79,7 @@ units = [
     "update_restart",
     "updater",
     "users",
+    "version",
     "web",
 ]
 

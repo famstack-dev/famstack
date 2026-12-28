@@ -1,8 +1,8 @@
 """CLI orchestration for `stack extensions update`.
 
-Called from `lib/stack/cli.py`'s thin `handle_extensions` dispatcher. Keeps
+Called from the thin `handle_extensions` dispatcher of `stack.cli`. Keeps
 extension update flow, repo grouping, run-lock claiming, running-state guards,
-leftover-staging checks and status output out of `cli.py`.
+leftover-staging checks and status output out of `stack.cli`.
 
     from stack.extensions.update_cli import run_update
     run_update(stck, args)

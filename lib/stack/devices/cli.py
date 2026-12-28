@@ -9,7 +9,7 @@ prints.
     stack devices admin-link [--page dashboard]    open the Mac's address with the admin key
     stack devices notice --kind waits ...          tell the Server room of a new device
 
-    add_parser(sub)       # in lib/stack/cli.py, next to the other commands
+    add_parser(sub)       # in stack.cli, next to the other commands
     run(stck, args)       # what `stack devices ...` runs
     send_notice(stck, notice)   # also the restart's word on where to pair
 
@@ -18,7 +18,7 @@ Each verb's logic lives in its own module of this package: the list in
 `.joining`, the admin key in `.admin_key`, the Server room's text in
 `.notice`. This module only reads the command line, calls one of them and
 prints the answer: JSON with `--json`, a line for a person otherwise, and
-exit 1 when the verb changed nothing. It is apart from `lib/stack/cli.py`
+exit 1 when the verb changed nothing. It is apart from `stack.cli`
 because the paired devices are one topic of their own.
 """
 

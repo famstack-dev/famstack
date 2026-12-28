@@ -4,7 +4,7 @@
     stack snapshot list                        the snapshots, newest first, and what else is there
     stack snapshot remove <name> [--yes]       `stack.snapshot.remove_cli`
 
-    add_parser(sub)                # in lib/stack/cli.py, next to the other commands
+    add_parser(sub)                # in stack.cli, next to the other commands
     run(stck, args, lifecycle)     # what `stack snapshot ...` runs
 
 `create` takes a snapshot of the named stacklets in four steps. It holds
