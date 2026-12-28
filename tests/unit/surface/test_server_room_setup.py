@@ -38,7 +38,7 @@ import pytest
 from stack import runs
 from stacklets.core.bot.stacker import StackerBot
 
-from tests.host_api_tokens import CORE_TOKEN, TOKEN_NAME, give_tokens
+from tests.host_api_tokens import RUNNER_TOKEN, TOKEN_NAME, give_tokens
 from tests.loopback import serving
 
 from .conftest import REPO, STACKLETS
@@ -92,9 +92,9 @@ def host_api(checkout, monkeypatch) -> None:
     loader.exec_module(api)
     monkeypatch.setattr(api, "STACK_BIN", REPO / "stack")
     monkeypatch.setattr(api, "REPO_ROOT", checkout)
-    # Core's token, where the API reads it and where core's containers have it.
+    # The bot runner's token, where the API reads it and where its container has it.
     give_tokens(checkout)
-    monkeypatch.setenv(TOKEN_NAME, CORE_TOKEN)
+    monkeypatch.setenv(TOKEN_NAME, RUNNER_TOKEN)
 
     with serving(api.handle_client) as port:
         monkeypatch.setenv("STACK_API_HOST", "127.0.0.1")

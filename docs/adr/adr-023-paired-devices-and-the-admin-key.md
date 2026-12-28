@@ -232,10 +232,11 @@ dropped. They are not part of this ADR.
 
 ### The host API's callers
 
-**D14.** Each stacklet that calls the host API has a token of its own, generated
-like its other secrets (`[env] generate`). Core's token opens the JSON surface.
-The agent's token opens only the plaintext surface with its allowlist. A request
-without a token, or with an unknown one, runs nothing.
+**D14.** Each caller of the host API has a token of its own, generated like the
+other secrets (`[env] generate`). The token of core's tools server opens the JSON
+surface. The bot runner's token opens only the commands of the Server room on that
+surface. The agent's token opens only the plaintext surface with its allowlist. A
+request without a token, or with an unknown one, runs nothing.
 
 ### Checks in the browser
 

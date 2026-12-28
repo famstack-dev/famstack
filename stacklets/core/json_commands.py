@@ -1,13 +1,18 @@
-"""The commands of the host API's JSON surface: their list, and the search tokens.
+"""The commands of the host API's JSON surface: their list, and who may send which.
 
     json_commands.ALLOWED                 # {"status", "list", ..., "discover"}
     json_commands.DISCOVERY               # what `{"cmd": "discover"}` answers
+    json_commands.runner_refusal({"cmd": "passwords"})
+    # "the bot runner's token does not open 'passwords'"
     json_commands.search_tokens(stack)
     # {"PAPERLESS_TOKEN": "...", "IMMICH_API_KEY": "..."}
 
 `famstack-api.py` takes a JSON request only when its command is in
 `ALLOWED`, and runs it. The set comes from `DISCOVERY`, because a caller
 must find every command there that the API takes.
+
+Core's token opens all of them. The bot runner's token opens only
+`RUNNER_COMMANDS`, because the runner also runs the bots of extensions.
 """
 
 from __future__ import annotations
@@ -87,6 +92,55 @@ DISCOVERY = {
 }
 
 ALLOWED = {*DISCOVERY["commands"], "discover"}
+
+# What the stacker bot sends for the Server room (`bot/stacker.py`), and
+# nothing else. It asks for the `list` before an `up`, because some first
+# starts need a person at the Mac.
+RUNNER_COMMANDS = ("status", "config", "list", "up", "down", "restart",
+                   "devices_allow", "devices_dismiss")
+
+
+# ── Refusals ─────────────────────────────────────────────────────────────
+
+def runner_refusal(request: dict) -> str | None:
+    """Why the bot runner's token does not open `request`, or None.
+
+    Covers a request for one answer and one for a stream, because both name
+    their command in `cmd`."""
+    cmd = request.get("cmd", "")
+    return None if cmd in RUNNER_COMMANDS else f"the bot runner's token does not open '{cmd}'"
+
+
+def stacklet_refusal(cmd: str, stacklet: object) -> str | None:
+    """Why `cmd` does not run with this `stacklet` field, or None.
+
+    The field becomes a word of the command line. A command without a
+    stacklet refuses one, because the word can name a subcommand: `stack
+    config admin` prints the admin's password.
+
+        stacklet_refusal("up", "photos")       # None
+        stacklet_refusal("up", "--yes")        # "'up' requires a 'stacklet' field ..."
+        stacklet_refusal("config", "admin")    # "'config' takes no 'stacklet' field"
+    """
+    if not DISCOVERY["commands"][cmd]["needs_stacklet"]:
+        return f"'{cmd}' takes no 'stacklet' field" if stacklet else None
+    if plain_argument(stacklet):
+        return None
+    return f"'{cmd}' requires a 'stacklet' field, as text that does not start with '-'"
+
+
+def plain_argument(value: object) -> bool:
+    """Whether `value` is text that goes on a command line as an argument,
+    never as an option: not empty, no leading "-", no line break.
+
+        plain_argument("192.168.1.20:11434")    # True
+        plain_argument("--whisper=evil")        # False
+    """
+    return (isinstance(value, str) and bool(value.strip()) and not value.startswith("-")
+            and "\n" not in value)
+
+
+# ── The search tokens ────────────────────────────────────────────────────
 
 # The settings of core's env that hold the tokens of the two searches.
 SEARCH_TOKENS = ("PAPERLESS_TOKEN", "IMMICH_API_KEY")

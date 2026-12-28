@@ -6,7 +6,7 @@ request:
 
   * JSON object in  → runs `./stack <cmd> --json`  → JSON out.
     A lifecycle surface (status/list/up/down/logs, and the family) for
-    trusted core tools: the stacker bot and the tools-server.
+    core's own tools: the tools server, and the stacker bot with a few of them.
   * plaintext line in → runs `./stack <args>` in text mode → plaintext out.
     A curated read/domain surface for the agent: memory, docs and what
     `[agent] allow` in stack.toml adds. The agent wants a token-lean answer,
@@ -18,13 +18,20 @@ is a plaintext command line. One service, two allowlists scoped by trust.
 The format alone says nothing about who sent a request, because every
 container that reaches the Mac reaches this port. Each calling stacklet
 therefore has a token of its own, generated like its other secrets (`[env]
-generate = ["STACK_API_TOKEN"]`) and given to its containers as
-`STACK_API_TOKEN`. Core's opens the JSON surface, the agent's the plaintext
-one. `admit` checks it where a request is read, before any command is chosen.
-Nothing else here knows about tokens. A request without the surface's own
-token is refused and runs nothing, `discover` included.
+generate`) and given to its containers as `STACK_API_TOKEN`:
+
+| Caller | Secret | Opens |
+|---|---|---|
+| core's tools server, and the installer | core's `STACK_API_TOKEN` | the JSON surface |
+| core's bot runner | core's `BOT_RUNNER_API_TOKEN` | `json_commands.RUNNER_COMMANDS` of it |
+| the agent | the agent's `STACK_API_TOKEN` | the plaintext surface |
+
+`admit` checks the token where a request is read, before any command is
+chosen. Nothing else here knows about tokens. A request without a token of
+its surface is refused and runs nothing, `discover` included.
 
     {"cmd": "list", "token": "<core's token>"}          core's tools server
+    {"cmd": "list", "token": "<the bot runner's>"}      the stacker bot
     token <the agent's token> audience <marge, signed> memory find tent   the agent
 
 The agent's line names the people in its room after the token. Its runtime
@@ -96,7 +103,6 @@ STACKLET_READS = {"chat_users": ["messages", "users"], "firewall": ["core", "fir
                   "ai_intro": ["ai", "intro", "--audio"],
                   # Whether the AI's key is still the placeholder; never the key.
                   "ai_key": ["ai", "key", "show"]}
-NEEDS_STACKLET = {"up", "down", "restart", "env", "logs", "configure"}
 
 # The plaintext surface (the agent) runs only the lines a row of the agent's
 # command table names by its leading words (`stack.agent.commands`). The
@@ -234,13 +240,12 @@ def handle_request(data):
         return json_commands.DISCOVERY
 
     # `passwords` reads the stored password of each family member named
-    # (`stack.passwords.of_people`), here on the Mac, where the secrets
-    # are: the tools server has no access to them. It runs in this
-    # process, so a password is never on a command line or in a CLI's
-    # output.
-    # SAFETY: the JSON surface answers core's token only (`admit`), and
-    # the tools server asks only for the people a page may show. Never
-    # log the request's answer.
+    # (`stack.passwords.of_people`). The tools server has no access to the
+    # secrets on the Mac. The read runs in this process, because a password
+    # must never be on a command line or in a CLI's output.
+    # SAFETY: only the token of core's tools server opens this command, and
+    # the tools server asks only for the people a page may show. Never log
+    # the request's answer.
     if cmd == "passwords":
         return {"passwords": passwords.of_people(_instance_stack(), req.get("people"))}
 
@@ -250,8 +255,8 @@ def handle_request(data):
         return {"tokens": json_commands.search_tokens(_instance_stack())}
 
     sid = req.get("stacklet", "")
-    if cmd in NEEDS_STACKLET and not sid:
-        return {"error": f"'{cmd}' requires a 'stacklet' field"}
+    if refusal := json_commands.stacklet_refusal(cmd, sid):
+        return {"error": refusal}
 
     # Build the CLI command
     args = [str(STACK_BIN), cmd, "--json"]
@@ -288,7 +293,7 @@ def handle_request(data):
     # for it, and the caller starts the AI's run as a stream.
     if cmd == "ai_switch":
         address, model = req.get("address"), req.get("model", "")
-        if not _plain_argument(address) or (model and not _plain_argument(model)):
+        if not json_commands.plain_argument(address) or (model and not json_commands.plain_argument(model)):
             return {"error": "'ai_switch' requires an 'address', and a 'model' if any, "
                              "as text that does not start with '-'"}
         if address.strip() == "managed":
@@ -400,14 +405,14 @@ def _devices_set_args(req):
     action = req.get("action")
     if action == "add":
         person, name, key_hash = req.get("person", ""), req.get("name"), req.get("key_hash")
-        if not (person == "" or _plain_argument(person)) or not _plain_argument(name) \
-                or not _plain_argument(key_hash):
+        if not (person == "" or json_commands.plain_argument(person)) or not json_commands.plain_argument(name) \
+                or not json_commands.plain_argument(key_hash):
             return {"error": "'devices_set' add requires 'person' ('' for the household), "
                              "'name' and 'key_hash' as text that does not start with '-'"}
         return [str(STACK_BIN), "devices", "add", "--person", person, "--name", name,
                 "--key-hash", key_hash, "--json"]
     if action in ("remove", "seen"):
-        if not _plain_argument(req.get("id")):
+        if not json_commands.plain_argument(req.get("id")):
             return {"error": f"'devices_set' {action} requires the device's 'id'"}
         return [str(STACK_BIN), "devices", action, req["id"], "--json"]
     return {"error": f"Unknown devices_set action: {action}. Use: add, remove, seen"}
@@ -423,7 +428,7 @@ def _devices_answer_args(cmd, req):
     """
     options = {"--as": req.get("as"), "--shared": req.get("shared")} if cmd == "devices_allow" else {}
     given = {flag: value for flag, value in options.items() if value}
-    if not all(_plain_argument(v) for v in (req.get("code"), *given.values())):
+    if not all(json_commands.plain_argument(v) for v in (req.get("code"), *given.values())):
         return {"error": f"'{cmd}' takes 'code', 'as' and 'shared' as text that does not start with '-'"}
     return [str(STACK_BIN), "devices", cmd.removeprefix("devices_"), req["code"], "--json",
             *[word for flag, value in given.items() for word in (flag, value)]]
@@ -445,29 +450,18 @@ def _join_notice_args(req):
         return {"error": "'join_notice' requires 'kind': waits or added"}
     args = [str(STACK_BIN), "devices", "notice"]
     if kind == "added":
-        if not _plain_argument(req.get("device")):
+        if not json_commands.plain_argument(req.get("device")):
             return {"error": "'join_notice' added requires the device's 'id'"}
         args.append(req["device"])
     args += ["--kind", kind]
     names = ("by",) if kind == "added" else ("browser", "system", "code", "since")
     for name in names:
         value = req.get(name) or ""
-        if value and not _plain_argument(value):
+        if value and not json_commands.plain_argument(value):
             return {"error": f"'join_notice' takes '{name}' as text that does not start with '-'"}
         if value:
             args += [f"--{name}", value]
     return args + ["--json"]
-
-
-def _plain_argument(value) -> bool:
-    """Whether `value` is text that goes on a command line as an argument,
-    never as an option: not empty, no leading "-", no line break.
-
-        _plain_argument("192.168.1.20:11434")    # True
-        _plain_argument("--whisper=evil")        # False
-    """
-    return (isinstance(value, str) and bool(value.strip()) and not value.startswith("-")
-            and "\n" not in value)
 
 
 # ── Runs, started here and followed from their logs ─────────────────────
@@ -653,7 +647,7 @@ def stream_request(req):
             yield "\n" if run is None else run.to_line()
         return
     sid = req.get("stacklet", "")
-    if not STACKLET_ID.fullmatch(sid):
+    if not isinstance(sid, str) or not STACKLET_ID.fullmatch(sid):
         yield json.dumps({"error": f"'{cmd}' requires a 'stacklet' field with a stacklet id"}) + "\n"
         return
     if cmd == "follow":
@@ -843,24 +837,27 @@ def agent_command(line, domain_allow, audience_key, now=None):
 
 # ── Callers and their tokens ───────────────────────────────────────────────
 #
-# The one place that knows about tokens. Each surface opens to one calling
-# stacklet's token, read from the secret store as `stack up` wrote it.
+# The one place that knows about tokens. Each surface opens to the tokens of
+# its callers, read from the secret store as `stack up` wrote them.
 
-TOKEN_NAME = "STACK_API_TOKEN"
 TOKEN_WORD = "token"
 JSON, PLAINTEXT = "JSON", "plaintext"
-# The JSON surface starts, stops and configures stacklets and renders their
-# environment, so only core's own tools (its tools server and the bots of
-# its bot runner) open it. The agent is an LLM: its token opens only the
-# plaintext surface, whose allowlist still applies.
-SURFACE_CALLER = {JSON: "core", PLAINTEXT: "agent"}
+TOOLS, RUNNER, AGENT = "core's tools", "the bot runner", "the agent"
+# The JSON surface starts, stops and configures stacklets and gives out
+# passwords. Therefore only core's tools open all of it. The bot runner runs
+# the bots of extensions too, and its token opens a few commands
+# (`json_commands.runner_refusal`). The agent is an LLM: its token opens only
+# the plaintext surface, whose allowlist still applies.
+SURFACE_CALLERS = {JSON: {TOOLS: ("core", "STACK_API_TOKEN"), RUNNER: ("core", "BOT_RUNNER_API_TOKEN")},
+                   PLAINTEXT: {AGENT: ("agent", "STACK_API_TOKEN")}}
 TOKEN_REFUSAL = "the host API answers only a caller that sends its own token"
 
 
 def admit(data):
-    """The request's surface and the request without its token.
+    """The caller and the request without its token.
 
-    None when the token does not open that surface. The log then has a line.
+    None when the token opens nothing on the request's surface. The log then
+    has a line. The caller follows only from the token that matched.
 
     The format decides the surface once, here. A JSON object carries the
     token in its field `token`. A plaintext line starts with `token <value> `
@@ -868,8 +865,8 @@ def admit(data):
     because what comes back no longer holds it. The comparison takes constant
     time, and a token the secret store does not have matches nothing.
 
-        admit('{"cmd": "list", "token": "<core\'s>"}')    ("JSON", {"cmd": "list"})
-        admit("token <the agent's> memory find tent")     ("plaintext", "memory find tent")
+        admit('{"cmd": "list", "token": "<core\'s>"}')    (TOOLS, {"cmd": "list"})
+        admit("token <the agent's> memory find tent")     (AGENT, "memory find tent")
         admit('{"cmd": "list"}')                           None
         admit("token <core's> memory find tent")          None
     """
@@ -879,8 +876,9 @@ def admit(data):
     else:
         word, token, request = (data.split(None, 2) + ["", ""])[:3]
         surface, token = PLAINTEXT, token if word == TOKEN_WORD else None
-    if request is not None and _opens(token, SURFACE_CALLER[surface]):
-        return surface, request
+    caller = next((c for c, secret in SURFACE_CALLERS[surface].items() if _matches(token, *secret)), None)
+    if request is not None and caller:
+        return caller, request
     # The log is a file on the Mac: it names the refusal, never a token.
     print(f"host API: refused a {surface} request without its caller's token",
           file=sys.stderr, flush=True)
@@ -896,9 +894,10 @@ def _json_object(data):
     return request if isinstance(request, dict) else None
 
 
-def _opens(token, caller):
-    """Whether `token` is `caller`'s token, compared in constant time."""
-    expected = _secret(caller, TOKEN_NAME)
+def _matches(token, stacklet, name):
+    """Whether `token` is `stacklet`'s secret `name`, compared in constant
+    time. A secret that is missing or empty matches nothing."""
+    expected = _secret(stacklet, name)
     return (isinstance(token, str) and isinstance(expected, str) and bool(expected)
             and hmac.compare_digest(token.encode(), expected.encode()))
 
@@ -949,13 +948,15 @@ def handle_client(conn):
 
         # Consumer-driven output: a JSON envelope gets a JSON reply (the ops
         # tools); a plaintext command line gets plaintext (the agent).
-        surface, request = admitted
-        if surface == JSON and request.get("stream"):
-            _send_each(conn, stream_request(request), to_the_end=request.get("cmd") == "up")
-        elif surface == JSON:
-            conn.sendall((json.dumps(handle_request(json.dumps(request))) + "\n").encode())
-        else:
+        caller, request = admitted
+        if caller == AGENT:
             conn.sendall(handle_plaintext(request).encode())
+        elif caller == RUNNER and (refusal := json_commands.runner_refusal(request)):
+            conn.sendall((json.dumps({"error": refusal}) + "\n").encode())
+        elif request.get("stream"):
+            _send_each(conn, stream_request(request), to_the_end=request.get("cmd") == "up")
+        else:
+            conn.sendall((json.dumps(handle_request(json.dumps(request))) + "\n").encode())
     except Exception as e:
         try:
             conn.sendall(json.dumps({"error": str(e)}).encode() + b"\n")
