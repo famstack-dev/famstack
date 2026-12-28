@@ -39,6 +39,11 @@ services:
       - "host.docker.internal:host-gateway"
     env_file:
       - ${STACK_ENV_FILE}
+    # The bots send the runner's own token to the host API. This line replaces
+    # the full token of the file above. It is empty when the runner's token is
+    # missing, because the full token must never stand in for it.
+    environment:
+      - STACK_API_TOKEN=${BOT_RUNNER_API_TOKEN:-}
     volumes:
       # Bot discovery — scans enabled stacklets for bot/ dirs
       - ../../stacklets:/stacklets:ro

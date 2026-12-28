@@ -528,6 +528,12 @@ secrets store and the admin key. It sees an empty folder in place of
 `.stack/`. Each bot can read the passwords of the other bots, because all
 bots share one process.
 
+The bot runner has its own token for the host API, in `STACK_API_TOKEN`.
+`stack.live.client` sends it. The token opens only the commands that the
+Server room needs: `status`, `config`, `list`, `up`, `down`, `restart`,
+`devices_allow` and `devices_dismiss`. The host API refuses every other
+command of a bot, also of a bot in an extension.
+
 The bot runner exits when `ENABLED_STACKLETS` or `BOT_PASSWORDS_JSON` is
 missing in core's settings. This happens after an update that was not applied
 yet. To apply it, run `./stack restart`.

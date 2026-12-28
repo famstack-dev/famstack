@@ -1,11 +1,11 @@
 """The host API answers only callers that send their own token.
 
 Every container that reaches the Mac reaches the host API on
-`127.0.0.1:42001`. So the API asks each request for its caller's token:
-core's (the tools server and the stacker bot) opens the JSON surface,
-which starts and stops stacklets; the agent's opens the plaintext
-surface with its allowlist. A request with no token, an unknown one or
-the other surface's gets a refusal, and no `./stack` runs.
+`127.0.0.1:42001`. Therefore the API asks each request for its caller's
+token. The token of core's tools server opens the JSON surface, which starts
+and stops stacklets. The agent's opens the plaintext surface with its
+allowlist. The bot runner's is in `test_host_api_runner_token.py`. A
+request without a token of its surface gets a refusal, and no `./stack` runs.
 
 Driven through the API's own connection handler (`handle_client`), one end
 of a socket pair standing in for the container's connection. `STACK_BIN`
