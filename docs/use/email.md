@@ -34,6 +34,7 @@ The room that receives the mailbox decides who sees the filed email cards:
 | **Links** | Links in an email show as plain text, because a tap on a phishing link must not open it. |
 | **Newsletters and automatic mail** | Filtered out by default (mailing lists, bulk mail, auto-replies and `noreply@` senders). Personal mail that mentions "unsubscribe" stays, because famstack reads email headers only. The admin can turn filtering off with `filter_noise = false`. |
 | **Your mailbox** | Read-only. famstack never marks emails as read and never deletes them from your mailbox. |
+| **Emails famstack cannot read** | Skipped. One message in the room names the mailbox and the date. The email stays in your mailbox. This also applies to emails larger than 50 MB. |
 | **Duplicates** | famstack tracks each email it handled. A restart does not file the same email twice. |
 
 ## What you need

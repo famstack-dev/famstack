@@ -1,18 +1,21 @@
-"""IMAP fetcher — pulls new email off the server for ingestion.
+"""IMAP fetcher: pulls new email off the server for ingestion.
 
-Stdlib `imaplib` is the chosen ingestion transport (himalaya/mbsync are
-swappable behind the same RFC822 seam).
-It is blocking I/O, so the async mail bot calls `fetch_new` via
-`asyncio.to_thread`, exactly as the git mirror wraps the sync Forgejo client.
+It uses the stdlib `imaplib`, which blocks. The async mail bot therefore calls
+`fetch_new` via `asyncio.to_thread`.
 
-Fetching is incremental by IMAP UID: a per-folder watermark (`FolderCursor`)
-remembers the highest UID we've downloaded, and each poll asks only for UIDs
-above it — so a steady-state poll over a 50k-message inbox transfers the one
-new message, not the whole folder. Message-ID dedup against a caller-supplied
-seen set stays as the idempotency backstop (ADR-010): it survives a UIDVALIDITY
-reset, the `N:*` search quirk, and a re-fetched batch after a post failure.
-Ingestion is read-only: the folder is selected `readonly=True`, so server flags
-are never mutated.
+Fetching is incremental by IMAP UID. A per-folder watermark (`FolderCursor`)
+remembers the highest UID read, and each poll asks only for UIDs above it. A
+poll over a 50k-message inbox then transfers one new message, not the folder.
+
+Message-ID dedup against the caller's seen set is the backstop (ADR-010). It
+covers a UIDVALIDITY reset, the `N:*` search quirk and a batch that is fetched
+again after a failed post. Ingestion is read-only: the folder is selected with
+`readonly=True`, which leaves the server's flags as they are.
+
+One mail must not stop the mails after it. The fetcher skips a mail that it
+cannot read or that is over `MAX_MAIL_BYTES`, and reports it in the result. An
+IMAP or socket error is no such fault. It ends the poll with the watermark
+unmoved, because the mails behind it are still unread.
 """
 
 from __future__ import annotations
@@ -23,7 +26,13 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from stack.email_message import ParsedEmail, parse_email
+from loguru import logger
+
+from stack.email_message import TOO_LARGE, UNREADABLE, ParsedEmail, parse_email, skipped_email
+
+# The largest mail the fetcher downloads. It bounds the memory one mail takes,
+# and is well above an ordinary mail with several photos.
+MAX_MAIL_BYTES = 50 * 1024 * 1024
 
 # IMAP SEARCH dates are DD-Mon-YYYY with English month abbreviations (RFC 3501),
 # independent of the host locale — so build the month from a fixed table rather
@@ -52,14 +61,15 @@ def _imap_since(iso: str | None) -> str | None:
 _INTERNALDATE_RE = re.compile(
     rb'INTERNALDATE "(\d{2})-(\w{3})-(\d{4})', re.IGNORECASE,
 )
+_SIZE_RE = re.compile(rb"RFC822\.SIZE (\d+)", re.IGNORECASE)
 _MONTH_NUM = {m.lower(): i for i, m in enumerate(_IMAP_MONTHS, start=1)}
 
 
 def _internaldate(fetch_meta) -> str | None:
     """The server-received date (INTERNALDATE) from a FETCH response line.
 
-    ``fetch_meta`` is the metadata half of an imaplib FETCH tuple, e.g.
-    ``b'1 (INTERNALDATE "15-Mar-2025 08:30:00 +0000" RFC822 {...}'``. We take
+    ``fetch_meta`` is an imaplib FETCH response line, e.g.
+    ``b'1 (RFC822.SIZE 900 INTERNALDATE "15-Mar-2025 08:30:00 +0000")'``. We take
     the calendar date as the server recorded it (its own offset), to stay
     consistent with the Date-header path and independent of the host timezone.
     Returns YYYY-MM-DD, or None when no INTERNALDATE is present.
@@ -171,6 +181,10 @@ class FolderCursor:
     since: str | None = None
 
 
+class _MailRefused(Exception):
+    """The server did not hand over a mail that is still in the folder."""
+
+
 class MailFetcher:
     """Read-only, UID-incremental IMAP fetch, parsed for the pipeline."""
 
@@ -180,20 +194,25 @@ class MailFetcher:
     def fetch_new(
         self, seen_message_ids: set[str], cursor: FolderCursor | None = None,
     ) -> list[ParsedEmail]:
-        """Parsed messages with a UID above the cursor, not yet seen.
+        """The messages with a UID above the cursor, not yet seen.
 
-        Selects the folder read-only, then UID-searches for everything above
-        ``cursor.last_uid`` and downloads only those. On return, ``cursor`` is
-        advanced to the highest UID present in the folder (so an all-deduped or
-        empty poll still moves the watermark forward — otherwise a UIDVALIDITY
-        reset would degrade to a full rescan every poll). Each returned message
-        carries its ``uid`` so the bot can advance/roll back the watermark by
-        post outcome.
+        Selects the folder read-only, searches for the UIDs above
+        ``cursor.last_uid`` and downloads only those. It then advances
+        ``cursor`` to the highest UID in the folder, also when every message
+        was a duplicate. Without that, a UIDVALIDITY reset would cause a full
+        rescan at every poll. Each message carries its ``uid``, which lets the
+        bot roll the watermark back when a post fails.
 
-        ``cursor`` defaults to a throwaway (full-scan, no persistence) so
-        callers that only want Message-ID dedup keep the old behaviour.
-        Messages already in ``seen_message_ids`` are dropped; those with no
-        Message-ID can't be deduped and are always returned (rare in real mail).
+        A message with ``skipped`` set was not read. It has only the reason, its
+        ``uid`` and the date it was received.
+
+        When the server refuses one message, the fetch stops there. The cursor
+        stays below it, and the next poll starts with that message.
+
+        ``cursor`` defaults to a throwaway (full scan, no persistence), for
+        callers that only want Message-ID dedup. Messages already in
+        ``seen_message_ids`` are dropped. A message without a Message-ID cannot
+        be deduped and is always returned (rare in real mail).
         """
         cursor = cursor if cursor is not None else FolderCursor()
         client = self._connect()
@@ -236,25 +255,20 @@ class MailFetcher:
 
             out: list[ParsedEmail] = []
             for uid in new_uids:
-                typ, msgdata = client.uid("FETCH", str(uid), "(RFC822 INTERNALDATE)")
-                if typ != "OK" or not msgdata or not msgdata[0]:
+                try:
+                    parsed = self._read(client, uid)
+                except _MailRefused as e:
+                    logger.warning("[mail] {}: {}; trying again at the next poll",
+                                   self._a.name or self._a.user, e)
+                    highest = uid - 1
+                    break
+                if parsed is None:
                     continue
-                raw = msgdata[0][1]
-                if not isinstance(raw, (bytes, bytearray)):
-                    continue
-                parsed = parse_email(bytes(raw))
-                parsed.uid = uid
-                # "The date we got the email": prefer the Date header, but a
-                # message without one must still date by when the server
-                # received it (INTERNALDATE) — never by when the bot happened
-                # to process it. Matters when backfilling an old folder.
-                if parsed.date is None:
-                    parsed.date = _internaldate(msgdata[0][0])
                 if parsed.message_id and parsed.message_id in seen_message_ids:
                     continue
                 out.append(parsed)
 
-            # We've now accounted for every UID up to the folder's highest.
+            # We've now accounted for every UID up to `highest`.
             cursor.last_uid = max(cursor.last_uid, highest)
             return out
         finally:
@@ -262,6 +276,51 @@ class MailFetcher:
                 client.logout()
             except (imaplib.IMAP4.error, OSError):
                 pass
+
+    def _read(self, client: imaplib.IMAP4, uid: int) -> ParsedEmail | None:
+        """The message at `uid`, a skipped one when its content cannot be read,
+        or None when it was deleted since the search.
+
+        Raises `_MailRefused` when the server has the message but does not
+        hand it over. IMAP and socket errors pass through.
+        """
+        about = self._fetch(client, uid, "(RFC822.SIZE INTERNALDATE)")
+        if not about:
+            return None
+        meta = b" ".join(line for line in about if isinstance(line, bytes))
+        size = _SIZE_RE.search(meta)
+        if not size:
+            raise _MailRefused(f"no size for UID {uid}")
+        received = _internaldate(meta)
+        if int(size[1]) > MAX_MAIL_BYTES:
+            logger.warning("[mail] UID {} skipped: {} bytes", uid, int(size[1]))
+            return skipped_email(TOO_LARGE, uid=uid, date=received)
+
+        raw = next((bytes(part[1]) for part in self._fetch(client, uid, "(RFC822)")
+                    if isinstance(part, tuple)), None)
+        if raw is None:
+            raise _MailRefused(f"no text for UID {uid}")
+        try:
+            parsed = parse_email(raw)
+        except Exception as e:
+            # The parser raises many types for a malformed mail. The log names
+            # only the type, because the message can quote the mail.
+            logger.warning("[mail] UID {} skipped: {}", uid, type(e).__name__)
+            return skipped_email(UNREADABLE, uid=uid, date=received)
+        parsed.uid = uid
+        # A message without a Date header dates by when the server received it,
+        # never by when the bot processed it. Matters when backfilling an old
+        # folder.
+        parsed.date = parsed.date or received
+        return parsed
+
+    @staticmethod
+    def _fetch(client: imaplib.IMAP4, uid: int, items: str) -> list:
+        """The server's answer for one UID; empty when the UID is gone."""
+        typ, data = client.uid("FETCH", str(uid), items)
+        if typ != "OK":
+            raise _MailRefused(f"the server answered {typ} for UID {uid}")
+        return [part for part in data or [] if part]
 
     @staticmethod
     def _uidvalidity(client: imaplib.IMAP4) -> int | None:

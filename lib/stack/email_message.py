@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass, field
 from email import message_from_bytes
 from email.policy import default as _email_policy
-from email.utils import parseaddr, parsedate_to_datetime
+from email.utils import getaddresses, parsedate_to_datetime
 
 
 @dataclass
@@ -54,6 +54,9 @@ class ParsedEmail:
     # Set at parse time from the headers; the mail bot drops these when
     # `[mail] filter_noise` is on, so the brain isn't filled with marketing.
     noise: bool = False
+    # Why this mail was not read: `UNREADABLE` or `TOO_LARGE`. None for a mail
+    # that was read. A skipped mail has only its `uid` and `date`.
+    skipped: str | None = None
 
     @property
     def thread_root(self) -> str | None:
@@ -72,20 +75,33 @@ class ParsedEmail:
         return self.message_id
 
 
+UNREADABLE = "unreadable"
+TOO_LARGE = "too_large"
+
+
+def skipped_email(reason: str, *, uid: int, date: str | None) -> ParsedEmail:
+    """A mail that was not read, for the bot to report. It holds nothing of
+    the mail's own text, because that text is what could not be trusted."""
+    return ParsedEmail(subject=None, from_name=None, from_addr=None, message_id=None,
+                       date=date, body="", uid=uid, skipped=reason)
+
+
 def parse_email(raw: bytes) -> ParsedEmail:
     """Parse an RFC822 message (a Maildir file's bytes) into a `ParsedEmail`.
 
-    The mail bot reads messages *as bytes* and parses here against the
-    standard email format + stdlib `email` (modern `default` policy), not any
-    mail client's rendered output. Bytes in (not str) so declared charsets
-    decode correctly — a UTF-8 body round-trips. The plain-text body is
-    preferred, falling back to HTML content. Missing headers collapse to
-    None / "" — the classifier copes.
+    Parses with the stdlib `email` (modern `default` policy), never from a
+    mail client's rendered output. It takes bytes, not str, because only then
+    a declared charset decodes correctly. The plain-text body is preferred,
+    with the HTML content as the fallback. Missing headers become None or "",
+    which the classifier copes with.
+
+    A malformed message can raise any exception. A caller that reads mail from
+    outside catches them all.
     """
     msg = message_from_bytes(raw, policy=_email_policy)
 
-    from_name, from_addr = parseaddr(msg["from"] or "")
-    mid = (msg["message-id"] or "").strip().strip("<>").strip() or None
+    from_name, from_addr = _first_sender(msg["from"] or "")
+    mid = _sendable(msg["message-id"] or "").strip().strip("<>").strip() or None
 
     captured_at = None
     if msg["date"]:
@@ -96,17 +112,40 @@ def parse_email(raw: bytes) -> ParsedEmail:
 
     in_reply = _parse_msgids(msg["in-reply-to"])
     return ParsedEmail(
-        subject=(msg["subject"] or "").strip() or None,
-        from_name=(from_name or "").strip() or None,
-        from_addr=(from_addr or "").strip() or None,
+        subject=_one_line(msg["subject"] or "") or None,
+        from_name=_one_line(from_name) or None,
+        from_addr=_one_line(from_addr) or None,
         message_id=mid,
         date=captured_at,
-        body=_email_body(msg),
+        body=_sendable(_email_body(msg)),
         references=_parse_msgids(msg["references"]),
         in_reply_to=in_reply[0] if in_reply else None,
         attachments=_attachments(msg),
         noise=_is_noise(msg, from_addr),
     )
+
+
+def _first_sender(header: str) -> tuple[str, str]:
+    """Name and address of the first sender in a From header.
+
+    `From` may name several people, and a name can hold an unquoted comma
+    ("Simpson, Homer <homer@...>"), which splits it into two entries. The
+    first entry with an "@" is the first real address in both cases.
+    """
+    senders = getaddresses([header])
+    return next((s for s in senders if "@" in s[1]), senders[0])
+
+
+def _sendable(text: str) -> str:
+    """`text` as valid UTF-8. A charset such as UTF-7 can decode to half a
+    character (a lone surrogate), which no chat message can carry."""
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
+def _one_line(text: str) -> str:
+    """`text` with each run of whitespace as one space. An encoded header can
+    hold line breaks, which would break the room's card apart."""
+    return " ".join(_sendable(text).split())
 
 
 # Sender localparts that mark machine-sent mail (no human behind them).
@@ -200,7 +239,7 @@ def _attachments(msg) -> list[Attachment]:
     inline_cids = _referenced_cids(msg)
     out: list[Attachment] = []
     for part in msg.iter_attachments():
-        filename = part.get_filename()
+        filename = _one_line(part.get_filename() or "")
         if not filename:
             continue
         cid = (part["content-id"] or "").strip().strip("<>").lower()
@@ -237,7 +276,7 @@ def _parse_msgids(header) -> list[str]:
     """Bare Message-IDs from a References / In-Reply-To header (angle-bracketed)."""
     if not header:
         return []
-    return [m.strip() for m in _MSGID_RE.findall(str(header)) if m.strip()]
+    return [m.strip() for m in _MSGID_RE.findall(_sendable(str(header))) if m.strip()]
 
 
 def _email_body(msg) -> str:
