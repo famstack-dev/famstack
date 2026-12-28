@@ -17,8 +17,9 @@ this module. Standard library only: both run on the host.
 What happened is kept beside the entries. A restart neither repeats a run
 nor forgets one, because of it. A due time that passed while the scheduler
 was down or the Mac asleep runs once within the entry's grace. After the
-grace it is recorded as missed. Of several passed due times only the
-latest can run: a weekend asleep sends Monday's briefing once.
+grace it is recorded as missed, also when every try of a one-off failed.
+Of several passed due times only the latest can run: a weekend asleep
+sends Monday's briefing once.
 
 A one-off whose run fails runs again on the next check. It stops when a
 run ends with exit 0 or its grace has passed. A reminder due while the
@@ -79,6 +80,10 @@ class When:
         return self.kind == "at"
 
 
+# The first words of a `when` that runs once. `parse_when` and `Entry.once` share them.
+_AT, _IN = ONE_OFF_WORDS = ("at", "in")
+
+
 def parse_when(text: str, tz: ZoneInfo, now: datetime) -> When:
     """`text` as a When; `in <duration>` becomes the moment it means from `now`.
 
@@ -90,14 +95,14 @@ def parse_when(text: str, tz: ZoneInfo, now: datetime) -> When:
     if len(words) == 3 and words[0] == "weekly" and words[1][:3] in _DAYS \
             and (m := re.fullmatch(_CLOCK, words[2])):
         return When("weekly", clock=time(int(m[1]), int(m[2])), weekday=_DAYS.index(words[1][:3]))
-    if len(words) == 3 and words[0] == "at" and (m := re.fullmatch(_CLOCK, words[2])):
+    if len(words) == 3 and words[0] == _AT and (m := re.fullmatch(_CLOCK, words[2])):
         try:
             day = date.fromisoformat(words[1])
         except ValueError:
             day = None
         if day:
             return When("at", moment=datetime.combine(day, time(int(m[1]), int(m[2])), tzinfo=tz))
-    if len(words) == 2 and words[0] == "in":
+    if len(words) == 2 and words[0] == _IN:
         return When("at", moment=now + timedelta(seconds=parse_duration(words[1])))
     raise ValueError(f"'{text}' is no time the scheduler knows. Use 'daily 07:00', "
                      "'weekly fri 17:00', 'at 2026-10-19 07:00' or 'in 10m'.")
@@ -141,10 +146,11 @@ class Entry:
 
     @property
     def once(self) -> bool:
-        """A one-off: stored as `at <moment>`, also when added with `in`.
-        Split into words as `parse_when` does, because both must agree on a
-        hand edit."""
-        return self.when.lower().split()[:1] == ["at"]
+        """Whether it runs once: `at <moment>` or `in <duration>`. Only a
+        hand edit leaves `in` here, because `schedule add` stores it as `at`.
+        The words are split as in `parse_when`, because both must agree."""
+        words = self.when.lower().split()
+        return bool(words) and words[0] in ONE_OFF_WORDS
 
     def matches(self, *, by: str = "", for_: str = "") -> bool:
         """Whether it was created by `by` and is for `for_`; an empty one matches all."""
