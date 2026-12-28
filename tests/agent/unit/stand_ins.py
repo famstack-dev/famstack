@@ -39,6 +39,9 @@ class Homeserver:
     Keeps the bot's room config (`!config`) as Synapse keeps room account
     data: `config` by room id, 404 for a room nobody configured.
 
+    With `refuses` set to an HTTP status, it answers each message with that
+    error and keeps it in `refused`.
+
     Serves the files of its media repository: `media` by media id, 404 for
     one it has not, 500 for `None`. Serves the events a room has: `events`
     by event id, 404 for an unknown one, 500 for `None`. Records each
@@ -47,6 +50,8 @@ class Homeserver:
 
     def __init__(self, httpserver):
         self.sent: list[dict] = []
+        self.refuses = 0
+        self.refused: list[dict] = []
         self.uploads: list[bytes] = []
         self.config: dict[str, dict] = {}
         self.media: dict[str, bytes | None] = {}
@@ -71,6 +76,10 @@ class Homeserver:
         self.url = httpserver.url_for("").rstrip("/")
 
     def _send(self, request):
+        if self.refuses:
+            self.refused.append(json.loads(request.data))
+            return Response(json.dumps({"errcode": "M_UNKNOWN", "error": "refused"}),
+                            status=self.refuses, content_type="application/json")
         event_id = f"$sent-{next(self._ids)}"
         self.sent.append({"event_id": event_id, **json.loads(request.data)})
         return Response(json.dumps({"event_id": event_id}), content_type="application/json")

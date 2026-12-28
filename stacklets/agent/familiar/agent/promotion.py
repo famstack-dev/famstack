@@ -7,7 +7,7 @@ reads that the answer comes later. `Agent.answer` returns, and the same
 turn goes on as a task. The model decides nothing, and its prompt does not
 change.
 
-    promotion = Promotion(conversations, plugins, channel, language_of=turns.language_of)
+    promotion = Promotion(conversations, plugins, channel, markers, language_of=turns.language_of)
     result = await promotion.promote_when_slow(message, answer)   # None: it answers later
     await promotion.queue(message, answer)                        # its room is busy: after that turn
 
@@ -26,23 +26,32 @@ not wait, because a thread is a conversation of its own.
 
 The fixed lines go to the room only. They are not in the conversation,
 because the model would copy them.
+
+A restart ends the background turns, and the channel does not hand their
+messages over again. While a room waits for such an answer, a marker file
+says so (`Markers`). The next start finds it and tells the room:
+
+    await promotion.tell_cut_answers()     # "... Please ask me again."
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..kernel import LANGUAGES
+from ..kernel import LANGUAGES, Message
+from ..sessions import file_name
 
 if TYPE_CHECKING:
-    from ..kernel import Channel, Message, Plugins, Turn, TurnResult
+    from ..kernel import Channel, Plugins, Turn, TurnResult
     from ..sessions import Conversations
 
-__all__ = ["BACKGROUND_SECONDS", "PROMOTE_AFTER", "Job", "Promotion"]
+__all__ = ["BACKGROUND_SECONDS", "PROMOTE_AFTER", "Job", "Markers", "Promotion"]
 
 _log = logging.getLogger("agent.promotion")
 
@@ -91,6 +100,51 @@ class Job:
             self.answered = True
 
 
+class Markers:
+    """The conversations that wait for a background answer, one file each in `folder`.
+
+    A marker keeps what the restart line needs: the room, the thread and
+    the language. It holds nothing of what was asked.
+
+        markers = Markers(records / "background")
+        markers.write(message, "de")        # before the room reads that the answer comes later
+        markers.leftovers()                 # after a restart: [(Message(room=...), "de")]
+        markers.remove(message)             # the room has its answer
+    """
+
+    def __init__(self, folder: Path):
+        self.folder = Path(folder)
+
+    def write(self, message: Message, language: str) -> None:
+        """Mark the message's conversation. A marker that is there is replaced."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self._path(message).write_text(json.dumps(
+            {"room": message.room, "thread": message.thread, "language": language}))
+
+    def remove(self, message: Message) -> None:
+        """Take the mark off the message's conversation, if it has one."""
+        self._path(message).unlink(missing_ok=True)
+
+    def leftovers(self) -> list[tuple[Message, str]]:
+        """Each marked conversation as a message without words, and its language.
+
+        A file that cannot be read is logged and skipped, because a stop can
+        cut a write short.
+        """
+        found = []
+        for path in sorted(self.folder.glob("*.json")):
+            try:
+                kept = json.loads(path.read_text())
+                found.append((Message(room=kept["room"], sender="", text="", audience=(),
+                                      thread=kept["thread"]), kept["language"]))
+            except (OSError, ValueError, KeyError) as e:
+                _log.warning("the marker %s was not read: %r", path.name, e)
+        return found
+
+    def _path(self, message: Message) -> Path:
+        return self.folder / f"{file_name(message.conversation)}.json"
+
+
 # Answers a job's message, from the hold on its conversation to the record.
 Answer = Callable[[Job], Awaitable["TurnResult"]]
 
@@ -101,16 +155,18 @@ class Promotion:
     `language_of` gives the language a message is answered in, for the
     fixed lines. `after` and `seconds` are the two clocks.
 
-        promotion = Promotion(conversations, plugins, channel, language_of=turns.language_of)
+        promotion = Promotion(conversations, plugins, channel, markers,
+                              language_of=turns.language_of)
+        await promotion.tell_cut_answers()                   # at the start, before any message
         await promotion.promote_when_slow(message, answer)   # TurnResult, or None when promoted
         await promotion.stop()                               # the bot ends: so do its tasks
     """
 
-    def __init__(self, conversations: Conversations, plugins: Plugins, channel: Channel, *,
-                 language_of: Callable[[str], str], after: float = PROMOTE_AFTER,
+    def __init__(self, conversations: Conversations, plugins: Plugins, channel: Channel,
+                 markers: Markers, *, language_of: Callable[[str], str], after: float = PROMOTE_AFTER,
                  seconds: float = BACKGROUND_SECONDS):
         self.conversations, self.plugins, self.channel = conversations, plugins, channel
-        self.language_of = language_of
+        self.markers, self.language_of = markers, language_of
         self.after, self.seconds = after, seconds
         # The event loop holds tasks only weakly.
         self._tasks: set[asyncio.Task] = set()
@@ -145,11 +201,25 @@ class Promotion:
             await self._say(message, self._line("still_busy", message))
 
     async def stop(self) -> None:
-        """Cancel the turns that run, and wait until they ended."""
+        """Cancel the turns that run, and wait until they ended.
+
+        Their markers stay, because their rooms still wait for an answer.
+        """
         tasks = list(self._tasks)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def tell_cut_answers(self) -> None:
+        """Tell each room whose answer the last stop cut to ask again, once.
+
+        It runs before the first message, because a new background turn
+        writes a marker of its own. A marker stays when its line cannot be
+        sent, and the next start tries again.
+        """
+        for message, language in self.markers.leftovers():
+            if await self._say(message, LANGUAGES.text("restarted", language)):
+                self.markers.remove(message)
 
     # ── Into the background ───────────────────────────────────────────────
 
@@ -169,6 +239,10 @@ class Promotion:
     def _to_background(self, job: Job) -> None:
         self.conversations.promote(job.message.conversation)
         job.to_background()
+        try:
+            self.markers.write(job.message, self.language_of(job.message.text))
+        except OSError as e:  # the answer still comes, unless a restart cuts it
+            _log.warning("no marker for %s: %s", job.message.conversation, e)
 
     def _slow_down(self, turn: Turn) -> None:
         turn.pace.slow_down(turn.started + self.seconds, self.conversations.wait_for_foreground)
@@ -197,21 +271,30 @@ class Promotion:
 
     def _ended(self, job: Job, task: asyncio.Task) -> None:
         """Forget the task. Its conversation's hold is released by now, so a
-        handler that takes the next message there does not wait for it."""
+        handler that takes the next message there does not wait for it.
+
+        The marker goes with the conversation's last background turn. A
+        cancelled turn leaves it, because its room got no answer."""
         self._tasks.discard(task)
-        if job.background:
-            self.conversations.demote(job.message.conversation)
+        if not job.background:
+            return
+        self.conversations.demote(job.message.conversation)
+        if not task.cancelled() and job.message.conversation not in self.conversations.promoted:
+            self.markers.remove(job.message)
 
     # ── What the room reads ───────────────────────────────────────────────
 
     def _line(self, name: str, message: Message) -> str:
         return LANGUAGES.text(name, self.language_of(message.text))
 
-    async def _say(self, message: Message, line: str) -> None:
+    async def _say(self, message: Message, line: str) -> bool:
+        """Post a fixed line. False when the channel could not, which is only logged."""
         try:
             await self.channel.say(message, line)
-        except Exception as e:  # noqa: BLE001  (the answer still comes)
+        except Exception as e:  # noqa: BLE001  (a line never fails a turn or the start)
             _log.warning("the line for %s was not sent: %s", message.conversation, e)
+            return False
+        return True
 
     async def _report(self, message: Message, error: Exception) -> None:
         try:

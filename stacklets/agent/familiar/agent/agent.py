@@ -56,7 +56,8 @@ The Agent keeps these promises (the failure table of the developer guide,
 - **Never a half answer, never silence.** A turn that cannot be answered
   delivers what it did before (a change that worked). It records the turn
   as failed and raises `TurnFailed`. The adapter says so in its channel.
-  For a turn in the background, `Channel.failed` says it.
+  For a turn in the background, `Channel.failed` says it. When a restart
+  cuts such a turn, the next start says it (`tell_cut_answers`).
 - **Never waiting for the cache.** A message that comes while calibration
   or a warm-up runs is answered at once. The prompt cache counts that as a
   long wait.
@@ -71,7 +72,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from ..kernel import Message, TurnFailed, TurnResult
-from .promotion import Job, Promotion
+from .promotion import Job, Markers, Promotion
 
 if TYPE_CHECKING:
     from ..answering import Answerers
@@ -110,6 +111,7 @@ class Agent:
         self.channel = channel
         self.records = records
         self.promotion = Promotion(conversations, plugins, channel,
+                                   Markers(records.folder / "background"),
                                    language_of=turns.language_of)
 
     async def start(self) -> None:
@@ -123,6 +125,16 @@ class Agent:
             asyncio.create_task(agent.start())     # and go on receiving messages
         """
         await self.cache.start()
+
+    async def tell_cut_answers(self) -> None:
+        """Tell each room whose late answer a restart cut to ask again.
+
+        A channel calls it at its start, once it can post and before it
+        hands over the first message.
+
+            await agent.tell_cut_answers()     # nothing to tell: nothing is posted
+        """
+        await self.promotion.tell_cut_answers()
 
     async def stop(self) -> None:
         """End the turns that still run. A channel calls it when it stops.

@@ -202,7 +202,9 @@ class Channel(Protocol):
         ...
 
     async def say(self, message: Message, line: str) -> None:
-        """Post the runtime's own `line` in the message's room or thread."""
+        """Post the runtime's own `line` in the message's room or thread.
+
+        Raises when the chat did not take the line."""
         ...
 
     async def failed(self, message: Message, error: Exception) -> None:

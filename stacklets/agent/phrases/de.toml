@@ -47,6 +47,8 @@ cap = "Das habe ich nicht rechtzeitig geschafft. Frag mich noch einmal, vielleic
 # (`familiar/agent/promotion.py`).
 background = "Das dauert etwas länger. Ich schreibe dir, sobald ich es habe."
 still_busy = "Ich bin noch bei deiner letzten Frage. Danach antworte ich hierauf."
+# ... and after a restart that cut a slow turn.
+restarted = "Ich konnte deine Frage nicht fertig beantworten, weil ich neu gestartet bin. Frag mich bitte noch einmal."
 # The question when the stack says several items fit a name (`familiar/toolbox/changes.py`).
 ambiguous = "Was genau meinst du mit {name}: {choices}?"
 # What `!forget` says: the room's conversation is set aside (`familiar/answering/direct_commands.py`).

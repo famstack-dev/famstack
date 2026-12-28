@@ -45,7 +45,7 @@ Stacky also answers questions about a filed document, such as "Until when can I 
 
 If two documents fit, Stacky asks which one you mean. On a Mac with less than 32 GB of memory, you get the pages that fit instead of an answer. Check the page before you act on an answer.
 
-Some questions take Stacky longer. After 15 seconds, Stacky writes that the answer comes later and works on it in the background. Everyone else is answered meanwhile. When you write again in the same room, Stacky answers that message after the first one.
+Some questions take Stacky longer. After 15 seconds, Stacky writes that the answer comes later and works on it in the background. Everyone else is answered meanwhile. When you write again in the same room, Stacky answers that message after the first one. When a restart cuts the work, Stacky asks you to send the question again.
 
 > **Stacky is in beta.** In this version, Stacky can still make mistakes and answer slowly. Stacky gets a major update in the 0.6.0 releases and leaves beta then.
 

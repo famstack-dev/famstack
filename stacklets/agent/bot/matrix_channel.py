@@ -22,6 +22,7 @@ from contextvars import ContextVar
 from dataclasses import replace
 
 from loguru import logger
+from nio import RoomSendResponse
 
 from ..familiar import Message, ThreadRoot, TurnResult, as_data_url
 
@@ -109,9 +110,18 @@ class MatrixChannel:
         return list(_SENT.get() or [])
 
     async def say(self, message: Message, line: str) -> None:
-        """Post the runtime's `line` as a notice, with no quote and no speaker mark."""
-        await self.bot._send(message.room, line, thread_root_event_id=message.thread,
-                             msgtype="m.notice")
+        """Post the runtime's `line` as a notice, with no quote and no speaker mark.
+
+        Raises `RuntimeError` when the homeserver refuses it. nio returns a
+        refusal as an error response, and the engine must know of it: it
+        says the line again later.
+        """
+        content: dict = {"msgtype": "m.notice", "body": line}
+        if message.thread:
+            content["m.relates_to"] = {"rel_type": "m.thread", "event_id": message.thread}
+        answer = await self.bot._room_send(message.room, content)
+        if not isinstance(answer, RoomSendResponse):
+            raise RuntimeError(f"the homeserver refused the message: {answer}")
 
     async def failed(self, message: Message, error: Exception) -> None:
         """Post the framework's error notice, as it does for a handler that fails.
