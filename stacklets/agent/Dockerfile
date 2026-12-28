@@ -14,6 +14,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # The same ranges as the bot runner's requirements, so the agent runs the
 # framework (`stack.bot`, `stack.ai`) on the versions core tests it with.
+# anyio carries the TLS connections of the openai client. 4.14.2 hardens how
+# it encodes international host names.
 RUN pip install --no-cache-dir \
     "matrix-nio[e2e]>=0.25,<1.0" \
     "pycryptodome>=3.15" \
@@ -23,6 +25,7 @@ RUN pip install --no-cache-dir \
     "PyYAML>=6.0,<7.0" \
     "markdown>=3.5,<4.0" \
     "openai>=1.50,<3.0" \
+    "anyio>=4.14.2" \
     "typing_extensions>=4.5"
 
 # User 1000, as core's bot runner and the agent images of earlier releases,

@@ -477,7 +477,7 @@ subject is not: it appears in plain-text contexts too, including
 | `Upgrade: <what the admin must do>` | Renders as **Action required** at the top of the release. Any update needing a human step: a backup, a config edit, a one-way migration. |
 | `BREAKING CHANGE: <what breaks>` | Same section, for something that breaks an existing setup rather than asking for a step. |
 | `Refs: #127` | Links the GitHub issue. `Closes: #127` closes it when the commit lands on `main`; `Fixes:` is kept for the commit that caused a bug. |
-| `Co-Authored-By:` | Never. Project rule, enforced: `tools/commit-lint` rejects the trailer, a "Generated with Claude Code" line, its link and an Anthropic noreply address, in commit messages and in PR descriptions. |
+| `Co-authored-by:` | No AI co-author or AI credit line. A person who co-wrote the commit may be named. `tools/commit-lint` enforces this in commit messages and in PR descriptions. It also refuses the credit footer that some tools add, and its link. The header of `tools/commit-lint` says which names and addresses it refuses. |
 
 Breaking is measured against the last release. Changing something that only lived on `main`, such as a command added since the last tag, breaks no existing setup: it takes no `!` and no footer.
 

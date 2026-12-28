@@ -79,7 +79,7 @@ Apply to every role, every session.
 2. **Lowercase "famstack".** Never "FamStack" or "Famstack". Product name is always lowercase.
 3. **Never `git push` without explicit human approval.** Every push, every branch, every time.
 4. **Never commit to `main`.** Feature branches only.
-5. **No `Co-Authored-By:` trailers** in commit messages.
+5. **No AI co-author or AI credit line.** A person who co-wrote the commit may be named.
 6. **Commit subjects are the changelog.** `<type>(<scope>): <imperative summary>`: start with a verb, never the project's name, aim for 50 characters, 72 at most (the title standard is the `commit-messages` skill in `.claude/skills/commit-messages/`). Then a body that says what and why, in plain technical English. Types, scopes and the `Upgrade:` footer are in [docs/agent/dev.md](docs/agent/dev.md#commits-the-subject-is-the-changelog).
 7. **Never read or copy a user's production family vault.** Reference paths only; fabricate test data.
 8. **Destructive ops need confirmation.** `stack destroy`, `stack uninstall`, `rm -rf`, `git reset --hard`, force-push.

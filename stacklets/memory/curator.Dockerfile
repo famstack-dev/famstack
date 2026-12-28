@@ -22,8 +22,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # jsonschema checks a change to a card against its type's schema
 # (`card_schema.py`); the host CLI never validates, it asks this container.
+#
+# anyio carries the TLS connections of the openai client. 4.14.2 hardens how it encodes
+# international host names. The floor also changes this line, because a
+# cached layer would otherwise keep the version it first resolved.
 RUN pip install --no-cache-dir "loguru>=0.7,<1.0" "openai>=1.50,<3.0" \
-    "jsonschema>=4.18,<5"
+    "jsonschema>=4.18,<5" "anyio>=4.14.2"
 
 RUN adduser --disabled-password --uid 1000 curator
 USER curator

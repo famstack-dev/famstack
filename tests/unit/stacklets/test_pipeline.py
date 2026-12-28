@@ -1979,3 +1979,53 @@ class TestPastDueTodos:
         c = _make_classifier(response=self.ITEMS)
         got = await c.classify_capture(text="x", person_names=[], extract_action_items=True)
         assert [i["action"] for i in got["action_items"]] == ["Renew", "Call"]
+
+
+class TestAnAnswerThatIsNotAnObject:
+    """A model can answer valid JSON that is not an object, for example a list.
+
+    Such an answer passed the empty check and reached the first `.get()`, and
+    the document was filed without a card or a reply. It now counts as a
+    failed classification, the same as invalid JSON.
+    """
+
+    @pytest.mark.parametrize("response", ["[]", '[{"title": "x"}]', '"a title"'])
+    async def test_classify_returns_nothing(self, response):
+        c = _make_classifier(response=response)
+        got = await c.classify(ocr_text="Invoice", tags={}, doc_types={}, correspondents={})
+        assert got == {}
+
+    @pytest.mark.parametrize("response", ["[]", '[{"title": "x"}]'])
+    async def test_a_capture_returns_nothing(self, response):
+        c = _make_classifier(response=response)
+        assert await c.classify_capture(text="x", person_names=[]) == {}
+
+    async def test_the_document_gets_the_classify_failed_reply(self, tmp_path, monkeypatch):
+        """Given the model answers a list with an item, when the document is filed,
+        then the room reads the "could not classify" reply with its link. An empty
+        list never crashed, because it is falsy; a list with an item reached `.get()`."""
+        monkeypatch.setenv("OPENAI_URL", "http://host.docker.internal:42060/v1")
+        from stacklets.docs.bot.archivist import ArchivistBot
+        from stacklets.docs.bot.document_pipeline import FilingOutcome
+
+        classification = await _make_classifier(response='[{"title": "x"}]').classify(
+            ocr_text="Invoice", tags={}, doc_types={}, correspondents={})
+        bot = ArchivistBot(homeserver="http://h", user_id="@archivist-bot:simpson", password="x",
+                           session_dir=tmp_path, documents_room_alias="documents")
+        said: list[str] = []
+
+        async def answer(room, text, *args, **kwargs):
+            said.append(text)
+
+        async def react(*args, **kwargs):
+            pass
+
+        bot._answer, bot._react = answer, react
+
+        await bot._documents.reply("!documents:simpson", FilingOutcome(
+            status="enriched", display_name="Invoice.pdf", doc_id=7,
+            link="http://localhost:42020/documents/7", has_text=True, classify_enabled=True,
+            classification=classification), None)
+
+        assert "Could not classify it automatically" in said[0]
+        assert "http://localhost:42020/documents/7" in said[0]
