@@ -38,6 +38,10 @@ the text after the last such tag (`answer_in`). Until the tag arrives, the
 reasoning looks like an answer. For that reason, `stream()` gives no text
 before the reply is complete.
 
+The text can also hold the model's own markup or a piece of the prompt.
+`answer_in` keeps both out of `Reply.text`. The message for the history
+keeps them, as it keeps the reasoning.
+
 Worked example: Bart writes "Put milk on the groceries list". The test machine's
 Qwen3.6-35B-A3B on oMLX streams no text and one tool call, `stack` with
 `{"command": "memory list add groceries Milk"}`. The stream ends with
@@ -101,9 +105,9 @@ class Usage:
 class Reply:
     """What the model answered, and the message that records it.
 
-    `text` is the answer without any reasoning. `message` is the assistant
-    message to append to the history, as the server sent it. It keeps the
-    reasoning. `finish` is the server's finish reason.
+    `text` is the answer without any reasoning or markup. `message` is the
+    assistant message to append to the history, as the server sent it. It
+    keeps both. `finish` is the server's finish reason.
 
     >>> reply = Reply(text="Milk is on the groceries list.", tool_calls=(),
     ...               finish="stop", usage=Usage(), message={})
@@ -123,7 +127,7 @@ class Reply:
         return self.finish == "length"
 
     @property
-    def only_reasoning(self) -> bool:
+    def without_answer(self) -> bool:
         """The server sent text, but no answer and no tool call in it."""
         return not self.text and not self.tool_calls and bool(self.message.get("content", "").strip())
 
@@ -264,18 +268,38 @@ Event = TextDelta | Done
 # The tags Qwen3.6 closes its reasoning with. The opening tag is often missing.
 _REASONING_END = re.compile(r"</think(?:ing)?>")
 
+# The chat template's tokens. A model that writes one has ended its answer.
+# The text after it is a made-up next turn.
+_TEMPLATE_TOKEN = re.compile(r"<\|(?:endoftext|im_start|im_end)\|>")
+
+# A tool block with no call in it. The text around it is still an answer.
+_EMPTY_TOOL_CODE = re.compile(r"<tool_code>\s*</tool_code>")
+
+# A call written as text, or the prompt's own context block. The text around
+# such a mark is no answer: it can claim a change that never ran.
+_NOT_AN_ANSWER = re.compile(r"</?(?:tool_code|context)>")
+
 
 def answer_in(content: str) -> str:
-    """The text after the last closing reasoning tag, or all of it without one.
+    """The answer in the server's text, without reasoning, markup or prompt.
+
+    The answer ends at the first token of the chat template. It starts after
+    the last closing reasoning tag before that token. An empty tool block is
+    left out. A text that holds a written call or a tag of the context block
+    has no answer, and "" comes back.
 
     The one rule for what of the server's text is the answer. Code that reads
     a stored assistant message uses it too, because the history keeps the
-    reasoning.
+    text as sent.
 
-    >>> answer_in("Homer asks about milk.\\n</think>\\n\\nMilk is on the list.")
+    >>> answer_in("Homer asks about milk.\\n</think>\\n\\nMilk is on the list.<|im_end|>")
     'Milk is on the list.'
+    >>> answer_in("<tool_code>print(remind(text='Milk'))</tool_code> The reminder is set.")
+    ''
     """
-    return _REASONING_END.split(content)[-1].strip()
+    before_token = _TEMPLATE_TOKEN.split(content)[0]
+    answer = _EMPTY_TOOL_CODE.sub("", _REASONING_END.split(before_token)[-1])
+    return "" if _NOT_AN_ANSWER.search(answer) else answer.strip()
 
 
 def _assemble(text: str, calls: list[dict], finish: str, usage, *, first_ms: int | None,

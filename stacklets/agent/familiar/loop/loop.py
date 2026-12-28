@@ -89,8 +89,8 @@ not answer within `timeout` counts as broken off. A turn with a
 ends while the channel still waits for it.
 
 A second failure ends the turn with `TurnFailed`, which carries what the
-turn did before. A reply of reasoning without an answer
-(`Reply.only_reasoning`) ends it the same way, but is not asked again. No
+turn did before. A reply with text but no answer in it
+(`Reply.without_answer`) ends it the same way, but is not asked again. No
 model confirms the changes that worked. The runtime tells them, and the
 channel delivers them.
 """
@@ -137,7 +137,7 @@ async def run_turn(model: Model, tools: Tools, prompt: Prompt, conversation: Con
     (`time.monotonic`) bounds the whole turn.
 
     Raises `TurnFailed` when the model fails twice in a row or the deadline
-    passes. A reply of only reasoning raises it too.
+    passes. A reply with text but no answer in it raises it too.
 
         talk.say("Marge", "Put donuts on the shopping list.")
         result = await run_turn(model, tools, prompt, talk, turn, reporter=reporter)
@@ -196,8 +196,8 @@ async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_st
         result.calls += 1
         result.usage.append(reply.usage)
         conversation.append(reply.message, details=details_of(model, reply))
-        if reply.only_reasoning:
-            raise RuntimeError("the model wrote its reasoning and no answer")
+        if reply.without_answer:
+            raise RuntimeError("the model wrote text without an answer in it")
         if not reply.tool_calls:
             await _answer(result, reply.text, changes, plugins, turn)
             result.answer = calls.with_printed_links(result.answer)
