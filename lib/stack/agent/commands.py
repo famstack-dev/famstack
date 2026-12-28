@@ -47,14 +47,15 @@ SPEECH = ("ai", "say")
 TABLE_FILE = "command-table.json"
 
 # The built-in rows, `(words, usage)`. The offered ones come first, in the
-# order the agent has always seen them. There is no `docs show`, because
-# Paperless has one account for the stack and would show any person's
-# document in any room. A document's text is in its card, which `memory
-# card` reads for the room. `core schedule` covers `add` too: the agent's
-# reminder tool adds, and the API checks what a reminder runs.
+# order the agent sees them. There is no `docs show`, because Paperless has
+# one account for the stack and would show any person's document in any room.
+# `memory card` reads a document's card for the room, and `memory source ask`
+# the document itself. `core schedule` covers `add` too: the agent's reminder
+# tool adds, and the API checks what a reminder runs.
 BUILT_IN: tuple[tuple[tuple[str, ...], str], ...] = (
     (("memory", "find"), "stack memory find <words> [--type <type>] [--since YYYY-MM-DD]"),
     (("memory", "card"), "stack memory card <id> [<id> ...]"),
+    (("memory", "source"), 'stack memory source ask <id> "<question>"'),
     (("memory", "links"), "stack memory links <id> [--depth 2]"),
     (("memory", "history"), "stack memory history"),
     (("memory", "list"), "stack memory list show|add|create|tick|untick|remove|move|set|reset ..."),

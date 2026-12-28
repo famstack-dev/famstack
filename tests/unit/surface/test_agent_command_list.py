@@ -43,10 +43,9 @@ def run(args, stacklet, config):
     return {"on": False}
 '''
 
-# The commands familiar offered, in its order, without `docs show`, each as
-# `line_of` sends it.
-OFFERED = ["memory find", "memory card", "memory links", "memory history", "memory list show",
-           "memory capture", "ai say", "core schedule list"]
+# The commands the agent is offered, in their order, each as `line_of` sends it.
+OFFERED = ["memory find", "memory card", "memory source ask", "memory links", "memory history",
+           "memory list show", "memory capture", "ai say", "core schedule list"]
 
 
 @pytest.fixture

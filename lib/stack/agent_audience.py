@@ -83,6 +83,7 @@ AUDIENCE_COMMANDS = [
     ["memory", "history"],
     ["memory", "list"],
     ["memory", "topic"],
+    ["memory", "source"],
 ]
 
 # The memory commands that run without an audience, because they read no

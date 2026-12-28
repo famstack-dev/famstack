@@ -14,13 +14,14 @@ from .command_list import start_agent
 from .matrix_bot import Bot
 from .paths import load_bot
 
-# The lines Stacky was offered before the move, in their order, without `docs show`.
+# The lines Stacky is offered, in their order. There is no `docs show`.
 # `ai say` is in the list too. With a speaker, the engine speaks through its
 # own `aloud` instead. When nothing speaks, the list leaves `ai say` out. The
 # model sees it in neither case.
 TODAYS_LINES = [
     "stack memory find <words> [--type <type>] [--since YYYY-MM-DD]",
     "stack memory card <id> [<id> ...]",
+    'stack memory source ask <id> "<question>"',
     "stack memory links <id> [--depth 2]",
     "stack memory history",
     "stack memory list show|add|create|tick|untick|remove|move|set|reset ...",
@@ -70,6 +71,13 @@ async def test_each_line_carries_the_help_of_its_command(bot, model_server):
 
     find = next(line for line in offered if line.startswith("stack memory find"))
     assert find.removeprefix(TODAYS_LINES[0]).strip(), "the line has no help text"
+
+
+async def test_a_question_about_a_document_is_offered_with_what_it_gives(bot, model_server):
+    offered = await _first_request(bot, model_server)
+
+    ask = next(line for line in offered if line.startswith("stack memory source ask <id>"))
+    assert "document" in ask and "pages" in ask
 
 
 @pytest.mark.parametrize("bot", [{"speech": False}], indirect=True)

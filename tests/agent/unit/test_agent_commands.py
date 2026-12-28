@@ -67,7 +67,9 @@ class TestALineIsReadOnce:
 
     def test_reads(self):
         for line in ("memory list show groceries", "memory list", "memory list --help",
-                     "memory find Bart drawing", "docs show 72 --content", "skill speaking",
+                     "memory find Bart drawing",
+                     'memory source ask document-3f9a0c1b2d "How long is the notice?"',
+                     "docs show 72 --content", "skill speaking",
                      "core schedule list --for bart"):
             assert TABLE.parse(line).read, line
         for line in ("memory list add groceries Coffee", "kettle boil", 'remind in 10m "Pasta"'):
@@ -86,7 +88,7 @@ READS = {
     "aloud", "skill", "ai voices", "core schedule", "core schedule list",
     "docs find", "docs search", "docs show",
     "memory card", "memory find", "memory history", "memory links", "memory list",
-    "memory list show", "memory list show calendar", "memory topic",
+    "memory list show", "memory list show calendar", "memory source ask", "memory topic",
 }
 
 

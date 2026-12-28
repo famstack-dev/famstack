@@ -33,7 +33,7 @@ from ._source_pdf import source_pdf
 BEST_PAGES = 5
 
 BUSY = "I am reading another document. Ask again in a minute."
-NO_ANSWER = "The document archive does not answer."
+NO_ANSWER = "I cannot reach the document archive."
 NOT_THERE = "The document archive no longer has this document."
 NO_PDF = "This document is not a PDF that I can read."
 NO_TEXT = "This document has no text."

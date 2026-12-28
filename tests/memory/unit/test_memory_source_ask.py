@@ -274,7 +274,7 @@ def test_a_filed_card_that_a_person_edited_still_opens_its_document(asks, paperl
     assert asks("ask", POLICY, QUESTION).answer["title"] == "The car policy"
 
 
-@pytest.mark.parametrize("status, said", [(500, "The document archive does not answer."),
+@pytest.mark.parametrize("status, said", [(500, "I cannot reach the document archive."),
                                           (404, "The document archive no longer has this document.")])
 def test_an_archive_that_fails_is_an_error(asks, httpserver, status, said):
     httpserver.expect_request(DOWNLOAD).respond_with_data("<html>", status=status)
@@ -290,7 +290,7 @@ def test_an_archive_that_is_down_is_an_error(tmp_path):
         homer = memory.person("homer")
         homer.runs("memory", "source", ["ask", POLICY, QUESTION])
 
-    assert homer.answer == {"error": "The document archive does not answer."}
+    assert homer.answer == {"error": "I cannot reach the document archive."}
 
 
 @pytest.mark.parametrize("core, why_none", [('profile = "small"\n', NEEDS_32_GB),
