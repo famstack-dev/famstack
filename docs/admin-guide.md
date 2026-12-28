@@ -1756,7 +1756,7 @@ A one-time entry (`at` or `in`) that fails runs again on the next check. The sch
 ./stack core schedule remove tea
 ```
 
-It runs inside core's API service. Because of this, it runs while core runs. `./stack doctor` says when it has stopped checking, or when runs were missed in the last day.
+It runs inside core's API service. Because of this, it runs while core runs. `./stack doctor` says when it has stopped checking, or when runs were missed in the last day. A missed run has one of three causes: the Mac was asleep, the scheduler was down, or every try of a one-time entry failed. `./stack core schedule log` shows the failed tries.
 
 ### Reading a web page
 

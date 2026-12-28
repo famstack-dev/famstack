@@ -237,6 +237,17 @@ class TestAOneOffIsKeptUntilItsSendWorks:
         assert _notes(instance) == ["once|note"]
         assert _schedule(instance).entries() == {}
 
+    def test_a_hand_written_in_entry_runs_once(self, instance):
+        # Only a hand edit leaves `in` in the file, because `schedule add` stores it as `at`.
+        _add(instance, "in 10m", "notes write once")
+        scheduler = _scheduler(instance)
+
+        for at in ("06:10:05", "06:10:35", "06:11:05"):
+            _check(instance, scheduler, f"2026-10-19T{at}")
+
+        assert _notes(instance) == ["once|note"]
+        assert _schedule(instance).entries() == {}
+
     def test_a_failed_daily_entry_waits_for_its_next_due_time(self, instance):
         _add(instance, "daily 07:00", "notes write fail")
         scheduler = _scheduler(instance)

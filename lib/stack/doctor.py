@@ -387,10 +387,13 @@ def check_scheduler(heartbeat: datetime | None, now: datetime, *, core_running: 
                     missed: list[str]) -> list[Finding]:
     """Whether scheduled commands run: the scheduler checks, and none were missed.
 
-    The scheduler runs inside core's API service and notes every check;
-    `missed` names the entries whose runs in the last day passed while it
-    was down or the Mac asleep. A scheduler that stopped is otherwise
-    noticed only when a reminder does not come.
+    The scheduler runs inside core's API service and notes every check.
+    `missed` names the entries with a due time in the last day whose grace
+    passed without a run that worked. That has one of three
+    causes: the Mac was asleep, the scheduler was down, or every try of a
+    one-off failed. The run log tells which, because each failed try has its
+    own line. A scheduler that stopped is otherwise noticed only when a
+    reminder does not come.
     """
     findings = []
     if core_running and (heartbeat is None or (now - heartbeat).total_seconds() > SCHEDULER_SILENT):
@@ -402,8 +405,9 @@ def check_scheduler(heartbeat: datetime | None, now: datetime, *, core_running: 
     if missed:
         findings.append(Finding(
             level=WARN, title=f"{len(missed)} scheduled run(s) missed in the last day",
-            detail=("They fell due while the scheduler was down or the Mac asleep, and "
-                    f"later than their grace: {', '.join(sorted(set(missed)))}."),
+            detail=(f"No run worked within the grace: {', '.join(sorted(set(missed)))}. "
+                    "The Mac was asleep, the scheduler was down, or every try failed. "
+                    "`stack core schedule log` shows the failed tries."),
             fix="stack core schedule log"))
     return findings
 
