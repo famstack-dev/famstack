@@ -12,8 +12,9 @@ users.toml
 # Per-stacklet runtime state — never commit
 **/.state/
 
-# Per-stacklet secrets — never commit
+# Per-stacklet secrets — never commit. A write that was cut off leaves the second.
 **/.env
+**/..env.*.tmp
 
 # macOS
 .DS_Store

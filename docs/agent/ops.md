@@ -39,6 +39,7 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 | `./stack logs <id>` / `errors` / `host` | yes | no | Tails container logs / shows recent error logs (24 hours) / shows disk, memory and uptime. |
 | `./stack app install` | yes | no | Builds the menu bar app, puts it in `/Applications` and opens it. Run it again after an update. |
 | `./stack config [--secrets]` / `ai models` | yes | no | Prints the resolved config / lists installed AI models. |
+| `./stack env <id> [--show]` | yes | no | Prints the settings the stack renders for a stacklet. Secrets are `(hidden)`, and `--show` prints them. |
 | `./stack family` / `family set --from <file>` | yes | no | Shows the family: name, web address, people with relation, words, role and email. `set` writes `users.toml` and `stack.toml` from a TOML or JSON file. |
 | `./stack devices pair <person>` | no | no | Prints a one-time QR code and waits for the phone. |
 | `./stack devices allow <code> [--as <person>\|--shared <name>]` / `devices dismiss <code>` | refuses a second time | no | Lets in the browser that waits with that code / ends its request. |

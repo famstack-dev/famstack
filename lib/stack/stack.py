@@ -1583,7 +1583,7 @@ class Stack:
     def _write_env_file(self, stacklet_dir: Path, env_dict: dict) -> None:
         """Write rendered env vars to .env for docker compose (`stack.env_file`)."""
         from . import env_file
-        (stacklet_dir / ".env").write_text(env_file.render(env_dict))
+        env_file.write(stacklet_dir / ".env", env_file.render(env_dict))
 
     def refresh_env(self, stacklet_id: str) -> dict:
         """Re-render env from current config and write .env file.

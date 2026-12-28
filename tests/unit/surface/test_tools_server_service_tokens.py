@@ -2,9 +2,9 @@
 
 Documents' and photos' first runs write the token their service needs
 (`docs__API_TOKEN`, `photos__API_KEY`), often while the tools server runs
-the setup page. The tools server reads each token when a search needs it,
-from the host API (`stack env core`), so a token written after it started
-reaches its next search without a recreate of the server.
+the setup page. The tools server asks the host API (`search_tokens`) for
+the token when a search needs it. A token written after the server started
+reaches its next search without a recreate.
 
 Driven through the tools server's FastAPI app on its internal listener, as
 Open WebUI calls a tool. The host API is `tests/dashboard_host.py` on a

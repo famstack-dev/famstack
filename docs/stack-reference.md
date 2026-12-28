@@ -219,9 +219,23 @@ namespaced by stacklet ID (`photos__DB_PASSWORD`). Idempotent — existing
 secrets are never overwritten. Destroying a stacklet does not remove its
 secrets, so re-enabling reuses the same credentials.
 
-**`defaults`** — key-value pairs with `{template}` variables. Rendered
+**`defaults`**: key-value pairs with `{template}` variables. Rendered
 against `stack.toml` values on every `stack up`. The rendered output is
-written to the stacklet's `.env` file.
+written to the stacklet's `.env` file. Only the owner of the file can read
+it (mode 0600), because it holds passwords and tokens. A `.env` of an older
+release gets this mode at the next render.
+
+To see the rendered settings of a stacklet, run:
+
+```
+./stack env <id>
+```
+
+The command shows `(hidden)` in place of each secret. A setting is a secret
+when its name contains `PASSWORD`, `SECRET`, `TOKEN` or `KEY`, or when its
+value is in `.stack/secrets.toml`. The mail accounts are hidden too, because
+they contain the passwords of the mailboxes. To see the secrets, add
+`--show`. The host API's `env` command always hides them.
 
 **`env.py`** — optional service-owned environment derivation. It defines
 `render(config, env)` and returns the final environment dictionary. Use it
@@ -1142,12 +1156,13 @@ door included.
 
 Core's tools server serves the setup page and the dashboard. It gets only
 the values of core's `.env` that its code reads, listed under
-`environment:` in core's compose file, so a value only the bot runner
-reads (the AI's address and key, which the setup page's AI step writes)
-does not recreate it. The tokens that documents and photos write in their
-first run are not on the list: the tools server reads them from the host
-API (`stack env core`) when a search needs them. A key the tools server's
-code reads must be on that list: a unit test fails when it is not.
+`environment:` in core's compose file. A value that only the bot runner
+reads does not recreate it, for example the AI's address and key.
+
+The tokens that documents and photos write in their first run are not on the
+list. The tools server reads them from the host API (`search_tokens`) when
+a search needs them. Every other key that the tools server's code reads
+must be on that list. A unit test fails when it is not.
 
 A stacklet's preparation does not wait in this queue. `stack <id>
 prepare` runs the stacklet's `on_prepare` hook holding only that
