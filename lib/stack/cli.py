@@ -69,7 +69,8 @@ def _refresh_core(stck, stacklet_id, first_run=False):
     """Re-render core's env, and recreate the containers of core whose
     values changed, and the bot runner after a stacklet's first run.
 
-    Called at the end of `stack up <id>` for any stacklet but core. Core's
+    Called at the end of `stack up <id>`, `stack down <id>` and `stack
+    destroy <id>` for any stacklet but core. Core's
     env reads secrets other stacklets write in their first run, and compose
     does not see a changed env file on its own. Which containers are
     recreated, and why the tools server is kept running, is in
@@ -1688,9 +1689,9 @@ def _up_in_its_run(stck, cli, args, ids, answers, targets,
             return _failed_to_start(_counting(result, unprepared))
         for sid in result["started"]:
             print(f"  {GREEN}✓{RESET} {sid}: started")
-        if "core" not in ids:
-            _refresh_core(stck, _left(ids, unprepared)[0],
-                          first_run=bool(result.get("first_run")))
+        # Also when core is among them, because core started before the
+        # others were set up. Its env does not name them yet.
+        _refresh_core(stck, "all", first_run=bool(result.get("first_run")))
         return _ended_with(result, unprepared)
 
     if args.stacklet == "all":

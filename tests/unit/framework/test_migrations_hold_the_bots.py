@@ -49,11 +49,10 @@ RUNNER_DRIVER = textwrap.dedent("""
     import asyncio, sys
     from pathlib import Path
 
-    runner, lib, stacklets, state, data = sys.argv[1:6]
+    runner, lib, stacklets, data = sys.argv[1:5]
     sys.path[:0] = [runner, lib]
     import main
 
-    main.SETUP_STATE_DIR = Path(state)
     main.DATA_DIR = Path(data)
     main.STACKLET_ROOTS = (Path(stacklets),)
     main.MIGRATIONS_POLL_SECS = 0.05
@@ -120,7 +119,11 @@ class Instance:
             sdir.mkdir(parents=True)
             (sdir / "stacklet.toml").write_text(f'id = "{sid}"\nname = "{sid}"\n')
             (state / f"{sid}.setup-done").touch()
-        (root / "stacklets" / "core" / "docker-compose.yml").write_text("services: {}\n")
+        core = root / "stacklets" / "core"
+        (core / "docker-compose.yml").write_text("services: {}\n")
+        with (core / "stacklet.toml").open("a") as manifest:
+            manifest.write('[env.defaults]\nENABLED_STACKLETS = "{enabled_stacklets}"\n'
+                           'BOT_PASSWORDS_JSON = "{bot_passwords_json}"\n')
         bot = root / "stacklets" / "docs" / "bot"
         bot.mkdir()
         (bot / "bot.toml").write_text(
@@ -158,12 +161,14 @@ class Instance:
         return 0, ""
 
     def _start_runner(self) -> None:
+        from stack import env_file
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8",
                "HOME": str(self.root), "MATRIX_SERVER_NAME": "springfield.example",
-               "MATRIX_HOMESERVER": "http://127.0.0.1:9"}
+               "MATRIX_HOMESERVER": "http://127.0.0.1:9",
+               **env_file.read(self.root / "stacklets" / "core" / ".env")}
         self.runner = subprocess.Popen(
             [sys.executable, "-I", "-c", RUNNER_DRIVER, str(RUNNER), str(REPO_ROOT / "lib"),
-             str(self.root / "stacklets"), str(self.root / ".stack"), str(self.root / "data")],
+             str(self.root / "stacklets"), str(self.root / "data")],
             stdout=subprocess.DEVNULL, stderr=self.runner_log.open("w"), env=env,
             cwd=self.root)
         deadline = time.monotonic() + 15

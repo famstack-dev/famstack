@@ -83,7 +83,7 @@ def handle_destroy(stck, args):
 
 def _destroy_one(stck, args):
     """Destroy `args.stacklet` after its confirmation; exit 1 on a failure."""
-    from .cli import CLI, _notify, _server_room_lines, print_error
+    from .cli import CLI, _notify, _refresh_core, _server_room_lines, print_error
 
     stacklet = stck._find_stacklet(args.stacklet)
     if not stacklet:
@@ -116,7 +116,14 @@ def _destroy_one(stck, args):
             return
 
     print(f"\n  Destroying {name}...\n", file=sys.stderr)
-    result = CLI(stck).destroy(args.stacklet)
+    cli = CLI(stck)
+    with cli.holding([args.stacklet]):
+        result = cli.destroy(args.stacklet)
+        if result.get("ok"):
+            # Core's env still lists the stacklet, and the record of its
+            # migrations is gone. At its next start the bot runner would
+            # hold every bot until they have run.
+            _refresh_core(stck, args.stacklet)
     if result.get("ok"):
         # A destroyed stacklet starts again as a new install, so it waits
         # for no snapshot of what it ran before.

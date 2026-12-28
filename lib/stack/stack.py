@@ -22,7 +22,7 @@ import tomllib
 import urllib.parse
 from pathlib import Path
 
-from . import caddy, listing
+from . import bot_declarations, caddy, listing
 from .ai.voice import speech_server, transcription_server, voice_table
 from .ai.server import openai_key
 from .config_file import read_stack_toml
@@ -562,14 +562,10 @@ class Stack:
         )
         template_vars["mail_poll_interval"] = str(mail_cfg.get("poll_interval", 120))
 
-        # The agent's identity, one knob: `[agent] name` (default
-        # "Stacky") drives its persona, Matrix display name, handle, and home
-        # room. An instance renames it (e.g. "Merlin" -> @merlin-bot, #merlin)
-        # with one stack.toml line and no code edits.
-        handle = agent_handle(self.config)
-        template_vars["agent_name"] = agent_name(self.config)
-        template_vars["agent_handle"] = handle
-        template_vars["agent_room"] = handle.removesuffix("-bot")
+        # The agent's identity and what the bot runner needs of the instance.
+        template_vars.update(bot_declarations.runner_env.template_vars(
+            self.instance_dir, [self.root / "stacklets", self.mounted_extension_dir],
+            agent_name(self.config), agent_handle(self.config), self.secrets.all()))
         # Drop automated/marketing mail before it reaches the brain (default on).
         template_vars["mail_filter_noise"] = str(
             mail_cfg.get("filter_noise", True)

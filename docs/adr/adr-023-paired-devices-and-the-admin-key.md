@@ -186,9 +186,9 @@ address therefore also needs the admin key.
 
 - `stack` writes a random admin key into `.stack/admin-key` (mode 0600). Its
   SHA-256 hash goes into `.stack/devices/admin-key.sha256`.
-- Only core's bot runner mounts `.stack`. It holds every secret already. The
-  tools server mounts only `.stack/devices`. The agent gets its own secrets
-  through its environment.
+- No container mounts `.stack`. The tools server mounts only
+  `.stack/devices`. The bot runner and the agent get their secrets through
+  their environment.
 - Three things open the Mac's address once with the key: the menu bar app's
   "Setup…", the installer's last line and `stack devices admin-link`. The key
   sets the cookie `stack-admin`. The cookie is HttpOnly and SameSite=Strict, with
@@ -259,7 +259,7 @@ installer's and is replaced. A list with entries is the admin's and is kept.
 | Who | Trusted |
 |---|---|
 | A browser with the admin key on the Mac's address | everything |
-| The containers of the stack, extensions in the bot runner included | what their stacklet does. The bot runner can read the stack's secrets. |
+| The containers of the stack, extensions in the bot runner included | what their stacklet does. The bot runner cannot read the secrets store or the admin key. It can read the rendered `.env` files of the stacklets. |
 | A paired device | as much as its person. A shared device: as much as the household. |
 | Every other device on the home network | nothing but "This browser does not know you yet" |
 

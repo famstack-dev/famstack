@@ -246,6 +246,8 @@ Available template variables:
 | `{admin_password}` | Tech admin password, generated and stored in `secrets.toml` |
 | `{parent_user_ids}` | Comma-separated user IDs of the parents with a chat account: the people whose `relation` is `parent` and who are admins or have `messages` in their `stacklets` list |
 | `{family_names}` | Comma-separated first names of everyone in `users.toml` |
+| `{enabled_stacklets}` | Comma-separated ids of the stacklets that are set up, sorted, core always among them. A stopped stacklet stays in the list. The bot runner reads it as `ENABLED_STACKLETS` |
+| `{bot_passwords_json}` | The password of each bot that a set up stacklet declares, as JSON: `{"docs__ARCHIVIST_BOT_PASSWORD": "..."}`. The bot runner reads it as `BOT_PASSWORDS_JSON` |
 | `{ai_off}` | `"true"` while `[ai].provider = "none"` (no AI for now), else empty. The bot runner and the curator read it as `AI_OFF`: the archivist files without tags, the memory compiles without the model |
 | `{ai_openai_url}` | Derived from `stack.toml` → `[ai].openai_url`. It is empty while `[ai].provider = "none"`, as are the whisper and speech addresses and the upstreams |
 | `{ai_openai_url_docker}` | Same, as a container reaches it: `localhost`, `127.0.0.1`, `::1` and `0.0.0.0` become `host.docker.internal`. An unusable URL (no scheme, a bad port) stays unchanged, never empty. The other `_docker` variables follow the same rule |
@@ -479,8 +481,20 @@ answers as it: its password, its login state in that stacklet's data dir,
 its settings.
 
 Bot passwords are declared in the stacklet's `[env].generate` (e.g.
-`"ARCHIVIST_BOT_PASSWORD"` in `docs/stacklet.toml`). The bot runner reads
-passwords from `.stack/secrets.toml` on startup.
+`"ARCHIVIST_BOT_PASSWORD"` in `docs/stacklet.toml`). A bot whose password
+has another name declares it as `password_key` in `bot.toml`. The stack
+renders the passwords of the declared bots into core's `.env`, and the bot
+runner reads them there on startup.
+
+The bot runner does not mount `.stack/`, because that folder holds the
+secrets store and the admin key. It sees an empty folder in place of
+`~/famstack-data/.snapshots/`, because each snapshot holds a copy of
+`.stack/`. Each bot can read the passwords of the other bots, because all
+bots share one process.
+
+The bot runner exits when `ENABLED_STACKLETS` or `BOT_PASSWORDS_JSON` is
+missing in core's `.env`. This happens after an update that was not applied
+yet. To apply it, run `./stack restart`.
 
 The archivist's `[settings]` for topic rooms. The room option `!config entries` (`single` by default, or `grouped`) turns the notes of several messages on for one room. Each message is filed on its own when it is `single`.
 
@@ -1278,6 +1292,7 @@ secrets, config. Requires confirmation.
 7. Delete setup-done marker and `.stack/<id>.up`
 8. Delete data directory (~/{data_dir}/{id}/)
 9. Write the Caddyfile without this stacklet, reload Caddy (domain mode)
+10. Render core's .env without this stacklet, recreate core's bot runner
 ```
 
 Global secrets (`global__ADMIN_PASSWORD`) survive destroy. The user's

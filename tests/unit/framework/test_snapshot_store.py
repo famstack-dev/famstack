@@ -337,15 +337,18 @@ def test_no_snapshots_is_an_empty_list(tmp_path):
 
 # ── Time Machine ─────────────────────────────────────────────────────────
 
-def test_time_machine_skips_the_snapshots_folder_when_it_is_made(tmp_path, monkeypatch):
-    """Given no `.snapshots/` yet, when the store makes it, then it asks
-    `tmutil addexclusion` to skip it, once: the snapshot is a clone of data
-    that Time Machine already holds."""
+@pytest.mark.parametrize("made_by_docker", [False, True])
+def test_time_machine_skips_the_snapshots_folder(tmp_path, monkeypatch, made_by_docker):
+    """Given no `.snapshots/` yet, or the empty one Docker makes for core.
+    When the store takes a snapshot, then it asks `tmutil addexclusion` to
+    skip the folder. A snapshot is a clone of data that Time Machine
+    already holds."""
     log = tmutil_on_path(monkeypatch, tmp_path / "bin")
     mac = Mac(tmp_path)
+    if made_by_docker:
+        (mac.data / SNAPSHOTS_FOLDER).mkdir(parents=True)
 
     mac.take(now=AT_2114)
-    mac.take(now=AT_2140)
 
     assert log.read_text().splitlines() == [f"addexclusion {mac.data / SNAPSHOTS_FOLDER}"]
 
