@@ -1,7 +1,7 @@
-"""A calendar entry stays one entry when the model splits its time from its title.
+"""A calendar entry stays one entry when the model splits it into words.
 
-Qwen writes `"9:30", "Elterngespräch", "in", "der", "Schule"` in some calls,
-where the calendar needs one text. These tests script such a call on the
+Qwen writes `"9:30", "Elterngespräch", "in", "der", "Schule"` or `"Wandertag",
+"für", "Bart"` in some calls, where the calendar needs one text. These tests script such a call on the
 model server and read the command that reaches the stack API. The reply and
 the command go over real HTTP and a real socket.
 """
@@ -59,10 +59,31 @@ async def test_an_entry_after_the_options_is_whole_too(agent, model_server, stac
     assert ran == [[*CALENDAR, *DAY, ENTRY, *BY_MARGE]]
 
 
+@pytest.mark.parametrize(("words", "whole"), [
+    pytest.param(["Wandertag", "für", "Bart", *DAY], ["Wandertag für Bart", *DAY], id="a title without a time"),
+    pytest.param(["Zoo", "Zahnarzt", *DAY], ["Zoo Zahnarzt", *DAY], id="calendar entries without a time"),
+    pytest.param([*DAY, "Wandertag", "für", "Bart"], [*DAY, "Wandertag für Bart"], id="after the options"),
+    pytest.param(["Wandertag", "Bart", *DAY, "mit", "Lisa"], ["Wandertag Bart", *DAY, "mit Lisa"],
+                 id="before and after the options"),
+    pytest.param(["Wandertag", "Bart", "--due=2026-12-28", "mit", "Lisa"],
+                 ["Wandertag Bart", "--due=2026-12-28", "mit Lisa"], id="an option that holds its value"),
+    pytest.param(["Wandertag", "Bart", "--section", "Schule und Hort", *DAY],
+                 ["Wandertag Bart", "--section", "Schule und Hort", *DAY], id="an option's value with spaces"),
+    pytest.param(["--private", "Wandertag", "für", "Bart", *DAY], ["--private", "Wandertag für Bart", *DAY],
+                 id="after an option without a value"),
+])
+async def test_a_title_without_a_time_is_one_entry(agent, model_server, stack_api, words, whole):  # noqa: F811
+    ran = await _ran(agent, model_server, stack_api, {"args": [*CALENDAR, *words]})
+
+    assert ran == [[*CALENDAR, *whole, *BY_MARGE]]
+
+
 @pytest.mark.parametrize("words", [
     pytest.param(["memory", "list", "add", "groceries", "Milch", "Eier", "Butter"], id="items of another list"),
     pytest.param(["memory", "list", "add", "groceries", "9:30", "Milch"], id="a time on another list"),
-    pytest.param([*CALENDAR, "Zoo", "Zahnarzt", *DAY], id="calendar entries without a time"),
+    pytest.param([*CALENDAR, "Zoo", *DAY], id="one word"),
+    pytest.param([*CALENDAR, "Zoo", "Elterngespräch in der Schule", *DAY], id="a quoted entry without a time"),
+    pytest.param([*CALENDAR, "Zahnarzt", "9:30", *DAY], id="a time after the title"),
     pytest.param([*CALENDAR, "9:30 Zahnarzt", "17:00 Turnen", *DAY], id="two whole entries"),
     pytest.param([*CALENDAR, "9:30", "Zahnarzt", "17:00", "Turnen", *DAY], id="two times"),
     pytest.param(["memory", "list", "remove", "calendar", "9:30", "Zahnarzt"], id="a removal"),
