@@ -27,7 +27,7 @@ services:
     volumes:
       - ${CODE_DATA_DIR}:/data
       - /etc/localtime:/etc/localtime:ro
-    env_file: .env
+    env_file: ${STACK_ENV_FILE}
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:3000/api/healthz"]
       interval: 30s

@@ -64,7 +64,7 @@ RUN = textwrap.dedent("""
 
     root, stacklet, recreate = Path(sys.argv[1]), sys.argv[2], float(sys.argv[3])
 
-    def compose_up(compose_file, env=None, services=None):
+    def compose_up(compose_file, env_file, env=None, services=None):
         if Path(compose_file).parent.name == "core":
             # Down until then. Compose returns once the containers exist,
             # halfway; core's card door answers a moment later.

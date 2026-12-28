@@ -3,7 +3,7 @@
 # Family photo library and mobile backup. Immich handles uploads,
 # face recognition, and album sharing — all on your own hardware.
 #
-# All persistent data paths come from .env — never hardcoded here.
+# All persistent data paths come from the rendered settings — never hardcoded here.
 # The model-cache volume is local to this compose file (not a bind mount)
 # because the ML cache is ephemeral and safe to lose on rebuild.
 
@@ -24,7 +24,7 @@ services:
       # Sync container timezone with the host so photo timestamps are correct
       - /etc/localtime:/etc/localtime:ro
     env_file:
-      - .env
+      - ${STACK_ENV_FILE}
     ports:
       - "${PORT_BIND_IP:-127.0.0.1}:42010:2283"
     depends_on:
@@ -50,7 +50,7 @@ services:
     volumes:
       - model-cache:/cache
     env_file:
-      - .env
+      - ${STACK_ENV_FILE}
     restart: unless-stopped
     healthcheck:
       disable: false

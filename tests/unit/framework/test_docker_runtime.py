@@ -2,6 +2,7 @@
 
 import json as _json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -87,17 +88,19 @@ class TestDockerCommand:
         assert docker_scripted.contexts() == [None]
 
 
+# The rendered settings of a stacklet that was never rendered.
+NO_SETTINGS = Path("/tmp/no-settings.env")
+
+
 class TestComposeUpForceRecreate:
-    """compose_up always passes --force-recreate. Compose's service-config
-    hash does not cover env_file *contents*, so a token written into a
-    stacklet's .env between runs is invisible to a plain `up -d` and the
-    running container stays on stale env. `stack up` is a deliberate
-    user action, so unconditional bounce is the right trade for a
-    reliable config-propagation contract."""
+    """compose_up always passes --force-recreate. A plain `up -d` keeps a
+    container on an old token, because Compose's service-config hash does not
+    cover the contents of an env_file. A recreate every time is acceptable,
+    because `stack up` is a deliberate user action."""
 
     def test_force_recreate_is_unconditional(self, docker_scripted):
         docker_scripted.answers("compose up")
-        docker.compose_up("/tmp/compose.yml")
+        docker.compose_up("/tmp/compose.yml", NO_SETTINGS)
         (cmd,) = docker_scripted.commands()
         assert cmd.index("up") < cmd.index("--force-recreate")
 
@@ -129,7 +132,7 @@ class TestComposeUpWithNoActiveServices:
     def _run(self, docker_scripted):
         def run(returncode, stderr):
             docker_scripted.answers("compose up", code=returncode, stderr=stderr)
-            return docker.compose_up("/tmp/compose.yml")
+            return docker.compose_up("/tmp/compose.yml", NO_SETTINGS)
         return run
 
     def test_empty_selection_is_success(self, _run):
@@ -164,7 +167,7 @@ class TestComposeBuildRefreshesBaseImages:
     def _build(self, docker_scripted, *returncodes):
         for code in returncodes:
             docker_scripted.answers("compose build", code=code, times=1)
-        result = docker.compose_build("/tmp/compose.yml")
+        result = docker.compose_build("/tmp/compose.yml", NO_SETTINGS)
         return result, docker_scripted.commands()
 
     def test_the_build_pulls_newer_base_images(self, docker_scripted):
@@ -195,7 +198,7 @@ class TestComposePullFetchesOnlyWhatIsMissing:
 
     def test_only_missing_images_are_pulled(self, docker_scripted):
         docker_scripted.answers("compose pull")
-        docker.compose_pull("/tmp/compose.yml")
+        docker.compose_pull("/tmp/compose.yml", NO_SETTINGS)
         (cmd,) = docker_scripted.commands()
         assert cmd[cmd.index("pull"):] == ["pull", "--policy", "missing", "--ignore-buildable"]
 
@@ -245,7 +248,7 @@ class TestACommandAsksDockerOnlyWhenItUsesIt:
         _contexts(docker_scripted, "default", "orbstack")
         docker_scripted.answers("compose ps")
         docker.prefer_runtime("orbstack")
-        docker.compose("compose.yml", "ps")
+        docker.compose("compose.yml", NO_SETTINGS, "ps")
 
         calls = docker_scripted.commands()
         assert calls[0][:2] == ["context", "ls"]

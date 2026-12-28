@@ -113,11 +113,11 @@ class Instance:
 
     # ── Docker: the stand-in answers; `compose up` and `stop` also move its state ──
 
-    def compose_up(self, compose_file, env=None):
+    def compose_up(self, compose_file, env_file, env=None):
         self._set(Path(compose_file).parent.name, "running")
         return 0, ""
 
-    def compose_stop(self, compose_file):
+    def compose_stop(self, compose_file, env_file):
         self._set(Path(compose_file).parent.name, "stopped")
         return 0, ""
 

@@ -447,7 +447,7 @@ validates or commits on its own.
 
 The memory stacklet serves the endpoint on the cards API. Core passes it on at `/cards/api/cards/<card_id>` on
 `127.0.0.1:42002`. Core forwards the request's `Authorization`, `Content-Type`, `If-Match`, `Famstack-Actor` and
-`Accept` headers. Core holds no token of its own (the bot runner reads core's `.env`).
+`Accept` headers. Core holds no token of its own (the bot runner gets core's settings).
 
 | Request | What it does |
 |---|---|

@@ -261,10 +261,8 @@ def test_doctor_then_gives_the_profiles_advice_and_changes_nothing(beta1):
 # container of another stacklet still holds, and core alone would then fail
 # to bind and leave the dashboard down. `stack restart` applies it.
 
-CORE = REPO / "stacklets" / "core"
-
-# Core's `.env` as an older release rendered it: different from what this
-# checkout renders, so a start wants to recreate core.
+# Core's settings as an older release rendered them. A start wants to
+# recreate core, because this checkout renders other values.
 OLD_CORE_ENV = "WATCHTOWER_SCHEDULE=0 0 4 * * *\n"
 
 # The stamp of code the checkout has moved past. Git's empty tree is known
@@ -286,23 +284,9 @@ def checkout_commit() -> str:
                           capture_output=True, text=True, check=True).stdout.strip()
 
 
-@pytest.fixture
-def core_env_left_as_found(tmp_path_factory):
-    """Core's `.env` in the checkout as it was before the test.
-
-    A start renders core's env next to its code, one file for every worker
-    of the lane, so the tests that write it take turns, as with the ai
-    markers (`ai_state_left_as_found`). Yields the file."""
-    env_file = CORE / ".env"
-    lock = tmp_path_factory.getbasetemp().parent / "core-env.lock"
-    with open(lock, "w") as held:
-        fcntl.flock(held, fcntl.LOCK_EX)
-        before = env_file.read_bytes() if env_file.exists() else None
-        yield env_file
-        if before is None:
-            env_file.unlink(missing_ok=True)
-        else:
-            env_file.write_bytes(before)
+def core_settings(beta1) -> Path:
+    """The file with core's rendered settings, in the instance."""
+    return beta1.instance / ".stack" / "env" / "core.env"
 
 
 @pytest.fixture
@@ -321,42 +305,43 @@ def host_api(monkeypatch):
         yield
 
 
-def core_runs(docker_with_projects, started_from: str):
-    """Docker with core running on `started_from`, and the `.env` an older
-    release left. `compose up` succeeds; the stamp stays as given, because
-    a test asks what was recreated, not what runs afterwards."""
+def core_runs(beta1, docker_with_projects, started_from: str):
+    """Docker with core running on `started_from`, and the settings an older
+    release rendered. `compose up` succeeds. The stamp stays as given, because
+    a test asks only what was recreated."""
     docker = docker_with_projects(core="running")
     docker.commits(core=started_from)
-    (CORE / ".env").write_text(OLD_CORE_ENV)
+    core_settings(beta1).parent.mkdir(parents=True)
+    core_settings(beta1).write_text(OLD_CORE_ENV)
     return docker
 
 
-@pytest.mark.usefixtures("core_env_left_as_found", "host_api")
+@pytest.mark.usefixtures("host_api")
 def test_a_start_before_the_restart_leaves_core_on_old_code_running(beta1, docker_with_projects):
-    """Given the beta.1 instance after the update, with core's containers
-    on code the checkout has moved past, when the admin runs `stack up ai`,
-    then it succeeds, core is not recreated, its `.env` is as it was, and
-    the admin is told to run `./stack restart`.
+    """Given the beta.1 instance after the update, with core on old code.
+    When the admin runs `stack up ai`. Then it succeeds and core is not
+    recreated. Its settings are as they were. The admin is told to run
+    `./stack restart`.
 
     A recreate of core alone can fail to bind a port an old container
     still holds, and the dashboard then stays down until someone notices."""
-    docker = core_runs(docker_with_projects, started_from=OLD_CODE)
+    docker = core_runs(beta1, docker_with_projects, started_from=OLD_CODE)
 
     ran = beta1.stack("up", "ai")
 
     assert ran.code == 0, ran.err
     assert recreated(docker) == []
-    assert (CORE / ".env").read_text() == OLD_CORE_ENV
+    assert core_settings(beta1).read_text() == OLD_CORE_ENV
     assert "./stack restart" in ran.out + ran.err
 
 
-@pytest.mark.usefixtures("core_env_left_as_found", "host_api")
+@pytest.mark.usefixtures("host_api")
 def test_the_restart_after_that_start_recreates_core(beta1, docker_with_projects):
     """Given that start, held back for core, when the admin then runs
     `stack restart`, then it succeeds and core is recreated. Docker stops
     core as a real daemon does, because the restart takes the snapshot of
     a stopped core before it starts it on the new code."""
-    docker = core_runs(docker_with_projects, started_from=OLD_CODE)
+    docker = core_runs(beta1, docker_with_projects, started_from=OLD_CODE)
     assert beta1.stack("up", "ai").code == 0
     docker.follows_compose()
 
@@ -366,16 +351,16 @@ def test_the_restart_after_that_start_recreates_core(beta1, docker_with_projects
     assert recreated(docker) == ["core"]
 
 
-@pytest.mark.usefixtures("core_env_left_as_found", "host_api")
+@pytest.mark.usefixtures("host_api")
 def test_a_start_with_core_on_the_checkouts_code_recreates_core(beta1, docker_with_projects):
     """Given core's containers on the checkout's code, when the admin runs
     `stack up ai`, then core is recreated with its new env, and nothing
     asks for a restart: the start that needs none says nothing about one."""
-    docker = core_runs(docker_with_projects, started_from=checkout_commit())
+    docker = core_runs(beta1, docker_with_projects, started_from=checkout_commit())
 
     ran = beta1.stack("up", "ai")
 
     assert ran.code == 0, ran.err
     assert recreated(docker) == ["core"]
-    assert (CORE / ".env").read_text() != OLD_CORE_ENV
+    assert core_settings(beta1).read_text() != OLD_CORE_ENV
     assert "./stack restart" not in ran.out + ran.err

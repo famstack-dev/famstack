@@ -102,9 +102,9 @@ def _substitute(value: str, env: dict[str, str]) -> str:
 
 def the_container(checkout: Path) -> tuple[dict[str, str], list[Path]]:
     """The agent container's environment and the host paths it mounts,
-    from its compose file and the `.env` the start wrote next to it."""
+    from its compose file and the settings the start wrote."""
     stacklet = checkout / "stacklets" / "agent"
-    env = env_file.read(stacklet / ".env")
+    env = env_file.read(checkout / ".stack" / "env" / "agent.env")
     service = yaml.safe_load((stacklet / "docker-compose.yml").read_text())["services"][SERVICE]
     environment = {k: _substitute(str(v), env) for k, v in service["environment"].items()}
     mounts = [(stacklet / _substitute(volume, env).split(":")[0]).resolve()

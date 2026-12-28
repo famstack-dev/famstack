@@ -38,7 +38,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     env_file:
-      - .env
+      - ${STACK_ENV_FILE}
     volumes:
       # Bot discovery — scans enabled stacklets for bot/ dirs
       - ../../stacklets:/stacklets:ro
@@ -65,8 +65,8 @@ services:
       # API is TCP on host.docker.internal:42001 — no socket mount needed
     # Never mount `.stack/` here: it holds the secrets store and the Mac's
     # admin key. The runner gets the set up stacklets and its bots' passwords
-    # from `.env` (ENABLED_STACKLETS, BOT_PASSWORDS_JSON). Each snapshot in
-    # the data folder has a copy of `.stack/`, so an empty folder covers them.
+    # from core's rendered settings (ENABLED_STACKLETS, BOT_PASSWORDS_JSON). An empty
+    # folder covers the snapshots, because each has a copy of `.stack/`.
     tmpfs:
       - /data/.snapshots
     restart: unless-stopped
@@ -86,7 +86,7 @@ services:
     extra_hosts:
       # TCP API runs natively on macOS, reached via Docker gateway
       - "host.docker.internal:host-gateway"
-    # The one home of what the tools server reads from core's .env. A list
+    # The one home of what the tools server reads from core's settings. A list
     # instead of the whole file, so a value only the bot runner reads (an AI
     # key, a bot's password) does not recreate the server of the setup page
     # (stack.core_refresh). The service tokens documents and photos write in

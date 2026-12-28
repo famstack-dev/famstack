@@ -15,6 +15,8 @@ Most Docker Compose projects expect users to create and maintain `.env` files ma
 
 The `.env` file is overwritten on every run. Gitignored. Treated as a build artifact.
 
+Since 0.6 the generated file is `.stack/env/<id>.env`, and no longer `.env` in the stacklet's folder. Containers mount the folders of the stacklets, and the file holds passwords. The mode of a file does not protect it in a mounted folder.
+
 ## Consequences
 - Users edit one file (`stack.toml`), not six `.env` files
 - Secrets are auto-generated and never need to be invented or typed

@@ -79,11 +79,12 @@ def mode(path: Path) -> int:
 
 @pytest.mark.parametrize("installed", [False, True])
 def test_the_rendered_env_file_is_readable_only_by_its_owner(instance, installed):
-    """Given no `.env`, or the 0644 file of an older release. When the stack
+    """Given no rendered file, or one that others can read. When the stack
     renders it, then only its owner can read it."""
     extension(instance, 'KETTLE_PASSWORD = "{admin_password}"\n')
-    path = instance.parent / "extensions" / "kettle" / ".env"
+    path = instance / ".stack" / "env" / "kettle.env"
     if installed:
+        path.parent.mkdir(parents=True)
         path.write_text("OLD=1\n")
         path.chmod(0o644)
 

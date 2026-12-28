@@ -70,12 +70,27 @@ def _docker(*args, **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, **kwargs)
 
 
-def compose(compose_file: str | Path, *args) -> tuple[int, str, str]:
+def _compose(compose_file: str | Path, env_file: Path, *args: str,
+             env: dict | None = None, **kwargs) -> subprocess.CompletedProcess:
+    """Run `docker compose <args>` for one stacklet, with its rendered settings.
+
+    `env_file` is `stack.env_file.located(...)`. `--env-file` gives its
+    values to the `${VAR}` of the compose file. `STACK_ENV_FILE` is its path,
+    for a service that takes all of them (`env_file: ${STACK_ENV_FILE}`).
+
+    A stacklet that was never rendered has no file. Compose refuses a named
+    file that is missing, so the option is left out for a stop or a log.
+    `up` always names it, because containers must not start with empty
+    settings.
+    """
+    named = ["--env-file", str(env_file)] if args[0] == "up" or Path(env_file).is_file() else []
+    return _docker("compose", *named, "-f", str(compose_file), *args,
+                   env={**__import__("os").environ, **(env or {}), "STACK_ENV_FILE": str(env_file)}, **kwargs)
+
+
+def compose(compose_file: str | Path, env_file: Path, *args: str) -> tuple[int, str, str]:
     """Run a docker compose command. Returns (exit_code, stdout, stderr)."""
-    result = _docker(
-        "compose", "-f", str(compose_file), *args,
-        capture_output=True, text=True, timeout=300,
-    )
+    result = _compose(compose_file, env_file, *args, capture_output=True, text=True, timeout=300)
     return result.returncode, result.stdout, result.stderr
 
 
@@ -98,7 +113,12 @@ def _own_project(compose_file: str | Path) -> str | None:
     return own if names == [own] else None
 
 
-def compose_up(compose_file: str | Path, env: dict | None = None,
+# What to change in the compose file of an extension written for 0.5.
+OLD_ENV_ENTRY = ("The stack no longer writes .env beside the compose file. "
+                 "Write env_file: ${{STACK_ENV_FILE}} in {}")
+
+
+def compose_up(compose_file: str | Path, env_file: Path, env: dict | None = None,
                services: list[str] | None = None) -> tuple[int, str]:
     """Start containers, always force-recreating. Returns (exit_code, error_output).
 
@@ -114,7 +134,7 @@ def compose_up(compose_file: str | Path, env: dict | None = None,
 
     `--force-recreate` is unconditional, because compose's service-config
     hash does not cover env_file *contents*. A plain `up -d` does not see
-    tokens or settings written into a stacklet's .env between runs, and
+    tokens or settings rendered for a stacklet between runs, and
     leaves running containers on the old env. `stack up` is a deliberate
     user action. Bouncing healthy containers is an acceptable cost for a
     reliable config-propagation contract.
@@ -124,20 +144,22 @@ def compose_up(compose_file: str | Path, env: dict | None = None,
     in the file. That is an empty selection, not a service that refused to
     start. As an error, it would keep a stacklet with only optional
     containers from finishing setup. What depends on it would stay blocked.
+
+    A compose file that still names `.env` beside it fails. The error output
+    then says what to write in its place.
     """
-    full_env = {**__import__("os").environ, **(env or {})}
     orphans = ["--remove-orphans"] if _own_project(compose_file) else []
-    result = _docker(
-        "compose", "-f", str(compose_file), "up", "-d", *orphans, "--force-recreate",
-        *(services or ()),
-        capture_output=True, text=True, timeout=300, env=full_env,
-    )
+    result = _compose(
+        compose_file, env_file, "up", "-d", *orphans, "--force-recreate", *(services or ()),
+        env=env, capture_output=True, text=True, timeout=300)
     if result.returncode != 0 and (result.stderr or "").strip() == "no service selected":
         return 0, ""
+    if f"{Path(compose_file).parent.name}/.env not found" in (result.stderr or ""):
+        return result.returncode, f"{result.stderr.rstrip()}\n{OLD_ENV_ENTRY.format(compose_file)}"
     return result.returncode, result.stderr
 
 
-def compose_stop(compose_file: str | Path) -> tuple[int, str]:
+def compose_stop(compose_file: str | Path, env_file: Path) -> tuple[int, str]:
     """Stop containers without removing them. Returns (exit_code, output).
 
     Stops the project by its name, because a release can drop a service
@@ -150,19 +172,19 @@ def compose_stop(compose_file: str | Path) -> tuple[int, str]:
     """
     project = _own_project(compose_file)
     if project is None:
-        code, stdout, stderr = compose(compose_file, "stop")
+        code, stdout, stderr = compose(compose_file, env_file, "stop")
         return code, (stdout + stderr).strip()
     result = _docker("compose", "-p", project, "stop", capture_output=True, text=True, timeout=300)
     return result.returncode, (result.stdout + result.stderr).strip()
 
 
-def compose_down(compose_file: str | Path) -> tuple[int, str]:
+def compose_down(compose_file: str | Path, env_file: Path) -> tuple[int, str]:
     """Stop and remove containers + volumes. Returns (exit_code, output)."""
-    code, stdout, stderr = compose(compose_file, "down", "-v", "--remove-orphans")
+    code, stdout, stderr = compose(compose_file, env_file, "down", "-v", "--remove-orphans")
     return code, (stdout + stderr).strip()
 
 
-def compose_pull(compose_file: str | Path, env: dict | None = None) -> None:
+def compose_pull(compose_file: str | Path, env_file: Path, env: dict | None = None) -> None:
     """Pull the images a compose file names that are not here yet. Streams output.
 
     Only missing images: when every image is present this asks no
@@ -170,15 +192,11 @@ def compose_pull(compose_file: str | Path, env: dict | None = None) -> None:
     versions of present images are Watchtower's job. Services built from
     a Dockerfile are left to `compose_build`.
     """
-    full_env = {**__import__("os").environ, **(env or {})}
-    _docker(
-        "compose", "-f", str(compose_file), "pull",
-        "--policy", "missing", "--ignore-buildable",
-        timeout=600, env=full_env,
-    )
+    _compose(compose_file, env_file, "pull", "--policy", "missing", "--ignore-buildable",
+             env=env, timeout=600)
 
 
-def compose_build(compose_file: str | Path, env: dict | None = None) -> int:
+def compose_build(compose_file: str | Path, env_file: Path, env: dict | None = None) -> int:
     """Build images on current base images. Stream output and return the exit code.
 
     Without `--pull` the build cache keeps the base image it first pulled
@@ -188,16 +206,9 @@ def compose_build(compose_file: str | Path, env: dict | None = None) -> int:
     the build runs again from what is cached. Both builds failing must
     stop startup, not reuse an old image under a new source stamp.
     """
-    full_env = {**__import__("os").environ, **(env or {})}
-    pulled = _docker(
-        "compose", "-f", str(compose_file), "build", "--pull",
-        timeout=600, env=full_env,
-    )
+    pulled = _compose(compose_file, env_file, "build", "--pull", env=env, timeout=600)
     if pulled.returncode != 0:
-        pulled = _docker(
-            "compose", "-f", str(compose_file), "build",
-            timeout=600, env=full_env,
-        )
+        pulled = _compose(compose_file, env_file, "build", env=env, timeout=600)
     return pulled.returncode
 
 
@@ -604,23 +615,20 @@ def container_env(name: str) -> dict:
         return {}
 
 
-def compose_service_env(compose_file: str | Path) -> dict[str, dict[str, str]]:
+def compose_service_env(compose_file: str | Path, env_file: Path) -> dict[str, dict[str, str]]:
     """What compose would give each service, resolved the way it resolves it.
 
-    `docker compose config` applies the project's `.env`, each service's
-    `env_file` and its `environment:` block, with interpolation, and
-    reports the result. That is the only honest thing to compare a running
-    container against, because it is literally what a fresh container
-    would receive.
+    `docker compose config` fills the variables from the rendered `env_file`.
+    It then resolves the `env_file:` and `environment:` of each service. A
+    running container is compared with this, because it is what a fresh
+    container would receive.
 
     An unreadable compose file returns nothing, and the caller reports no
     drift rather than guessing at one.
     """
     try:
-        r = _docker(
-            "compose", "-f", str(compose_file), "config", "--format", "json",
-            capture_output=True, text=True, timeout=60,
-        )
+        r = _compose(compose_file, env_file, "config", "--format", "json",
+                     capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
             return {}
         parsed = json.loads(r.stdout)

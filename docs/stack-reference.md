@@ -220,10 +220,32 @@ secrets are never overwritten. Destroying a stacklet does not remove its
 secrets, so re-enabling reuses the same credentials.
 
 **`defaults`**: key-value pairs with `{template}` variables. Rendered
-against `stack.toml` values on every `stack up`. The rendered output is
-written to the stacklet's `.env` file. Only the owner of the file can read
-it (mode 0600), because it holds passwords and tokens. A `.env` of an older
-release gets this mode at the next render.
+against `stack.toml` values on every `stack up`.
+
+The rendered output is written to `.stack/env/<id>.env`, the stacklet's rendered env file. Only the
+owner of the file can read it (mode 0600), because it holds passwords and
+tokens. No container mounts the folder `.stack/env/`. The bot runner and the
+memory curator mount `stacklets/` and the bot runner mounts the first
+extension dir. Therefore the stack writes no env file there.
+
+**How a compose file gets the settings.** The stack passes the rendered env
+file to every `docker compose` command. A compose file uses a setting as
+`${NAME}`. A service that needs all settings names the file:
+
+```yaml
+env_file: ${STACK_ENV_FILE}
+```
+
+`STACK_ENV_FILE` is the path of the rendered env file. Do not write
+`env_file: .env`, because the stack writes no `.env` beside the compose
+file. A start of such a stacklet fails, and the error names the line to
+write.
+
+**Files of an older release.** Releases up to 0.5 wrote `.env` into the
+folder of the stacklet. The next render of any stacklet moves each of these
+files to `.stack/env/`. The stack knows them by their first line. It never
+touches a `.env` that an author wrote. Until a render moved them,
+`stack doctor` names the files that are left.
 
 To see the rendered settings of a stacklet, run:
 
@@ -497,7 +519,7 @@ its settings.
 Bot passwords are declared in the stacklet's `[env].generate` (e.g.
 `"ARCHIVIST_BOT_PASSWORD"` in `docs/stacklet.toml`). A bot whose password
 has another name declares it as `password_key` in `bot.toml`. The stack
-renders the passwords of the declared bots into core's `.env`, and the bot
+renders the passwords of the declared bots into core's rendered env file, and the bot
 runner reads them there on startup.
 
 The bot runner does not mount `.stack/`, because that folder holds the
@@ -507,7 +529,7 @@ secrets store and the admin key. It sees an empty folder in place of
 bots share one process.
 
 The bot runner exits when `ENABLED_STACKLETS` or `BOT_PASSWORDS_JSON` is
-missing in core's `.env`. This happens after an update that was not applied
+missing in core's settings. This happens after an update that was not applied
 yet. To apply it, run `./stack restart`.
 
 The archivist's `[settings]` for topic rooms. The room option `!config entries` (`single` by default, or `grouped`) turns the notes of several messages on for one room. Each message is filed on its own when it is `single`.
@@ -1011,13 +1033,13 @@ effect.
  2. Check requires: start a requirement that is not set up and asks
     nothing first (its own steps, inside this run, waiting for another
     run of it); fail for one that asks questions or has `attended_setup`
- 3. Render .env from templates + generate missing secrets
+ 3. Render the settings from templates + generate missing secrets
  4. hooks/on_configure.py (first run only): setup questions, as forms
  5. hooks/on_prepare.py: long installs and downloads, every run,
     holding only this stacklet's run lock; the queue of runs is
     entered after it
  6. hooks/on_install.sh (first run only): create dirs, install deps, build
- 7. Write .env to stacklet directory; a first run renders it again
+ 7. Write `.stack/env/<id>.env`; a first run renders it again
     first, so a secret `on_install` wrote reaches the container
  8. Bot runner discovers bots (if stacklet has bot/bot.toml)
  9. hooks/on_start.sh: start native services (host stacklets); without
@@ -1155,7 +1177,7 @@ everything that answered before the recreate answers again, core's card
 door included.
 
 Core's tools server serves the setup page and the dashboard. It gets only
-the values of core's `.env` that its code reads, listed under
+the values of core's settings that its code reads, listed under
 `environment:` in core's compose file. A value that only the bot runner
 reads does not recreate it, for example the AI's address and key.
 
@@ -1300,14 +1322,14 @@ secrets, config. Requires confirmation.
 ```
 1. hooks/on_stop.sh — stop native services
 2. hooks/on_destroy.sh — remove native services (host stacklets only)
-3. Render .env if missing (compose needs it to parse volume defs)
+3. Render the env file if missing (compose needs it to parse volume defs)
 4. docker compose down -v --remove-orphans — remove containers + volumes
-5. Delete .env
+5. Delete the rendered env file
 6. Delete stacklet secrets from secrets.toml ({id}__*)
 7. Delete setup-done marker and `.stack/<id>.up`
 8. Delete data directory (~/{data_dir}/{id}/)
 9. Write the Caddyfile without this stacklet, reload Caddy (domain mode)
-10. Render core's .env without this stacklet, recreate core's bot runner
+10. Render core's env file without this stacklet, recreate core's bot runner
 ```
 
 Global secrets (`global__ADMIN_PASSWORD`) survive destroy. The user's
@@ -1797,10 +1819,10 @@ def run(args, stacklet, config):
   extension dir. The discovered stacklet carries that path as
   `runner_path`. An extension in a later extension dir has no
   `runner_path`, and `call_stacklet` refuses with the fix.
-- The entry point gets the stacklet's rendered `.env` (`stack.env_file`)
+- The entry point gets the stacklet's rendered env file (`stack.env_file`)
   over the runner's own environment, which is core's. It reads its own
   `[env.defaults]` as its containers do, a service by its container
-  address. A stacklet never brought up has no `.env`, and `call_stacklet`
+  address. A stacklet never brought up has no such file, and `call_stacklet`
   refuses with `stack up <id>`.
 - The entry point answers JSON on stdout and the host command renders it,
   so `--json` prints the answer alone. `dispatch` streams the entry
@@ -1832,7 +1854,7 @@ line from an earlier release is ignored.
   old folder.
 - The container mounts three folders: the agent stacklet, the framework
   (`lib/stack`) and the agent's data folder. The container mounts no
-  other stacklet, because their `.env` files hold their secrets. It
+  other stacklet, because it needs none. It
   mounts nothing of the memory and nothing under `.stack`. Its host API token and its audience key
   come through its environment.
 - familiar has no file tool. The model reads the memory only through

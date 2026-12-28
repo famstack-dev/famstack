@@ -48,7 +48,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from . import docker, global_command, run_log, runs, stopped
+from . import docker, env_file, global_command, run_log, runs, stopped
 from .secrets import SecretsUnreadable
 from .prompt import DIM, GREEN, ORANGE, RED, RESET, TEAL
 from .snapshot import pending
@@ -340,8 +340,11 @@ def _remove_state(stck, exclude: list[str]) -> None:
     state_dir = stck.instance_dir / ".stack"
     if not state_dir.exists():
         return
-    for item in state_dir.iterdir():
+    # The rendered settings are one file per stacklet, in a folder of their own.
+    for item in [*state_dir.glob(f"{env_file.FOLDER}/*"), *state_dir.iterdir()]:
         if item.name == SECRETS_FILE or _belongs_to_stacklet(item.name, exclude):
+            continue
+        if exclude and item.name == env_file.FOLDER:
             continue
         if item.is_dir():
             shutil.rmtree(item)

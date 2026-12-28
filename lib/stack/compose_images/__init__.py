@@ -23,7 +23,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from .. import docker, run_log
+from .. import docker, env_file, run_log
 from ..prompt import RED, RESET
 
 __all__ = ["compose_env", "prepare", "pull_and_build", "ready_or_exit"]
@@ -52,12 +52,13 @@ def pull_and_build(stck, compose_file: Path, env: dict, build: bool) -> dict | N
     to a new tag leaves that image missing. `compose up` would download
     it with its output captured, a silent wait behind the start spinner.
     """
+    rendered = env_file.located(stck.instance_dir, compose_file.parent)
     with stck.output.spinner("Pulling images"):
-        docker.compose_pull(compose_file, env=env)
+        docker.compose_pull(compose_file, rendered, env=env)
     if not build:
         return None
     with stck.output.spinner("Building service") as sp:
-        code = docker.compose_build(compose_file, env=env)
+        code = docker.compose_build(compose_file, rendered, env=env)
         if code == 0:
             return None
         sp.fail("Build failed")

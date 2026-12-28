@@ -4,7 +4,7 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 
 ## Mental model
 
-1. `stack.toml` (per-host config) and each stacklet's `stacklet.toml` render `.env` on every `stack up`. `.env` is derived.
+1. `stack.toml` (per-host config) and each stacklet's `stacklet.toml` render `.stack/env/<id>.env` on every `stack up`. That file is derived.
 2. A stacklet lives in `stacklets/<id>/`, or in `~/famstack-extensions/<id>/` when it does not ship with famstack. Its persistent data lives in `~/famstack-data/<id>/`. The one exception is `~/famstack-data/.snapshots/`, which holds the snapshots and the state a rollback replaced.
 3. State is derived, not stored. There is no list of enabled stacklets. A stacklet with containers is running when its containers exist. It is available when neither containers nor a data directory exist. A stacklet without containers is running while `.stack/<id>.up` exists (`stack up` writes it, `stack down` deletes it).
 4. One stored fact is an admin's action: `.stack/stopped.json` lists the ids `stack down` stopped. A bare `stack up` starts them again. It does not say what is set up or running.
@@ -22,7 +22,7 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 | Command | Idempotent | Destructive | What it does |
 |---|---|---|---|
 | `./stack` / `install --family <file> --yes` | yes | no | The installer, and the installer without questions. |
-| `./stack up <id>...` / `up` | yes | no | Starts containers, renders `.env`, runs hooks. Removes the container of a service that the release dropped. A bare `up` starts the stacklets `stack down` stopped, and nothing else. With none stopped it says `Nothing to start` and exits 0. |
+| `./stack up <id>...` / `up` | yes | no | Starts containers, renders the settings, runs hooks. Removes the container of a service that the release dropped. A bare `up` starts the stacklets `stack down` stopped, and nothing else. With none stopped it says `Nothing to start` and exits 0. |
 | `./stack configure <id>` | yes | no | Asks or answers a stacklet's setup questions. Installs nothing. `--json` prints the next form or `{"ready": true}`. |
 | `./stack down <id>...` / `down all` / `down` | yes | no | Stops containers. Data stays. Give several ids with spaces or commas. `down all` stops every running stacklet in reverse dependency order. A bare `down` is `down all`. It adds each stacklet it stops to `.stack/stopped.json`. |
 | `./stack restart [<id>...]` | yes | no | `down` and `up`. Takes several ids as `down` does. |
@@ -59,7 +59,7 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 
 The stack runs one run at a time. A run of another stacklet, or `stack update`, waits in a queue and says so.
 
-**Applying a config or compose change to a running stacklet.** Run `stack up <id>` to apply a change of your own on the release the stacklet runs. Run `stack restart <id>` to apply a new release. `stack up` renders `.env` again and recreates that stacklet's containers. It always recreates them, because compose's config hash does not cover the contents of `env_file`.
+**Applying a config or compose change to a running stacklet.** Run `stack up <id>` to apply a change of your own on the release the stacklet runs. Run `stack restart <id>` to apply a new release. `stack up` renders the settings again and recreates that stacklet's containers. It always recreates them, because compose's config hash does not cover the contents of `env_file`.
 
 A plain `up -d` would leave a container on a stale environment. Therefore `up` and `restart` cost about the same. `restart` is `down` plus `up`: it stops everything first and runs the stop hooks. A running infra is the exception: `restart` recreates it last. A plain `docker compose restart` renders no environment again and creates no new services.
 
@@ -106,7 +106,7 @@ Refuse these without explicit, scoped human approval.
 | `./stack uninstall` | Wipes every stacklet's data, secrets, runtime state and config. |
 | `./stack snapshot remove <name>` | Deletes the way back to a release, or the only copy of the state a rollback replaced. |
 | `rm -rf ~/famstack-data/...` | Bypasses the CLI's safety prompts. |
-| Editing `.env` directly | The next `stack up` overwrites it silently. |
+| Editing `.stack/env/<id>.env` directly | The next `stack up` overwrites it silently. |
 | Editing `.stack/secrets.toml` | Breaks every stacklet that depends on the changed secret. |
 | Moving `data_dir` while stacklets are running | Bind mounts break. Run `./stack down all --yes`, move, then `./stack up`. |
 | Changing `stack.toml [core] language` | Re-seeds the Paperless taxonomy. Orphan tags need manual cleanup. |

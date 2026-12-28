@@ -164,7 +164,7 @@ services:
       - "${PORT_BIND_IP:-0.0.0.0}:42070:8080"   # use PORT_BIND_IP
     volumes:
       - ${DATA_DIR}:/data            # use env vars from [env.defaults]
-    env_file: .env                   # framework writes this
+    env_file: ${STACK_ENV_FILE}      # the rendered settings
     restart: unless-stopped
 
 networks:
@@ -176,7 +176,7 @@ Key points:
 - **Project name**: `stack-{id}`. The framework uses it to track container state. It also uses it to stop and remove the container of a service that you drop.
 - **Network**: `stack` (external) — all stacklets share it, can talk to each other
 - **Ports**: Use `PORT_BIND_IP` so port binding works in both dev and production
-- **env_file**: `.env` — the framework renders this from your `[env.defaults]`
+- **env_file**: `${STACK_ENV_FILE}` gives the service every setting of your `[env.defaults]`. The framework renders the file outside of the stacklet's folder ([Environment](stack-reference.md#environment))
 - **Volumes**: Use env vars, not hardcoded paths
 - **Init**: Set `init: true` on a service whose image you build, so finished child processes are reaped
 
@@ -304,7 +304,7 @@ services:
     volumes:
       - ${CODE_DATA_DIR}:/data
       - /etc/localtime:/etc/localtime:ro
-    env_file: .env
+    env_file: ${STACK_ENV_FILE}
     restart: unless-stopped
 
 networks:

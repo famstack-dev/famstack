@@ -6,7 +6,7 @@ stacklet:
 
     from stack.images import DockerImages, images_of
 
-    images_of(Path("stacklets/docs"), DockerImages())
+    images_of(Path("stacklets/docs"), DockerImages(instance_dir))
     # {"stack-docs-redis": Image(name="docker.io/valkey/valkey:8.1-alpine",
     #                            id="sha256:8a1d…",
     #                            digest="valkey/valkey@sha256:9971…"),
@@ -20,11 +20,11 @@ Where the answer comes from:
   checkout before the restart. The compose file on disk can then name a
   tag that this Mac never pulled, or a tag that now points to another
   image. The container still names the image that it started from.
-  Which of those images are built here comes from the compose file's
-  `build:` sections, read without the stacklet's `.env`. That `.env` is
-  still the old release's, and the new compose file can need a setting
-  it does not hold: an empty mount source makes `docker compose config`
-  refuse the whole file.
+- **The compose file's `build:` sections say which images are built here.**
+  They are read without the stacklet's settings, which are still those of
+  the old release. The new compose file can need a setting that is not
+  there. An empty mount source makes `docker compose config` refuse the
+  whole file.
 - **The compose file when there is no container.** A stacklet without
   containers would start the images that its compose file names.
 - **Digests, not tags.** A pulled image is recorded with its registry
@@ -63,6 +63,7 @@ from pathlib import Path
 from typing import Protocol
 
 from . import docker as docker_runtime
+from . import env_file
 
 __all__ = [
     "COMPOSE_FILE",
@@ -199,34 +200,42 @@ class ImageSource(Protocol):
 class DockerImages:
     """`ImageSource` over the Docker of this Mac.
 
-        DockerImages().inspect("python:3.12-slim")
+        DockerImages(instance_dir).inspect("python:3.12-slim")
         # ImageFacts(id="sha256:ce9a…", repo_digests=("python@sha256:a6e3…",))
 
-    `services` reads `docker compose config`, because the image names in
-    a compose file can hold variables from the stacklet's `.env`.
+    `services` reads `docker compose config`, because an image name can
+    hold a variable. `instance_dir` is where the stacklet's rendered
+    settings are (`stack.env_file`).
     """
+
+    def __init__(self, instance_dir: Path):
+        self.instance_dir = instance_dir
+
+    def _config(self, compose_file: Path, *options: str) -> list[Service]:
+        """The services `docker compose config` answers. Raises `ImageError`
+        when compose cannot read the file."""
+        code, out, err = docker_runtime.compose(
+            compose_file, env_file.located(self.instance_dir, compose_file.parent),
+            "config", *options, "--format", "json")
+        if code != 0:
+            raise ImageError(f"{compose_file}: docker compose cannot read it: {err.strip()}")
+        return _services_of(json.loads(out))
 
     def services(self, compose_file: Path) -> list[Service]:
         """The services of `compose_file`, as `docker compose config`
         resolves them. Raises `ImageError` when compose cannot read it,
         because a record without the stacklet's images cannot roll it
         back."""
-        code, out, err = docker_runtime.compose(compose_file, "config", "--format", "json")
-        if code != 0:
-            raise ImageError(f"{compose_file}: docker compose cannot read it: {err.strip()}")
-        return _services_of(json.loads(out))
+        return self._config(compose_file)
 
     def dockerfiles(self, compose_file: Path) -> dict[str, Path]:
         """The Dockerfile of each built service, from `docker compose
         config --no-interpolate`. Compose still resolves the build context
-        against the file's folder. No stacklet puts a variable into its
-        `build:` section, so the paths are the same as with the `.env`.
+        against the file's folder. The paths are the same as with the settings,
+        because no stacklet puts a variable into its `build:` section.
         Raises `ImageError` when compose cannot read the file."""
-        code, out, err = docker_runtime.compose(
-            compose_file, "config", "--no-interpolate", "--format", "json")
-        if code != 0:
-            raise ImageError(f"{compose_file}: docker compose cannot read it: {err.strip()}")
-        return {s.name: s.dockerfile for s in _services_of(json.loads(out)) if s.dockerfile}
+        return {s.name: s.dockerfile for s in self._config(compose_file, "--no-interpolate")
+                if s.dockerfile}
 
     def containers(self, stacklet_id: str) -> list[Container]:
         """The containers of the stacklet, from `docker container inspect`."""
@@ -253,15 +262,15 @@ def images_of(stacklet_dir: Path, source: ImageSource) -> dict[str, Image]:
     is not asked. Raises `ImageError` when the stacklet has no containers
     and its compose file cannot be read. Changes nothing.
 
-        images_of(Path("stacklets/ai"), DockerImages())     # {}
+        images_of(Path("stacklets/ai"), DockerImages(instance_dir))     # {}
 
     A stacklet with containers needs only one fact from its compose
     file, because the containers name their images: which service builds
     its image here. After `stack update` that file is the new release's,
-    and the `.env` is still the old one's. So the Dockerfiles are read
-    without the `.env` (`ImageSource.dockerfiles`). When even that read
-    fails (a file that does not parse), the stacklet is still recorded:
-    a built image then has its local id and no `built` and no `base`.
+    and the rendered settings are still the old one's. Therefore the
+    Dockerfiles are read without the settings (`ImageSource.dockerfiles`).
+    A file that does not parse fails that read too. The stacklet is still
+    recorded. A built image then has its local id and no `built` and no `base`.
     """
     compose_file = Path(stacklet_dir) / COMPOSE_FILE
     if not compose_file.is_file():

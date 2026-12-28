@@ -30,8 +30,10 @@ def test_a_compose_step_that_was_made_to_fail_exits_1_with_its_message(docker_wi
     docker = docker_with_projects()
     docker.fail("up", "port is already allocated")
     compose_file = tmp_path / "docker-compose.yml"
+    settings = tmp_path / "settings.env"
+    settings.touch()
 
-    code, error = docker_client.compose_up(compose_file)
+    code, error = docker_client.compose_up(compose_file, settings)
 
     assert (code, error) == (1, "port is already allocated")
     assert docker.compose_steps() == ["up"]

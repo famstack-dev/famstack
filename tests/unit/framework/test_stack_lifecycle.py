@@ -181,12 +181,12 @@ class TestStackUp:
         assert r2["first_run"] is False
 
     def test_writes_env_file(self, tmp_path):
-        """up() writes a .env file in the stacklet directory."""
+        """up() writes the rendered settings to the instance's `.stack/env/`."""
         s = _make_stack(tmp_path, {"myapp": {
             "env_defaults": {"TZ": "{timezone}"},
         }})
         s.up("myapp")
-        env_file = tmp_path / "stacklets" / "myapp" / ".env"
+        env_file = tmp_path / ".stack" / "env" / "myapp.env"
         assert env_file.exists()
         assert "Europe/Berlin" in env_file.read_text()
 
@@ -314,7 +314,7 @@ class TestStackDestroy:
             "env_defaults": {"TZ": "{timezone}"},
         }})
         s.up("myapp")
-        env_file = tmp_path / "stacklets" / "myapp" / ".env"
+        env_file = tmp_path / ".stack" / "env" / "myapp.env"
         assert env_file.exists()
 
         s.destroy("myapp")

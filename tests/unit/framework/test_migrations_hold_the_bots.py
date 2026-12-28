@@ -149,7 +149,7 @@ class Instance:
 
     # ── Docker, as far as these tests need it ────────────────────────────
 
-    def compose_up(self, compose_file, env=None):
+    def compose_up(self, compose_file, rendered, env=None):
         """Starting core starts the bot runner. Returns once the runner has
         either launched its bots or said it holds them, so what follows in
         the CLI happens after that decision."""
@@ -165,7 +165,7 @@ class Instance:
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8",
                "HOME": str(self.root), "MATRIX_SERVER_NAME": "springfield.example",
                "MATRIX_HOMESERVER": "http://127.0.0.1:9",
-               **env_file.read(self.root / "stacklets" / "core" / ".env")}
+               **env_file.read(self.root / ".stack" / "env" / "core.env")}
         self.runner = subprocess.Popen(
             [sys.executable, "-I", "-c", RUNNER_DRIVER, str(RUNNER), str(REPO_ROOT / "lib"),
              str(self.root / "stacklets"), str(self.root / "data")],
@@ -225,8 +225,8 @@ def docker(make_instance, docker_with_projects):
     holder: dict[str, Instance] = {}
     docker_with_projects()
 
-    def compose_up(compose_file, env=None):
-        return holder["instance"].compose_up(compose_file, env)
+    def compose_up(compose_file, rendered, env=None):
+        return holder["instance"].compose_up(compose_file, rendered, env)
 
     with patch("stack.docker.compose_up", side_effect=compose_up):
         yield holder

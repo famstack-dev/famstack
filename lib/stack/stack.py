@@ -22,7 +22,7 @@ import tomllib
 import urllib.parse
 from pathlib import Path
 
-from . import bot_declarations, caddy, listing
+from . import bot_declarations, caddy, env_file, listing
 from .ai.voice import speech_server, transcription_server, voice_table
 from .ai.server import openai_key
 from .config_file import read_stack_toml
@@ -346,8 +346,7 @@ class Stack:
         at debug level, because discovery runs on every command and a
         permanent warning would be noise.
         """
-        roots = [(self.root / "stacklets", "repo")]
-        roots += [(d, "extension") for d in self.extension_dirs]
+        roots = [(self.root / "stacklets", "repo"), *((d, "extension") for d in self.extension_dirs)]
 
         result = []
         seen = set()
@@ -395,6 +394,7 @@ class Stack:
             "source":      source,
             "enabled":     self._is_set_up(sid),
             "path":        str(manifest_path.parent),
+            "env_file":    str(env_file.located(self.instance_dir, manifest_path.parent)),
             "runner_path": self._runner_path(manifest_path.parent, source),
             "manifest":    raw,
         }
@@ -696,14 +696,13 @@ class Stack:
     def env(self, stacklet_id: str) -> dict:
         """Render the complete environment for a stacklet.
 
-        This is the core config pipeline — values from stack.toml, secrets,
-        users.toml, and other stacklets flow through template rendering into
-        a flat dict that becomes the .env file for docker compose.
+        The templates of the manifest take their values from the config, the
+        secrets and other stacklets. The result is a flat dict. Then
+        `_write_env_file` writes it for docker compose.
 
-        Also generates any declared secrets ([env].generate) if they don't
-        exist yet. This is intentional: env rendering is the natural trigger
-        for secret generation because it's called on every 'stack up' and
-        the secrets need to exist before the container starts.
+        Also generates the declared secrets ([env].generate) that do not
+        exist yet. Every `stack up` renders the env before the container
+        starts, and the container needs the secrets.
         """
         stacklets = {s["id"]: s for s in self.discover()}
         if stacklet_id not in stacklets:
@@ -1581,15 +1580,15 @@ class Stack:
         raise StackletNotHealthyError(stacklet_id, timeout)
 
     def _write_env_file(self, stacklet_dir: Path, env_dict: dict) -> None:
-        """Write rendered env vars to .env for docker compose (`stack.env_file`)."""
-        from . import env_file
-        env_file.write(stacklet_dir / ".env", env_file.render(env_dict))
+        """Write the rendered settings for docker compose (`stack.env_file`)."""
+        trees = [self.root / "stacklets", *self.extension_dirs]
+        env_file.save(self.instance_dir, stacklet_dir, env_dict, trees)
 
     def refresh_env(self, stacklet_id: str) -> dict:
-        """Re-render env from current config and write .env file.
+        """Render the env from the current config again and write its file.
 
-        Called on restart and up — ensures config changes in stack.toml
-        take effect without a full destroy/up cycle.
+        Called on restart and up. A change in stack.toml then takes effect
+        without a destroy.
         Returns the rendered env dict.
         """
         s = self._find_stacklet(stacklet_id)
@@ -2061,13 +2060,13 @@ class Stack:
     def tear_down(self, stacklet_id: str) -> dict:
         """Everything `destroy` removes except the secrets and the data folder.
 
-        on_stop → on_destroy → remove markers → delete .env
+        on_stop → on_destroy → remove markers → delete the rendered env
 
         `stack uninstall` tears every stacklet down this way, and deletes
         the data and the secrets only when the admin confirms it
-        afterwards. The data folder holds the family's photos, messages and
-        documents, and the secrets hold the passwords of its databases: a
-        declined delete keeps both, so a new install opens the kept data.
+        afterwards. The secrets hold the passwords of the databases in the
+        data folder. A declined delete keeps both, because a new install
+        needs the secrets to open the kept data.
 
         A failed on_stop ends it before anything is removed.
         """
@@ -2086,7 +2085,7 @@ class Stack:
 
         self._setup_done_marker(stacklet_id).unlink(missing_ok=True)
         self._up_stamp(stacklet_id).unlink(missing_ok=True)
-        (stacklet_dir / ".env").unlink(missing_ok=True)
+        env_file.remove(self.instance_dir, stacklet_dir)
 
         self.write_caddyfile(stopping=stacklet_id)
 

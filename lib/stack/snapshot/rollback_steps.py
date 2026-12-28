@@ -119,7 +119,7 @@ def run(stck, planned: Plan, *, stop: Callable[[list[str]], dict],
         run(stck, plan(stck), stop=cli.down_many, start=start_in_a_process)
         # Done(snapshot="2026-11-25T2114Z", version="0.4.0-rc.1", …)
     """
-    source = source or DockerImages()
+    source = source or DockerImages(stck.instance_dir)
     if STARTING in planned.done:
         folder, done, cloned, moved = planned.replaced, list(planned.done), True, []
     else:

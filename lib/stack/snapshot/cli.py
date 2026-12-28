@@ -131,7 +131,7 @@ def _record(stck, stacklets: dict[str, Path], up, version: str) -> Manifest:
     run: the checkout's release (`version`) and commit, and each
     stacklet's record. `up(id)` says whether a stacklet has anything up."""
     commits = stck.started_commits()
-    images = DockerImages()
+    images = DockerImages(stck.instance_dir)
     records = {sid: manifests.record_stacklet(path, stck.data / sid, up=up(sid),
                                               started_from=commits.get(sid), docker=images)
                for sid, path in stacklets.items()}

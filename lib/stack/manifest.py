@@ -15,7 +15,7 @@ migrations.
 
     record = manifest.record_stacklet(stacklet_dir, data_dir / "docs",
                                       up=True, started_from="f5834a67",
-                                      docker=DockerImages())
+                                      docker=DockerImages(instance_dir))
     manifest.write(folder, manifest.Manifest(
         kind="snapshot", name="2026-11-24T2300Z", version="0.4.0-rc.1",
         commit="f5834a67", applies="0.4.0-rc.2", stacklets={"docs": record}))
@@ -166,7 +166,7 @@ def record_stacklet(stacklet_dir: Path, data_dir: Path, *, up: bool,
     the compose file cannot be read. Changes nothing.
 
         record_stacklet(Path("stacklets/docs"), Path("~/famstack-data/docs"),
-                        up=False, started_from=None, docker=DockerImages())
+                        up=False, started_from=None, docker=DockerImages(instance_dir))
         # StackletRecord(up=False, commit=None, migrations=["0001_move_tags"],
         #                images={"stack-docs-db": Image(…), …})
     """
