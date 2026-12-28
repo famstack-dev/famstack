@@ -1,13 +1,16 @@
 """stack memory source ask <id> "<question>": a question about a filed document.
 
-    stack memory source ask document-3f9a0c1b2d "Bis wann kann ich kündigen?"
+    stack memory source ask document-3f9a0c1b2d "<question>"
 
-      Kündigung bis drei Monate vor Ablauf der Vertragslaufzeit.
+      <the answer>
 
-      VHV Privat-Haftpflichtversicherung, 82 pages
-        page 47  "... spätestens drei Monate vor dem Ablauf ..."  checked
-        http://192.168.1.10:42020/...
-      Other pages that fit: 46, 12, 3, 51
+      <title>, <count> pages
+        page <n>  "<quote>"  checked
+        <link>
+      Other pages that fit: <n>, <n>, <n>
+
+This text is part of the agent's prompt.
+It shows the form only, because the agent can pass on an example as a document's own words.
 
 "checked" means that the code found the quote on its page. The answer itself is the model's.
 
@@ -15,9 +18,9 @@ A Mac with less than 32 GB gives no answer, only the pages that fit:
 
       Answers about documents need a Mac with 32 GB.
 
-      VHV Privat-Haftpflichtversicherung, 82 pages
-        page 47  http://192.168.1.10:42020/...
-        page 46  http://192.168.1.10:42020/...
+      <title>, <count> pages
+        page <n>  <link>
+        page <n>  <link>
 
 The id is a document card's, as `stack memory find` shows it.
 `--audience <people>` reads for these people, as in `stack memory card`.

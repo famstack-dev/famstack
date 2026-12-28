@@ -40,6 +40,13 @@ class TestWhatTheLineSays:
         assert LINES.line("stack", {"command": "memory find Bart drawing --since 2026-10-01"},
                           "en") == "Looking for “Bart drawing”…"
 
+    def test_a_question_about_a_document_says_that_it_is_being_read(self):
+        """Such a question takes many seconds, and the room reads what is going on."""
+        asked = {"command": 'memory source ask document-3f9a0c1b2d "How long is the notice?"'}
+
+        assert LINES.line("stack", asked, "en") == "Reading the document…"
+        assert LINES.line("stack", asked, "de") == "Lese das Dokument…"
+
     def test_the_most_specific_command_wins(self):
         assert LINES.line("stack", {"command": "memory list show calendar --days 1"}, "en") == \
             "Checking the calendar…"

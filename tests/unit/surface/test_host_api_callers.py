@@ -252,6 +252,8 @@ READS_FOR_THE_ROOM = {
         ["memory", "list", "--audience", "bart,marge", "show", "geschenke"],
     "memory list tick geschenke zzz --as bart":
         ["memory", "list", "--audience", "bart,marge", "tick", "geschenke", "zzz", "--as", "bart"],
+    "memory source ask document-3f9a0c1b2d notice":
+        ["memory", "source", "--audience", "bart,marge", "ask", "document-3f9a0c1b2d", "notice"],
     "memory topic camping": ["memory", "topic", "--audience", "bart,marge", "camping"],
 }
 

@@ -79,6 +79,12 @@ takes = "rest"
 en = "Reading up on it…"
 de = "Lese nach…"
 
+["source ask"]
+kind = "memory"
+takes = "rest"
+en = "Reading the document…"
+de = "Lese das Dokument…"
+
 ["links"]
 kind = "memory"
 takes = "rest"
