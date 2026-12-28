@@ -68,6 +68,9 @@ import time
 from pathlib import Path
 
 from stack.agent.commands import commands_for_agent
+from stack.agent.refusals import (DEFAULT_SHARED_BUCKET, HOST_PATH_REFUSAL, OPTION_REFUSAL,
+                                  capture_refusal, hides_its_command, names_a_host_path,
+                                  schedule_refusal, sender_refusal)
 from stack.agent_audience import (AUDIENCE_KEY, audience_refusal,
                                   signed_audience, take_signed_audience, with_audience)
 from stack.agent_confirm import delete_refusal, take_confirmation
@@ -75,7 +78,6 @@ from stack.plugins import plugin_words
 from stack import host_api, passwords, runs
 from stack.live import follow
 from stack.live.envelope import RESULT, Event
-from stack.schedule import split_command
 from stack.secrets import TomlSecretStore
 from stack.config_file import StackTomlUnreadable, configured_data_dir
 from stack.stack import Stack
@@ -108,83 +110,6 @@ STACKLET_READS = {"chat_users": ["messages", "users"], "firewall": ["core", "fir
 # command table names by its leading words (`stack.agent.commands`). The
 # lifecycle commands above stay on the JSON path of the trusted core tools,
 # because the agent is an LLM.
-
-
-# The account the agent may send as on a `messages` command. Without `--as`
-# a message comes from the system account; with it, only from the agent
-# itself. Writing as a person stays a tool for the terminal.
-AGENT_SENDER = "agent"
-
-
-def sender_refusal(args):
-    """Why the agent may not run this command line, or None.
-
-    Refuses a `messages` command whose `--as` names anyone but the agent,
-    so an admin who lets the agent send messages has not let it write as
-    a person. `--as` on other commands is who did something, not who
-    speaks, and is left alone.
-
-    Refuses `--event` on a `messages` command too. SAFETY: a famstack
-    envelope on a message the stack's own account sent is trusted by the
-    bots (a waiting notice's code is allowed on an admin's reply
-    `allow`), so only the stack writes one, never the agent or a reminder.
-    """
-    if args[:1] != ["messages"]:
-        return None
-    if any(word.startswith("--event") for word in args):
-        return "the agent sends no famstack envelope (--event); only the stack writes one"
-    for i, word in enumerate(args):
-        if word == "--as" and args[i + 1:i + 2] != [AGENT_SENDER]:
-            return f"the agent sends only as itself (--as {AGENT_SENDER}), never as a person"
-    return None
-
-
-# The agent lists every scheduled entry, but adds and removes only its
-# reminders, so it can neither replace nor delete an entry the family made.
-SCHEDULE_VERBS = {"list", "add", "remove"}
-REMINDER_PREFIX = "remind-"
-# `core schedule add <name> <when>` come first, then the options and the command.
-ADD_OPTIONS_START = 5
-REMINDER_READS = ("a reminder cannot read or change the memory: it runs later, "
-                  "without the people in the room")
-
-
-def schedule_refusal(args, domain_allow):
-    """Why the agent may not run this `core schedule` line, or None.
-
-    The scheduler runs a stacklet command later, as the admin, on the host.
-    Through the agent it runs only what the agent may run now: a command it
-    is allowed and that names no path on the host, or a message it sends as
-    itself, never a memory command (it would run without the room's people),
-    and never a delete that waits for a person's yes. The command is read as `core schedule add` reads it, because a
-    second reading would check one command and store another.
-    """
-    if args[:2] != ["core", "schedule"]:
-        return None
-    verb = args[2] if len(args) > 2 else ""
-    if verb not in SCHEDULE_VERBS:
-        return f"'core schedule {verb}' is not allowed; the agent lists, adds and removes reminders"
-    if verb == "list":
-        return None
-    name = args[3] if len(args) > 3 else ""
-    if not name.startswith(REMINDER_PREFIX):
-        return f"the agent adds and removes only its reminders, named {REMINDER_PREFIX}<...>"
-    if verb == "remove":
-        return None
-    _options, command = split_command(args[ADD_OPTIONS_START:])
-    if _hides_its_command(command):
-        return OPTION_REFUSAL
-    if _names_a_host_path(command):
-        return HOST_PATH_REFUSAL
-    if command[:2] == ["messages", "send"]:
-        return sender_refusal(command)
-    if command[:2] == ["core", "schedule"] or not any(command[:len(p)] == p for p in domain_allow):
-        return f"'{' '.join(command[:2])}' is not allowed in a reminder"
-    # SAFETY: the scheduler runs the command later, as the admin, without the
-    # room's people: a read for the audience would be the admin's view of every
-    # person's own notes, and a reminder is never a person's yes to a delete.
-    # Every memory and docs command outside `NO_PRIVATE_READS` is refused, with one reason.
-    return REMINDER_READS if audience_refusal(command, "") else None
 
 
 def _instance_stack():
@@ -222,6 +147,11 @@ def _domain_allow():
     stacklet commands can be granted, so no entry can add a lifecycle
     command (`stack.agent.commands.judge_allow`)."""
     return [list(row.words) for row in commands_for_agent(_instance_stack())]
+
+
+def _shared_bucket():
+    """The shared folder's name, `[core] shared_bucket`, read fresh for every request."""
+    return _instance_stack().config.get("core", {}).get("shared_bucket") or DEFAULT_SHARED_BUCKET
 
 
 def handle_request(req):
@@ -701,52 +631,6 @@ def _with_exit(text, code):
     return f"{text}{EXIT_MARKER} {code}\n"
 
 
-# Options that name a path on the host, with the leading words of the
-# commands they do that in (none: every command). This API runs on the host,
-# and the agent's lines are written by a model that reads email and web
-# pages, so a path would let it read, or file into the memory, any file on
-# the Mac. `--from` is a path only to `memory write`: to `photos album` it
-# is an album.
-HOST_PATH_OPTIONS = [
-    ([], {"--vault", "--file"}),
-    (["memory", "write"], {"--from"}),
-    (["photos", "import"], {"--source"}),
-]
-# Commands whose arguments are a path on the host, whoever allowed them.
-HOST_PATH_COMMANDS = [["messages", "upload"]]
-HOST_PATH_REFUSAL = ("a path on the host is not allowed from the agent (--vault, --file, "
-                     "memory write --from, photos import --source, messages upload)")
-
-
-def _sets_option(arg, names):
-    """Whether `arg` sets one of `names`, written out or shortened.
-
-    argparse accepts any unambiguous prefix of a long option, so `--vau` is
-    `--vault` to `memory search`. Matching the name exactly let it through.
-    """
-    given = arg.split("=", 1)[0]
-    return given.startswith("--") and len(given) > 2 and any(n.startswith(given) for n in names)
-
-
-# The checks read a command by the position of its words. The CLI ignores an
-# option it does not know, so in `photos --x import` the command is `import`,
-# in a place the checks do not look. Help runs nothing.
-OPTION_REFUSAL = "an option between a stacklet and its command is not allowed"
-HELP_OPTIONS = {"-h", "--help"}
-
-
-def _hides_its_command(args):
-    """Whether an option stands where the stacklet's command belongs."""
-    return len(args) > 1 and args[1].startswith("-") and args[1] not in HELP_OPTIONS
-
-
-def _names_a_host_path(args):
-    options = set().union(*(names for words, names in HOST_PATH_OPTIONS
-                            if args[:len(words)] == words))
-    return (any(_sets_option(a, options) for a in args)
-            or any(args[:len(c)] == c for c in HOST_PATH_COMMANDS))
-
-
 def handle_plaintext(line):
     """Run one allowlisted `stack` command in the CLI's text mode.
 
@@ -759,7 +643,8 @@ def handle_plaintext(line):
     status, refusals included. A refusal the caller cannot distinguish from an
     answer is a retry loop waiting to happen.
     """
-    args, refusal = agent_command(line, _domain_allow(), _agents_secret(AUDIENCE_KEY))
+    args, refusal = agent_command(line, _domain_allow(), _agents_secret(AUDIENCE_KEY),
+                                  shared_bucket=_shared_bucket())
     if refusal:
         return refusal
     if unmigrated := _unmigrated_after_waiting():
@@ -778,7 +663,7 @@ def handle_plaintext(line):
         return _with_exit(f"error: {e}\n", 1)
 
 
-def agent_command(line, domain_allow, audience_key, now=None):
+def agent_command(line, domain_allow, audience_key, now=None, shared_bucket=DEFAULT_SHARED_BUCKET):
     """The argv the agent's `line` runs, or the refusal it gets: `(args, None)`
     or `(None, reply)`. It decides and runs nothing.
 
@@ -788,6 +673,7 @@ def agent_command(line, domain_allow, audience_key, now=None):
     then runs with `--audience bart,marge`, and without a valid signature
     it is refused. `now`
     is the time the signature is checked at, the clock's when None.
+    `shared_bucket` names the shared folder a note may go to.
 
         agent_command(f"audience {sign(['marge'], key, now=t)} memory find gift",
                       [["memory", "find"]], key)
@@ -809,9 +695,9 @@ def agent_command(line, domain_allow, audience_key, now=None):
     audience = signed_audience(signed, audience_key, now=now)
     if not args:
         return None, _with_exit("error: empty command\n", 2)
-    if _hides_its_command(args):
+    if hides_its_command(args):
         return None, _with_exit(f"error: {OPTION_REFUSAL}\n", 126)
-    if _names_a_host_path(args):
+    if names_a_host_path(args):
         return None, _with_exit(f"error: {HOST_PATH_REFUSAL}\n", 126)
     if not any(args[:len(p)] == p for p in domain_allow):
         allowed = ", ".join(" ".join(p) for p in domain_allow)
@@ -823,6 +709,7 @@ def agent_command(line, domain_allow, audience_key, now=None):
     # SAFETY: a list with open items goes only after the person said yes,
     # which only the agent's runtime can sign.
     refusal = (audience_refusal(args, audience) or sender_refusal(args)
+               or capture_refusal(args, audience, shared_bucket)
                or schedule_refusal(args, domain_allow)
                or delete_refusal(args, confirmation, audience_key, now=now))
     if refusal:

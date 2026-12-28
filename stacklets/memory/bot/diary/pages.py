@@ -15,8 +15,6 @@ from datetime import date
 
 from .entries import DISTILL_MIN_WORDS, Entry
 
-DIARY_DIR = "diary"
-
 
 def distills(entry: Entry) -> bool:
     """Whether a page shows the distilled view for this entry.

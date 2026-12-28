@@ -14,10 +14,10 @@ from __future__ import annotations
 from stack.cards.lookup import SIDECAR_SUFFIX
 from stack.cards.sources import sidecar_path
 from stack.memory import MEMORY_BOT, CuratorDown, MemoryAPI, Refused, put, remove
+from stack.vault import DIARY_DIR
 
 from ...diary.card import ENTRIES_DIR, card_path, header_on_file
 from ...diary.card import parse as parse_card
-from ...diary.pages import DIARY_DIR
 from .progress import err
 
 # ── The vault ─────────────────────────────────────────────────────────

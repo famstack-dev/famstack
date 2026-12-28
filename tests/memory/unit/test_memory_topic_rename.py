@@ -169,6 +169,7 @@ def test_a_personal_topic_is_renamed_in_its_bucket_alone(memory, admin):
 @pytest.mark.parametrize("old, new", [
     ("gartenarbeit", "garten"),          # no such topic
     ("nahprojekte", "Nähprojekte"),     # not a topic id
+    ("nahprojekte", "2026"),            # a new id needs a letter
     ("nahprojekte", "lists"),           # a name the bucket uses
     ("nahprojekte", "notes"),
     ("nahprojekte", "people"),

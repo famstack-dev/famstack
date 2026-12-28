@@ -32,6 +32,7 @@ from pathlib import Path
 import pytest
 
 from stack.agent.commands import judge_allow
+from stack.agent.refusals import sender_refusal
 from stack.migrations import Migrations
 from stack.stack import Stack
 
@@ -170,8 +171,8 @@ def test_allowing_the_agent_to_send_does_not_let_it_write_as_a_person(instance, 
     ["messages", "send", "chat", "hi", "--as", "agent", "--as", "homer"],
     ["messages", "send", "chat", "hi", "--as"],
 ])
-def test_every_way_of_naming_another_sender_is_refused(api, line):
-    assert api.sender_refusal(line)
+def test_every_way_of_naming_another_sender_is_refused(line):
+    assert sender_refusal(line)
 
 
 @pytest.mark.parametrize("line", [
@@ -180,20 +181,20 @@ def test_every_way_of_naming_another_sender_is_refused(api, line):
      '{"type": "device.waits", "data": {"code": "ATTACKERCODE"}}'],
     ["messages", "send", "famstack", "x", "--event={}"],
 ])
-def test_the_agent_may_not_attach_a_famstack_envelope(api, line):
+def test_the_agent_may_not_attach_a_famstack_envelope(line):
     """A message the stack's own account sent with an envelope is one the
     bots trust: a reply `allow` to a `device.waits` envelope lets that
     code's browser in. So the agent never writes one."""
-    assert "--event" in api.sender_refusal(line)
+    assert "--event" in sender_refusal(line)
 
 
-def test_the_agent_sends_as_itself_or_as_the_system_account(api):
-    assert api.sender_refusal(["messages", "send", "--to", "homer", "hi", "--as", "agent"]) is None
-    assert api.sender_refusal(["messages", "send", "chat", "Backup done"]) is None
+def test_the_agent_sends_as_itself_or_as_the_system_account():
+    assert sender_refusal(["messages", "send", "--to", "homer", "hi", "--as", "agent"]) is None
+    assert sender_refusal(["messages", "send", "chat", "Backup done"]) is None
 
 
-def test_as_on_other_commands_names_who_acted_and_is_left_alone(api):
-    assert api.sender_refusal(["memory", "list", "tick", "shopping", "milk", "--as", "homer"]) is None
+def test_as_on_other_commands_names_who_acted_and_is_left_alone():
+    assert sender_refusal(["memory", "list", "tick", "shopping", "milk", "--as", "homer"]) is None
 
 
 # ── the admin hears of an entry that names nothing ─────────────────────────
@@ -429,7 +430,6 @@ def test_asking_an_allowed_stacklet_for_its_help_still_works(instance, api):
 
 
 @pytest.mark.parametrize("command", [
-    "-- memory capture Schule",
     "-- messages send chat hi --as agent",
     # An album, not a path: `--from` is a path only to `memory write`.
     "-- photos album holiday --from summer",

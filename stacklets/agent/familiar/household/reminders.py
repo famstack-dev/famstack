@@ -57,7 +57,7 @@ A profile turns the speaking off with `speak_reminders = false`
 The time is the scheduler's own (`lib/stack/schedule.py`). The core API
 lets the agent add only entries named `remind-...`. These entries send as
 the agent or run a command that the agent may run
-(`stacklets/core/famstack-api.py`, `schedule_refusal`).
+(`stack.agent.refusals`, `schedule_refusal`).
 """
 
 from __future__ import annotations
