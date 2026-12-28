@@ -118,7 +118,8 @@ card. Every card in the person's own folder is about them too. `memory/graph.py`
 
 ### What does `/go/card/<card_id>` open?
 
-`/go/card/<card_id>` opens any card on its page, `/card/<card_id>`. The page is read only, on every device of the home
+`/go/card/<card_id>` opens any card on its page, `/card/<card_id>`. `stack memory card <id>` prints this link on its
+`open:` line when the stack has a home address. The page is read only, on every device of the home
 network (see [core-reference.md](core-reference.md#what-does-a-card-page-show)).
 
 **Where bots post it.** Bots post the link wherever they link a card: a filing reply, a search hit, the reply to an

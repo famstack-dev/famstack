@@ -508,3 +508,26 @@ class TestWhatFindLeavesOut:
 
         lines = capsys.readouterr().out.splitlines()
         assert lines[-1].split("  ")[3] == "Alter Eintrag"
+
+
+class TestTheLinkThatOpensACard:
+    """The agent copies this link into a message for another person."""
+
+    NOTE = "---\ntype: note\ntitle: Zelt\ncard_id: note-7f3a9c21e4\n---\nDas Zelt ist gerissen.\n"
+
+    def _card(self, memory, capsys, **config) -> list[str]:
+        memory.write("family/notes/zelt.md", self.NOTE, by="homer", message="feat(notes): zelt")
+        card_cli.run(["note-7f3a9c21e4"], None, {"data_dir": str(memory.data_dir), **config})
+        return capsys.readouterr().out.splitlines()
+
+    def test_it_stands_below_the_cards_file(self, memory, capsys):
+        lines = self._card(memory, capsys, home_url="http://home:42000")
+
+        assert lines[lines.index("file: family/notes/zelt.md") + 1] == \
+            "open: http://home:42000/go/card/note-7f3a9c21e4"
+
+    def test_without_a_home_address_there_is_none(self, memory, capsys):
+        lines = self._card(memory, capsys)
+
+        assert "file: family/notes/zelt.md" in lines
+        assert not any(line.startswith("open:") for line in lines)
