@@ -55,10 +55,11 @@ def list_name(name: str | None) -> str:
 def name_by_title(ns, lists: list[tuple[str, FamilyList]]) -> None:
     """Replace a list named by its title ("Wochenmarkt", "Wochenmarkt-Liste")
     with its slug (`markt`), wherever the command `ns` names a list. A slug
-    always wins. A name no title matches is spelled with `list_name`:
-    always for `ns.slug`, which only names a list, and for `ns.to` and the
-    first item only when the spelled name is a list, because they may be a
-    section or an item."""
+    always wins. A name no title matches is spelled with `list_name`.
+    `ns.slug` always is, because it only names a list. `ns.to` and the
+    first item are only when the spelled name is a list, because they may
+    be a section or an item. A single item names a list only with `--all`
+    (`tick Wochenmarkt --all`)."""
     slugs = {lst.slug for _, lst in lists}
 
     def slug_for(name: str | None) -> str | None:
@@ -77,7 +78,7 @@ def name_by_title(ns, lists: list[tuple[str, FamilyList]]) -> None:
             setattr(ns, attr, found)
     items = getattr(ns, "items", None)
     found = slug_for(items[0]) if items else None
-    if found and len(items) > 1:
+    if found and (len(items) > 1 or getattr(ns, "all", False)):
         ns.items = [found, *items[1:]]
     if getattr(ns, "slug", None):
         ns.slug = list_name(ns.slug)

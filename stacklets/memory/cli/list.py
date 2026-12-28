@@ -1,32 +1,32 @@
 """stack memory list: show and change the family's lists.
 
 Every list is a file, `<bucket>/lists/<slug>.md` (the format is
-`stack.lists`). Groceries, the market, things to order, the todos for
-a trip: one kind of list, one set of verbs.
+`stack.lists`). Groceries, things to order and the todos for a trip
+are the same kind of list and have the same verbs.
 
 The verbs are in `USAGE`, which a bare `stack memory list` prints.
 
-The caller names the item, never the line: the item is matched and the
-rest of the file is left as it is, so a tick cannot lose other state.
-A name that matches several items, a section the list does not have,
-or a person the family has not declared is refused with the valid
-choices, so the caller can pick one instead of guessing.
+The caller names the item, never the line. Only the matched item changes,
+because a tick must not lose other state. A name that matches several
+items is refused with the valid choices. The same is true for an unknown
+section or person. The caller picks one instead of guessing. A tick or an
+untick still changes the items named clearly, and names the choices for
+the rest (`stack.cards.list_mark`).
 
-Reads come off the vault on disk; writes commit to Forgejo as the
-person named by `--as`, through `update_memory`, against the current
-file there.
+Reads come off the vault on disk. Writes commit to Forgejo through
+`update_memory`, against the current file there. The author is the
+person named by `--as`.
 
-`--audience bart` (or `bart,homer`) names who will see the answer, as
-`search` and `find` take it, on every verb: only a list in a folder they
-may all read is shown, changed, named or found by its name
-(`stack.cards.audience.readable`), so a list in Marge's own folder is not
-there in Bart's chat, also not in a refusal that names the lists or items
-to choose from. Without it, every list is, as the admin sees it on the Mac.
+`--audience bart` (or `bart,homer`) names who will see the answer, on
+every verb. Only a list in a folder they may all read is shown, changed
+or named (`stack.cards.audience.readable`). A list in Marge's own folder
+is not there in Bart's chat. A refusal does not name it either. Without
+the option every list is there, as the admin sees it on the Mac.
 
-`--private` puts a date on the `--as` person's own calendar, in their own
-folder, instead of the family's (`private`): a date a person asked for
-just for themselves. `show calendar` for that person alone shows their
-own dates among the family's.
+`--private` puts a date on the `--as` person's own calendar (`private`).
+That calendar is in their own folder, for dates they want for themselves.
+`show calendar` for that person alone shows their own dates among the
+family's.
 """
 
 from __future__ import annotations
@@ -37,7 +37,6 @@ import argparse
 import re
 import shlex
 import sys
-from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -51,6 +50,7 @@ from ._update import still_to_follow, update_memory
 
 from stack import clock
 from stack.cards.commits import commit_subject
+from stack.cards.list_mark import Refusal, arriving, joined_names, mark, mark_whole_list, one_item
 from stack.cards.list_names import list_name, name_by_title
 from stack.links import go_page, public
 from stack.lists import (
@@ -76,7 +76,6 @@ from stack.lists import (
     read_list,
     remove_item,
     set_details,
-    set_done,
 )
 from stack.people import load_people, resolve
 from stack.vault import slug as vault_slug
@@ -107,6 +106,12 @@ USAGE = """\
                                                     for --audience homer shows his dates as well
     stack memory list tick|untick|remove groceries yogurt --as homer
     stack memory list tick "Field trip form" --as marge   on whichever list it is
+    stack memory list tick groceries pizza --all --as homer
+                                                    every item the name fits; without --all
+                                                    a name that fits several is not ticked,
+                                                    and the answer names them
+    stack memory list tick groceries --all --as homer
+                                                    every open item (untick: every ticked one)
     stack memory list move groceries eggs --to market [--section Eggs] --as marge
     stack memory list move eggs --to "Dairy & eggs" --as marge   on whichever list it is
     stack memory list move groceries eggs --section "Dairy & eggs" --as marge
@@ -143,10 +148,6 @@ _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-class Refusal(ValueError):
-    """An answer that tells the caller what to do instead."""
-
-
 # ── Arguments ────────────────────────────────────────────────────────────
 
 def _parser() -> argparse.ArgumentParser:
@@ -181,18 +182,8 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--for", dest="people", action="append", default=[])
     add.add_argument("--due", default="")
 
-    # As for `add`, the list is optional: a first word naming a list is
-    # the list, and without one the item is looked up on every list.
-    for verb in ("tick", "untick", "remove", "move"):
-        one = verbs.add_parser(verb, add_help=False)
-        one.add_argument("items", nargs="+")
-
-    # Without `--to` the items stay on their list, and `--section` says
-    # where on it they go. A `--to` naming no list but a section of the
-    # list is that section: it is the form a model writes.
+    _add_item_verbs(verbs)
     move = verbs.choices["move"]
-    move.add_argument("--to", action="append", default=[])
-    move.add_argument("--section", action="append", default=[])
 
     # `set` changes what is given and keeps the rest. `--topic` and
     # `--section` replace the whole list of them: sections are a walking
@@ -221,6 +212,25 @@ def _parser() -> argparse.ArgumentParser:
     for sub in (add, *[verbs.choices[v] for v in ("tick", "untick", "remove")]):
         sub.add_argument("--private", action="store_true")
     return parser
+
+
+def _add_item_verbs(verbs) -> None:
+    """The arguments of tick, untick, remove and move, which name items already on a list."""
+    # As for `add`, the list is optional. A first word naming a list is
+    # the list. Without one, the item is looked up on every list.
+    for verb in ("tick", "untick", "remove", "move"):
+        one = verbs.add_parser(verb, add_help=False)
+        one.add_argument("items", nargs="+")
+        # Not for `remove`, because a removed item is gone.
+        if verb in ("tick", "untick"):
+            one.add_argument("--all", action="store_true")
+
+    # Without `--to` the items stay on their list, and `--section` says
+    # where on it they go. A `--to` naming no list but a section of the
+    # list is that section: it is the form a model writes.
+    move = verbs.choices["move"]
+    move.add_argument("--to", action="append", default=[])
+    move.add_argument("--section", action="append", default=[])
 
 
 def run(args, stacklet, config):
@@ -647,7 +657,8 @@ def private(vault: Path, config, ns, actor: str, audience: frozenset[str] | None
     Refuses another list than `calendar`; the module refuses an actor who
     keeps no calendar here. The family's calendar is never touched.
     """
-    slug, names = _list_and_items([], ns.items)
+    every = getattr(ns, "all", False)
+    slug, names = _list_and_items([], ns.items, every=every)
     if slug != CALENDAR_NAME:
         raise Refusal("--private is for the calendar: stack memory list "
                       f"{ns.verb} calendar <date> --as <person> --private")
@@ -656,7 +667,8 @@ def private(vault: Path, config, ns, actor: str, audience: frozenset[str] | None
     if ns.verb != "add":
         if own.start:
             raise Refusal(f"{person.first_name} has no dates of their own yet")
-        return _change_list(config, own.path, own.list, ns.verb, names, actor)
+        names = joined_names(names, [own.list], ns.verb)
+        return _change_list(config, own.path, own.list, ns.verb, names, actor, every=every)
     if not ns.due or not _ISO_DAY.match(ns.due):
         raise Refusal("a date needs its day: --due YYYY-MM-DD")
     return _add_to(config, own.path, own.list, [_Entry(name, "", "") for name in names], [],
@@ -688,41 +700,68 @@ def _which_list(name: str, candidates: list[tuple[str, FamilyList]], topic: str)
 
 def change(vault: Path, config, ns, actor: str, *,
            readable: Callable[[str], bool] = _every_list) -> dict:
-    """tick, untick, remove or reset; one commit per list it touches.
+    """tick, untick, remove or reset, with one commit for each list it touches.
 
-    Without a list, each item is looked up on every list, so "I signed the
-    permission slip" ticks it on whichever list the archivist put it.
+    Without a list, each item is looked up on every list. A person who
+    signed the permission slip need not know which list holds it.
+    A name can be unclear on one list while another list changed. The
+    answer is then a success that also asks about the unclear name.
     """
     if ns.verb == "reset":
         return _change_list(config, *_find_list(vault, ns.slug, readable), "reset", [], actor)
     lists = _all_lists_at(vault, readable)
-    slug, names = _list_and_items(lists, ns.items)
+    every = getattr(ns, "all", False)
+    slug, names = _list_and_items(lists, ns.items, every=every)
     if slug:
-        return _change_list(config, *_find_list(vault, slug, readable), ns.verb, names, actor)
+        path, lst = _find_list(vault, slug, readable)
+        return _change_list(config, path, lst, ns.verb, joined_names(names, [lst], ns.verb), actor,
+                            every=every)
+    names = joined_names(names, [lst for _, lst in lists], ns.verb)
     plan: dict[str, tuple[FamilyList, list[str]]] = {}
     for name in names:
         path, lst = _locate(lists, name, ns.verb)
         plan.setdefault(path, (lst, []))[1].append(name)
-    return _combined([_change_list(config, path, lst, ns.verb, found, actor)
-                      for path, (lst, found) in plan.items()])
+    results = [_change_list(config, path, lst, ns.verb, found, actor, every=every)
+               for path, (lst, found) in plan.items()]
+    unclear = [question for r in results for question in r.get("unclear", [])]
+    if not unclear or all("error" in r for r in results):
+        return _combined(results)
+    # An error would hide from the caller that another list did change.
+    for asked in [r for r in results if r.get("unclear") and "error" in r]:
+        print(asked.pop("error"))
+    return {**_combined(results), "unclear": unclear}
 
 
 def _change_list(config, path: str, lst: FamilyList, verb: str, names: list[str],
-                 actor: str) -> dict:
-    """One verb on one list, in one commit."""
+                 actor: str, *, every: bool = False) -> dict:
+    """One verb on one list, in one commit.
+
+    Without names, the verb is for the whole list. `unclear` in the answer
+    holds the question for each name that fits several items. When nothing
+    else was named, the questions are also its error.
+    """
     today = clock.today().isoformat()
     outcome: dict = {}
 
     def _apply(prior: str) -> str:
-        current = read_list(prior, path=path)
-        if verb == "reset":
-            new, said = _reset(prior, current, today, path)
+        if names:
+            marked = mark(prior, verb, names, every=every, today=today, path=path)
         else:
-            new, said = _each(prior, current.title, verb, names, today, path)
-        outcome["said"] = said
-        return new
+            marked = mark_whole_list(prior, "untick" if verb == "reset" else verb,
+                                     today=today, path=path)
+        outcome.update(said=marked.said, unclear=marked.unclear)
+        if not marked.said:
+            raise Refusal("\n".join(marked.unclear))
+        return marked.text
 
-    return _commit(config, path, _apply, actor, lambda: outcome.get("said", "changed the list"))
+    result = _commit(config, path, _apply, actor, lambda: outcome.get("said", "changed the list"))
+    unclear = outcome.get("unclear")
+    # A commit that failed after a clear name is an error of its own, not a question.
+    if not unclear or ("error" in result and outcome["said"]):
+        return result
+    if "error" not in result:
+        print("\n".join(unclear))
+    return {**result, "unclear": unclear}
 
 
 def _locate(lists: list[tuple[str, FamilyList]], name: str, verb: str) -> tuple[str, FamilyList]:
@@ -747,8 +786,13 @@ def _locate(lists: list[tuple[str, FamilyList]], name: str, verb: str) -> tuple[
     return found[0]
 
 
-def _list_and_items(lists: list[tuple[str, FamilyList]], words: list[str]) -> tuple[str, list[str]]:
-    """The list a command names first, if any, and the items after it."""
+def _list_and_items(lists: list[tuple[str, FamilyList]], words: list[str], *,
+                    every: bool = False) -> tuple[str, list[str]]:
+    """The list a command names first, if any, and the items after it.
+
+    Refuses a command without items, unless `every` (`--all`) says that a
+    list alone means the whole list.
+    """
     names = [" ".join(w.split()) for w in words if w.strip()]
     first = names[0] if names else ""
     if first.casefold() == CALENDAR_NAME:
@@ -757,7 +801,7 @@ def _list_and_items(lists: list[tuple[str, FamilyList]], words: list[str]) -> tu
         slug = names.pop(0)
     else:
         slug = ""
-    if not names:
+    if not names and not (every and slug):
         raise Refusal("name at least one item")
     return slug, names
 
@@ -829,7 +873,7 @@ def move(vault: Path, config, words: list[str], to: str, actor: str, *,
     if target_path == path:
         return _move_within(config, path, lst, names, section, actor)
     asked = _section(target, section) if section.strip() else ""
-    items = [_arriving(_one(lst, name), target, asked) for name in names]
+    items = [arriving(one_item(lst, name), target, asked) for name in names]
 
     def _add_all(prior: str) -> str:
         for item in items:
@@ -869,20 +913,6 @@ def _section_in_to(vault: Path, lst: FamilyList, to: str, section: str,
         raise Refusal(f"--to {to!r} and --section {section!r} name two sections of {lst.title}; "
                       "name one")
     return named
-
-
-def _arriving(item: Item, target: FamilyList, asked: str) -> Item:
-    """`item` with the section it gets on `target`: the one asked for, else its own.
-
-    Its own section is kept only where `target` has it, or names none: a
-    section the other list does not have would be refused there, so the
-    item goes above its first heading instead.
-    """
-    if asked:
-        return replace(item, section=asked)
-    if not target.sections or item.section.casefold() in {s.casefold() for s in target.sections}:
-        return item
-    return replace(item, section="")
 
 
 def _move_within(config, path: str, lst: FamilyList, names: list[str], section: str,
@@ -980,69 +1010,6 @@ def _add(text: str, lst: FamilyList, entries: list[_Entry],
         said.append(_KEPT_OWN)
     said += [f"{name!r} is already on {lst.title}" for name in already]
     return text, "; ".join(said)
-
-
-def _each(text: str, title: str, verb: str, names: list[str], today: str,
-          path: str) -> tuple[str, str]:
-    done, unchanged = [], []
-    for name in names:
-        item = _one(read_list(text, path=path), name, verb=verb)
-        if verb == "remove":
-            text = remove_item(text, item)
-        elif item.done == (verb == "tick"):
-            unchanged.append(f"{item.text!r} is already {'ticked' if item.done else 'open'}")
-            continue
-        else:
-            text = set_done(text, item, done=verb == "tick", today=today, path=path)
-        done.append(item.text)
-    verb_said = {"tick": "ticked off {} on", "untick": "reopened {} on",
-                 "remove": "removed {} from"}[verb]
-    said = [f"{verb_said.format('; '.join(done))} {title}"] if done else []
-    return text, "; ".join(said + unchanged)
-
-
-def _reset(text: str, lst: FamilyList, today: str, path: str) -> tuple[str, str]:
-    ticked = [i for i in lst.items if i.done]
-    for item in ticked:
-        text = set_done(text, item, done=False, today=today, path=path)
-    if not ticked:
-        return text, f"nothing is ticked on {lst.title}; the list is already open"
-    return text, f"reopened {'; '.join(i.text for i in ticked)} on {lst.title}"
-
-
-# The day `show` prints in front of a calendar entry: a weekday, the date,
-# and how far away it is in brackets.
-_PRINTED_DAY = re.compile(r"^\S+ \S+(?: \S+)? \([^)]*\)\s+")
-
-
-def _one(lst: FamilyList, name: str, *, verb: str = "") -> Item:
-    """The single item `name` means, or a refusal that names the candidates.
-
-    The same item can be on a list twice, ticked once and open again
-    ("we need yoghurt again"). Its name cannot tell the two apart, so a
-    tick means the open one, an untick the ticked one, and anything
-    else the open one.
-    """
-    matches = find(lst, name)
-    if not matches and lst.kind == CALENDAR:
-        # Named the way `show` prints it, the day in front:
-        # "Mon 19 Oct (in 2 days) 17:00 Turnen", "Mo 19.10. (in 2 Tagen) 17:00 Turnen".
-        bare = _PRINTED_DAY.sub("", name, count=1)
-        matches = find(lst, bare) if bare != name else matches
-    if len(matches) > 1:
-        # A tick can only mean an open item, an untick a ticked one; nothing of that state: all stay.
-        wanted = [i for i in matches if i.done == (verb == "untick")] or matches
-        matches = wanted[:1] if len({i.text.casefold() for i in matches}) == 1 else wanted if verb in ("tick", "untick") else matches
-    if not matches:
-        open_items = "; ".join(i.text for i in lst.open_items) or "(none)"
-        raise Refusal(f"no item matching {name!r} on {lst.title}. Open items: {open_items}")
-    if len(matches) > 1:
-        # The same item open twice is one choice, so the refusal names each text once.
-        choices = {i.text.casefold(): i.text for i in reversed(matches)}
-        names = [choices[key] for key in dict.fromkeys(i.text.casefold() for i in matches)]
-        raise Refusal(f"{name!r} matches several items: "
-                         f"{'; '.join(names)}. Name the item more exactly.")
-    return matches[0]
 
 
 def _section(lst: FamilyList, section: str) -> str:

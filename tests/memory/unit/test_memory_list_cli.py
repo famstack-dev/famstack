@@ -17,6 +17,7 @@ person and pulled by the curator, never written into the clone.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -35,6 +36,8 @@ list_cli = load(_REPO_ROOT / "stacklets" / "memory", _REPO_ROOT / "stacklets" / 
 TODAY = datetime.now(UTC).date().isoformat()
 GROCERIES = "family/lists/einkaufsliste.md"
 STORE = ["--section", "Gemüse & Obst", "--section", "Milchprodukte & Eier"]
+# How the refusal of an unclear tick ends: both ways to answer the question.
+ADD_ALL = "Name the item more exactly. If every one is meant, add --all to tick every one."
 PEOPLE = {"homer": "Homer Simpson", "marge": "Marge Simpson"}
 
 
@@ -395,16 +398,15 @@ class TestTickingOff:
     def test_a_name_that_fits_several_items_names_them_all(self, run, store, stocked):
         before = store.text(stocked)
         result = run("tick", "einkaufsliste", "hafer", "--as", "homer")
-        assert result["error"] == ("'hafer' matches several items: Hafermilch; Haferflocken. "
-                                   "Name the item more exactly.")
+        assert result["error"] == ("'hafer' matches several items: \"Hafermilch\"; \"Haferflocken\". " + ADD_ALL)
         assert store.text(stocked) == before
 
     def test_a_name_inside_one_item_and_at_the_start_of_another_asks_which(self, run, store, groceries):
         run("add", "einkaufsliste", "Hafermilch", "Mandel Milch", "Milch 1,5%", "--as", "marge")
         before = store.text(groceries)
         result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
-        assert result["error"] == ("'Milch' matches several items: Hafermilch; Mandel Milch; "
-                                   "Milch 1,5%. Name the item more exactly.")
+        assert result["error"] == ("'Milch' matches several items: \"Hafermilch\"; \"Mandel Milch\"; "
+                                   "\"Milch 1,5%\". " + ADD_ALL)
         assert store.text(groceries) == before
 
     def test_an_exact_name_wins_over_longer_items(self, run, store, groceries):
@@ -429,8 +431,7 @@ class TestTickingOff:
             "--as", "marge")
         run("tick", "einkaufsliste", "Milch 1,5%", "--as", "homer")
         result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
-        assert result["error"] == ("'Milch' matches several items: Milch fettarm; Milch laktosefrei. "
-                                   "Name the item more exactly.")
+        assert result["error"] == ("'Milch' matches several items: \"Milch fettarm\"; \"Milch laktosefrei\". " + ADD_ALL)
 
     def test_a_refused_tick_names_an_item_that_is_open_twice_once(self, run, store, groceries, tmp_path):
         """`add` keeps an open item once, but a person who edits the list in
@@ -441,8 +442,7 @@ class TestTickingOff:
                   {groceries: twice})
         before = store.text(groceries)
         result = run("tick", "einkaufsliste", "Joghurt", "--as", "homer")
-        assert result["error"] == ("'Joghurt' matches several items: Joghurt natur; Joghurt Erdbeer. "
-                                   "Name the item more exactly.")
+        assert result["error"] == ("'Joghurt' matches several items: \"Joghurt natur\"; \"Joghurt Erdbeer\". " + ADD_ALL)
         assert store.text(groceries) == before
 
     def test_an_untick_ignores_items_that_are_still_open(self, run, store, groceries):
@@ -470,6 +470,211 @@ class TestTickingOff:
         result = run("reset", "einkaufsliste", "--as", "marge")
         assert result["summary"] == "reopened Hafermilch; Milch on Einkaufsliste"
         assert "- [x]" not in store.text(stocked)
+
+
+class TestTickingEveryItemANameFits:
+    """"Pizza gekauft" fits two items, and the answer to "which one?" can be "both".
+
+    The answer to an unclear name says how to tick them all, because the
+    person must be asked only once. Marge runs `./stack memory list` as at a terminal
+    (`Stack.run_cli_command`)."""
+
+    ASKED = ("'Pizza' matches several items: \"Pizza Käse\"; \"Pizza Teig\". " + ADD_ALL)
+
+    @pytest.fixture
+    def marge(self, store, run, groceries):
+        run("add", "einkaufsliste", "Milch", "Pizza Käse", "Pizza Teig", "--as", "marge")
+        return store.person("marge")
+
+    @staticmethod
+    def _list(person, *argv):
+        return person.runs("memory", "list", [*argv, "--as", "marge"])
+
+    @staticmethod
+    def _ticked(store, page=GROCERIES):
+        return re.findall(r"- \[x\] (.+?) \u2705", store.text(page))
+
+    def test_an_unclear_name_changes_nothing_and_the_answer_names_all(self, store, marge):
+        before = store.text(GROCERIES)
+        result = self._list(marge, "tick", "einkaufsliste", "Pizza")
+        assert result["error"] == self.ASKED
+        assert store.text(GROCERIES) == before
+
+    def test_all_with_a_name_ticks_every_item_it_fits(self, store, marge):
+        commits = len(store.commits)
+        result = self._list(marge, "tick", "einkaufsliste", "Pizza", "--all")
+        assert result["summary"] == "ticked off Pizza Käse; Pizza Teig on Einkaufsliste"
+        assert self._ticked(store) == ["Pizza Käse", "Pizza Teig"]
+        assert len(store.commits) == commits + 1
+
+    @pytest.mark.parametrize("names", [("Milch", "Pizza"), ("Pizza", "Milch", "Pizza")])
+    def test_a_clear_name_is_ticked_beside_an_unclear_one(self, store, marge, names):
+        result = self._list(marge, "tick", "einkaufsliste", *names)
+        assert "error" not in result
+        assert self._ticked(store) == ["Milch"]
+        assert result["summary"] == "ticked off Milch on Einkaufsliste"
+        assert result["unclear"] == [self.ASKED]
+        assert "ticked off Milch on Einkaufsliste" in marge.told
+        assert marge.told.count(self.ASKED) == 1 and marge.told.endswith(self.ASKED + "\n")
+        assert store.commits[-1][2] == "chore(lists): marge ticked off Milch on Einkaufsliste"
+
+    @pytest.mark.parametrize("name", ["einkaufsliste", "Einkaufsliste", "Einkaufs-Liste"])
+    def test_all_without_a_name_ticks_every_open_item(self, store, marge, name):
+        self._list(marge, "set", "einkaufsliste", "--title", "Einkaufs")
+        self._list(marge, "tick", "einkaufsliste", "Milch")
+        result = self._list(marge, "tick", name, "--all")
+        assert result["summary"] == "ticked off Pizza Käse; Pizza Teig on Einkaufs"
+        assert "- [ ]" not in store.text(GROCERIES)
+
+    def test_all_with_nothing_open_changes_nothing_and_says_so(self, store, marge):
+        self._list(marge, "tick", "einkaufsliste", "--all")
+        commits = len(store.commits)
+        assert self._list(marge, "tick", "einkaufsliste", "--all")["summary"] == \
+            "nothing is open on Einkaufsliste"
+        assert self._list(marge, "tick", "einkaufsliste", "Pizza", "--all")["summary"] == \
+            "'Pizza Käse' is already ticked; 'Pizza Teig' is already ticked"
+        assert len(store.commits) == commits
+
+    def test_an_untick_asks_and_takes_all_as_a_tick_does(self, store, marge):
+        self._list(marge, "tick", "einkaufsliste", "--all")
+        result = self._list(marge, "untick", "einkaufsliste", "Milch", "Pizza")
+        assert result["summary"] == "reopened Milch on Einkaufsliste"
+        assert result["unclear"] == [self.ASKED.replace("to tick", "to untick")]
+        assert self._ticked(store) == ["Pizza Käse", "Pizza Teig"]
+        self._list(marge, "untick", "einkaufsliste", "Pizza", "--all")
+        assert self._ticked(store) == []
+        self._list(marge, "tick", "einkaufsliste", "--all")
+        self._list(marge, "untick", "einkaufsliste", "--all")
+        assert self._ticked(store) == []
+
+    def test_a_remove_refuses_an_unclear_name_and_takes_no_all(self, store, marge):
+        before = store.text(GROCERIES)
+        result = self._list(marge, "remove", "einkaufsliste", "Milch", "Pizza")
+        assert result["error"] == ("'Pizza' matches several items: Pizza Käse; Pizza Teig. "
+                                   "Name the item more exactly.")
+        assert "error" in self._list(marge, "remove", "einkaufsliste", "Pizza", "--all")
+        assert store.text(GROCERIES) == before
+
+    def test_a_name_on_no_item_still_refuses_the_whole_tick(self, store, marge):
+        before = store.text(GROCERIES)
+        result = self._list(marge, "tick", "einkaufsliste", "Milch", "Pizza", "Kaffee")
+        assert result["error"].startswith("no item matching 'Kaffee'")
+        assert store.text(GROCERIES) == before
+
+    def test_without_a_list_the_clear_item_on_another_list_is_ticked(self, store, marge):
+        self._list(marge, "create", "education", "--title", "Education")
+        self._list(marge, "add", "education", "Pay the trip fee")
+        result = self._list(marge, "tick", "Pizza", "trip fee")
+        assert "error" not in result
+        assert self._ticked(store, "family/lists/education.md") == ["Pay the trip fee"]
+        assert result["unclear"] == [self.ASKED] and self.ASKED in marge.told
+        self._list(marge, "tick", "Pizza", "--all")
+        assert self._ticked(store) == ["Pizza Käse", "Pizza Teig"]
+
+    def test_all_needs_a_list_or_a_name(self, store, marge):
+        before = store.text(GROCERIES)
+        assert "error" in self._list(marge, "tick", "--all")
+        assert self._list(marge, "tick", "einkaufsliste")["error"] == "name at least one item"
+        assert store.text(GROCERIES) == before
+
+
+class TestANameSentAsSeparateWords:
+    """An agent can send `tick groceries Pizza Teig` as the arguments "Pizza" and "Teig".
+
+    Read as two names, "Pizza" fits two items and the person is asked again
+    after every answer. Words that together are one item are that item."""
+
+    @pytest.fixture
+    def marge(self, store, run, groceries):
+        run("add", "einkaufsliste", "Pizza Käse", "Pizza Teig", "Milch", "Brot", "--as", "marge")
+        return store.person("marge")
+
+    @staticmethod
+    def _list(person, *argv):
+        return person.runs("memory", "list", [*argv, "--as", "marge"])
+
+    @pytest.mark.parametrize("words, ticked", [
+        (["Pizza", "Teig"], "Pizza Teig"),
+        (["pizza", "KAESE"], "Pizza Käse"),
+        (["Pizza", "Käse", "Pizza", "Teig"], "Pizza Käse; Pizza Teig"),
+        (["Milch", "Pizza", "Teig", "Brot"], "Milch; Pizza Teig; Brot"),
+        (["Milch", "Brot"], "Milch; Brot"),
+    ])
+    def test_the_words_of_one_item_tick_that_item(self, marge, words, ticked):
+        result = self._list(marge, "tick", "einkaufsliste", *words)
+        assert "error" not in result and "unclear" not in result
+        assert result["summary"] == f"ticked off {ticked} on Einkaufsliste"
+
+    def test_the_longest_item_the_words_spell_is_meant(self, marge):
+        self._list(marge, "add", "einkaufsliste", "Pizza Teig hell")
+        result = self._list(marge, "tick", "einkaufsliste", "Pizza", "Teig", "hell")
+        assert result["summary"] == "ticked off Pizza Teig hell on Einkaufsliste"
+
+    def test_words_that_are_only_part_of_an_item_stay_separate_names(self, marge):
+        self._list(marge, "add", "einkaufsliste", "Pizza Teig hell")
+        self._list(marge, "remove", "einkaufsliste", "Pizza Teig")
+        result = self._list(marge, "tick", "einkaufsliste", "Pizza", "Teig")
+        assert result["summary"] == "ticked off Pizza Teig hell on Einkaufsliste"
+        assert result["unclear"][0].startswith("'Pizza' matches several items: ")
+
+    def test_the_same_split_tick_again_changes_nothing(self, store, marge):
+        """Read as two names, "Pizza" would now fit only "Pizza Käse", which nobody bought."""
+        self._list(marge, "tick", "einkaufsliste", "Pizza", "Teig")
+        before = store.text(GROCERIES)
+        result = self._list(marge, "tick", "einkaufsliste", "Pizza", "Teig")
+        assert result["summary"] == "'Pizza Teig' is already ticked"
+        assert result["committed"] is False and store.text(GROCERIES) == before
+
+    def test_the_same_split_untick_again_changes_nothing(self, store, marge):
+        self._list(marge, "tick", "einkaufsliste", "Pizza Käse")
+        before = store.text(GROCERIES)
+        result = self._list(marge, "untick", "einkaufsliste", "Pizza", "Teig")
+        assert result["summary"] == "'Pizza Teig' is already open"
+        assert store.text(GROCERIES) == before
+
+    def test_a_split_remove_of_a_ticked_item_leaves_the_open_ones(self, store, marge):
+        self._list(marge, "tick", "einkaufsliste", "Pizza Teig")
+        result = self._list(marge, "remove", "einkaufsliste", "Pizza", "Teig")
+        assert result["summary"] == "removed Pizza Teig from Einkaufsliste"
+        assert "- [ ] Pizza Käse" in store.text(GROCERIES)
+
+    def test_open_items_come_before_a_ticked_one_the_same_words_spell(self, marge):
+        self._list(marge, "add", "einkaufsliste", "Milch Brot")
+        self._list(marge, "tick", "einkaufsliste", "Milch Brot")
+        result = self._list(marge, "tick", "einkaufsliste", "Milch", "Brot")
+        assert result["summary"] == "ticked off Milch; Brot on Einkaufsliste"
+
+    def test_a_ticked_item_is_not_cut_down_to_a_shorter_open_one(self, store, marge):
+        self._list(marge, "add", "einkaufsliste", "Pizza Teig hell")
+        self._list(marge, "tick", "einkaufsliste", "Pizza Teig hell")
+        before = store.text(GROCERIES)
+        result = self._list(marge, "tick", "einkaufsliste", "Pizza", "Teig", "hell")
+        assert result["summary"] == "'Pizza Teig hell' is already ticked"
+        assert store.text(GROCERIES) == before
+
+    def test_an_untick_reads_the_words_against_the_ticked_items(self, marge):
+        self._list(marge, "tick", "einkaufsliste", "--all")
+        result = self._list(marge, "untick", "einkaufsliste", "Pizza", "Teig")
+        assert result["summary"] == "reopened Pizza Teig on Einkaufsliste"
+        assert "unclear" not in result
+
+    def test_a_remove_takes_only_the_item_the_words_spell(self, store, marge):
+        result = self._list(marge, "remove", "einkaufsliste", "Pizza", "Teig")
+        assert result["summary"] == "removed Pizza Teig from Einkaufsliste"
+        assert "- [ ] Pizza Käse" in store.text(GROCERIES)
+
+    def test_the_words_are_one_item_when_no_list_is_named(self, marge):
+        result = self._list(marge, "tick", "Pizza", "Teig")
+        assert result["summary"] == "ticked off Pizza Teig on Einkaufsliste"
+        assert "unclear" not in result
+
+    def test_the_words_are_one_date_on_a_persons_own_calendar(self, marge):
+        for date in ("Zahnarzt Kontrolle", "Zahnarzt Reinigung"):
+            added = self._list(marge, "add", "calendar", date, "--due", "2099-12-02", "--private")
+            assert "error" not in added
+        result = self._list(marge, "tick", "calendar", "Zahnarzt", "Kontrolle", "--private")
+        assert "error" not in result and "unclear" not in result
+        assert result["summary"].startswith("ticked off Zahnarzt Kontrolle on ")
 
 
 class TestTickingWithoutNamingTheList:
