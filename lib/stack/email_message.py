@@ -344,6 +344,34 @@ def defang_links(text: str) -> str:
     return _BARE_URL_RE.sub(lambda m: f"`{m.group(0)}`", text)
 
 
+# Where a reader pauses, the best place first: before a blank line, after a
+# sentence, at a line end, between two words. A period after a digit ends no
+# sentence, because German dates have one ("12. März").
+_PAUSES = tuple(re.compile(p) for p in (
+    r"(?=\n\s*\n)", r"(?<=[^\d\s][.!?])(?=\s)", r"(?=\n)", r"(?=\s)"))
+
+
+def opening(text: str, limit: int) -> str:
+    """The start of `text`, at most `limit` characters, cut where a reader pauses.
+
+    A text within the limit is returned as it is. The start is at least half
+    the limit long when the text has any pause there. A text with no pause at
+    all is cut at the limit.
+
+        >>> opening("See you on Friday. Bring the form.", 24)
+        'See you on Friday.'
+    """
+    if len(text) <= limit:
+        return text
+    for earliest in (limit // 2, 0):
+        for pause in _PAUSES:
+            # One character past the limit, for a pause exactly at the limit.
+            ends = [m.start() for m in pause.finditer(text, earliest, limit + 1)]
+            if ends:
+                return text[:ends[-1]].rstrip()
+    return text[:limit]
+
+
 def _html_to_markdown(html: str) -> str:
     """Convert an HTML email body to Markdown.
 

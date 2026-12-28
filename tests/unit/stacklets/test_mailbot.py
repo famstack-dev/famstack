@@ -180,11 +180,11 @@ class TestRendering:
 
     def test_full_body_is_message_text(self, tmp_path):
         bot = _bot(tmp_path)
-        assert "the body" in bot._full_body_text(_email(body="the body"))
+        assert "the body" in bot._thread_text(_email(body="the body"))
 
     def test_full_body_defangs_links(self, tmp_path):
         bot = _bot(tmp_path)
-        out = bot._full_body_text(_email(
+        out = bot._thread_text(_email(
             body="Login at [your bank](https://evil.example/x)"))
         assert "your bank (`https://evil.example/x`)" in out
         assert "](http" not in out  # not a clickable markdown link

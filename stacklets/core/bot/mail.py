@@ -34,7 +34,7 @@ from loguru import logger
 from email_reply_parser import EmailReplyParser
 
 from stack.bot import MessageTooLarge, MicroBot, cut_to_size, message_size
-from stack.email_message import TOO_LONG, defang_links, skipped_email
+from stack.email_message import TOO_LONG, defang_links, opening, skipped_email
 from stack.mail_fetcher import (
     MAX_MAIL_BYTES,
     FolderCursor,
@@ -48,10 +48,12 @@ from stack.matrix.html import matrix_html
 # counts them. An encrypted room leaves about 47,000 of an event's 65,536
 # bytes. The card also carries the subject and the sender, up to 15,000 bytes.
 _CARD_TEXT_BYTES = 30_000
+# How many characters of a mail the thread shows. The rest is on the card,
+# because a long mail would bury the other messages of the room.
+_PREVIEW_CHARS = 1_500
 # The message in the thread holds its text twice, as markdown and as HTML. The
-# HTML can be several times longer, for example for a list. The second limit is
-# for both together and leaves room for the reference to the thread.
-_THREAD_TEXT_BYTES = 20_000
+# HTML of a wide table can be many times longer than its text. The limit is for
+# both together and leaves room for the reference to the thread.
 _THREAD_MESSAGE_BYTES = 45_000
 
 
@@ -81,6 +83,7 @@ _WORDS = {
                       "it is larger than {limit} MB. You find it in your email app."),
         "too_long": ("📭 I skipped one email{received} in the mailbox **{user}**, because "
                      "it does not fit into a chat message. You find it in your email app."),
+        "on_the_card": "✂️ Whole email on the card",
         "cut": "✂️ Long text, cut here. You find the whole email in your email app.",
     },
     "de": {
@@ -103,6 +106,7 @@ _WORDS = {
                       "weil sie größer als {limit} MB ist. Du findest sie in deiner Mail-App."),
         "too_long": ("📭 Eine E-Mail{received} im Postfach **{user}** habe ich ausgelassen, "
                      "weil sie nicht in eine Chat-Nachricht passt. Du findest sie in deiner Mail-App."),
+        "on_the_card": "✂️ Ganze E-Mail auf der Karte",
         "cut": "✂️ Langer Text, hier gekürzt. Du findest die ganze E-Mail in deiner Mail-App.",
     },
 }
@@ -312,7 +316,7 @@ class MailBot(MicroBot):
         # The timeline entry is a compact card; it carries the verbatim
         # raw_content for the archivist, so the visible card stays scannable.
         text = self._raw_content(parsed)
-        filed = self._cut(text, _CARD_TEXT_BYTES)
+        filed = self._filed_text(text)
         card = self._card(parsed)
         if filed != text:
             card += f"\n>\n> {self._words()['cut']}"
@@ -347,12 +351,11 @@ class MailBot(MicroBot):
     async def _post_thread(
         self, parsed, room_id: str, thread_parent: str, *, source_event: str,
     ) -> None:
-        """Post the full text and the attachments under the mail's card."""
-        # Full body as the first item in the thread (the human read-full view).
-        # Plain message, no source block — the archivist ignores it and files
-        # from the card's raw_content. line_breaks so the email's own newlines
-        # survive markdown.
-        body = self._full_body_text(parsed)
+        """Post the text and the attachments under the mail's card."""
+        # The text is the first item in the thread. It is a plain message with
+        # no source block, because the archivist files from the card's
+        # raw_content. line_breaks keeps the email's own newlines in markdown.
+        body = self._thread_text(parsed)
         if body:
             await self._send(room_id, body, thread_root_event_id=thread_parent,
                              line_breaks=True)
@@ -406,7 +409,7 @@ class MailBot(MicroBot):
     def _card(self, p) -> str:
         """The timeline card: subject, sender, date, attachment count.
 
-        The scannable inbox-row view. The full body rides as a threaded reply
+        The scannable inbox-row view. The text rides as a threaded reply
         (see `_post`) so the timeline stays clean; the archivist files from the
         card's machine `raw_content`, not this visible text, so trimming it to
         a card is free.
@@ -424,29 +427,38 @@ class MailBot(MicroBot):
             meta.append(words["attachment"] if n == 1 else words["attachments"].format(count=n))
         return f"📧 **{subject}**\n\n> " + " · ".join(meta)
 
-    def _full_body_text(self, p) -> str:
-        """The email body for the threaded reply, cut to what a message holds.
+    def _thread_text(self, p) -> str:
+        """The email body for the threaded reply: the whole text of a short
+        mail, or the start of a long one and a line that names the whole text.
 
-        Links defanged (a phishing URL shows as plain, non-clickable text);
-        `_post` sends it with `line_breaks` so the email's own newlines survive
-        markdown. The verbatim `raw_content` on the card stays untouched.
+        Links are defanged, so a phishing URL shows as plain, non-clickable
+        text. `_post` sends it with `line_breaks`, so the email's own newlines
+        survive markdown. The mail bot cannot link the card, because the card
+        exists only after the archivist filed it. The archivist's reply in the
+        same thread carries that link.
         """
-        text = defang_links(self._raw_content(p).strip())
-        limit = _THREAD_TEXT_BYTES
+        raw = self._raw_content(p)
+        text = defang_links(raw.strip())
+        # The card of a very long mail is cut too. Only the mailbox then holds
+        # the whole text.
+        filed_whole = self._filed_text(raw) == raw
+        line = self._words()["on_the_card" if filed_whole else "cut"]
+        limit = _PREVIEW_CHARS
         while True:
-            shown = self._cut(text, limit)
+            start = opening(text, limit)
+            shown = text if start == text else f"{start}\n\n{line}"
             html = matrix_html(shown, line_breaks=True)
             if message_size(shown) + message_size(html) <= _THREAD_MESSAGE_BYTES:
                 return shown
             limit = limit * 3 // 4
 
-    def _cut(self, text: str, limit: int) -> str:
+    def _filed_text(self, text: str) -> str:
         """`text`, or its start and a last line that says it is cut.
 
         The filed text needs the line too. Without it, the stored card of a
         long mail would look complete.
         """
-        start = cut_to_size(text, limit)
+        start = cut_to_size(text, _CARD_TEXT_BYTES)
         return text if start == text else f"{start}\n\n{self._words()['cut']}"
 
     def _raw_content(self, p) -> str:
