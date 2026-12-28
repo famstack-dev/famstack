@@ -16,6 +16,7 @@ pages:
 |---|---|---|
 | `/` | A redirect to `/dashboard` for a browser. Other callers get the API discovery. A browser on the Mac that the home address does not know (`localhost:42000`) goes to `http://127.0.0.1:42002/dashboard` instead. | The home network and the Mac |
 | `/card/<card_id>` | One card. A note, a diary entry or a list can be changed (see below). | Every paired device |
+| `/card/<card_id>/page/<n>` | One page of a filed document as a picture (see below) | Every paired device |
 | `/memory` and `/memory/*` | The memory's pages, read only | Every paired device |
 | `/dashboard` | The dashboard | The home network, for reading. The first run is on the Mac's address only. |
 | `/dashboard/person/<id>` | One person's profile | Every paired device and the Mac. What it shows depends on who looks (see below). |
@@ -32,7 +33,7 @@ Every card has a page at `/card/<card_id>`. Core renders each page from the
 [cards API](memory-reference.md#the-memory-has-one-writer-the-curator). The page has one layout for every type:
 
 - the card's type, title and facts line;
-- its outside link and its text;
+- its outside link and its text. The card of a document that the archivist filed also links the document's first page ("Read the pages");
 - the messages a diary entry or a note was filed from, in the order sent, below the text: a text, a photo, photos in a row, a file, a later reply;
 - for a note that the AI wrote: ✦ beside the date, and how to correct it in the room it came from. The mark names the AI as the topic page does. The page reads `[ai] provider` through the host API and waits at most 2 seconds. Without an answer in that time, the page names "AI";
 - its people and tags;
@@ -52,6 +53,28 @@ These requests do not show a card:
 | An id that no card has | 404 |
 | A card in another person's own folder | 403, with a notice that says whose card it is: "This card belongs to Marge." The notice names the owner and nothing of the card |
 | The old address `/cards#card=<id>` on that port | A redirect to `/card/<id>` |
+
+### How does a page of a document open?
+
+`/card/<card_id>/page/<n>?q=<quote>` shows page `n` of the card's document as a picture. `stack memory source ask` prints
+such a link for each page (`go_document_page` in `stack.links`). The rules are in the header of
+`stacklets/core/tools-server/memory_ui/document_page/__init__.py`.
+
+- **The mark.** The quote is marked in yellow when it stands on that page. If it does not, the page says that nothing is
+  marked. The page never shows the text of `q`, because anybody can write a link.
+- **The access.** The page opens for a device that may read the card. The archivist must have filed the card from the
+  document. Core checks both before it asks Paperless.
+- **The picture.** It is a PNG at `/card/<card_id>/page/<n>/picture`. Core makes it for each request and stores nothing.
+
+| Request | Answer |
+|---|---|
+| A card that the device may not read, or that no archivist filed | 404, with the page of a missing card |
+| A page that the document does not have | 404, with the number of its pages |
+| A former id | A redirect to the same page of the card's current id, with the quote |
+| Paperless does not answer | A page that says so |
+| Paperless no longer has the document, or has no PDF of it | A redirect to the card |
+
+### Which frame do the card pages have?
 
 Every card page sits in the frame of the [memory's pages](#what-do-the-memorys-pages-show). The header holds the
 famstack mark, the one search and the device's person. The side bar holds the menu that the device's `/memory` shows.

@@ -349,6 +349,17 @@ def host(tmp_path, monkeypatch):
     stand_in.close()
 
 
+def app_over(memory, monkeypatch, *, paperless: str = ""):
+    """Core's tools server over `memory`: its curator and its repository, with
+    Paperless's public address, in UTC."""
+    server = tools_server("server")
+    monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
+    monkeypatch.setenv("TIMEZONE", "UTC")
+    monkeypatch.setattr(server, "DOCS_PUBLIC_URL", paperless)
+    monkeypatch.setattr(server, "VAULT_DIR", memory.vault)
+    return server.app
+
+
 def month_app(memory, monkeypatch):
     monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
     monkeypatch.setenv("TIMEZONE", "UTC")

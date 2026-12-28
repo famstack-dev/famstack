@@ -70,7 +70,8 @@ from memory_ui.reads import Reads
 from memory_ui.words import words
 from stack.cards.lookup import Removal
 
-__all__ = ["Answer", "Landing", "landing", "open_card", "open_history", "open_text", "no_card"]
+__all__ = ["Answer", "Landing", "landing", "open_card", "open_history", "open_text", "missing", "no_answer", "no_card",
+           "says"]
 
 # Whether the memory was ever set up on this instance: asked of the host,
 # true only when the stack answers and lists no memory stacklet.
@@ -132,18 +133,18 @@ async def open_card(ref: str, reads: Reads, *, now: datetime, language: str, pap
             names, frame = await asyncio.gather(reads.names(), framing())
             line = words(language)["owner_line"].format(who=names.get(owner, owner.capitalize()))
             return Answer(403, card_page.notice(line, frame=frame))
-        if where.status != 404 and await never_set_up():
-            return Answer(404, notices.not_set_up(language=language, frame=await framing()))
-        said = words(language)["missing" if where.status == 404 else "unreachable"]
-        return Answer(where.status, card_page.notice(said, frame=await framing()))
+        if where.status != 404:
+            return await no_answer(language=language, never_set_up=never_set_up, framing=framing)
+        return await missing(language=language, framing=framing)
     found, paths = file_of(card), media_paths(card)
-    names, frame, route, kept, *records = await asyncio.gather(
-        reads.names(), framing(), ai_route.read(ai_plan), reads.kept(found.path) if found else _nothing(),
+    names, frame, route, document, kept, *records = await asyncio.gather(
+        reads.names(), framing(), ai_route.read(ai_plan), reads.document_of(card),
+        reads.kept(found.path) if found else _nothing(),
         *(reads.kept(p) for p in paths))
     editor = editor_of(card)
     return Answer(200, card_page.page(card, names=names, now=now, language=language, frame=frame,
-                                      kept=kept, paperless=paperless, media=dict(zip(paths, records)),
-                                      route=route, tones=tones,
+                                      kept=kept, paperless=paperless, has_pages=document is not None,
+                                      media=dict(zip(paths, records)), route=route, tones=tones,
                                       editor=_name_of(editor, names) if editor else ""))
 
 
@@ -183,6 +184,24 @@ async def open_text(card_id: str, reads: Reads, *, language: str) -> Answer:
     return Answer(200, text)
 
 
+async def no_answer(*, language: str, never_set_up: NeverSetUp, framing: Framing) -> Answer:
+    """The answer while the memory does not answer: the "not set up" page
+    with 404, or the notice that it does not answer, with 200."""
+    if await never_set_up():
+        return Answer(404, notices.not_set_up(language=language, frame=await framing()))
+    return await says(words(language)["unreachable"], 200, framing=framing)
+
+
+async def missing(*, language: str, framing: Framing) -> Answer:
+    """The notice that no card has the address, with 404."""
+    return await says(words(language)["missing"], 404, framing=framing)
+
+
+async def says(line: str, status: int, *, framing: Framing) -> Answer:
+    """A page that says one line in place of a card, with `status`."""
+    return Answer(status, card_page.notice(line, frame=await framing()))
+
+
 async def no_card(*, language: str, never_set_up: NeverSetUp, framing: Framing) -> Answer:
     """The answer to a card link no card answers to, in the frame `framing`
     gives: the "not set up" page, or the notice that no card has the
@@ -193,7 +212,7 @@ async def no_card(*, language: str, never_set_up: NeverSetUp, framing: Framing) 
     """
     if await never_set_up():
         return Answer(404, notices.not_set_up(language=language, frame=await framing()))
-    return Answer(404, card_page.notice(words(language)["missing"], frame=await framing()))
+    return await missing(language=language, framing=framing)
 
 
 # ── Where an address lands ─────────────────────────────────────────────────

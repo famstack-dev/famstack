@@ -41,7 +41,9 @@ famstack is a small project. Stop by and say hi:
 
 **Stacky, the family agent.** Talk to Stacky in any room it is in by starting with `Stacky,`. Stacky keeps your lists and dates, sets reminders and answers questions from what everyone in that room may see.
 
-Stacky also answers questions about a filed document, such as "Until when can I cancel our liability insurance?". Stacky reads the document, which can take a minute. The answer names the page and links to the document. If two documents fit, Stacky asks which one you mean. On a Mac with less than 32 GB of memory, you get the pages that fit instead of an answer. Check the page before you act on an answer.
+Stacky also answers questions about a filed document, such as "Until when can I cancel our liability insurance?". Stacky reads the document, which can take a minute. The answer names the page and links to it. The link opens a picture of that page, with the quoted words marked in yellow. Tap the picture to open it alone and zoom in.
+
+If two documents fit, Stacky asks which one you mean. On a Mac with less than 32 GB of memory, you get the pages that fit instead of an answer. Check the page before you act on an answer.
 
 > **Stacky is in beta.** In this version, Stacky can still make mistakes and answer slowly. Stacky gets a major update in the 0.6.0 releases and leaves beta then.
 

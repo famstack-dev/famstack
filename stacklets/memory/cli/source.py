@@ -88,8 +88,8 @@ def run(args, stacklet, config):
         return {"error": NO_DOCUMENT}
     no_answer = why_no_answer(config)
     model = None if no_answer else (config["stack"].get("ai") or {}).get("default") or ""
-    found = _asked({"paperless_id": document, "title": " ".join(card.title.split()),
-                    "question": question, "model": model}, started)
+    found = _asked({"paperless_id": document, "card_id": card.meta.get("card_id") or "",
+                    "title": " ".join(card.title.split()), "question": question, "model": model}, started)
     if "error" in found:
         return found
     found["why_none"] = found["why_none"] or no_answer

@@ -16,7 +16,7 @@ THE CONTRACT
     {"answer": "Kündigung bis drei Monate vor Ablauf.",
      "why_none": null,
      "title": "VHV Privat-Haftpflichtversicherung", "page_count": 82,
-     "pages": [{"page": 47, "link": "http://..."}, {"page": 46, "link": "http://..."}],
+     "pages": [{"page": 47, "link": "http://.../page/47?q=..."}, {"page": 46, "link": "http://.../page/46"}],
      "quotes": [{"page": 47, "text": "... spätestens drei Monate ...", "checked": true}],
      "seconds": 17.9}
 
@@ -44,6 +44,7 @@ from .ask import ask
 from .document import Document
 from .loop import answer
 from .one_at_a_time import one_question_at_a_time
-from .reply import CANNOT_ANSWER, NOT_FINISHED, Answer
+from .reply import CANNOT_ANSWER, NOT_FINISHED, Answer, Quote
 
-__all__ = ["CANNOT_ANSWER", "NOT_FINISHED", "Answer", "Document", "answer", "ask", "one_question_at_a_time"]
+__all__ = ["CANNOT_ANSWER", "NOT_FINISHED", "Answer", "Document", "Quote", "answer", "ask",
+           "one_question_at_a_time"]

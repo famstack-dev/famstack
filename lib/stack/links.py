@@ -30,7 +30,7 @@ containers build links from one implementation.
 from __future__ import annotations
 
 from typing import Mapping
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from .cards import card_id_from, card_id_of
 
@@ -86,6 +86,20 @@ def go_document(doc_id: int | str, card_id: str = "") -> str:
     '/docs/247'
     """
     return go_card({"card_id": card_id}) if card_id else go_docs(doc_id)
+
+
+def go_document_page(card_id: str, page: int, words: str = "") -> str:
+    """`/card/<card_id>/page/<n>?q=<words>`: one page of a filed document, with `words` marked.
+
+    The page marks the words only when they stand on it.
+
+    >>> go_document_page("document-3f9a0c1b2d", 47, "drei Monate")
+    '/card/document-3f9a0c1b2d/page/47?q=drei+Monate'
+    >>> go_document_page("document-3f9a0c1b2d", 47)
+    '/card/document-3f9a0c1b2d/page/47'
+    """
+    page_path = f"{_record_path('card', card_id)}/page/{page}"
+    return f"{page_path}?{urlencode({'q': words})}" if words else page_path
 
 
 def go_topic(scope: str, leaf: str | None = None) -> str:

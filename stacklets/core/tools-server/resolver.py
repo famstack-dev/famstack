@@ -14,6 +14,8 @@ Where each link lands:
     /go/diary/<entry id>        the card's page        /card/<card id>
     /go/docs/<n>                the document's card,   /card/<card id>
                                 else Paperless         <docs>/documents/<n>/details
+    /go/card/<card id>/page/<n> the document's page    /card/<card id>/page/<n>
+                                with the link's quote  ?q=<quote>
     /go/topic/diary             the diary's month      /memory/diary
                                 page (the newest month)
     /go/topic/camping           the topic's page       /memory/topic/<card id>
@@ -24,9 +26,10 @@ Where each link lands:
     /go/person/homer[/todo]     the person's page      /memory/person/homer
     /go/list/<slug>             the list's page,       /card/<card id>
                                 the family's first
+    /go/card/<card id>          the card's page        /card/<card id>
 
-`/go/card/<card id>` is not here, because a card id is already the card's address.
-The server sends it to `/card/<card id>`, and that page decides which card the id names (`memory_ui.pages.open_card`).
+The link of a card id needs no lookup, because the id is already the card's address.
+The card's page decides which card the id names (`memory_ui.pages.open_card`).
 A removed card then says the same at its link and at its own address.
 
 A shared topic can exist without a card, for example as a list or as an entry of the ontology.
@@ -48,8 +51,8 @@ from __future__ import annotations
 
 from typing import Callable
 
-from memory_ui.addresses import card_address as address, diary_month, memory_page, paperless_page
-from stack.cards import CARD_ID_FIELDS
+from memory_ui.addresses import card_address as address, diary_month, memory_page, page_address, paperless_page
+from stack.cards import CARD_ID_FIELDS, is_card_id
 from stack.lists import LISTS_DIR
 from stack.vault import TOPIC_CARD
 
@@ -70,10 +73,12 @@ def build_redirect(
     find_list: "Callable[[str], str | None] | None" = None,
     find_card_id: "Callable[[str], str | None] | None" = None,
     renamed_topic: "Callable[[str, str], str | None] | None" = None,
+    quote: str = "",
 ) -> str | None:
     """Full redirect URL for a `/<prefix>/<kind>/<rest>` request, or None.
 
-    `kind` is `docs`, `topic`, `person`, `list`, or a card kind from `stack.cards` (`capture`, `diary`).
+    `kind` is `docs`, `card`, `topic`, `person` or `list`.
+    It can also be a card kind from `stack.cards` (`capture`, `diary`).
     `rest` is the remaining path segments.
     `docs_base` is the public address of Paperless, which the HTTP layer reads from its environment.
     None (a 404) answers an unknown kind and a shape that no entity has.
@@ -92,6 +97,8 @@ def build_redirect(
       It finds a topic (`homer/gravel/topic.md`) and a topic's list.
     - `renamed_topic(bucket, slug)` answers the id that a renamed topic has now.
 
+    `quote` is what a link to a document's page asks to mark. The page gets it as it is.
+
         >>> build_redirect("docs", ["72"], docs_base="http://mac.lan:42020",
         ...                shared_bucket="family", find_document=lambda n: "document-3f9a0c1b2d")
         '/card/document-3f9a0c1b2d'
@@ -104,6 +111,8 @@ def build_redirect(
             return None
         card = find_document(rest[0]) if find_document else None
         return address(card) if card else paperless_page(docs_base, rest[0]) or None
+    if kind == "card":
+        return _card_page(rest, quote)
     if kind == "list":
         path = find_list(rest[0]) if find_list and len(rest) == 1 and rest[0] else None
         return address(path) if path else None
@@ -119,6 +128,18 @@ def build_redirect(
     if rest == [DIARY_TOPIC]:
         return diary_month()
     return _topic_page(rest, shared_bucket, find_card_id, renamed_topic)
+
+
+# ── A card, or a page of its document ────────────────────────────────
+
+def _card_page(segments: list[str], quote: str) -> str | None:
+    """`/card/<card id>` → the card's page, `/card/<card id>/page/<n>` → that page of its document."""
+    match segments:
+        case [card_id] if is_card_id(card_id):
+            return address(card_id)
+        case [card_id, "page", number] if is_card_id(card_id) and number.isascii() and number.isdigit():
+            return page_address(card_id, int(number), quote)
+    return None
 
 
 # ── The memory pages ────────────────────────────────────────────────

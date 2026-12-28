@@ -474,6 +474,14 @@ class RunningMemory:
             raise AssertionError(f"the curator's {step} failed:\n{done.stdout}{done.stderr}")
         return done.stdout + done.stderr
 
+    def bot_runner_reads(self, **values: str) -> None:
+        """The bot runner's commands find these values in their environment from now on,
+        such as core's address for links (`LINK_BASE_URL="http://home:42000/go"`)."""
+        settings = self.root / "bot-runner" / "settings.json"
+        now = json.loads(settings.read_text(encoding="utf-8"))
+        now["environ"] |= values
+        settings.write_text(json.dumps(now), encoding="utf-8")
+
     @contextlib.contextmanager
     def history_fails(self) -> Iterator[None]:
         """A card's history, asked on this Mac through core's door, is a

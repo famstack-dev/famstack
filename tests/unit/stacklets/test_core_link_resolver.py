@@ -44,6 +44,19 @@ class TestBuildRedirect:
     def test_docs_non_numeric_id(self):
         assert _b("docs", "abc") is None
 
+    def test_a_page_of_a_card_keeps_its_quote(self):
+        page = build_redirect("card", ["document-3f9a0c1b2d", "page", "4"], docs_base="", shared_bucket=_SHARED,
+                              quote="three months")
+        assert page == "/card/document-3f9a0c1b2d/page/4?q=three+months"
+
+    def test_a_page_of_what_is_no_card_id(self):
+        assert _b("card", "../../x", "page", "4") is None
+        assert _b("card", "document-3f9a0c1b2d", "page", "four") is None
+
+    def test_a_card_by_its_id(self):
+        assert _b("card", "document-3f9a0c1b2d") == "/card/document-3f9a0c1b2d"
+        assert _b("card", "$message") is None
+
     def test_docs_extra_segments(self):
         assert _b("docs", "1", "2") is None
 

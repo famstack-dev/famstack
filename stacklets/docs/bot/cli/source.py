@@ -2,8 +2,8 @@
 
 `stack memory source ask` runs it, with one JSON object on stdin:
 
-    echo '{"paperless_id": 72, "title": "Duff Insurance policy", "question": "...",
-           "model": "Qwen3.6-35B", "seconds_left": 79.5}' | python cli_entrypoint.py source
+    echo '{"paperless_id": 72, "card_id": "document-3f9a0c1b2d", "title": "Duff Insurance policy",
+           "question": "...", "model": "Qwen3.6-35B", "seconds_left": 79.5}' | python cli_entrypoint.py source
 
 It prints one JSON object, whose fields are in the header of `questions/__init__.py`.
 `{"error": "..."}` comes with exit 1.
@@ -11,6 +11,7 @@ It prints one JSON object, whose fields are in the header of `questions/__init__
 `model` is the model that answers, which the host has checked. Null means that this Mac
 gives only the pages. Then no model is asked, and no other question is in the way.
 `seconds_left` is what the host has left of the command's time.
+`card_id` is the document's card. Each page links its page view there, with the quote to mark.
 
 SAFETY: it checks no access. The host command does that before it calls, because
 memory owns the rule. The agent cannot reach it, because there is no `stack docs source`.
@@ -19,7 +20,6 @@ memory owns the rule. The agent cannot reach it, because there is no `stack docs
 from __future__ import annotations
 
 import json
-import os
 import sys
 import time
 
@@ -27,7 +27,7 @@ from stack.documents.pages import UnreadablePdf
 
 from ..pipeline import PaperlessAPI
 from ..questions import Answer, Document, ask, one_question_at_a_time
-from ..vault_entry import document_resource_url
+from ._page_link import page_link
 from ._source_pdf import source_pdf
 
 BEST_PAGES = 5
@@ -76,11 +76,9 @@ async def _found(paperless: PaperlessAPI, asked: dict, started: float) -> dict:
 
     quoted = [quote.page for quote in got.quotes if quote.page]
     pages = list(dict.fromkeys([*quoted, *hits]))[:BEST_PAGES]
-    # Each page links the whole document, because Paperless has no address for one page.
-    link = document_resource_url(os.environ.get("PAPERLESS_PUBLIC_URL", ""), asked["paperless_id"])
     return {
         "answer": got.answer, "why_none": got.why_none,
         "title": document.title, "page_count": len(document.pages),
-        "pages": [{"page": number, "link": link} for number in pages],
+        "pages": [{"page": number, "link": page_link(asked, number, got.quotes)} for number in pages],
         "quotes": [{"page": q.page, "text": q.text, "checked": q.checked} for q in got.quotes],
         "seconds": round(time.monotonic() - started, 1)}
