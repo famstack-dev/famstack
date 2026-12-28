@@ -103,6 +103,15 @@ class TestWhatRunsAfterATimeHasPassed:
         assert decision.run_for == datetime(2026, 10, 19, 7, 0, tzinfo=BERLIN)
         assert len(decision.missed) == 2  # Saturday and Sunday
 
+    @pytest.mark.parametrize("when, once", [
+        ("at 2026-10-19 07:00", True), ("AT\t2026-10-19 07:00", True),
+        ("in 10m", True), (" In  10m", True),
+        ("daily 07:00", False), ("weekly fri 17:00", False)])
+    def test_an_entry_and_its_parsed_time_agree_on_what_is_a_one_off(self, when, once):
+        entry = _entry(when)
+
+        assert (entry.once, entry.parsed(BERLIN).once) == (once, once)
+
     def test_a_one_off_runs_until_its_grace_has_passed_then_is_finished(self):
         entry = _entry("at 2026-10-18 22:10")
 
