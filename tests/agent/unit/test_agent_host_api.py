@@ -1,7 +1,7 @@
 """The agent reaches famstack's host API with the agent's own token.
 
 The host API answers only a caller that sends its own token
-(`stacklets/core/famstack-api.py`, `admit`). The agent's token opens the
+(`admit` in `stacklets/core/host_callers.py`). The agent's token opens the
 plaintext surface. It goes first on the line, as the agent's client
 sends it (`stacklets/agent/bot/stack_api.py`):
 `token <value> memory list show groceries`.

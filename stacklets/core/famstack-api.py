@@ -18,17 +18,11 @@ is a plaintext command line. One service, two allowlists scoped by trust.
 The format alone says nothing about who sent a request, because every
 container that reaches the Mac reaches this port. Each calling stacklet
 therefore has a token of its own, generated like its other secrets (`[env]
-generate`) and given to its containers as `STACK_API_TOKEN`:
-
-| Caller | Secret | Opens |
-|---|---|---|
-| core's tools server, and the installer | core's `STACK_API_TOKEN` | the JSON surface |
-| core's bot runner | core's `BOT_RUNNER_API_TOKEN` | `json_commands.RUNNER_COMMANDS` of it |
-| the agent | the agent's `STACK_API_TOKEN` | the plaintext surface |
-
-`admit` checks the token where a request is read, before any command is
-chosen. Nothing else here knows about tokens. A request without a token of
-its surface is refused and runs nothing, `discover` included.
+generate`) and given to its containers as `STACK_API_TOKEN`. The callers and
+the surfaces their tokens open are in `host_callers.py`. `admit` there checks
+the token where a request is read, before any command is chosen. Nothing else
+here knows about tokens. A request without a token of its surface is refused
+and runs nothing, `discover` included.
 
     {"cmd": "list", "token": "<core's token>"}          core's tools server
     {"cmd": "list", "token": "<the bot runner's>"}      the stacker bot
@@ -49,11 +43,13 @@ Protocol (JSON):  client sends a JSON object + newline.
 Protocol (text):  client sends a command line.
                   Server replies plaintext, then closes.
 
+A request has 5 seconds to arrive and holds at most 64 KB
+(`host_request.py`). A reply or a stream has no such limit.
+
 The tokens are read from the instance's secret store on every request. A
 token that `stack up agent` makes after the API started works at once.
 """
 
-import hmac
 import json
 import os
 import re
@@ -78,7 +74,6 @@ from stack.plugins import plugin_words
 from stack import host_api, passwords, runs
 from stack.live import follow
 from stack.live.envelope import RESULT, Event
-from stack.secrets import TomlSecretStore
 from stack.config_file import StackTomlUnreadable, configured_data_dir
 from stack.stack import Stack
 from stack.stacklet_code import import_stacklets
@@ -86,6 +81,8 @@ from stack.stacklet_code import import_stacklets
 # The API runs the stack's own stacklets, from the checkout it is in.
 import_stacklets([Path(__file__).resolve().parent.parent])
 from stacklets.core import json_commands, scheduler  # noqa: E402
+from stacklets.core.host_callers import AGENT, RUNNER, TOKEN_REFUSAL, admit, agents_secret  # noqa: E402
+from stacklets.core.host_request import READ_SECS, read_request  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 STACK_BIN = REPO_ROOT / "stack"
@@ -640,7 +637,7 @@ def handle_plaintext(line):
     status, refusals included. A refusal the caller cannot distinguish from an
     answer is a retry loop waiting to happen.
     """
-    args, refusal = agent_command(line, _domain_allow(), _agents_secret(AUDIENCE_KEY),
+    args, refusal = agent_command(line, _domain_allow(), agents_secret(AUDIENCE_KEY, _instance_dir()),
                                   shared_bucket=_shared_bucket())
     if refusal:
         return refusal
@@ -714,116 +711,31 @@ def agent_command(line, domain_allow, audience_key, now=None, shared_bucket=DEFA
     return with_audience(args, audience), None
 
 
-# ── Callers and their tokens ───────────────────────────────────────────────
-#
-# The one place that knows about tokens. Each surface opens to the tokens of
-# its callers, read from the secret store as `stack up` wrote them.
-
-TOKEN_WORD = "token"
-JSON, PLAINTEXT = "JSON", "plaintext"
-TOOLS, RUNNER, AGENT = "core's tools", "the bot runner", "the agent"
-# The JSON surface starts, stops and configures stacklets and gives out
-# passwords. Therefore only core's tools open all of it. The bot runner runs
-# the bots of extensions too. Its token opens a few commands
-# (`json_commands.runner_refusal`). The login that a start prints is not in
-# its answer (`json_commands.runner_answer`). The agent is an LLM: its token
-# opens only the plaintext surface, whose allowlist still applies.
-SURFACE_CALLERS = {JSON: {TOOLS: ("core", "STACK_API_TOKEN"), RUNNER: ("core", "BOT_RUNNER_API_TOKEN")},
-                   PLAINTEXT: {AGENT: ("agent", "STACK_API_TOKEN")}}
-TOKEN_REFUSAL = "the host API answers only a caller that sends its own token"
-
-
-def admit(data):
-    """The caller and the request without its token.
-
-    None when the token opens nothing on the request's surface. The log then
-    has a line. The caller follows only from the token that matched.
-
-    The format decides the surface once, here. A JSON object carries the
-    token in its field `token`. A plaintext line starts with `token <value> `
-    before the command. No reply and no log line can repeat the token,
-    because what comes back no longer holds it. The comparison takes constant
-    time, and a token the secret store does not have matches nothing.
-
-        admit('{"cmd": "list", "token": "<core\'s>"}')    (TOOLS, {"cmd": "list"})
-        admit("token <the agent's> memory find tent")     (AGENT, "memory find tent")
-        admit('{"cmd": "list"}')                           None
-        admit("token <core's> memory find tent")          None
-    """
-    if data.startswith("{"):
-        surface, request = JSON, _json_object(data)
-        token = request.pop("token", None) if request is not None else None
-    else:
-        word, token, request = (data.split(None, 2) + ["", ""])[:3]
-        surface, token = PLAINTEXT, token if word == TOKEN_WORD else None
-    caller = next((c for c, secret in SURFACE_CALLERS[surface].items() if _matches(token, *secret)), None)
-    if request is not None and caller:
-        return caller, request
-    # The log is a file on the Mac: it names the refusal, never a token.
-    print(f"host API: refused a {surface} request without its caller's token",
-          file=sys.stderr, flush=True)
-    return None
-
-
-def _json_object(data):
-    """`data` parsed, when it is a JSON object; None when it is not."""
-    try:
-        request = json.loads(data)
-    except json.JSONDecodeError:
-        return None
-    return request if isinstance(request, dict) else None
-
-
-def _matches(token, stacklet, name):
-    """Whether `token` is `stacklet`'s secret `name`, compared in constant
-    time. A secret that is missing or empty matches nothing."""
-    expected = _secret(stacklet, name)
-    return (isinstance(token, str) and isinstance(expected, str) and bool(expected)
-            and hmac.compare_digest(token.encode(), expected.encode()))
-
-
-def _agents_secret(name):
-    """The agent stacklet's secret `name`, "" before `stack up agent` made it."""
-    value = _secret("agent", name)
-    return value if isinstance(value, str) else ""
-
-
-def _secret(stacklet, name):
-    """`stacklet`'s secret `name` as the secret store holds it now, or None."""
-    return TomlSecretStore(_instance_dir() / ".stack" / "secrets.toml").all().get(f"{stacklet}__{name}")
-
-
-def _token_refusal(data):
-    """The refusal in the request's own format; plaintext exits 126 as the
-    allowlist's refusals do."""
-    if data.startswith("{"):
-        return json.dumps({"error": TOKEN_REFUSAL}) + "\n"
-    return _with_exit(f"error: {TOKEN_REFUSAL}\n", 126)
-
-
 # ── Connections ────────────────────────────────────────────────────────────
 
-def handle_client(conn):
-    """Handle a single client connection; the reply mirrors the request format.
+def _refusal(data, reason, code):
+    """The refusal in the format of the request `data`, or of its start.
 
-    Nothing runs before `admit` has seen the caller's token."""
+    Plaintext ends with `code`, because the agent reads a reply without an
+    exit code as success. A caller that sent nothing gets plaintext too."""
+    if data.startswith("{"):
+        return json.dumps({"error": reason}) + "\n"
+    return _with_exit(f"error: {reason}\n", code)
+
+
+def handle_client(conn, read_secs=READ_SECS):
+    """Handle a single client connection. The reply mirrors the request format.
+
+    The caller has `read_secs` to send its whole request. Nothing runs
+    before `admit` has seen the caller's token."""
     try:
-        chunks = []
-        while True:
-            chunk = conn.recv(4096)
-            if not chunk:
-                break
-            chunks.append(chunk)
-            if b"\n" in chunk:
-                break
-
-        data = b"".join(chunks).decode().strip()
+        data = read_request(conn, _refusal, read_secs)
         if not data:
             return
 
-        admitted = admit(data)
+        admitted = admit(data, _instance_dir())
         if admitted is None:
-            conn.sendall(_token_refusal(data).encode())
+            conn.sendall(_refusal(data, TOKEN_REFUSAL, 126).encode())
             return
 
         # Consumer-driven output: a JSON envelope gets a JSON reply (the ops
