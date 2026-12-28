@@ -20,7 +20,7 @@ The conversations say whether the bot is part of a thread
                                               text="what's on tomorrow?",
                                               audience=("homer", "marge", "lisa")))
     if verdict.respond: ...
-    activation.agent_said(room, to="@homer:simpson", text="Which list?", at=time.time())
+    activation.agent_said(room, to="@homer:simpson", text="Which list?")
 
 A worked example in the kitchen room, where Homer, Marge and Lisa write:
 
@@ -50,6 +50,7 @@ voice room needs no name.
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -342,8 +343,11 @@ class Activation:
                 return verdict
         return Verdict(False, "none")
 
-    def agent_said(self, room: str, *, to: str, text: str, at: float) -> None:
-        """What the agent said in `room`, in answer to `to`: triggers that learn read it."""
+    def agent_said(self, room: str, *, to: str, text: str, at: float | None = None) -> None:
+        """What the agent said in `room`, in answer to `to`: triggers that learn read it.
+
+        `at` is when it said it, now unless given."""
+        at = time.time() if at is None else at
         for trigger in self.triggers:
             said = getattr(trigger, "agent_said", None)
             if said:

@@ -196,16 +196,25 @@ class Context:
 class Channel:
     """The `Channel` port: it records each delivery and names the events it sent.
 
-    It resolves a message as it is, and records it.
+    It resolves a message as it is, and records it. It records the fixed
+    lines and the failures of background turns too.
     """
 
     def __init__(self):
         self.delivered: list[tuple[Message, object]] = []
+        self.lines: list[tuple[Message, str]] = []
+        self.failures: list[tuple[Message, Exception]] = []
         self.resolved: list[Message] = []
 
     async def deliver(self, message, result) -> list[str]:
         self.delivered.append((message, result))
         return [f"$sent-{len(self.delivered)}"]
+
+    async def say(self, message, line) -> None:
+        self.lines.append((message, line))
+
+    async def failed(self, message, error) -> None:
+        self.failures.append((message, error))
 
     async def sent_by_agent(self, room: str, event_id: str) -> bool:
         return event_id.startswith("$sent-")

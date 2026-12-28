@@ -60,6 +60,10 @@ def quoted(heard: str, answer: str) -> str:
 def turn_sent_scope() -> Iterator[list[str]]:
     """Collect Matrix event ids sent during a single turn.
 
+    Each message opens a scope of its own. A turn that goes on in the
+    background runs in a task made inside that scope. The task keeps the
+    list after the scope ends here, and no other turn writes to it.
+
         with turn_sent_scope() as sent:
             record_sent("$event-1")
             assert sent == ["$event-1"]
@@ -94,17 +98,28 @@ class MatrixChannel:
 
     def __init__(self, bot):
         self.bot = bot
-        # A voice message's transcript as whisper wrote it, by event id, until delivered.
-        self.heard: dict[str, str] = {}
         self._agents: dict[str, bool] = {}
 
     async def deliver(self, message: Message, result: TurnResult) -> list[str]:
         """Post `result` in the message's room or thread and return sent event ids."""
         answer = _chat_text(result) or "…"
         if message.spoken:
-            answer = quoted(self.heard.get(message.event_id, message.text), answer)
+            answer = quoted(message.heard or message.text, answer)
         await self.bot._send(message.room, answer, thread_root_event_id=message.thread)
         return list(_SENT.get() or [])
+
+    async def say(self, message: Message, line: str) -> None:
+        """Post the runtime's `line` as a notice, with no quote and no speaker mark."""
+        await self.bot._send(message.room, line, thread_root_event_id=message.thread,
+                             msgtype="m.notice")
+
+    async def failed(self, message: Message, error: Exception) -> None:
+        """Post the framework's error notice, as it does for a handler that fails.
+
+        The framework reads only `event_id` of what it reports on, and a
+        `Message` has it.
+        """
+        await self.bot._send_error(message.room, message, error)
 
     async def resolve(self, message: Message, *, new_thread: bool) -> Message:
         """Fetch the message's photo and, for a new thread, its thread root."""

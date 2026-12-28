@@ -45,6 +45,10 @@ The Agent keeps these promises (the failure table of the developer guide,
   conversation whose turn still runs waits for it and is answered after
   it, in order. Messages in other conversations do not wait. The hold
   covers the delivery and the record too, and keeps the warm-up away.
+- **A slow turn holds nobody up.** A turn that still runs after 15 seconds
+  goes on in the background, and `answer` returns
+  (`familiar.agent.promotion`). No call of `answer` waits for a background
+  turn, because a channel may hand over one message at a time.
 - **Nothing for a message it does not answer.** Such a message gets no
   turn and no record, and its conversation stays unchanged. Nothing is
   fetched, because the channel resolves a photo or a thread's root only
@@ -52,6 +56,7 @@ The Agent keeps these promises (the failure table of the developer guide,
 - **Never a half answer, never silence.** A turn that cannot be answered
   delivers what it did before (a change that worked). It records the turn
   as failed and raises `TurnFailed`. The adapter says so in its channel.
+  For a turn in the background, `Channel.failed` says it.
 - **Never waiting for the cache.** A message that comes while calibration
   or a warm-up runs is answered at once. The prompt cache counts that as a
   long wait.
@@ -63,15 +68,15 @@ The Agent keeps these promises (the failure table of the developer guide,
 from __future__ import annotations
 
 import logging
-import time
 from typing import TYPE_CHECKING
 
 from ..kernel import Message, TurnFailed, TurnResult
+from .promotion import Job, Promotion
 
 if TYPE_CHECKING:
     from ..answering import Answerers
     from ..cache import PromptCache
-    from ..kernel import Channel
+    from ..kernel import Channel, Plugins
     from ..loop import Turns
     from ..sessions import Conversations, Records
     from .activation import Activation
@@ -96,7 +101,7 @@ class Agent:
 
     def __init__(self, *, activation: Activation, conversations: Conversations,
                  cache: PromptCache, turns: Turns, answerers: Answerers, channel: Channel,
-                 records: Records):
+                 records: Records, plugins: Plugins):
         self.activation = activation
         self.conversations = conversations
         self.cache = cache
@@ -104,6 +109,8 @@ class Agent:
         self.answerers = answerers
         self.channel = channel
         self.records = records
+        self.promotion = Promotion(conversations, plugins, channel,
+                                   language_of=turns.language_of)
 
     async def start(self) -> None:
         """Calibrate the shared prompt and warm the recent conversations.
@@ -117,8 +124,18 @@ class Agent:
         """
         await self.cache.start()
 
+    async def stop(self) -> None:
+        """End the turns that still run. A channel calls it when it stops.
+
+            await agent.stop()     # after the last message, before the program ends
+        """
+        await self.promotion.stop()
+
     async def answer(self, message: Message) -> TurnResult | None:
-        """Answer `message` and deliver the result, or None when activation says stay quiet.
+        """Answer `message` and deliver the result.
+
+        None when activation says stay quiet, and when the answer comes
+        later: the turn is slow, or its conversation has a background turn.
 
         Raises `TurnFailed` when the turn could not be answered, after it
         delivered and recorded what the turn did before.
@@ -130,20 +147,29 @@ class Agent:
         """
         if not await self.activation.answers(message):
             return None
+        if message.conversation in self.conversations.promoted:
+            return await self.promotion.queue(message, self._turn)
+        return await self.promotion.promote_when_slow(message, self._turn)
+
+    async def _turn(self, job: Job) -> TurnResult:
+        """One turn, from the hold on its conversation to its record."""
+        message = job.message
         async with self.conversations.hold(message) as conversation:
             message = await self.channel.resolve(
                 message, new_thread=bool(message.thread) and not conversation.messages)
             readiness = self.cache.ready(conversation)
             turn = await self.turns.begin(message, conversation, readiness)
+            job.began(turn)
             try:
                 result = await self.answerers.answer(turn, conversation)
             except TurnFailed as failure:
+                await job.ready()
                 sent = await self._deliver(message, failure.partial, failed=True)
                 self.records.keep(turn, conversation, failure.partial, sent=sent, failed=True)
                 raise
+            await job.ready()
             sent = await self._deliver(message, result)
-            self.activation.agent_said(message.room, to=message.sender, text=result.text,
-                                       at=time.time())
+            self.activation.agent_said(message.room, to=message.sender, text=result.text)
             self.records.keep(turn, conversation, result, sent=sent)
             return result
 

@@ -118,6 +118,12 @@ class AgentBot(MicroBot):
         await super().start()
         self._calibration.cancel()
 
+    @override
+    async def _aclose(self) -> None:
+        """End the background turns while they can still reach Matrix, then close the client."""
+        await self.agent.stop()
+        await super()._aclose()
+
     async def on_room_joined(self, room_id: str) -> None:
         """Greet a newly joined room once (`Agent.greet`)."""
         room = self.client.rooms.get(room_id)

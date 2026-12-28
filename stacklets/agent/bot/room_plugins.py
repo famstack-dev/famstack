@@ -71,7 +71,7 @@ class StatusLineNotice(Plugin):
     def __init__(self, bot, lines: StatusLines):
         self.bot = bot
         self.lines = lines
-        self._status: dict[int, StatusLine] = {}
+        self._status: dict[int, tuple[RoomNotice, StatusLine]] = {}
 
     @classmethod
     def for_stacklets(cls, bot, roots: list[Path], own_status: Path, *,
@@ -82,18 +82,34 @@ class StatusLineNotice(Plugin):
 
     @override
     async def tool_execution_start(self, reply, turn) -> None:
-        status = self._status.get(id(turn))
-        if status is None:
-            notice = RoomNotice(self.bot, turn.room, turn.thread)
-            status = self._status[id(turn)] = StatusLine(
-                notice.show, self.lines, turn.language, started=turn.started,
-                names=turn.list_titles)
+        _, status = self._status_of(turn)
         await status.step(reply.tool_calls)
 
     @override
+    async def moved_to_background(self, line: str, turn) -> bool:
+        """Put `line` in the notice's place and leave it there.
+
+        The status line stays closed, because a later round of tools would
+        write over it.
+        """
+        notice, status = self._status_of(turn)
+        status.close()
+        await notice.show(line)
+        return True
+
+    @override
     async def agent_end(self, result, turn) -> None:
-        if status := self._status.pop(id(turn), None):
-            status.close()
+        if of_turn := self._status.pop(id(turn), None):
+            of_turn[1].close()
+
+    def _status_of(self, turn) -> tuple[RoomNotice, StatusLine]:
+        """The turn's notice and the status line that writes it, made at the first use."""
+        if id(turn) not in self._status:
+            notice = RoomNotice(self.bot, turn.room, turn.thread)
+            self._status[id(turn)] = notice, StatusLine(
+                notice.show, self.lines, turn.language, started=turn.started,
+                names=turn.list_titles)
+        return self._status[id(turn)]
 
 
 class RoomNotice:
