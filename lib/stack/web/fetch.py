@@ -1,4 +1,4 @@
-"""The fetch ladder — cheap first, expensive only on proven failure.
+"""The fetch ladder: cheap first, expensive only on proven failure.
 
 Four tiers, and the whole design is in which order they run:
 
@@ -8,31 +8,35 @@ Four tiers, and the whole design is in which order they run:
     3  stealth        a real browser, in the web extension 3.4-19.8 s
 
 Tiers 0 to 2 are pure Python over bytes. They carry the common case
-and need no service running. Tier 3 is the only step that needs a
-browser, it would live in an optional extension (none ships one yet,
-so nothing passes `stealth`), and it is reached only when
-the gate says bot protection is in the way — never by default, and
-never for a failure a browser cannot fix.
+and need no service running.
+
+Tier 3 is the only step that needs a browser. It belongs in an optional
+extension. No extension ships it yet, and nothing passes `stealth`. The
+ladder reaches tier 3 only when the gate says bot protection is in the
+way. It never does by default, and never for a failure a browser cannot
+fix.
 
 The gate runs after every tier that produces content, including tier 3.
-An expensive fetch does not get to skip the check: a stealth browser
-can be served a challenge page too, and an unjudged 19-second result is
-no better than an unjudged instant one.
+A stealth browser can be served a challenge page too, and an unjudged
+19-second result is no better than an unjudged instant one.
 
-Transport is injected rather than imported. The bot has aiohttp; the
-host CLI has no aiohttp at all. Both hand in a callable, so this module
-depends on neither.
+Transport is injected rather than imported. The bot has aiohttp, and
+the host CLI has none. Both hand in a callable, and this module depends
+on neither.
 
-trafilatura is imported lazily for the same reason: the gate, the
-profiles and the JSON-LD reader are stdlib, and a caller that never
-reaches tier 2 never needs the dependency.
+trafilatura is imported lazily for the same reason. The gate, the
+profiles and the JSON-LD reader are stdlib. A caller that never reaches
+tier 2 never needs the dependency.
 
 A link leads to public addresses only (`public_address`): the link
-itself, the address its name resolves to, and every redirect. Link
-reading runs in the bot runner, on the stack's network next to the Mac
-and the home network, so a page someone shared must not send it to the
-stack's services, the Mac or a device at home. Synapse holds its link
-previews to the same rule.
+itself, the address its name resolves to, and every redirect. A page
+someone shared must not send the reader to the stack's services, the Mac
+or a device at home. Link reading runs in the bot runner, which can
+reach all of them. Synapse holds its link previews to the same rule.
+
+A read is bounded. Both transports look at the headers first and leave
+the body of anything but HTML unread, and they keep at most
+`MAX_HTML_BYTES` of a page. A longer page is cut there and still read.
 """
 
 from __future__ import annotations
@@ -65,6 +69,11 @@ BROWSER_HEADERS = {
 # transport runs (`fetch_url`), and the stdlib transport cannot open
 # anything else either (`urllib_transport`).
 WEB_SCHEMES = ("http", "https")
+
+# How much of a page is kept, counted after decompression. The limit is
+# well above recipe and forum pages, because these reach several MiB with
+# the text or the JSON-LD far down.
+MAX_HTML_BYTES = 10 * 1024 * 1024
 
 
 class ExtractorUnavailable(RuntimeError):
@@ -412,19 +421,12 @@ def urllib_transport(*, timeout: int = 30,
         request = urllib.request.Request(url, headers=headers)
         try:
             with _web_only_opener(reachable).open(request, timeout=timeout) as resp:
-                return Response(
-                    url=resp.url,
-                    status=resp.status,
-                    html=resp.read().decode("utf-8", errors="replace"),
-                    content_type=resp.headers.get_content_type(),
-                )
+                return _response_of(resp, resp.url, resp.status)
         except urllib.error.HTTPError as err:
-            return Response(
-                url=err.url,
-                status=err.code,
-                html=err.read().decode("utf-8", errors="replace"),
-                content_type=err.headers.get_content_type() if err.headers else "text/html",
-            )
+            try:
+                return _response_of(err, err.url, err.code)
+            finally:
+                err.close()
 
     async def _fetch(url: str, headers: dict) -> Response | None:
         import asyncio
@@ -432,6 +434,31 @@ def urllib_transport(*, timeout: int = 30,
         return await asyncio.to_thread(_blocking, url, headers)
 
     return _fetch
+
+
+def _response_of(answer, url: str, status: int) -> Response:
+    """The Response for an answer urllib opened, an error status
+    included. Only an HTML body is read, always as UTF-8."""
+    content_type = answer.headers.get_content_type() if answer.headers else "text/html"
+    body = _read_page(answer) if _is_html(content_type) else b""
+    return Response(url=url, status=status, content_type=content_type,
+                    html=body.decode("utf-8", errors="replace"))
+
+
+def _read_page(answer) -> bytes:
+    """The body of an answer urllib opened, up to `MAX_HTML_BYTES`.
+
+    A read with a size returns what there is when the server closes too
+    early, where a read without one raises. Half a page is not the page,
+    so this raises as well. A redirect's body is closed unread
+    (`_web_only_opener`) and counts as empty.
+    """
+    import http.client
+
+    body = answer.read(MAX_HTML_BYTES)
+    if len(body) < MAX_HTML_BYTES and answer.length and not answer.closed:
+        raise http.client.IncompleteRead(body, answer.length)
+    return body
 
 
 def _web_only_opener(reachable: Callable[[IPAddress], bool]):
@@ -442,16 +469,24 @@ def _web_only_opener(reachable: Callable[[IPAddress], bool]):
     also at the end of a redirect, meets `UnknownHandler`, which raises
     `URLError`: the ladder reports that as a site that could not be
     reached. Its HTTP and HTTPS connections connect to `reachable`
-    addresses only (`_checked_handlers`).
+    addresses only (`_checked_handlers`). A redirect's body stays unread.
     """
     import urllib.request
+
+    class UnreadRedirectHandler(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            # The base class reads the whole body before it follows the
+            # redirect. A closed response reads as empty.
+            following = super().redirect_request(req, fp, code, msg, headers, newurl)
+            fp.close()
+            return following
 
     http_handler, https_handler = _checked_handlers(reachable)
     opener = urllib.request.OpenerDirector()
     for handler in (urllib.request.ProxyHandler(), urllib.request.UnknownHandler(),
                     http_handler, https_handler,
                     urllib.request.HTTPDefaultErrorHandler(),
-                    urllib.request.HTTPRedirectHandler(), urllib.request.HTTPErrorProcessor()):
+                    UnreadRedirectHandler(), urllib.request.HTTPErrorProcessor()):
         opener.add_handler(handler)
     return opener
 
@@ -543,15 +578,37 @@ def aiohttp_transport(*, timeout: int = 30,
                     if resp.status in _REDIRECTS and location:
                         url = urljoin(str(resp.url), location)
                         continue
+                    content_type = resp.content_type or ""
                     return Response(
                         url=str(resp.url),
                         status=resp.status,
-                        html=await resp.text(errors="replace"),
-                        content_type=resp.content_type or "",
+                        html=await _page_text(resp) if _is_html(content_type) else "",
+                        content_type=content_type,
                     )
         return None
 
     return _fetch
+
+
+async def _page_text(resp) -> str:
+    """The text of an aiohttp response, up to `MAX_HTML_BYTES` of it
+    after decompression.
+
+    aiohttp's own `text()` reads the whole body, and its charset lookup
+    works only after that. So the charset is applied here by the same
+    rule: the declared one, or UTF-8 when there is none or Python does
+    not know it.
+    """
+    body = bytearray()
+    async for chunk in resp.content.iter_chunked(64 * 1024):
+        body += chunk
+        if len(body) >= MAX_HTML_BYTES:
+            break
+    page = bytes(body[:MAX_HTML_BYTES])
+    try:
+        return page.decode(resp.charset or "utf-8", errors="replace")
+    except (LookupError, ValueError):
+        return page.decode("utf-8", errors="replace")
 
 
 def _refuse_unreachable_literal(url: str, reachable: Callable[[IPAddress], bool]) -> None:
