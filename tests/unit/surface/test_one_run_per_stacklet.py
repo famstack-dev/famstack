@@ -58,7 +58,7 @@ def no_docker(docker_with_projects):
 
 
 @pytest.fixture
-def checkout(tmp_path, monkeypatch):
+def checkout(tmp_path, monkeypatch, notify):
     """A checkout with two stacklets that were never up: `app`, whose
     first run can be held open, and `other`. Returns its directory."""
     (tmp_path / "stack.toml").write_text(
@@ -74,9 +74,7 @@ def checkout(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("STACK_DIR", raising=False)
     monkeypatch.delenv("STACK_RUN_SURFACE", raising=False)
-    # A notification goes to the server room through `./stack messages`,
-    # which this checkout does not have.
-    monkeypatch.setattr(cli, "_notify", lambda _stck, _msg: None)
+    notify(tmp_path)
     return tmp_path
 
 

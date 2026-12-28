@@ -364,13 +364,12 @@ class TestAHookCanCancel:
         assert "cancelled" in s.up("myapp")
         assert not marker.exists()
 
-    def test_the_cli_says_it_once_and_tells_nobody(self, tmp_path, capsys, monkeypatch):
+    def test_the_cli_says_it_once_and_tells_nobody(self, tmp_path, capsys, notify):
         import argparse
         from stack import cli
 
         s = _make_stack(tmp_path, {"myapp": {"hooks": {"on_start.py": _ASK_AND_DECLINE}}})
-        told = []
-        monkeypatch.setattr(cli, "_notify", lambda _stck, msg: told.append(msg))
+        room = notify(tmp_path)
 
         with pytest.raises(SystemExit) as exit_:
             cli.handle_up(s, argparse.Namespace(stacklet=["myapp"], no_voice=False))
@@ -380,4 +379,4 @@ class TestAHookCanCancel:
         assert exit_.value.code == 1
         assert text.count("Cancelled. Nothing changed.") == 1
         assert "failed" not in text
-        assert told == []
+        assert room.heard == []

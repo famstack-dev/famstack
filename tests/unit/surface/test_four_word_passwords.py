@@ -23,6 +23,7 @@ from importlib import resources
 import pytest
 
 from stack import cli
+from tests.server_room import checkout_of_the_repo
 from tests.springfield import make_stack, write_instance
 from tests.unit.surface import test_family
 from tests.unit.surface.test_family import family_file, secrets, stack, users
@@ -146,7 +147,7 @@ def test_a_family_with_every_password_stored_changes_nothing(instance, capfd, mo
 # ── The Server room gets no password ──────────────────────────────────────
 
 @pytest.mark.parametrize("stacklet", ["photos", "docs", "chatai"])
-def test_the_server_room_welcome_names_the_login_and_holds_no_password(tmp_path, monkeypatch, stacklet):
+def test_the_server_room_welcome_names_the_login_and_holds_no_password(tmp_path, notify, stacklet):
     """Given photos, documents or ChatAI started for the first time, then
     the welcome for the Server room names Homer's login and holds no
     password: the chat keeps every message on every admin's devices.
@@ -155,15 +156,15 @@ def test_the_server_room_welcome_names_the_login_and_holds_no_password(tmp_path,
     own; the test stands in for it at that boundary and reads what would
     have been sent."""
     simpsons = write_instance(tmp_path, secrets={"global__USER_HOMER_PASSWORD": "otter-maple-cloud-lamp"})
-    sent: list[str] = []
-    monkeypatch.setattr(cli, "_notify", lambda _stck, message: sent.append(message))
+    checkout = checkout_of_the_repo(tmp_path)
+    room = notify(checkout)
 
-    cli._notify_up(make_stack(simpsons), {"stacklet": stacklet, "name": stacklet, "first_run": True,
-                                          "port": 42010})
+    cli._notify_up(make_stack(simpsons, checkout),
+                   {"stacklet": stacklet, "name": stacklet, "first_run": True, "port": 42010})
 
-    assert len(sent) == 1
-    assert "otter-maple-cloud-lamp" not in sent[0]
-    assert "homer" in sent[0]
+    [welcome] = room.heard
+    assert "otter-maple-cloud-lamp" not in welcome
+    assert "homer" in welcome
 
 
 # ── The pages show the stored password ────────────────────────────────────

@@ -168,7 +168,7 @@ def brew(tmp_path_factory, monkeypatch, docker):
 
 
 @pytest.fixture
-def checkout(tmp_path, monkeypatch, docker, brew):
+def checkout(tmp_path, monkeypatch, docker, brew, notify):
     """A checkout nobody has installed yet, with a stand-in core."""
     core = tmp_path / "stacklets" / "core"
     core.mkdir(parents=True)
@@ -178,8 +178,7 @@ def checkout(tmp_path, monkeypatch, docker, brew):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("STACK_DIR", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    # Core's start would tell the server room, which this checkout has not got.
-    monkeypatch.setattr(cli, "_notify", lambda _stck, _msg: None)
+    notify(tmp_path)
     # The Mac's address: the stand-in core serves nothing there.
     monkeypatch.setattr("stack.devices.pairing.MAC_PORT", a_closed_port())
     return tmp_path
@@ -204,8 +203,10 @@ def read_toml(path):
 
 
 def written(root) -> list[str]:
+    """The files under `root` that an install wrote: not the stacklets, the
+    checkout's `./stack` and the family file, which were there before."""
     return sorted(str(p.relative_to(root)) for p in root.rglob("*")
-                  if p.is_file() and not p.is_relative_to(root / "stacklets") and p.name != "simpsons.toml")
+                  if p.is_file() and not p.is_relative_to(root / "stacklets") and p.name not in ("simpsons.toml", "stack"))
 
 
 # ── The install ──────────────────────────────────────────────────────────

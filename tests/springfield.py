@@ -77,10 +77,11 @@ def write_instance(root: Path, *, extra: str = "",
     return instance
 
 
-def make_stack(instance: Path):
-    """The Stack `./stack` builds for `instance`, over the repo's stacklets."""
+def make_stack(instance: Path, root: Path = REPO):
+    """The Stack `./stack` builds for `instance`. Its stacklets are those of
+    the checkout `root`, which is the repo by default."""
     from stack import Stack
     from stack.output import CollectorOutput
 
     data = tomllib.loads((instance / "stack.toml").read_text())["core"]["data_dir"]
-    return Stack(root=REPO, data=Path(data), instance_dir=instance, output=CollectorOutput())
+    return Stack(root=root, data=Path(data), instance_dir=instance, output=CollectorOutput())

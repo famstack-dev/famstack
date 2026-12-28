@@ -56,9 +56,8 @@ STACKLETS = {
 
 
 @pytest.fixture
-def checkout(tmp_path, monkeypatch):
+def checkout(tmp_path, monkeypatch, notify):
     """The made-up checkout, nothing set up yet. Returns its directory."""
-    from stack import cli
     (tmp_path / "stack.toml").write_text(
         f'[core]\ndata_dir = "{tmp_path / "data"}"\ntimezone = "Europe/Berlin"\n')
     (tmp_path / ".stack").mkdir()
@@ -80,7 +79,7 @@ def checkout(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("STACK_DIR", raising=False)
     monkeypatch.delenv("STACK_RUN_SURFACE", raising=False)
-    monkeypatch.setattr(cli, "_notify", lambda _stck, _msg: None)
+    notify(tmp_path)
     return tmp_path
 
 

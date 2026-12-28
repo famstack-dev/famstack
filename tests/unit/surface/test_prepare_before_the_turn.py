@@ -30,7 +30,7 @@ from unittest.mock import patch
 
 import pytest
 
-from stack import cli
+from stack import cli, env_file
 from stack.runs import EXIT_ALREADY_RUNNING
 
 REPO = Path(__file__).resolve().parents[3]
@@ -68,7 +68,7 @@ def no_docker():
 
 
 @pytest.fixture
-def checkout(tmp_path, monkeypatch):
+def checkout(tmp_path, monkeypatch, notify):
     """A checkout with two stacklets that were never up: `engine`, which has
     an `on_prepare` hook that can be held open, and `other`, which has
     none. Returns its directory."""
@@ -90,9 +90,7 @@ def checkout(tmp_path, monkeypatch):
     monkeypatch.delenv("STACK_DIR", raising=False)
     monkeypatch.delenv("STACK_RUN_SURFACE", raising=False)
     monkeypatch.delenv("STACK_RUN_QUEUE", raising=False)
-    # A notification goes to the server room through `./stack messages`,
-    # which this checkout does not have.
-    monkeypatch.setattr(cli, "_notify", lambda _stck, _msg: None)
+    notify(tmp_path)
     return tmp_path
 
 
@@ -352,28 +350,75 @@ def test_one_failed_preparation_leaves_the_others_to_start(checkout, capfd, monk
     assert not any("engine" in str(call) for call in stops.call_args_list)
 
 
-@pytest.mark.usefixtures("docker_with_no_containers")
-@pytest.mark.parametrize("argv", [["up", "all"], ["up", "engine", "other"],
-                                  ["restart", "all"], ["restart", "engine", "other"]],
-                         ids=["up all", "up two", "restart all", "restart two"])
-def test_the_stacklets_that_started_are_finished_as_without_a_failure(
-        checkout, capfd, monkeypatch, argv):
-    """Given engine's preparation fails, when a command for engine and
-    other runs, then other gets its success line, and core's refresh after
-    a start or the pairing hint after a restart, before the command exits 1."""
+WRITES_A_TOKEN = textwrap.dedent("""
+    def run(ctx):
+        ctx.secret("OTHER_TOKEN", "a-token-core-reads")
+""")
+
+MARGE = """
+[[users]]
+id = "marge"
+name = "Marge Simpson"
+role = "admin"
+"""
+
+
+@pytest.fixture
+def with_core(checkout, notify):
+    """The checkout with core set up too. Core's env reads a token that
+    other writes when it is up, and the family has no paired device.
+    Returns what the Server room heard."""
     _both_set_up(checkout)
+    core = checkout / "stacklets" / "core"
+    core.mkdir()
+    (core / "stacklet.toml").write_text(
+        'id = "core"\nname = "Core"\n[env.defaults]\nOTHER_TOKEN = "{other__OTHER_TOKEN}"\n')
+    (core / "docker-compose.yml").write_text("services:\n  core:\n    image: busybox\n")
+    (checkout / ".stack" / "core.setup-done").write_text("")
+    (checkout / "data" / "core").mkdir()
+    (checkout / "stacklets" / "other" / "hooks" / "on_start_ready.py").write_text(WRITES_A_TOKEN)
+    (checkout / "users.toml").write_text(MARGE)
+    return notify(checkout)
+
+
+def _fails_while_core_runs(checkout, monkeypatch) -> None:
+    """engine's preparation fails, and Docker runs all three stacklets."""
     (checkout / "stacklets" / "engine" / "hooks" / "on_prepare.py").write_text(FAILING_PREPARATION)
     from stack import docker
-    monkeypatch.setattr(docker, "running_project_ids", lambda: {"engine", "other"})
-    finished = []
-    monkeypatch.setattr(cli, "_refresh_core", lambda _stck, sid, **_: finished.append(sid))
-    monkeypatch.setattr(cli, "_tell_how_to_pair", lambda _stck, ids: finished.append(list(ids)))
+    monkeypatch.setattr(docker, "running_project_ids", lambda: {"core", "engine", "other"})
+
+
+@pytest.mark.usefixtures("docker_with_no_containers")
+@pytest.mark.parametrize("argv", [["up", "all"], ["up", "engine", "other"]], ids=["up all", "up two"])
+def test_core_is_refreshed_for_what_started_beside_a_failure(
+        checkout, with_core, capfd, monkeypatch, argv):
+    """Given engine's preparation fails, when engine and other start, then
+    the command exits 1. Before that, other gets its success line and core
+    gets the token that other wrote."""
+    _fails_while_core_runs(checkout, monkeypatch)
 
     code, out, _ = stack(capfd, monkeypatch, *argv)
 
     assert code == 1
     assert "✓ other" in out
-    assert finished in (["all"], ["other"], [["other"]]), finished
+    assert "a-token-core-reads" in env_file.text_of(checkout, checkout / "stacklets" / "core")
+
+
+@pytest.mark.usefixtures("docker_with_no_containers")
+@pytest.mark.parametrize("argv", [["restart", "all"], ["restart", "core", "engine", "other"]],
+                         ids=["restart all", "restart three"])
+def test_a_restart_says_how_to_pair_beside_a_failure(checkout, with_core, capfd, monkeypatch, argv):
+    """Engine's preparation fails and no device is paired. A restart of all
+    three then exits 1. Before that, other gets its
+    success line. The terminal and the Server room say how to pair."""
+    _fails_while_core_runs(checkout, monkeypatch)
+
+    code, out, _ = stack(capfd, monkeypatch, *argv)
+
+    assert code == 1
+    assert "✓ other" in out
+    assert "stack devices pair marge" in out
+    assert len(with_core.heard) == 1
 
 
 SHORT_OF_MEMORY = textwrap.dedent("""

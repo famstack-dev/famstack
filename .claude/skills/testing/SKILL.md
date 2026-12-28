@@ -212,6 +212,11 @@ something behind, or found something another test left.
   records every command, so a test asserts on what reached Docker), and
   `tests/bot_runner.py` for the bot runner. Never patch a `stack.docker`
   function.
+- **Chat notices go to a recording `./stack`.** `notify(checkout)`
+  (`tests/server_room.py`) puts it into the test's checkout, and
+  `room.heard` holds the texts. Never patch the function that posts them.
+  The fixture `house` is a small checkout with it, for a test of a
+  `./stack` command (`tests/unit/surface/small_checkout.py`).
 - **No mocks, no patched code.** `tools/test-audit` fails `make lint` when a
   test module uses a mock object, `patch`, or `setattr` on code beyond its
   listed count. Code that reads answers with `input()` takes them from the

@@ -172,7 +172,7 @@ class Instance:
 
 
 @pytest.fixture
-def instance(tmp_path, httpserver, docker_with_projects):
+def instance(tmp_path, httpserver, docker_with_projects, notify):
     """The kettle checkout over the stand-in `docker`.
 
     `compose up` and `stop` are replaced so that they also move the stand-in's
@@ -180,11 +180,12 @@ def instance(tmp_path, httpserver, docker_with_projects):
     `docker context`.
     """
     made = Instance(tmp_path, httpserver, docker_with_projects())
+    notify(made.root)
+    made.commit("add ./stack")
 
     with patch("stack.docker.init_runtime", return_value=("mocked", None)), \
          patch("stack.docker.compose_up", side_effect=made.compose_up), \
-         patch("stack.docker.compose_stop", side_effect=made.compose_stop), \
-         patch("stack.cli._notify"):
+         patch("stack.docker.compose_stop", side_effect=made.compose_stop):
         yield made
 
 

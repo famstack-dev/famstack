@@ -68,22 +68,22 @@ def test_the_waiting_phone_step_learns_of_a_sign_in_on_the_mac_without_a_reload(
 
 def stack_in(tmp_path, language: str):
     """The Simpsons' stack with `[core] language` set to `language`."""
+    from tests.server_room import checkout_of_the_repo
     from tests.springfield import make_stack, write_instance
     instance = write_instance(tmp_path)
     toml = instance / "stack.toml"
     toml.write_text(toml.read_text().replace('language = "en"', f'language = "{language}"'))
-    return make_stack(instance)
+    return make_stack(instance, checkout_of_the_repo(tmp_path))
 
 
-def server_room_after(stck, monkeypatch, result: dict) -> list[str]:
+def server_room_after(stck, notify, result: dict) -> list[str]:
     """What the Server room gets after `stack up` reports `result`. The
     welcome is posted by `./stack messages send`, a process of its own;
     the test reads what would have been sent at that boundary."""
     from stack import cli
-    sent: list[str] = []
-    monkeypatch.setattr(cli, "_notify", lambda _stck, message: sent.append(message))
+    room = notify(stck.root)
     cli._notify_up(stck, result)
-    return sent
+    return room.heard
 
 
 @pytest.mark.parametrize("stacklet, german, english", [
@@ -92,15 +92,15 @@ def server_room_after(stck, monkeypatch, result: dict) -> list[str]:
     ("ai", "Die KI läuft!", "AI is live!"),
     ("chatai", "ChatAI läuft!", "ChatAI is live!"),
 ])
-def test_a_stacklets_first_start_is_welcomed_in_the_stacks_language(tmp_path, monkeypatch,
+def test_a_stacklets_first_start_is_welcomed_in_the_stacks_language(tmp_path, notify,
                                                                     stacklet, german, english):
     """Given a stacklet started for the first time, then its welcome in
     the Server room is German on a German stack and English on an
     English one."""
     first = {"stacklet": stacklet, "name": stacklet, "first_run": True, "port": 42010}
 
-    [de] = server_room_after(stack_in(tmp_path / "de", "de"), monkeypatch, first)
-    [en] = server_room_after(stack_in(tmp_path / "en", "en"), monkeypatch, first)
+    [de] = server_room_after(stack_in(tmp_path / "de", "de"), notify, first)
+    [en] = server_room_after(stack_in(tmp_path / "en", "en"), notify, first)
 
     assert german in de and english not in de
     assert english in en
@@ -112,7 +112,7 @@ def test_a_stacklets_first_start_is_welcomed_in_the_stacks_language(tmp_path, mo
     ("", False, True),
     ("speech = true", True, False),
 ], ids=["off", "on", "no key: on", "on, but --no-voice"])
-def test_the_ais_welcome_says_what_is_set_up(tmp_path, monkeypatch, setting, no_voice, speech):
+def test_the_ais_welcome_says_what_is_set_up(tmp_path, monkeypatch, notify, setting, no_voice, speech):
     """Given the AI started for the first time, then its welcome in the
     Server room names voice messages and reading aloud only when speech is
     on for that run: `[ai] speech` missing or true, and no `--no-voice`.
@@ -124,7 +124,7 @@ def test_the_ais_welcome_says_what_is_set_up(tmp_path, monkeypatch, setting, no_
         monkeypatch.setenv("STACK_AI_NO_VOICE", "1")
     first = {"stacklet": "ai", "name": "ai", "first_run": True, "port": 42060}
 
-    [said] = server_room_after(make_fresh(stck), monkeypatch, first)
+    [said] = server_room_after(make_fresh(stck), notify, first)
 
     assert "Die KI läuft!" in said
     assert "Piper" not in said and "Whisper" not in said
@@ -137,7 +137,7 @@ def test_the_ais_welcome_says_what_is_set_up(tmp_path, monkeypatch, setting, no_
     ("de", "famstack-Passwort", "/go/app/sign-in"),
     ("en", "famstack password", "/go/app/sign-in"),
 ])
-def test_a_welcome_names_the_password_and_where_a_phone_shows_it(tmp_path, monkeypatch, stacklet,
+def test_a_welcome_names_the_password_and_where_a_phone_shows_it(tmp_path, notify, stacklet,
                                                                 language, password, where):
     """Given a service started for the first time, then its welcome says to
     sign in with the famstack password, the same as in the chat, and links
@@ -145,7 +145,7 @@ def test_a_welcome_names_the_password_and_where_a_phone_shows_it(tmp_path, monke
     nobody to the setup page, which only the Mac opens."""
     first = {"stacklet": stacklet, "name": stacklet, "first_run": True, "port": 42010}
 
-    [said] = server_room_after(stack_in(tmp_path, language), monkeypatch, first)
+    [said] = server_room_after(stack_in(tmp_path, language), notify, first)
 
     assert password in said and where in said
     assert "Einrichtungsseite" not in said and "setup page" not in said
@@ -154,15 +154,15 @@ def test_a_welcome_names_the_password_and_where_a_phone_shows_it(tmp_path, monke
 def make_fresh(stck):
     """The same instance read again, so its `stack.toml` is the one on disk."""
     from tests.springfield import make_stack
-    return make_stack(stck.instance_dir)
+    return make_stack(stck.instance_dir, stck.root)
 
 
-def test_a_stacklet_back_online_is_said_in_the_stacks_language(tmp_path, monkeypatch):
+def test_a_stacklet_back_online_is_said_in_the_stacks_language(tmp_path, notify):
     """Given a stacklet started again, then the Server room's line is in
     the stack's language."""
     again = {"stacklet": "photos", "name": "Fotos", "first_run": False}
 
-    assert server_room_after(stack_in(tmp_path, "de"), monkeypatch, again) == ["Fotos läuft wieder."]
+    assert server_room_after(stack_in(tmp_path, "de"), notify, again) == ["Fotos läuft wieder."]
 
 
 class _Bot:
