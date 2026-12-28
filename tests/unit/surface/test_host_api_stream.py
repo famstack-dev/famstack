@@ -22,6 +22,7 @@ library its callers in containers use.
 
 from __future__ import annotations
 
+import functools
 import importlib.machinery
 import importlib.util
 import json
@@ -29,6 +30,7 @@ import os
 import socket
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -166,6 +168,18 @@ def test_a_caller_sees_the_first_step_before_the_run_has_finished(port, tmp_path
     assert [e["type"] for e in rest] == ["result"]
     assert rest[0]["data"] == {"ok": True, "stacklet": "app"}
     assert stand_in_was_called_with(tmp_path) == ["up", "app", "--events"]
+
+
+def test_a_run_goes_on_after_the_time_to_send_its_request_is_over(api, tmp_path):
+    """The limit on reading a request does not end the reply to it."""
+    limit = 0.3
+    with serving(functools.partial(api.handle_client, read_secs=limit)) as port:
+        call = Caller(port, {"cmd": "up", "stacklet": "app", "stream": True})
+        call.next_line(), call.next_line()
+        time.sleep(limit * 2)
+        release(tmp_path, "result")
+
+        assert [e["data"]["ok"] for e in call.rest()] == [True]
 
 
 def test_a_run_that_falls_silent_is_ended_with_an_error(api, port, tmp_path, monkeypatch):

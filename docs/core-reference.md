@@ -657,6 +657,10 @@ The host API's JSON surface has two requests for the family:
 
 The host API hands the object to the CLI on stdin, never on its command line.
 
+The host API gives every caller 5 seconds to send its request, and a request holds at most 64 KB. It reads at most 32
+requests at once. It refuses a request over a limit with one error line and runs nothing. The limits do not apply to
+the reply, because a stream such as `runs` or `up` can go on for minutes.
+
 #### What does `stack family set` write?
 
 - **Defaults.** The first two people are parents, and the rest are children. The first person looks after the server,
