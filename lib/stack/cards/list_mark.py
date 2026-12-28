@@ -9,6 +9,9 @@ the clear names and returns the unclear ones, because one unclear name must
 not hold back the rest. The message of an unclear name also gives the command
 for "all of them". Without it, a caller can only ask the same question again.
 
+An agent can send the words of one item as separate names. `joined_names`
+puts them together before anything is looked up.
+
 A remove with an unclear name changes nothing, because a removed item is gone.
 A move takes its item to another list with `arriving`, which picks the section there.
 
@@ -21,6 +24,7 @@ import re
 from dataclasses import dataclass, replace
 
 from ..lists import CALENDAR, FamilyList, Item, find, read_list, remove_item, set_done
+from .list_match import words
 
 # The day `show` prints in front of a calendar entry: a weekday, the date,
 # and how far away it is in brackets.
@@ -120,6 +124,41 @@ def arriving(item: Item, target: FamilyList, asked: str) -> Item:
 
 
 # ── Naming items ─────────────────────────────────────────────────────────
+
+def joined_names(names: list[str], lists: list[FamilyList], verb: str) -> list[str]:
+    """`names` with each run that spells one whole item of `lists` put together, longest run first.
+
+    With "Pizza Teig" on a list, ["Pizza", "Teig", "Milk"] is ["Pizza Teig", "Milk"].
+    Words are compared as `find` compares them. A run that is only a part of
+    an item stays separate names, because they can mean several items.
+
+    An item that `verb` cannot change counts too, such as a ticked one for a
+    tick. A repeated tick would otherwise read "Pizza" alone and tick another
+    pizza. The items it can change come first when they spell the same words.
+    """
+    items = [i for lst in lists for i in lst.items]
+    in_reach = [words(i.text) for i in items if _in_reach(i, verb)]
+    others = [words(i.text) for i in items if not _in_reach(i, verb)]
+
+    def one_name(run: list[str]) -> bool:
+        spelled = words(" ".join(run))
+        return spelled in in_reach or (spelled in others and not _spell_items(run, in_reach))
+
+    joined: list[str] = []
+    start = 0
+    while start < len(names):
+        end = next((end for end in range(len(names), start + 1, -1) if one_name(names[start:end])),
+                   start + 1)
+        joined.append(" ".join(names[start:end]))
+        start = end
+    return joined
+
+
+def _spell_items(names: list[str], items: list[list[str]]) -> bool:
+    """Whether `names`, cut into runs, are whole `items` with no name left over."""
+    return not names or any(words(" ".join(names[:end])) in items and _spell_items(names[end:], items)
+                            for end in range(1, len(names) + 1))
+
 
 def one_item(lst: FamilyList, name: str, *, verb: str = "") -> Item:
     """The single item `name` means, or a refusal that names the candidates.

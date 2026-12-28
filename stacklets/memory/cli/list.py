@@ -50,7 +50,7 @@ from ._update import still_to_follow, update_memory
 
 from stack import clock
 from stack.cards.commits import commit_subject
-from stack.cards.list_mark import Refusal, arriving, mark, mark_whole_list, one_item
+from stack.cards.list_mark import Refusal, arriving, joined_names, mark, mark_whole_list, one_item
 from stack.cards.list_names import list_name, name_by_title
 from stack.links import go_page, public
 from stack.lists import (
@@ -667,6 +667,7 @@ def private(vault: Path, config, ns, actor: str, audience: frozenset[str] | None
     if ns.verb != "add":
         if own.start:
             raise Refusal(f"{person.first_name} has no dates of their own yet")
+        names = joined_names(names, [own.list], ns.verb)
         return _change_list(config, own.path, own.list, ns.verb, names, actor, every=every)
     if not ns.due or not _ISO_DAY.match(ns.due):
         raise Refusal("a date needs its day: --due YYYY-MM-DD")
@@ -712,8 +713,10 @@ def change(vault: Path, config, ns, actor: str, *,
     every = getattr(ns, "all", False)
     slug, names = _list_and_items(lists, ns.items, every=every)
     if slug:
-        return _change_list(config, *_find_list(vault, slug, readable), ns.verb, names, actor,
+        path, lst = _find_list(vault, slug, readable)
+        return _change_list(config, path, lst, ns.verb, joined_names(names, [lst], ns.verb), actor,
                             every=every)
+    names = joined_names(names, [lst for _, lst in lists], ns.verb)
     plan: dict[str, tuple[FamilyList, list[str]]] = {}
     for name in names:
         path, lst = _locate(lists, name, ns.verb)
