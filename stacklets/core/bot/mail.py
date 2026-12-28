@@ -36,11 +36,13 @@ from email_reply_parser import EmailReplyParser
 from stack.bot import MicroBot
 from stack.email_message import defang_links
 from stack.mail_fetcher import (
+    MAX_MAIL_BYTES,
     FolderCursor,
     MailAccount,
     MailFetcher,
     account_from_entry,
 )
+from stack.matrix.html import matrix_html
 
 
 # ── The bot's words ───────────────────────────────────────────────────────
@@ -62,6 +64,11 @@ _WORDS = {
         "date": "**Date** {date}",
         "attachment": "📎 1 attachment",
         "attachments": "📎 {count} attachments",
+        "received": " of {date}",
+        "unreadable": ("📭 I skipped one email{received} in the mailbox **{user}**, because "
+                       "I cannot read its format. You find it in your email app."),
+        "too_large": ("📭 I skipped one email{received} in the mailbox **{user}**, because "
+                      "it is larger than {limit} MB. You find it in your email app."),
     },
     "de": {
         "intro": "Hier ist der Mail-Bot. Neue E-Mails stelle ich in diesen Raum:",
@@ -76,6 +83,11 @@ _WORDS = {
         "date": "**Datum** {date}",
         "attachment": "📎 1 Anhang",
         "attachments": "📎 {count} Anhänge",
+        "received": " vom {date}",
+        "unreadable": ("📭 Eine E-Mail{received} im Postfach **{user}** habe ich ausgelassen, "
+                       "weil ich ihr Format nicht lesen kann. Du findest sie in deiner Mail-App."),
+        "too_large": ("📭 Eine E-Mail{received} im Postfach **{user}** habe ich ausgelassen, "
+                      "weil sie größer als {limit} MB ist. Du findest sie in deiner Mail-App."),
     },
 }
 
@@ -219,6 +231,8 @@ class MailBot(MicroBot):
         watermark is rolled back below that message and the loop stops, so the
         failure and everything after it is re-fetched next poll (no silent
         drop); the Message-ID seen set dedups anything already delivered.
+        A skipped mail is told to the room in the same order and under the same
+        rule, so its line neither gets lost nor repeats when a later mail fails.
         """
         cursor = self._cursors.setdefault(account.name, FolderCursor())
         fetcher = self._fetcher_factory(account)
@@ -238,11 +252,34 @@ class MailBot(MicroBot):
                 logger.info("[mail-bot] skipping noise (bulk/automated): {!r}",
                             parsed.subject or "(no subject)")
                 continue
-            if not await self._post(parsed, room_id, account):
+            deliver = self._report_skipped if parsed.skipped else self._post
+            if not await deliver(parsed, room_id, account):
                 if parsed.uid is not None:
                     cursor.last_uid = min(cursor.last_uid, parsed.uid - 1)
                 break
         self._save_state()
+
+    async def _report_skipped(self, parsed, room_id: str, account: MailAccount) -> bool:
+        """Tell the room about a mail that was not read; True once it arrived.
+
+        The line names the mailbox and the day the server received the mail.
+        It never quotes the mail, because its text comes from outside.
+        """
+        words = self._words()
+        received = words["received"].format(date=parsed.date) if parsed.date else ""
+        text = words[parsed.skipped].format(
+            received=received, user=account.user, limit=MAX_MAIL_BYTES // (1024 * 1024))
+        try:
+            answer = await self._room_send(room_id, {
+                "msgtype": "m.text",
+                "body": text,
+                "format": "org.matrix.custom.html",
+                "formatted_body": matrix_html(text),
+            })
+        except Exception as e:
+            logger.warning("[mail-bot] could not report a skipped mail: {}", e)
+            return False
+        return getattr(answer, "event_id", None) is not None
 
     async def _post(self, parsed, room_id: str, account: MailAccount) -> bool:
         """Post one message; True on success, False if the send failed.
@@ -268,7 +305,19 @@ class MailBot(MicroBot):
             self._threads[parsed.thread_root] = event_id
         if parsed.message_id:
             self._seen.add(parsed.message_id)
-        thread_parent = root or event_id
+        try:
+            await self._post_thread(parsed, room_id, root or event_id, source_event=event_id)
+        except Exception as e:
+            # The card is in the room, and a retry would post it again. The
+            # error must not end the loop either: the mails after this one
+            # are below the watermark and would be lost.
+            logger.warning("[mail-bot] the thread under a mail is incomplete: {}", e)
+        return True
+
+    async def _post_thread(
+        self, parsed, room_id: str, thread_parent: str, *, source_event: str,
+    ) -> None:
+        """Post the full text and the attachments under the mail's card."""
         # Full body as the first item in the thread (the human read-full view).
         # Plain message, no source block — the archivist ignores it and files
         # from the card's raw_content. line_breaks so the email's own newlines
@@ -278,8 +327,7 @@ class MailBot(MicroBot):
             await self._send(room_id, body, thread_root_event_id=thread_parent,
                              line_breaks=True)
         await self._post_attachments(parsed, room_id, thread_parent,
-                                     source_event=event_id)
-        return True
+                                     source_event=source_event)
 
     async def _post_attachments(
         self, parsed, room_id: str, thread_parent: str, *, source_event: str,

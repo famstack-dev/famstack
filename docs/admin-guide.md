@@ -1665,6 +1665,7 @@ Key things to know:
 
   Detection reads headers only, never body text. Personal mail that only mentions "unsubscribe" is not dropped. To ingest everything, set `filter_noise = false`.
 - **Read-only.** The fetcher never marks mail read and never deletes it. It remembers what it has handled by Message-ID and IMAP UID. Because of this, a restart does not file mail twice.
+- **Skipped mail.** The bot skips a mail that it cannot read, or that is larger than 50 MB. It says so once in the room, with the mailbox and the date. The mail stays in the mailbox.
 - **Links are defanged.** The archivist files URLs in mail as non-clickable plain text. Nobody can tap a phishing link by reflex.
 
 ---
@@ -2767,6 +2768,7 @@ Run the diagnostic first. It logs in and lists the real folders:
 - **Edited `stack.toml` but nothing changed.** `stack core mail` and the bot read the *rendered* config, which only refreshes on `./stack restart core`. Restart after any `[mail]` change.
 - **Wrong or empty folder.** IMAP folder names differ from the webmail labels (Gmail's `[Gmail]/All Mail`, a localized `Gesendet`). `stack core mail` lists the exact names to copy into `folder`.
 - **A whole inbox of old mail flooded in.** Set a `since` date floor and start narrow (last week), then widen it. With `since` unset, the first poll takes the whole folder.
+- **New mail stops arriving.** Run `./stack logs core`. A line with `trying again at the next poll` means that the mail server does not hand over one mail. The bot waits at that mail. Move the mail to another folder to let the bot go on.
 - **Wanted mail is missing.** `filter_noise` is on by default and drops newsletters and automated mail. To keep everything, set `filter_noise = false`.
 - **Threads render oddly on mobile.** Element X needs **beta features** enabled (Settings, then Labs) for threads.
 
