@@ -229,3 +229,19 @@ def test_up_of_core_with_a_new_stacklet_tells_the_bot_runner_of_it(checkout, doc
     assert stack("up", "core", "helper") == 0
 
     assert docker.container_env(BOT_RUNNER)["ENABLED_STACKLETS"] == "core,helper"
+
+
+def test_a_failed_recreate_puts_back_an_env_file_only_its_owner_can_read(checkout, docker, tmp_path):
+    """Given core runs with a 0644 `.env` of an older release. When its
+    recreate fails, then the old settings are back. Only their owner can
+    read them."""
+    env = tmp_path / "stacklets" / "core" / ".env"
+    before = env.read_text()
+    env.chmod(0o644)
+    docker.fail("up", "port is already allocated", stacklet="core")
+    checkout(timezone="America/Chicago")
+
+    assert stack("up", "helper") == 0
+
+    assert env.read_text() == before
+    assert env.stat().st_mode & 0o777 == 0o600

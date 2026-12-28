@@ -43,12 +43,12 @@ from pathlib import Path
 from typing import NoReturn
 
 from . import app as menubar_app
-from . import docker
+from . import docker, env_file
 from . import doctor
 from . import logscan
 from .plugins import plugin_help, plugin_words, stacklet_commands
 from .migrations import MigrationError
-from .secrets import SecretsUnreadable
+from .secrets import SecretsUnreadable, hide_credentials, hide_secrets
 from . import runs
 from . import listing
 from . import retired
@@ -260,18 +260,18 @@ def _core_runs_old_code(stck) -> bool:
 
 def _read_env_file(stacklet_dir: Path) -> str | None:
     """The text of a stacklet's rendered `.env`, or None when it has none."""
-    env_file = stacklet_dir / ".env"
-    return env_file.read_text() if env_file.exists() else None
+    path = stacklet_dir / ".env"
+    return path.read_text(encoding="utf-8") if path.exists() else None
 
 
 def _restore_env_file(stacklet_dir: Path, text: str | None) -> None:
     """Put back the `.env` a stacklet's containers still run with, after
     a recreate failed. None removes it, as there was none before."""
-    env_file = stacklet_dir / ".env"
+    path = stacklet_dir / ".env"
     if text is None:
-        env_file.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)
     else:
-        env_file.write_text(text)
+        env_file.write(path, text)
 
 
 def _notify(stck, message):
@@ -1932,23 +1932,6 @@ def handle_list(stck, args):
     print_list(stck.list(), stck)
 
 
-# A key named like a credential. Matched on the name, not the value, so a
-# secret added to stack.toml or users.toml later is hidden without a change here.
-_SECRET_KEY = re.compile(r"(key|password|passwd|secret|token)$", re.IGNORECASE)
-_HIDDEN = "(hidden)"
-
-
-def _redact(value):
-    """`value` with every credential replaced by a marker. An empty one stays
-    empty, so the reader can still tell set from unset."""
-    if isinstance(value, dict):
-        return {k: (_HIDDEN if _SECRET_KEY.search(k) and v not in ("", None) else _redact(v))
-                for k, v in value.items()}
-    if isinstance(value, list):
-        return [_redact(v) for v in value]
-    return value
-
-
 def _read_toml(path: Path) -> dict:
     try:
         with open(path, "rb") as f:
@@ -1969,8 +1952,8 @@ def config_report(instance_dir: Path) -> dict:
     return {
         "stack_toml": str(stack_toml),
         "users_toml": str(users_toml),
-        "config": _redact(_read_toml(stack_toml)),
-        "users": _redact(_read_toml(users_toml).get("users", [])),
+        "config": hide_credentials(_read_toml(stack_toml)),
+        "users": hide_credentials(_read_toml(users_toml).get("users", [])),
     }
 
 
@@ -2007,16 +1990,22 @@ def _config_admin(stck):
     print(f"  {'Password:':<12}{TEAL}{password}{RESET}\n")
 
 
-def _env_result(stck, stacklet: str) -> dict:
-    """The rendered env of one stacklet, or an error for an unknown one."""
+def _env_result(stck, stacklet: str, show: bool = False) -> dict:
+    """The rendered env of one stacklet, or an error for an unknown one.
+
+    Its secrets are hidden unless `show`, which only `stack env --show`
+    sets: the host API has no way to ask for it.
+    """
     try:
-        return {"stacklet": stacklet, "env": stck.env(stacklet)}
+        env = stck.env(stacklet)
     except ValueError as e:
         return {"error": str(e)}
+    return {"stacklet": stacklet,
+            "env": env if show else hide_secrets(env, stck.secrets.all().values())}
 
 
 def handle_env(stck, args):
-    print_env(_env_result(stck, args.stacklet))
+    print_env(_env_result(stck, args.stacklet, args.show))
 
 
 def handle_init(stck, args):
@@ -2518,7 +2507,7 @@ def _configure_failed(as_json: bool, result: dict) -> None:
 def _print_settings(name: str, section: dict) -> None:
     """What a configured stacklet has in stack.toml, credentials hidden."""
     print(f"  {name} is configured. Nothing to ask.")
-    rows = _flatten(_redact(section))
+    rows = _flatten(hide_credentials(section))
     if not rows:
         print(f"  {DIM}It has no settings in stack.toml.{RESET}")
         return
@@ -3191,7 +3180,7 @@ _HELP_COMMANDS = [
         ("family",             "Show the family; 'family set --from <file>' writes it"),
         ("devices",            "The paired phones and laptops; 'devices pair <person>' adds a phone, 'devices allow <code>' lets a waiting browser in ('dismiss <code>' ends its request), 'devices remove <id>' removes one, 'devices admin-link' opens the Mac's pages"),
         ("snapshot create <stacklet>", "Stop the stacklet, clone its state into .snapshots/, start it again; 'snapshot list' shows them"),
-        ("env <stacklet>",     "Print rendered environment variables"),
+        ("env <stacklet>",     "Print rendered environment variables, secrets hidden (--show prints them)"),
         ("logs <stacklet>",    "Tail container logs"),
         ("errors [--since 24h]", "Recent error lines across every stacklet"),
         ("host",               "Memory, disk, uptime, and what each stacklet uses"),
@@ -3269,6 +3258,12 @@ def _answer_flags(p) -> None:
                    help="Answer a setup question (repeatable)")
     p.add_argument("--answers", metavar="FILE",
                    help="Setup answers as a JSON object, from a file or - for stdin")
+
+
+def _env_arguments(p) -> None:
+    """What `stack env` takes: the stacklet, and `--show` for its secrets."""
+    p.add_argument("stacklet")
+    p.add_argument("--show", action="store_true", help="Print the secrets too, not (hidden)")
 
 
 def main():
@@ -3399,7 +3394,7 @@ def _main():
     p.add_argument("--json", action="store_true",
                    help="Never ask: print the next form, or {\"ready\": true} once applied")
     _answer_flags(p)
-    p = sub.add_parser("env"); p.add_argument("stacklet")
+    _env_arguments(sub.add_parser("env"))
     p = sub.add_parser("logs")
     p.add_argument("stacklet")
     p.add_argument("--tail", default=200, type=int)
@@ -3495,7 +3490,7 @@ def _main():
         if args.command == "list":
             result = stck.list()
         else:
-            result = _env_result(stck, args.stacklet)
+            result = _env_result(stck, args.stacklet, args.show)
         json.dump(result, sys.stdout, indent=2, default=str)
         print()
         return

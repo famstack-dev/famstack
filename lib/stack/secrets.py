@@ -1,9 +1,8 @@
 """Secret storage with stacklet-scoped namespacing.
 
 v1 implementation: TOML file at .stack/secrets.toml.
-The interface is designed to be backend-swappable — a future v2 could
-use macOS Keychain, HashiCorp Vault, or any other store without
-changing callers.
+The interface does not depend on the file. Another store can
+replace it without a change to the callers, for example the macOS Keychain.
 
 Namespacing: secrets are prefixed with {stacklet_id}__ (e.g. photos__DB_PASSWORD).
 Reading falls back from stacklet-specific to global (global__ADMIN_PASSWORD).
@@ -14,27 +13,93 @@ Writing always targets the stacklet namespace.
     store.get("photos", "ADMIN_PASSWORD")   # finds global__ADMIN_PASSWORD
 
 A file that cannot be read is never "no secrets". Every write reads the
-whole file, changes one key and writes the whole file back, so reading a
-broken file as empty would save only the new key and lose every other
-password, token and key of the instance. Instead every read and write of
-such a file raises `SecretsUnreadable`, which names the file and the
-parse error and leaves the file as it is; `./stack` prints its message
-(`stack.cli.main`). A file that does not exist yet is the normal start
+whole file, changes one key and writes the whole file back. A broken file
+read as empty would lose every other password, token and key of the
+instance. Every read and write of such a file raises `SecretsUnreadable`
+and leaves the file as it is. `./stack` prints its message, which names
+the file and the parse error (`stack.cli.main`). A file that does not exist yet is the normal start
 and reads as empty.
 
-A write never leaves a half-written file: the new content goes to a
-temporary file in the same folder, created with mode 0600, and replaces
-the old file in one rename. A write stopped before the rename leaves the
+What people see of a secret is decided here too. `hide_secrets` replaces
+the secrets of a rendered env, for `stack env` and the host API.
+`hide_credentials` does it for the config files, for `stack config`.
+
+A write never leaves a half-written file (`write_private`). The new
+content goes to a temporary file in the same folder, with mode 0600. It
+replaces the old file in one rename. A write stopped before the rename leaves the
 old file as it was.
 """
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 import tomllib
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-__all__ = ["SecretsUnreadable", "TomlSecretStore"]
+__all__ = ["HIDDEN", "SecretsUnreadable", "TomlSecretStore", "hide_credentials",
+           "hide_secrets", "write_private"]
+
+HIDDEN = "(hidden)"
+"""What is shown in place of a secret."""
+
+# A setting named like a secret, in any case: the code stacklet has
+# `admin_password`. The mail accounts are one JSON value with their passwords.
+_SECRET_SETTING = re.compile(r"PASSWORD|SECRET|TOKEN|KEY|^MAIL_ACCOUNTS_JSON$", re.IGNORECASE)
+
+
+def hide_secrets(env: Mapping[str, str], stored: Iterable[str]) -> dict[str, str]:
+    """`env` for people to read, with `HIDDEN` in place of each secret.
+
+    A value is a secret when its setting is named like one, or when it is
+    equal to one of the `stored` secrets. An empty value stays empty,
+    because it tells the reader that the secret is not set.
+
+        hide_secrets({"DB_PASSWORD": "x7", "LOGIN": "k9", "TZ": "UTC"}, ["k9"])
+        # {"DB_PASSWORD": "(hidden)", "LOGIN": "(hidden)", "TZ": "UTC"}
+    """
+    secrets = set(stored)
+    return {name: HIDDEN if value and (_SECRET_SETTING.search(name) or value in secrets) else value
+            for name, value in env.items()}
+
+
+# A key of `stack.toml` or `users.toml` named like a credential. Matched on
+# the name, because a secret added there later is then hidden too.
+_CREDENTIAL_KEY = re.compile(r"(key|password|passwd|secret|token)$", re.IGNORECASE)
+
+
+def hide_credentials(value):
+    """A parsed config file or a part of it, with `HIDDEN` in place of each
+    credential. An empty one stays empty, as in `hide_secrets`."""
+    if isinstance(value, dict):
+        return {k: (HIDDEN if _CREDENTIAL_KEY.search(k) and v not in ("", None)
+                    else hide_credentials(v))
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [hide_credentials(v) for v in value]
+    return value
+
+
+def write_private(path: Path, text: str) -> None:
+    """Replace the file at `path` with `text`, in one rename. Only its owner
+    can read it afterwards, whatever mode the old file had.
+
+    No other user can read a secret at any moment, because mkstemp creates
+    the temporary file with mode 0600. It is in the same folder, because a rename
+    must not cross a file system. A failure before the rename removes the
+    temporary file and leaves the old one.
+    """
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
 
 
 class SecretsUnreadable(Exception):
@@ -87,29 +152,13 @@ class TomlSecretStore:
             raise SecretsUnreadable(self._path, error) from error
 
     def _save(self, secrets: dict) -> None:
-        """Replace the file with `secrets`, in one rename, readable only by its owner.
-
-        mkstemp creates the temporary file with mode 0600, so no other
-        user can read a secret at any moment, and in the same folder, so
-        the rename never crosses a file system. A failure before the
-        rename removes the temporary file and leaves the old one.
-        """
+        """Replace the file with `secrets` (`write_private`)."""
         self._path.parent.mkdir(parents=True, exist_ok=True)
         lines = ["# stack secrets — auto-generated, do not commit", ""]
         for k, v in sorted(secrets.items()):
             escaped = str(v).replace("\\", "\\\\").replace('"', '\\"')
             lines.append(f'{k} = "{escaped}"')
-        fd, temporary = tempfile.mkstemp(
-            dir=self._path.parent, prefix=f".{self._path.name}.", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w") as f:
-                f.write("\n".join(lines) + "\n")
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(temporary, self._path)
-        except BaseException:
-            Path(temporary).unlink(missing_ok=True)
-            raise
+        write_private(self._path, "\n".join(lines) + "\n")
 
     def get(self, stacklet_id: str, name: str) -> str | None:
         """Read a secret. Checks stacklet-specific first, global fallback.

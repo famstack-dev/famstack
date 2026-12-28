@@ -63,10 +63,10 @@ from stack.stack import AI_MANAGED
 
 # ── Config from environment ──────────────────────────────────────────────
 # The values of core's .env that core's compose file lists for this server.
-# The service tokens are not among them: documents' and photos' first runs
-# write them while this server runs the setup page, and a value read at
-# start would need a recreate of the server, which leaves the page without
-# an answer. A search reads its token from the host API (`_core_value`),
+# The service tokens are not among them, because the first runs of documents
+# and photos write them while this server runs the setup page. A value read
+# at start would need a recreate of the server. The page would then not
+# answer. A search reads its token from the host API (`_search_token`),
 # and its service's address when it runs.
 
 # ── Link resolver — public bases for the /<prefix>/ persistent links ──────
@@ -434,21 +434,21 @@ async def stack_list():
     return client.call({"cmd": "list"}, timeout=STACK_API_TIMEOUT_SECS)
 
 
-async def _core_value(key: str) -> str | None:
-    """The value `key` has in core's env now, from the host API (`stack
-    env core`): "" when core's env has none, None when the host API does
-    not answer.
+async def _search_token(name: str) -> str | None:
+    """The token `name` has in core's env now, from the host API
+    (`search_tokens`): "" when core's env has none, None when the host API
+    does not answer, or is an older one without this command.
 
     Used for the service tokens a first run writes after this server
     started (see "Config from environment"). The two cases differ for
     the family: no token means the service is not installed, no answer
     means the search may work again in a moment.
     """
-    answer = await asyncio.to_thread(client.call, {"cmd": "env", "stacklet": "core"},
+    answer = await asyncio.to_thread(client.call, {"cmd": "search_tokens"},
                                      timeout=STACK_API_TIMEOUT_SECS)
-    if "env" not in answer:
+    if "tokens" not in answer:
         return None
-    return str(answer["env"].get(key, ""))
+    return str(answer["tokens"].get(name, ""))
 
 
 # A search whose token could not be read: the service is installed, so the
@@ -465,7 +465,7 @@ NO_TOKEN_NOW = "Cannot reach the stack to read the {service} token right now. Tr
 async def search_documents(query: str, limit: int = 5):
     """Search the family document archive for matching documents."""
     paperless_url = os.environ.get("PAPERLESS_URL", "")
-    token = await _core_value("PAPERLESS_TOKEN")
+    token = await _search_token("PAPERLESS_TOKEN")
     if paperless_url and token is None:
         return _error(NO_TOKEN_NOW.format(service="Paperless"))
     if not paperless_url or not token:
@@ -515,7 +515,7 @@ async def search_documents(query: str, limit: int = 5):
 async def search_photos(query: str, limit: int = 10):
     """Search family photos using natural language descriptions."""
     immich_url = os.environ.get("IMMICH_URL", "")
-    key = await _core_value("IMMICH_API_KEY")
+    key = await _search_token("IMMICH_API_KEY")
     if immich_url and key is None:
         return _error(NO_TOKEN_NOW.format(service="Immich"))
     if not immich_url or not key:

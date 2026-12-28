@@ -91,7 +91,7 @@ services:
     # key, a bot's password) does not recreate the server of the setup page
     # (stack.core_refresh). The service tokens documents and photos write in
     # their first run are not on it: a search reads them from the host API
-    # (server.py, `_core_value`). A key its code reads but this list lacks,
+    # (server.py, `_search_token`). A key its code reads but this list lacks,
     # or a listed key it does not read, fails
     # tests/unit/framework/test_refresh_core_tools_environment.py.
     environment:

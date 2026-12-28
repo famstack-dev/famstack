@@ -97,7 +97,7 @@ def _as_written() -> dict[str, str]:
 def _db_password(checkout) -> str:
     """The `DB_PASSWORD` `stack up photos` renders into photos' `.env`;
     rendering generates it when the secrets hold none."""
-    run = checkout.stack("env", "photos")
+    run = checkout.stack("env", "photos", "--show")
     assert run.returncode == 0, run.stderr
     lines = [line.strip() for line in run.stdout.splitlines()]
     return next(line.split("=", 1)[1] for line in lines if line.startswith("DB_PASSWORD="))
