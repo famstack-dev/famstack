@@ -41,8 +41,8 @@ Commands:
                                     stdin as JSON, the proposed file out.
                                     Reached as `stack memory reprocess`.
                                     See cli/reprocess_note.py.
-    source                          the pages of a document that fit a
-                                    question: JSON on stdin and stdout.
+    source                          a question about one document:
+                                    JSON on stdin and stdout.
                                     Reached as `stack memory source`,
                                     which checks who may read it first.
                                     See cli/source.py.
@@ -130,7 +130,7 @@ async def main(argv: list[str]) -> int:
 
     async with aiohttp.ClientSession() as http:
         paperless = PaperlessAPI(http, paperless_url, paperless_token)
-        # It runs before the model client is made, because a stack can have no AI server.
+        # It makes its own model client, because a stack can have no AI server.
         if cmd == "source":
             return await source.run(paperless)
         classifier = Classifier.from_endpoint(
