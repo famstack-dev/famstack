@@ -14,7 +14,10 @@ from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
+from stack.ai.context_window import window_estimate  # noqa: E402
+from stacklets.memory.lib import search_memory  # noqa: E402
 from stacklets.docs.bot.nl_query import (  # noqa: E402
+    EVIDENCE_LIMIT,
     answer_for_display,
     build_evidence,
     expand_to_full_content,
@@ -87,9 +90,9 @@ class TestBuildEvidence:
         assert ev[0]["url"] == "https://home.example/go/docs/42"
 
     def test_summary_falls_back_to_excerpt(self):
-        # A vault file older than the classifier has no `> [!summary]`
-        # callout, so `search_memory` returns "" for `summary`. The
-        # excerpt is the next-best signal and should fill the field.
+        # The card has no summary and its file cannot be read, for
+        # example because it moved after the search. The matching line
+        # is what is left.
         ev = build_evidence(
             memory_results=[{
                 "title": "T", "rel": "f/x.md",
@@ -98,6 +101,9 @@ class TestBuildEvidence:
             paperless_results=[],
         )
         assert "first body line" in ev[0]["summary"]
+
+    def test_no_hits_give_no_evidence(self):
+        assert build_evidence(memory_results=[], paperless_results=[]) == []
 
     def test_paperless_summary_pulled_from_bot_note(self):
         doc = {
@@ -108,6 +114,72 @@ class TestBuildEvidence:
             memory_results=[], paperless_results=[doc],
         )
         assert "Invoice summary text" in ev[0]["summary"]
+
+
+GROUPED_NOTE = """---
+type: note
+card_id: note-7f3a9c21e4
+title: Christmas dinner
+date: "2026-12-20"
+persons:
+  - marge
+---
+
+# Christmas dinner
+
+> **About** [Marge](../../../family/people/marge.md)
+
+## Sources
+
+> Patty and Selma bring the pumpkin pie
+
+> Grandpa brings cranberry sauce
+
+> Homer buys the turkey
+"""
+
+
+class TestEvidenceOfACardWithoutASummary:
+    """The model reads the card's own text, found through the real search."""
+
+    @staticmethod
+    def _evidence(vault: Path, query: str, card: str) -> str:
+        path = vault / "family" / "christmas-dinner" / "notes" / "card.md"
+        path.parent.mkdir(parents=True)
+        path.write_text(card, encoding="utf-8")
+        hits = search_memory(query, vault)
+        assert len(hits) == 1
+        return build_evidence(hits, [])[0]["summary"]
+
+    def test_holds_the_lines_the_question_words_do_not_match(self, tmp_path):
+        # "Who brings the dessert?": the search matches Grandpa's line,
+        # and the answer is in another one.
+        text = self._evidence(tmp_path, "brings|dessert", GROUPED_NOTE)
+        assert "Patty and Selma bring the pumpkin pie" in text
+        assert "Homer buys the turkey" in text
+        # The frontmatter is not part of the card's text.
+        assert "card_id" not in text
+
+    def test_a_summary_stays_the_only_evidence(self, tmp_path):
+        card = GROUPED_NOTE.replace(
+            "## Sources", "> [!summary]\n> Who brings what to dinner.\n\n## Sources")
+        assert self._evidence(tmp_path, "brings", card) == "Who brings what to dinner."
+
+    def test_eight_long_cards_fit_the_16_gb_model(self, tmp_path):
+        # 6,000 prompt tokens are what the 16 GB profile is known to hold
+        # (`stack.profile`). The rules of the prompt take under 1,000.
+        for n in range(EVIDENCE_LIMIT + 2):
+            (tmp_path / f"{n}.md").write_text("turkey " * 3000, encoding="utf-8")
+        evidence = build_evidence(search_memory("turkey", tmp_path), [])
+        assert len(evidence) == EVIDENCE_LIMIT
+        assert window_estimate("".join(ev["summary"] for ev in evidence)) < 5000
+
+    def test_a_cut_card_keeps_its_matching_line(self, tmp_path):
+        # A long page can match far below the cut.
+        card = GROUPED_NOTE + "\n> filler" * 1000 + "\n\n> Lisa bakes gingerbread\n"
+        text = self._evidence(tmp_path, "gingerbread", card)
+        assert "Patty and Selma bring the pumpkin pie" in text
+        assert "Lisa bakes gingerbread" in text
 
 
 # ── format_evidence_item ──────────────────────────────────────────────────

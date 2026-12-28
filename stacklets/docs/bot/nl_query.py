@@ -57,6 +57,12 @@ from stacklets.memory.lib import body_only
 # docs stacklet grows its own bot config.
 EVIDENCE_LIMIT = 8
 
+# Max characters of a card's own text, for a card without a summary.
+# Eight cards at this length are 12,000 characters, about 4,000 tokens.
+# With the rules of the prompt that stays under the 6,000 prompt tokens
+# that the 16 GB profile is known to hold (`stack.profile`).
+CARD_TEXT_MAX_CHARS = 1500
+
 
 def build_evidence(
     memory_results: list[dict],
@@ -69,21 +75,21 @@ def build_evidence(
 ) -> list[dict]:
     """Merge memory + Paperless hits into the LLM's evidence list.
 
-    Memory hits go first because their summaries are the curated
-    layer -- the archivist wrote them with a structured format
-    (prose, facts, parties), so an LLM reading them gets cleaner
-    signal than from Paperless's note serialisation. Paperless hits
-    fill the remainder up to `limit`.
+    Memory hits go first, because the archivist wrote their summaries in
+    a fixed structure (prose, facts, parties). A model reads that better
+    than a Paperless note. Paperless hits fill the remainder up to `limit`.
 
-    Dedup against the Paperless source: a memory mirror entry carries
-    its `paperless_id` in frontmatter, so when both layers return the
-    same document we keep the Memory hit (richer summary) and drop
-    the Paperless one. This avoids the LLM seeing the same doc twice
-    and counting two votes for one answer.
+    A document that both layers return is kept once. The Memory hit
+    stays, because its summary is richer. The `paperless_id` in the card's
+    frontmatter shows that the two are the same. The same document twice
+    would count as two votes for one answer.
 
-    Each item carries the fields the synthesis prompt expects (kind,
-    title, date, persons, summary) plus a `url` for rendering so the
-    evidence list shown to the family is clickable.
+    A card without a summary gives its own text instead, because the
+    line that matched the question is often not the line that answers it.
+
+    Each item carries the fields the synthesis prompt expects: kind,
+    title, date, persons, summary. Its `url` makes the evidence list
+    shown to the family clickable.
     """
     evidence: list[dict] = []
     seen_paperless_ids: set[int] = set()
@@ -99,9 +105,7 @@ def build_evidence(
             "title": r.get("title") or r.get("rel") or "",
             "date": r.get("date") or "",
             "persons": list(r.get("persons") or []),
-            # Prefer the structured summary; fall back to the excerpt
-            # for vault files that predate the classifier.
-            "summary": (r.get("summary") or r.get("excerpt") or "").strip(),
+            "summary": (r.get("summary") or "").strip() or _text_without_summary(r),
             "url": memory_hit_url(
                 r,
                 link_base_url=link_base_url,
@@ -300,14 +304,7 @@ def expand_to_full_content(
             for r in memory_results:
                 if r.get("rel") != rel:
                     continue
-                path = r.get("path")
-                if path is None:
-                    break
-                try:
-                    raw = path.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    raw = ""
-                full = body_only(raw).strip()
+                full = _card_text(r)
                 break
         elif ev.get("kind") == "Paperless":
             doc_id = ev.get("doc_id")
@@ -329,6 +326,38 @@ def expand_to_full_content(
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────
+
+def _card_text(hit: dict) -> str:
+    """The text of a memory hit's card, without the frontmatter.
+
+    Returns "" when the hit has no path or its file cannot be read, for
+    example because the card moved after the search.
+    """
+    path = hit.get("path")
+    if path is None:
+        return ""
+    try:
+        raw = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return ""
+    return body_only(raw).strip()
+
+
+def _text_without_summary(hit: dict) -> str:
+    """What the model reads of a card that has no summary.
+
+    This is the card's text, up to `CARD_TEXT_MAX_CHARS`. A cut text ends
+    with the line that matched the question, because that line can be
+    below the cut. A card that cannot be read gives the matching line alone.
+    """
+    text = _card_text(hit)
+    excerpt = (hit.get("excerpt") or "").strip()
+    if not text:
+        return excerpt
+    if len(text) <= CARD_TEXT_MAX_CHARS:
+        return text
+    return f"{text[:CARD_TEXT_MAX_CHARS]}\n...\n{excerpt}".strip()
+
 
 def _coerce_int(value: Any) -> int | None:
     """Best-effort int conversion for frontmatter values that may
