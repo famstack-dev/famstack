@@ -45,6 +45,7 @@ from typing import NoReturn
 from . import app as menubar_app
 from . import docker, env_file
 from . import doctor
+from .doctor.settings import settings_findings
 from . import logscan
 from .plugins import plugin_help, plugin_words, stacklet_commands
 from .migrations import MigrationError
@@ -1735,47 +1736,6 @@ def handle_status(stck, args):
     print_status(result)
 
 
-def _language_findings(stck) -> list:
-    """Doctor's word on the stack's language and the AI's, as findings."""
-    found = doctor.check_language(stck._cfg("core", "language", ""),
-                                  stck._cfg("ai", "language", ""))
-    return [found] if found else []
-
-
-def _speech_findings(stck) -> list:
-    """Doctor's word on speech for this Mac's memory profile, as findings.
-
-    A `[core] profile` that names no profile is an error here too, because
-    the AI's start refuses it."""
-    from .profile import SPEECH_KEY, profile_of
-
-    config = stck.config
-    try:
-        profile = profile_of(config)
-    except ValueError as e:
-        return [doctor.Finding(level=doctor.ERROR, title="unknown memory profile",
-                               detail=str(e), fix='set profile = "small", "medium" or '
-                               '"large" under [core] in stack.toml, or remove the line')]
-    found = doctor.check_speech(profile.speech_at_install, stck._is_set_up("ai"),
-                                config.get("ai", {}).get(SPEECH_KEY))
-    return [found] if found else []
-
-
-def _ai_key_findings(stck) -> list:
-    """Doctor's word on the key of famstack's oMLX, as findings.
-
-    The AI stacklet owns the key's file, so doctor asks it through its
-    command, `stack ai key show`, which answers without the key. What that
-    command prints for a person is not doctor's output."""
-    if stck._cfg("ai", "provider", "") != "managed":
-        return []
-    import contextlib
-    import io
-    with contextlib.redirect_stdout(io.StringIO()):
-        shown = stck.run_cli_command("ai", "key", ["show"]) or {}
-    return doctor.check_ai_key(shown)
-
-
 def _expected_env(stck, stacklets: list[dict]) -> dict[str, dict[str, str]]:
     """What compose would give each service now, keyed by container name.
 
@@ -1793,9 +1753,9 @@ def _expected_env(stck, stacklets: list[dict]) -> dict[str, dict[str, str]]:
 def handle_doctor(stck, args):
     """Diagnose the instance: what is wrong, and what to type to fix it.
 
-    `status` answers "is it up?". When it isn't, this answers "why?" —
-    the checks live in doctor.py as pure rules; everything here is the
-    I/O they need.
+    `status` answers "is it up?". When it isn't, this answers "why?".
+    The checks in the package `doctor` are pure rules. Everything here is
+    the I/O they need.
     """
     preferred = stck._cfg("core", "runtime", "orbstack")
     docker.init_runtime(preferred)
@@ -1848,10 +1808,8 @@ def handle_doctor(stck, args):
     )
 
     findings += doctor.check_env_in_trees(env_file.left_in([stck.root / "stacklets", *stck.extension_dirs]))
-    findings += _language_findings(stck)
+    findings += settings_findings(stck)
     findings += retired.findings(stck.config, listed["replaced_extensions"])
-    findings += _speech_findings(stck)
-    findings += _ai_key_findings(stck)
     findings += _scheduler_findings(stck)
     from datetime import datetime
     holder = runs.running(stck.instance_dir)

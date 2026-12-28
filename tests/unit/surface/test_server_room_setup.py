@@ -129,7 +129,10 @@ class ServerRoom:
 
 
 @pytest.fixture
-def room(tmp_path, host_api) -> ServerRoom:
+def room(tmp_path, host_api, monkeypatch) -> ServerRoom:
+    """The room with Homer, who writes in it, as the one admin."""
+    monkeypatch.setenv("MATRIX_SERVER_NAME", "server")
+    monkeypatch.setenv("STACK_ADMIN_USER_IDS", "homer")
     return ServerRoom(tmp_path / "session")
 
 
@@ -194,6 +197,64 @@ async def test_a_stacklet_without_attended_setup_starts_from_the_chat(room, chec
     await room.write("stack up app")
 
     assert started(checkout, "app")
+
+
+# ── What the room does not run ────────────────────────────────────────────
+
+def nothing_ran(checkout: Path) -> bool:
+    """No stacklet has a run, and `stack down` recorded nothing it stopped."""
+    ran = [sid for sid in ("vault", "app", "engine") if started(checkout, sid)]
+    return not ran and not (checkout / ".stack" / "stopped.json").exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("command", ["down --yes", "down all", "down app", "up app", "restart app"])
+async def test_without_an_admin_the_room_changes_nothing(room, checkout, monkeypatch, command):
+    """Given no admin is configured, a command that changes something runs
+    nothing. The one reply says to run it on the Mac and how to name an
+    admin."""
+    monkeypatch.setenv("STACK_ADMIN_USER_IDS", "")
+
+    replies = await room.write(f"stack {command}")
+
+    assert len(replies) == 1, replies
+    assert "Mac" in replies[0] and "`users.toml`" in replies[0]
+    assert nothing_ran(checkout)
+
+
+@pytest.mark.asyncio
+async def test_without_an_admin_the_room_still_reads(room, monkeypatch):
+    """Given no admin is configured, `stack status` answers as before."""
+    monkeypatch.setenv("STACK_ADMIN_USER_IDS", "")
+
+    replies = await room.write("stack status")
+
+    assert len(replies) == 1 and "app" in replies[0], replies
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cmd", ["down", "restart"])
+@pytest.mark.parametrize("sid", ["all", "core"])
+async def test_an_admin_stops_all_and_core_only_on_the_mac(room, checkout, cmd, sid):
+    """Given Homer is the admin, `stack down all` in the room runs nothing.
+    It would also stop the bot that answers. The one reply names the
+    command for the Mac's terminal."""
+    replies = await room.write(f"stack {cmd} {sid}")
+
+    assert len(replies) == 1, replies
+    assert f"`./stack {cmd} {sid}`" in replies[0]
+    assert nothing_ran(checkout)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sid", ["--yes", "../app", "app,vault", "ALL"])
+async def test_an_admins_command_with_no_stacklet_id_fails(room, checkout, sid):
+    """Given Homer is the admin and a word that is no stacklet id, `stack
+    down` shows an error in the room and runs nothing."""
+    replies = await room.write(f"stack down {sid}")
+
+    assert replies[-1].startswith("❌"), replies
+    assert nothing_ran(checkout)
 
 
 # ── A start that another run refuses ──────────────────────────────────────

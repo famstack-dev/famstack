@@ -285,6 +285,25 @@ async def test_the_stacker_bot_answers_help_in_the_stacks_language(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("admins", ["", "homer"])
+@pytest.mark.parametrize("language, expected", [("de", "de"), ("fr", "en")])
+async def test_the_stacker_bot_refuses_in_the_stacks_language(
+        tmp_path, monkeypatch, language, expected, admins):
+    """Given no admin or one admin, `stack down all` in the Server room is
+    refused. The refusal is in the stack's language."""
+    from stacklets.core.bot.stacker import StackerBot
+    monkeypatch.setenv("LANGUAGE", language)
+    monkeypatch.setenv("MATRIX_SERVER_NAME", "springfield.example")
+    monkeypatch.setenv("STACK_ADMIN_USER_IDS", admins)
+    bot, client = _bot(StackerBot, tmp_path, "@stacker-bot:springfield.example")
+
+    await bot._on_message(SimpleNamespace(room_id="!server"), _message("stack down all"))
+
+    assert len(client.sent) == 1, client.sent
+    assert language_of(client.sent[0]) == expected, client.sent
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("language, expected", [("de", "de"), ("fr", "en")])
 async def test_a_bots_failure_is_told_in_the_stacks_language(
         tmp_path, monkeypatch, language, expected):

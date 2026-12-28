@@ -83,13 +83,16 @@ class TestStackerResult:
 
     @pytest.mark.asyncio
     async def test_a_result_without_ok_is_not_reported_done(self, tmp_path, monkeypatch):
-        """Given the host API answers a stop with no `ok`, then the reply
+        """Given the host API answers an admin's stop with no `ok`, then the reply
         does not say it is done: `ok` is the one key for success in every
         answer the host API gives."""
         import stacker
         bot, client = _build(tmp_path)
+        monkeypatch.setenv("MATRIX_SERVER_NAME", "server")
+        monkeypatch.setenv("STACK_ADMIN_USER_IDS", "homer")
         monkeypatch.setattr(stacker, "_call_api", lambda _request: {"success": True})
 
         await bot._on_message(_room(), _text("stack down photos"))
 
+        assert "success" in client.sends[-1][2]["body"]
         assert "Done." not in client.sends[-1][2]["body"]

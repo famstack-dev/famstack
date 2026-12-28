@@ -1,4 +1,4 @@
-"""Stacker — CLI bridge bot for Server Room.
+"""Stacker: CLI bridge bot for Server Room.
 
 Listens for commands in Server Room and executes them via the famstack
 API socket. Type a stack command and Stacker runs it on the host.
@@ -10,55 +10,59 @@ Supported commands:
   down <stacklet>     Stop a stacklet
 
   devices allow <code> [--as <person> | --shared <name>]
-                      Let a browser that waits to join in
-  devices dismiss <code>
-                      End its request, as Dismiss on the Devices page
+                      Let a waiting browser in.
 
-Commands are recognized when they start with "stack". A reply `allow`
-(`allow as marge`, `allow shared Living room`) to the stack's own notice
-of a waiting browser is the same `devices allow`, with the notice's code;
-a reply `dismiss` is `devices dismiss`.
+  devices dismiss <code>
+                      End its request, as Dismiss on the Devices page.
+
+Commands are recognized when they start with "stack". A reply to the
+stack's own notice of a waiting browser is a command too, with the
+notice's code. `allow` (`allow as marge`, `allow shared Living room`) is
+`devices allow`, and `dismiss` is `devices dismiss`.
 Everything else is ignored.
 
-Allowing a waiting browser (ADR-023 D20). An admin without a paired
-device has only the chat: the notice of a waiting browser reaches them
-here, and the allow page needs a paired device. So the room runs `stack
-devices allow` through the host API, which asks core's tools server, the
-one owner of waiting browsers. Three rules keep a stranger's browser out:
+A command that changes something runs only for an admin. While no admin is
+configured the room only reads. `down` and `restart` of `all` and `core`
+run only on the Mac, because they also stop this bot.
 
-- Only an admin allows or dismisses, also when no admins are configured, unlike the
-  other commands: a member of the room who is no admin is refused.
+Allowing a waiting browser (ADR-023 D20). The room allows browsers because
+an admin without a paired device has only the chat. The allow page needs a
+paired device. The bot runs `stack devices allow` through the host API.
+That command asks core's tools server, the one owner of waiting browsers.
+Three rules keep a stranger's browser out:
+
+- Only an admin allows or dismisses, as for every command that changes
+  something: a member of the room who is no admin is refused.
 - Without `--as` or `--shared` the browser becomes the device of the
   admin who wrote, never of the family's first admin.
 - A reply takes its code only from the famstack envelope of a waiting
-  notice that this bot's own account sent (`MicroBot._reply_parent_envelope`),
-  never from a message's text, so a reply to anything else allows nothing.
+  notice (`MicroBot._reply_parent_envelope`). This bot's own account must
+  have sent that notice. A code in a message's text allows nothing.
   A reaction allows nothing either: one tap without words is the
   push-to-approve pattern ADR-023 avoids.
 
 Two answers to `up` are not the command's own result:
 
 - A stacklet whose manifest sets `attended_setup` and that is not set up
-  yet is not started. Its first run needs a person at the Mac (macOS asks
-  for permissions, the setup asks questions), so the bot names the command
-  to run in the terminal.
+  yet is not started. Its first run needs a person at the Mac, because
+  macOS asks for permissions and the setup asks questions. The bot names
+  the command to run in the terminal.
 - A stacklet that prepares (`on_prepare`, as the AI downloads its models)
   and is not set up yet is not started either. Its first preparation takes
-  far longer than the bot waits for one answer, and the room's run does
-  not wait its turn, so it would hold the stack's one run all that time.
-  The bot names the setup page, which follows the run as a job, and the
-  terminal command.
+  far longer than the bot waits for one answer. It would hold the stack's
+  one run all that time. The bot names the setup page and the terminal
+  command. The setup page follows the run as a job.
 
-The bot reads both from the stacklets as `stack list` reports them, so it
+The bot reads both from the stacklets as `stack list` reports them. It
 keeps no list of stacklet ids.
-- A start that another run of the stacklet refuses (the run lock,
-  `stack.runs`) is reported as busy, with where that run comes from and
-  since when. It is not a failure: nothing was changed.
+- Another run of the stacklet can refuse a start (the run lock,
+  `stack.runs`). The bot reports that as busy, with where that run comes
+  from and since when. It is not a failure: nothing was changed.
 
-The same busy reply comes for `up`, `down` and `restart` while a run of
-any other stacklet goes on. Runs go one at a time; the host API runs the
-room's command so that it does not wait its turn, because one answer must
-come within the API's limit (`stack.runs`, `STACK_RUN_QUEUE`).
+The same busy reply comes while a run of any other stacklet goes on,
+because runs go one at a time. This holds for `down` and `restart` too.
+The room's command does not wait its turn, because one answer must come
+within the API's limit (`stack.runs`, `STACK_RUN_QUEUE`).
 """
 
 import json
@@ -86,8 +90,10 @@ STACKLET_COMMANDS = {"up", "down", "restart"}
 SURFACE = "server room"
 READ_ONLY_COMMANDS = {"status", "config", "help"}
 
-# The commands that answer a waiting browser: allow it, or end its
-# request. For admins only, always.
+# The room does not stop these, because this bot stops with them.
+STOPS_THE_BOT = {"all", "core"}
+
+# The commands that answer a waiting browser: allow it, or end its request.
 ALLOW = "devices_allow"
 DISMISS = "devices_dismiss"
 ANSWERS = {ALLOW, DISMISS}
@@ -96,21 +102,28 @@ ANSWERS = {ALLOW, DISMISS}
 def _admin_users():
     """The Matrix ids of the admins, who may run mutating commands (up,
     down, restart, devices allow and dismiss): the bare user ids of
-    `STACK_ADMIN_USER_IDS` on `MATRIX_SERVER_NAME`. If empty, all users in
-    the room may run any command but `devices allow` and `dismiss`."""
+    `STACK_ADMIN_USER_IDS` on `MATRIX_SERVER_NAME`. Core's start renders
+    them from users.toml."""
     server_name = os.environ.get("MATRIX_SERVER_NAME", "home")
     return {f"@{uid.strip()}:{server_name}"
             for uid in os.environ.get("STACK_ADMIN_USER_IDS", "").split(",") if uid.strip()}
 
 
-def _may_run(sender, cmd):
-    """Whether `sender` may run `cmd` here: a read-only command anyone; a
-    mutating one an admin, or anyone while no admins are configured; a
-    `devices allow` or `dismiss` an admin only."""
+def _refusal(sender, request, words):
+    """The answer to a `request` the room does not run for `sender`, or
+    None to run it. Anyone may run a read-only command. Every other command
+    needs an admin, and none runs while no admin is configured."""
+    cmd, sid = request["cmd"], request.get("stacklet")
+    if cmd in READ_ONLY_COMMANDS:
+        return None
     admins = _admin_users()
-    if cmd in ANSWERS:
-        return sender in admins
-    return cmd in READ_ONLY_COMMANDS or not admins or sender in admins
+    if not admins:
+        return words["no_admin"]
+    if sender not in admins:
+        return words["admins_only"]
+    if cmd in {"down", "restart"} and sid in STOPS_THE_BOT:
+        return words["stops_the_bot"].format(cmd=cmd, sid=sid)
+    return None
 
 
 def _call_api(request):
@@ -260,6 +273,11 @@ _WORDS = {
                      "(`stack devices admin-link --page setup` prints its link) or with "
                      "`stack up {sid}` in the terminal."),
         "admins_only": "Only admins can run that command. Try `status` or `list`.",
+        "no_admin": ("No admin is configured, so this room can only read. Run the command in the "
+                     "Mac's terminal, with `./stack`. To name an admin, set `role = \"admin\"` "
+                     "for a person in `users.toml` and run `./stack up core`."),
+        "stops_the_bot": ("That command also stops this bot, so the room does not run it. "
+                          "Run `./stack {cmd} {sid}` in the Mac's terminal."),
         "not_a_notice": ("`allow` and `dismiss` work as a reply to the notice of a browser "
                          "that waits to join. Or write `stack devices allow <code>`."),
         "starting": "▶️ Starting **{sid}**...",
@@ -292,6 +310,12 @@ _WORDS = {
                      "auf der Einrichtungsseite (den Link gibt `stack devices admin-link --page "
                      "setup` aus) oder mit `stack up {sid}` im Terminal."),
         "admins_only": "Diesen Befehl dürfen nur Admins ausführen. Probier `status` oder `list`.",
+        "no_admin": ("Es ist kein Admin eingerichtet, deshalb kann dieser Raum nur lesen. Gib den "
+                     "Befehl am Mac im Terminal ein, mit `./stack`. Um einen Admin festzulegen, "
+                     "setz in `users.toml` bei einer Person `role = \"admin\"` und gib "
+                     "`./stack up core` ein."),
+        "stops_the_bot": ("Dieser Befehl stoppt auch diesen Bot, deshalb führt der Raum ihn nicht "
+                          "aus. Gib am Mac im Terminal `./stack {cmd} {sid}` ein."),
         "not_a_notice": ("`allow` und `dismiss` wirken als Antwort auf die Nachricht, dass ein "
                          "Browser zu famstack möchte. Oder schreib `stack devices allow <Code>`."),
         "starting": "▶️ **{sid}** startet...",
@@ -420,11 +444,10 @@ class StackerBot(MicroBot):
         sid = request.get("stacklet", "")
         words = _words()
 
-        # SAFETY: mutating commands require an admin; `devices allow` and
-        # `dismiss` an admin always (`_may_run`), checked before the notice
-        # is read.
-        if not _may_run(event.sender, cmd):
-            await self._send_reply(room.room_id, event, words["admins_only"])
+        # SAFETY: a mutating command requires an admin, checked before the
+        # notice is read and before anything reaches the host API.
+        if refusal := _refusal(event.sender, request, words):
+            await self._send_reply(room.room_id, event, refusal)
             return
 
         if cmd in ANSWERS:

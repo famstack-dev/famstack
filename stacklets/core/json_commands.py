@@ -20,6 +20,8 @@ the same reason it does not get the text that a start prints for the terminal.
 
 from __future__ import annotations
 
+import re
+
 DISCOVERY = {
     "version": "0.2.1",
     "commands": {
@@ -96,6 +98,10 @@ DISCOVERY = {
 
 ALLOWED = {*DISCOVERY["commands"], "discover"}
 
+# A stacklet id as the field `stacklet` must hold it. Anything else is
+# refused, also a list such as `photos,core`: one stacklet per request.
+STACKLET_ID = re.compile(r"[a-z0-9_]+")
+
 # What the stacker bot sends for the Server room (`bot/stacker.py`), and
 # nothing else. It asks for the `list` before an `up`, because some first
 # starts need a person at the Mac.
@@ -134,17 +140,21 @@ def stacklet_refusal(cmd: str, stacklet: object) -> str | None:
 
     The field becomes a word of the command line. A command without a
     stacklet refuses one, because the word can name a subcommand: `stack
-    config admin` prints the admin's password.
+    config admin` prints the admin's password. A command that takes one
+    takes only a stacklet id (`STACKLET_ID`), because an option there
+    changes the command: `stack down --yes` stops every stacklet. A streamed
+    command outside `DISCOVERY` (`follow`) takes one too. One-line requests
+    and streams use this one rule.
 
         stacklet_refusal("up", "photos")       # None
         stacklet_refusal("up", "--yes")        # "'up' requires a 'stacklet' field ..."
         stacklet_refusal("config", "admin")    # "'config' takes no 'stacklet' field"
     """
-    if not DISCOVERY["commands"][cmd]["needs_stacklet"]:
+    if not DISCOVERY["commands"].get(cmd, {"needs_stacklet": True})["needs_stacklet"]:
         return f"'{cmd}' takes no 'stacklet' field" if stacklet else None
-    if plain_argument(stacklet):
+    if isinstance(stacklet, str) and STACKLET_ID.fullmatch(stacklet):
         return None
-    return f"'{cmd}' requires a 'stacklet' field, as text that does not start with '-'"
+    return f"'{cmd}' requires a 'stacklet' field with one stacklet id: lowercase letters, digits and '_'"
 
 
 def plain_argument(value: object) -> bool:
