@@ -1771,6 +1771,8 @@ To get the result as JSON, add `--json`. The JSON has the verdict, the tier, the
 
 The command reads only `http` and `https` addresses on the internet, as the archivist does. It refuses a `file:` address, because the bot runner can see the data of the family. It also refuses a page in the home network, because the bot runner is on the network of the stack. An example is the page of your router.
 
+The command reads only HTML pages. It does not download a PDF or a video. It reads at most 10 MiB of a page and ignores the rest.
+
 When the stack cannot read a page, the command shows the reason. Examples are bot protection and a login wall. This result is not an error, and the command exits with 0.
 
 The command needs core, because it runs in the bot runner of core.
