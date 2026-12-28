@@ -238,6 +238,9 @@ surface. The bot runner's token opens only the commands of the Server room on th
 surface. The agent's token opens only the plaintext surface with its allowlist. A
 request without a token, or with an unknown one, runs nothing.
 
+A start prints the admin's password for the terminal. Therefore the bot runner does
+not get the text of a start, a stop or a restart. It gets only the outcome.
+
 ### Checks in the browser
 
 Each listener has an allowlist of host names, against DNS rebinding. Every write

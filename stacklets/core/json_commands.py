@@ -4,6 +4,8 @@
     json_commands.DISCOVERY               # what `{"cmd": "discover"}` answers
     json_commands.runner_refusal({"cmd": "passwords"})
     # "the bot runner's token does not open 'passwords'"
+    json_commands.runner_answer({"cmd": "up"}, {"ok": True, "output": "Login ..."})
+    # {"ok": True}
     json_commands.search_tokens(stack)
     # {"PAPERLESS_TOKEN": "...", "IMMICH_API_KEY": "..."}
 
@@ -12,7 +14,8 @@
 must find every command there that the API takes.
 
 Core's token opens all of them. The bot runner's token opens only
-`RUNNER_COMMANDS`, because the runner also runs the bots of extensions.
+`RUNNER_COMMANDS`, because the runner also runs the bots of extensions. For
+the same reason it does not get the text that a start prints for the terminal.
 """
 
 from __future__ import annotations
@@ -99,8 +102,13 @@ ALLOWED = {*DISCOVERY["commands"], "discover"}
 RUNNER_COMMANDS = ("status", "config", "list", "up", "down", "restart",
                    "devices_allow", "devices_dismiss")
 
+# The commands whose text is for the terminal: a start ends with the admin's
+# login and password. The bot runner gets only these fields of their answer.
+RUNS = ("up", "down", "restart")
+RUN_FIELDS = ("ok", "error", "running", "hints")
 
-# ── Refusals ─────────────────────────────────────────────────────────────
+
+# ── Refusals, and the bot runner's answer ────────────────────────────────
 
 def runner_refusal(request: dict) -> str | None:
     """Why the bot runner's token does not open `request`, or None.
@@ -109,6 +117,16 @@ def runner_refusal(request: dict) -> str | None:
     their command in `cmd`."""
     cmd = request.get("cmd", "")
     return None if cmd in RUNNER_COMMANDS else f"the bot runner's token does not open '{cmd}'"
+
+
+def runner_answer(request: dict, answer: dict) -> dict:
+    """What the bot runner gets of the `answer` to its `request`.
+
+    SAFETY: `RUN_FIELDS` names what passes. A new field of a run's answer
+    stays on the Mac until it is added there."""
+    if request.get("cmd") not in RUNS:
+        return answer
+    return {field: answer[field] for field in RUN_FIELDS if field in answer}
 
 
 def stacklet_refusal(cmd: str, stacklet: object) -> str | None:
