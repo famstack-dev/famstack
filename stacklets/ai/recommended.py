@@ -36,7 +36,7 @@ from __future__ import annotations
 from stack.ai.probe import stays_home
 from stack.ai.voice import voice_for, voices
 from stack.profile import SPEECH_KEY, memory_gb, profile_of
-from stack.stack import AI_EXTERNAL, AI_MANAGED, AI_OFF
+from stack.ai.routes import AI_EXTERNAL, AI_MANAGED, AI_OFF
 
 from . import omlx_app
 from .omlx import repo_id_to_model_id

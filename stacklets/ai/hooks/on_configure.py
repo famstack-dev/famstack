@@ -40,7 +40,7 @@ __all__ = ["questions", "apply"]
 
 from stack.configure import NeedsAnswers, Refused
 from stack.forms import Form
-from stack.stack import AI_EXTERNAL, AI_MANAGED, AI_OFF, OWN_SERVER_ADDRESS
+from stack.ai.routes import AI_EXTERNAL, AI_MANAGED, AI_OFF, OWN_SERVER_ADDRESS
 
 # An address `stack ai switch` takes: http(s)://, or a host name or address
 # with an optional port and path. It starts with a letter, a digit or "["

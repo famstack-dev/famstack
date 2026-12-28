@@ -28,7 +28,7 @@ sys.path.insert(0, str(_REPO_ROOT / "lib"))
 
 # A hook is a module of its stacklet's package, so the same hook name in
 # two stacklets is two modules.
-from stack import launchd  # noqa: E402
+from stack import launchd, render  # noqa: E402
 from stacklets.ai import homebrew_service, omlx_start  # noqa: E402
 from stacklets.ai.hooks import on_start  # noqa: E402
 from tests.unit.stacklets.launchd_stand_in import LAUNCHCTL  # noqa: E402
@@ -410,7 +410,7 @@ class TestTheHostServicesShareOneLifecycle:
         state = tmp_path / "state"
 
         def ctx():
-            return build_hook_ctx("ai", env=stack.env("ai"), step_fn=stack.output.step,
+            return build_hook_ctx("ai", env=render.env(stack, "ai"), step_fn=stack.output.step,
                                   stack=stack)
 
         def hook(name):

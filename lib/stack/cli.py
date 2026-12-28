@@ -51,7 +51,7 @@ from .plugins import plugin_help, plugin_words, stacklet_commands
 from .migrations import MigrationError
 from .secrets import SecretsUnreadable, hide_credentials, hide_secrets
 from . import runs
-from . import listing
+from . import listing, render
 from . import retired
 from . import run_log
 from . import stopped
@@ -195,11 +195,11 @@ def _answering_checks(stck) -> list[dict]:
     does not answer now is left out, so a stacklet that was down already
     adds no wait to the recreate.
     """
-    template_vars = stck._build_template_vars()
+    template_vars = render.template_vars(stck)
     answering = []
     for sid in sorted(stck.running_ids()):
         manifest = (stck._find_stacklet(sid) or {}).get("manifest", {})
-        for check in stck._resolve_health_checks(manifest, template_vars):
+        for check in render.health_checks(stck, manifest, template_vars):
             if check["url"] and docker.probe_health(
                     check["url"], headers=check.get("headers", {}), timeout=5) in ("ready", "auth"):
                 answering.append(check)
@@ -216,7 +216,7 @@ def _wait_for_health(stck, manifest: dict) -> list[dict]:
     counts as answering, as in `Stack.is_healthy`. No checks: empty.
     """
     failed = []
-    for check in stck._resolve_health_checks(manifest, stck._build_template_vars()):
+    for check in render.health_checks(stck, manifest, render.template_vars(stck)):
         url = check["url"]
         if not url:
             continue
@@ -482,7 +482,7 @@ def _notify_up(stck, result):
         return
 
     port = result.get("port")
-    url = stck._public_url(sid, port) if port else ""
+    url = render.public_url(stck, sid, port) if port else ""
 
     # The real admin user's login (not the tech admin's). login_field in
     # the manifest tells whether the service signs in by email or by
@@ -498,7 +498,7 @@ def _notify_up(stck, result):
     login = (admin.get("email", "") if login_field == "email" else user_id(admin)) if admin else ""
     fmt = {
         # `{ip}`, `{url_host}` and `{domain}`, as a manifest's hints have them.
-        **stck._own_template_vars(sid, port or 0),
+        **render.own_template_vars(stck, sid, port or 0),
         "domain": stck._cfg("core", "domain") or "",
         "url": url,
         "port": port or "",
@@ -506,7 +506,7 @@ def _notify_up(stck, result):
         "login": login,
         # The sign-in page a paired phone opens on the home address, which
         # shows the person's own password; the setup page opens on the Mac only.
-        "sign_in": f"{stck._home_url()}/go/app/sign-in",
+        "sign_in": f"{render.home_url(stck)}/go/app/sign-in",
     }
 
     # Use a dedicated welcome message if we have one. The AI's says what
@@ -701,7 +701,7 @@ class CLI:
             # seeds) that templates reference. The containers keep the
             # env they were started with; this hook reads the current one.
             ready_ctx = build_hook_ctx(
-                stacklet_id, env=self.stack.env(stacklet_id),
+                stacklet_id, env=render.env(self.stack, stacklet_id),
                 step_fn=self.stack.output.step, stack=self.stack,
             )
             ready_resolver.run("on_start_ready", ready_ctx)
@@ -1238,7 +1238,7 @@ def print_up_success(result: dict, stck: Stack) -> None:
     print()
 
     if port:
-        url = stck._public_url(sid, port)
+        url = render.public_url(stck, sid, port)
         print(f"  {'URL':<14}  {TEAL}{url}{RESET}")
 
     # Login credentials for the admin user
@@ -1942,7 +1942,7 @@ def _env_result(stck, stacklet: str, show: bool = False) -> dict:
     sets: the host API has no way to ask for it.
     """
     try:
-        env = stck.env(stacklet)
+        env = render.env(stck, stacklet)
     except ValueError as e:
         return {"error": str(e)}
     return {"stacklet": stacklet,

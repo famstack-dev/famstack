@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from stack import render
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent / "lib"))
 
@@ -54,18 +55,18 @@ data_dir = "{data}"
 
 
 class TestStackEnv:
-    """Stack.env renders environment variables for a stacklet."""
+    """render.env gives the environment variables for a stacklet."""
 
     def test_returns_rendered_env(self, tmp_path):
         stck, _ = _make_stack(tmp_path, {"myapp": {
             "env_defaults": {"TZ": "{timezone}"},
         }})
-        assert stck.env("myapp")["TZ"] == "Europe/Berlin"
+        assert render.env(stck, "myapp")["TZ"] == "Europe/Berlin"
 
     def test_error_for_unknown_stacklet(self, tmp_path):
         stck, _ = _make_stack(tmp_path, {})
         with pytest.raises(ValueError):
-            stck.env("nope")
+            render.env(stck, "nope")
 
 
 @pytest.mark.usefixtures("docker_with_no_containers")

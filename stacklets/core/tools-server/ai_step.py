@@ -95,7 +95,7 @@ from __future__ import annotations
 import json
 from html import escape
 
-from stack.stack import AI_EXTERNAL, AI_MANAGED, AI_OFF, OWN_SERVER_ADDRESS
+from stack.ai.routes import AI_EXTERNAL, AI_MANAGED, AI_OFF, OWN_SERVER_ADDRESS
 
 import stack_widget
 

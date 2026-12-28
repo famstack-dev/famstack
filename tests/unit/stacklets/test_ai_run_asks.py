@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from stack import Stack
+from stack import Stack, render
 from stack.hooks import HookResolver, build_hook_ctx
 from stack.output import CollectorOutput, EventOutput
 from tests.unit.stacklets.omlx_stand_in import BROKEN, KEY, OMLX, hanging
@@ -58,7 +58,7 @@ def _instance(tmp_path, server) -> Stack:
 
 def _run(stack: Stack) -> bool:
     """`on_start_ready` of `stack up ai`, the way the CLI runs it."""
-    ctx = build_hook_ctx("ai", env=stack.env("ai"), step_fn=stack.output.step, stack=stack)
+    ctx = build_hook_ctx("ai", env=render.env(stack, "ai"), step_fn=stack.output.step, stack=stack)
     return HookResolver(AI).run("on_start_ready", ctx)
 
 

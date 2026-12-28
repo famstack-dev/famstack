@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from stack import Stack
+from stack import Stack, render
 from stack.hooks import HookResolver, build_hook_ctx
 from stack.output import CollectorOutput
 
@@ -42,7 +42,7 @@ def _split_instance(tmp_path, server) -> Stack:
 def test_the_install_hook_asks_the_instances_ai_server(tmp_path, httpserver):
     OMLX(httpserver)
     stack = _split_instance(tmp_path, httpserver)
-    ctx = build_hook_ctx("ai", env=stack.env("ai"), step_fn=stack.output.step, stack=stack)
+    ctx = build_hook_ctx("ai", env=render.env(stack, "ai"), step_fn=stack.output.step, stack=stack)
 
     HookResolver(REPO_ROOT / "stacklets" / "ai").run("on_install_success", ctx)
 

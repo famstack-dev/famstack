@@ -26,6 +26,7 @@ from stacklets.ai import prepare as _ai_prepare  # noqa: E402
 from stacklets.ai import omlx_service  # noqa: E402
 from stacklets.ai.omlx_start import running  # noqa: E402
 from tests.unit.stacklets.launchd_stand_in import launchd  # noqa: E402
+from stack import render  # noqa: E402
 
 OMLX_TAP = _ai_prepare.OMLX_TAP
 _install_omlx_formula = _ai_prepare._install_omlx_formula
@@ -187,7 +188,7 @@ class TestFamstacksOwnOmlx:
         (tmp_path / ".stack").mkdir()
         stack = Stack(_REPO_ROOT, tmp_path / "data", instance_dir=tmp_path,
                       output=CollectorOutput())
-        ctx = build_hook_ctx("ai", env=stack.env("ai"), step_fn=stack.output.step, stack=stack)
+        ctx = build_hook_ctx("ai", env=render.env(stack, "ai"), step_fn=stack.output.step, stack=stack)
         # Every command line the hook runs, also those whose program is no
         # stand-in: a command line is visible to every process on the Mac.
         command_lines: list[str] = []

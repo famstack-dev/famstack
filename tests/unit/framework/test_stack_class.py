@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from stack import render
 
 REPO_ROOT = Path(__file__).parent.parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "lib"))
@@ -92,7 +93,7 @@ data_dir = "/tmp/test-data"
 
         from stack import Stack
         s = Stack(root=tmp_path, data=Path("/tmp/test-data"))
-        env = s.env("myapp")
+        env = render.env(s, "myapp")
         assert env["TZ"] == "Europe/Berlin"
         assert env["DATA"] == "/tmp/test-data/myapp"
 
@@ -104,7 +105,7 @@ data_dir = "/tmp/test-data"
         _create_stacklet(tmp_path, "myapp", env_defaults={"MODELS": "{ai_models_json}"})
 
         from stack import Stack
-        env = Stack(root=tmp_path, data=tmp_path / "data").env("myapp")
+        env = render.env(Stack(root=tmp_path, data=tmp_path / "data"), "myapp")
         assert json.loads(env["MODELS"]) == {"agent-bot.voice": "small"}
 
     def test_family_names_come_from_users_toml(self, tmp_path):
@@ -118,7 +119,7 @@ data_dir = "/tmp/test-data"
         _create_stacklet(tmp_path, "myapp", env_defaults={"FAMILY": "{family_names}"})
 
         from stack import Stack
-        env = Stack(root=tmp_path, data=tmp_path / "data").env("myapp")
+        env = render.env(Stack(root=tmp_path, data=tmp_path / "data"), "myapp")
         assert env["FAMILY"] == "Homer,Marge,Bart"
 
     def test_parent_user_ids_are_the_parents_with_a_chat_account(self, tmp_path):
@@ -136,7 +137,7 @@ data_dir = "/tmp/test-data"
         _create_stacklet(tmp_path, "myapp", env_defaults={"PEOPLE": "{parent_user_ids}"})
 
         from stack import Stack
-        env = Stack(root=tmp_path, data=tmp_path / "data").env("myapp")
+        env = render.env(Stack(root=tmp_path, data=tmp_path / "data"), "myapp")
         assert env["PEOPLE"] == "homer,marge"
 
     def test_missing_var_resolves_to_empty(self, tmp_path):
@@ -146,7 +147,7 @@ data_dir = "/tmp/test-data"
 
         from stack import Stack
         s = Stack(root=tmp_path, data=tmp_path / "data")
-        env = s.env("myapp")
+        env = render.env(s, "myapp")
         assert env["TOKEN"] == ""
 
 

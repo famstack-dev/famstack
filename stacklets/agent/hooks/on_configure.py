@@ -23,7 +23,7 @@ from urllib.parse import urlsplit
 from stack.forms import Form
 from stack.hooks import Cancelled
 from stack.profile import profile_of
-from stack.stack import AI_EXTERNAL, AI_OFF
+from stack.ai.routes import AI_EXTERNAL, AI_OFF
 
 __all__ = ["questions", "apply"]
 

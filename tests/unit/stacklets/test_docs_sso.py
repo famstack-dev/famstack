@@ -21,7 +21,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(REPO / "lib"))
 
-from stack import Stack  # noqa: E402
+from stack import Stack, render  # noqa: E402
 
 
 @pytest.fixture
@@ -56,12 +56,12 @@ def _compose_provider_ids() -> list[str]:
 
 
 def test_without_a_provider_paperless_keeps_its_own_login(stack):
-    assert _login(stack.env("docs")) == ("", "", "")
+    assert _login(render.env(stack, "docs")) == ("", "", "")
 
 
 def test_a_registered_provider_turns_the_login_on(with_provider):
     with_provider.store_oidc_client("docs", client_id="c-1", client_secret="s-1")
-    assert _login(with_provider.env("docs")) == (
+    assert _login(render.env(with_provider, "docs")) == (
         "http://idp.home.example.family", "c-1", "s-1")
 
 

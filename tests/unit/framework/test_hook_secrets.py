@@ -4,6 +4,8 @@ No mocking. Creates a real Stack with real files, writes real secrets,
 and verifies the hook context can find them through the actual lookup path.
 """
 
+from stack import render
+
 
 
 def _make_stack(tmp_path):
@@ -38,7 +40,7 @@ class TestHookSecretLookup:
         stck = _make_stack(tmp_path)
         stck.secrets.set("testapp", "DB_PASSWORD", "s3cret")
 
-        env_dict = stck.env("testapp")
+        env_dict = render.env(stck, "testapp")
         ctx = build_hook_ctx("testapp", env=env_dict, step_fn=lambda m: None, stack=stck)
 
         assert ctx.secret("DB_PASSWORD") == "s3cret"
@@ -50,7 +52,7 @@ class TestHookSecretLookup:
         stck = _make_stack(tmp_path)
         stck.secrets.set("global", "ADMIN_PASSWORD", "admin123")
 
-        env_dict = stck.env("testapp")
+        env_dict = render.env(stck, "testapp")
         ctx = build_hook_ctx("testapp", env=env_dict, step_fn=lambda m: None, stack=stck)
 
         assert ctx.secret("ADMIN_PASSWORD") == "admin123"
@@ -60,7 +62,7 @@ class TestHookSecretLookup:
         from stack.hooks import build_hook_ctx
 
         stck = _make_stack(tmp_path)
-        env_dict = stck.env("testapp")
+        env_dict = render.env(stck, "testapp")
         ctx = build_hook_ctx("testapp", env=env_dict, step_fn=lambda m: None, stack=stck)
 
         assert ctx.stacklet_id == "testapp"
@@ -71,7 +73,7 @@ class TestHookSecretLookup:
         from stack.hooks import build_hook_ctx
 
         stck = _make_stack(tmp_path)
-        env_dict = stck.env("testapp")
+        env_dict = render.env(stck, "testapp")
         ctx = build_hook_ctx("testapp", env=env_dict, step_fn=lambda m: None, stack=stck)
 
         assert ctx.secret("NONEXISTENT") is None
@@ -84,7 +86,7 @@ class TestHookSecretLookup:
         stck.secrets.set("global", "DB_PASSWORD", "global_pw")
         stck.secrets.set("testapp", "DB_PASSWORD", "stacklet_pw")
 
-        env_dict = stck.env("testapp")
+        env_dict = render.env(stck, "testapp")
         ctx = build_hook_ctx("testapp", env=env_dict, step_fn=lambda m: None, stack=stck)
 
         assert ctx.secret("DB_PASSWORD") == "stacklet_pw"
@@ -94,7 +96,7 @@ class TestHookSecretLookup:
         from stack.hooks import build_hook_ctx
 
         stck = _make_stack(tmp_path)
-        env_dict = stck.env("testapp")
+        env_dict = render.env(stck, "testapp")
         ctx = build_hook_ctx("testapp", env=env_dict, step_fn=lambda m: None, stack=stck)
 
         ctx.secret("NEW_TOKEN", "tok_abc123")

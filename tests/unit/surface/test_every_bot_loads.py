@@ -37,6 +37,7 @@ from pathlib import Path
 
 import pytest
 
+from stack import render
 from stack.bot_declarations.runner_env import passwords
 from stack.stack import Stack
 
@@ -349,7 +350,7 @@ def test_a_runtime_line_from_an_older_release_starts_no_bot_as_the_agent(contain
     instance.mkdir()
     (instance / "stack.toml").write_text(
         f'[core]\ndata_dir = "{tmp_path / "data"}"\n\n[agent]\nruntime = "{runtime}"\n')
-    core = Stack(REPO, tmp_path / "data", instance_dir=instance).env("core")
+    core = render.env(Stack(REPO, tmp_path / "data", instance_dir=instance), "core")
 
     report = _run_runner(container["stacklets"] / "agent" / "bot" / "bot.toml", container,
                          env={name: core[name] for name in ("AGENT_BOT_ID", "AGENT_NAME",

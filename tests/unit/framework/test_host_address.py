@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from stack import Stack
+from stack import Stack, render
 from stack.host_address import for_containers, on_this_mac, usable
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -78,4 +78,4 @@ def test_a_client_is_never_given_an_empty_ai_address(tmp_path, stacklet, variabl
     (tmp_path / ".stack").mkdir()
     stck = Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path)
 
-    assert stck.env(stacklet)[variable] == "localhost:8000/v1"
+    assert render.env(stck, stacklet)[variable] == "localhost:8000/v1"

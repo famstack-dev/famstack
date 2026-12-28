@@ -85,3 +85,10 @@ def make_stack(instance: Path, root: Path = REPO):
 
     data = tomllib.loads((instance / "stack.toml").read_text())["core"]["data_dir"]
     return Stack(root=root, data=Path(data), instance_dir=instance, output=CollectorOutput())
+
+
+def rendered_env(instance: Path, stacklet_id: str) -> dict:
+    """The environment that `stack up <stacklet_id>` gives the containers."""
+    from stack import render
+
+    return render.env(make_stack(instance), stacklet_id)

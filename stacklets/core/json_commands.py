@@ -182,5 +182,6 @@ def search_tokens(stack) -> dict[str, str]:
     caller names none, and the host API answers this only to core's token.
     Never log the answer.
     """
-    env = stack.env("core")
+    from stack import render
+    env = render.env(stack, "core")
     return {name: env.get(name, "") for name in SEARCH_TOKENS}

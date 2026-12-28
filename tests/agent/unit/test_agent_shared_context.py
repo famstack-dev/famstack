@@ -24,6 +24,7 @@ import pytest
 
 from .paths import BOT, FAMILIAR, FAMSTACK as _REPO, STACKY  # noqa: E402,F401
 
+from stack import render  # noqa: E402
 from stack.stack import Stack  # noqa: E402
 from stacklets.agent.bot.cards_api import CardsAPI, shared_context  # noqa: E402
 from stacklets.agent.bot.memory_context import MemoryContext  # noqa: E402
@@ -168,6 +169,6 @@ def test_the_agents_container_gets_the_shared_bucket(tmp_path, core, bucket):
     (tmp_path / "stack.toml").write_text(f'[core]\ndata_dir = "{tmp_path / "data"}"\n{core}')
     stack = Stack(_REPO, tmp_path / "data", instance_dir=tmp_path)
 
-    assert stack.env("agent")["SHARED_BUCKET"] == bucket
+    assert render.env(stack, "agent")["SHARED_BUCKET"] == bucket
     compose = (FAMILIAR / "docker-compose.yml").read_text()
     assert "      SHARED_BUCKET: ${SHARED_BUCKET}\n" in compose

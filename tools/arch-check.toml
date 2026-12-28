@@ -65,6 +65,7 @@ units = [
     "profile",
     "prompt",
     "removal",
+    "render",
     "retired",
     "run_log",
     "runs",

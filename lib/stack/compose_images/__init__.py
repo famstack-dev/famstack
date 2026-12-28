@@ -23,7 +23,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from .. import docker, env_file, run_log
+from .. import docker, env_file, render, run_log
 from ..prompt import RED, RESET
 
 __all__ = ["compose_env", "prepare", "pull_and_build", "ready_or_exit"]
@@ -36,7 +36,7 @@ def compose_env(stck, env: dict) -> dict:
     """The environment of a `docker compose` command for a stacklet whose
     rendered env is `env`: that env and the paths compose files name.
 
-        compose_env(stck, stck.env("docs"))["STACK_DATA_DIR"]   # "/Users/homer/famstack-data"
+        compose_env(stck, render.env(stck, "docs"))["STACK_DATA_DIR"]   # "/Users/homer/famstack-data"
     """
     return {**env, "STACK_DATA_DIR": str(stck.data),
             "STACK_DOMAIN": stck._cfg("core", "domain")}
@@ -80,7 +80,7 @@ def prepare(stck, ids: list[str]) -> dict:
         if not compose_file:
             continue
         build = bool(stacklet.get("manifest", {}).get("build"))
-        failed = pull_and_build(stck, compose_file, compose_env(stck, stck.env(sid)), build)
+        failed = pull_and_build(stck, compose_file, compose_env(stck, render.env(stck, sid)), build)
         if failed:
             return {"ok": False, "prepared": prepared,
                     "errors": [{"stacklet": sid, "result": failed}]}

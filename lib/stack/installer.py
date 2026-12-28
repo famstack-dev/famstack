@@ -18,6 +18,7 @@ import sys
 import subprocess
 from pathlib import Path
 
+from . import render, runs
 from .prompt import (
     ORANGE, TEAL, GREEN, RED, DIM, BOLD, RESET,
     clear, nl, out, dim, bold, done, warn,
@@ -450,7 +451,7 @@ def install_from_file(stck, path: Path, yes: bool, pair: bool = True) -> int:
     nl()
     done(f"{name} are set up, and core is running.")
     out(f"The dashboard on this Mac: {TEAL}{_dashboard_here(stck)}{RESET}")
-    dim(f"From another computer: {stck._home_url()}/dashboard")
+    dim(f"From another computer: {render.home_url(stck)}/dashboard")
     nl()
     if pair:
         _pair_the_admins_phone(stck)
@@ -662,7 +663,7 @@ def install():
     nl()
     bold("Your dashboard, on this Mac")
     out(f"   {BOLD}{TEAL}{here}{RESET}")
-    dim(f"   From another computer: {stck._home_url()}/dashboard")
+    dim(f"   From another computer: {render.home_url(stck)}/dashboard")
     nl()
     out("   It asks your name, then who else is at home.")
     nl()
@@ -729,8 +730,7 @@ def _ai_waits_to_start(stck) -> bool:
     the AI was never set up (no setup marker) and no run of it goes on.
     True right after route 1, and on the next `./stack` when that run
     never started."""
-    from . import runs
-    from .stack import AI_MANAGED
+    from .ai.routes import AI_MANAGED
     return (stck._cfg("ai", "provider") == AI_MANAGED and stck._is_first_run("ai")
             and not runs.is_held(stck.instance_dir, "ai"))
 

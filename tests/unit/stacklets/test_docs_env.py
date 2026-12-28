@@ -48,7 +48,7 @@ def test_invalid_ocr_language_code_is_rejected():
 
 
 def test_stack_env_uses_the_docs_owned_renderer(tmp_path):
-    from stack import Stack
+    from stack import Stack, render as render_module
 
     (tmp_path / "stacklets").mkdir()
     shutil.copytree(REPO / "stacklets" / "docs", tmp_path / "stacklets" / "docs")
@@ -65,7 +65,7 @@ language = "en"
 ocr_languages = ["eng", "nld", "urd"]
 """)
 
-    env = Stack(root=tmp_path, data=tmp_path / "data").env("docs")
+    env = render_module.env(Stack(root=tmp_path, data=tmp_path / "data"), "docs")
 
     assert env["PAPERLESS_OCR_LANGUAGE"] == "eng+nld+urd"
     assert env["PAPERLESS_OCR_LANGUAGES"] == "nld urd"

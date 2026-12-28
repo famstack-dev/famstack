@@ -51,6 +51,8 @@ import os
 import subprocess
 from dataclasses import dataclass
 
+from .ai.routes import ai_off
+
 __all__ = ["Profile", "PROFILES", "CHAT_MODELS", "SPEECH_KEY", "speech_is_off", "speech_is_silent",
            "profile_of", "profile_for", "memory_gb"]
 
@@ -84,7 +86,7 @@ def speech_is_off(config: dict) -> bool:
 
 def speech_is_silent(config: dict) -> bool:
     """Whether nothing in the stack speaks: speech is off (`speech_is_off`),
-    or there is no AI (`stack.stack.ai_off`). The agent's command list
+    or there is no AI (`stack.ai.routes.ai_off`). The agent's command list
     leaves out `ai say` with it.
 
         >>> speech_is_silent({"ai": {"provider": "none"}})
@@ -92,8 +94,6 @@ def speech_is_silent(config: dict) -> bool:
         >>> speech_is_silent({"ai": {"speech": False}})
         True
     """
-    # Imported here, because `stack.stack` imports this module at load time.
-    from .stack import ai_off
     return ai_off(config) or speech_is_off(config)
 
 

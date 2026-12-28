@@ -5,7 +5,7 @@
     #  "enabled_stacklets": "core,docs",
     #  "bot_passwords_json": '{"docs__ARCHIVIST_BOT_PASSWORD": "..."}'}
 
-Core's manifest renders them into `.env` (`Stack._build_template_vars`).
+Core's manifest renders them into its env file (`stack.render.template_vars`).
 The bot runner gets these values because it must not mount `.stack/`. That
 folder holds the password of every service and the Mac's admin key.
 """

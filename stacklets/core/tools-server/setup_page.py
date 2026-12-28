@@ -92,7 +92,7 @@ from html import escape
 from string import Template
 from typing import TYPE_CHECKING
 
-from stack.stack import AI_EXTERNAL, AI_MANAGED, AI_OFF
+from stack.ai.routes import AI_EXTERNAL, AI_MANAGED, AI_OFF
 
 import ai_step
 import first_words_step

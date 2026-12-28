@@ -13,6 +13,7 @@ runtime repeats that to whoever runs it.
 import shutil
 import sys
 from pathlib import Path
+from stack import render
 
 from stack.bot_declarations import bot_dir
 
@@ -150,7 +151,7 @@ class TestExtensionDiscovery:
         _configure(stck, f'extension_dirs = ["{first}", "{second}"]')
 
         assert stck.mounted_extension_dir == first
-        assert stck.env("incubating")["EXT_DIR"] == str(first)
+        assert render.env(stck, "incubating")["EXT_DIR"] == str(first)
 
     def test_a_bot_outside_the_mounted_dir_is_flagged(self, make_stack, tmp_path):
         """The one thing a second dir silently costs: the bot runner
@@ -170,7 +171,7 @@ class TestExtensionDiscovery:
     def test_the_mount_source_is_a_template_var(self, make_stack):
         """core renders EXTENSIONS_DIR from it to mount the tree for bots."""
         stck = make_stack(extensions=["incubating"])
-        env = stck.env("incubating")
+        env = render.env(stck, "incubating")
         assert env["EXT_DIR"] == str(stck.mounted_extension_dir)
 
     def test_the_mount_falls_back_while_there_is_nothing_to_mount(self, make_stack):
@@ -181,7 +182,7 @@ class TestExtensionDiscovery:
 
         mount = stck.extension_mount_source
         assert mount == stck.instance_dir / ".stack" / "no-extensions"
-        assert stck.env("incubating")["EXT_DIR"] == str(mount)
+        assert render.env(stck, "incubating")["EXT_DIR"] == str(mount)
 
     def test_the_real_dir_takes_over_as_soon_as_it_exists(self, make_stack):
         stck = make_stack(stacklets=["incubating"])

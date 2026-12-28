@@ -16,6 +16,7 @@ keeps its own login.
 """
 
 from pathlib import Path
+from stack import render
 
 
 def _write(root: Path, sid: str, body: str) -> None:
@@ -50,7 +51,7 @@ def _on_domain(stck, domain: str) -> None:
 
 
 def _login_env(stck, sid="files") -> dict:
-    env = stck.env(sid)
+    env = render.env(stck, sid)
     return {k: env[k] for k in ("OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET")}
 
 

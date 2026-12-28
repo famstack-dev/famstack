@@ -22,7 +22,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(REPO / "lib"))
 
-from stack import Stack  # noqa: E402
+from stack import Stack, render  # noqa: E402
 
 
 @pytest.fixture
@@ -38,12 +38,12 @@ def stack(tmp_path):
 
 
 def test_in_domain_mode_the_clone_url_names_the_web_host(stack):
-    env = stack('domain = "home.example.family"').env("code")
+    env = render.env(stack('domain = "home.example.family"'), "code")
     assert env["FORGEJO__server__SSH_DOMAIN"] == "code.home.example.family"
 
 
 def test_in_port_mode_it_names_the_macs_address(stack):
-    env = stack('domain = ""').env("code")
+    env = render.env(stack('domain = ""'), "code")
     assert env["FORGEJO__server__SSH_DOMAIN"] == "192.0.2.10"
 
 

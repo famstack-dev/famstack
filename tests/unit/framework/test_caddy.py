@@ -20,6 +20,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent / "lib"))
 
+from stack import render  # noqa: E402
 from stack.caddy import assemble  # noqa: E402
 
 
@@ -146,25 +147,25 @@ class TestPublicUrls:
     def test_with_a_dns_provider_urls_are_https(self, tmp_path):
         stck = _stack(tmp_path, 'domain = "home.example.family"\ndns_provider = "hetzner"',
                       {"photos": self.PHOTOS})
-        env = stck.env("photos")
+        env = render.env(stck, "photos")
         assert env["URL"] == "https://photos.home.example.family"
         assert env["HOME"] == "https://home.example.family"
 
     def test_without_one_they_stay_http(self, tmp_path):
         stck = _stack(tmp_path, 'domain = "home.example.family"', {"photos": self.PHOTOS})
-        env = stck.env("photos")
+        env = render.env(stck, "photos")
         assert env["URL"] == "http://photos.home.example.family"
         assert env["HOME"] == "http://home.example.family"
 
     def test_https_true_is_for_a_proxy_in_front_of_the_stack(self, tmp_path):
         stck = _stack(tmp_path, 'domain = "home.example.family"\nhttps = true',
                       {"photos": self.PHOTOS})
-        assert stck.env("photos")["URL"] == "https://photos.home.example.family"
+        assert render.env(stck, "photos")["URL"] == "https://photos.home.example.family"
 
     def test_https_false_means_http(self, tmp_path):
         stck = _stack(tmp_path, 'domain = "home.example.family"\nhttps = false',
                       {"photos": self.PHOTOS})
-        assert stck.env("photos")["URL"] == "http://photos.home.example.family"
+        assert render.env(stck, "photos")["URL"] == "http://photos.home.example.family"
 
 
 # ── Lifecycle ─────────────────────────────────────────────────────────────
@@ -529,7 +530,7 @@ class TestTheAiRoutes:
         config = tmp_path / "stack.toml"
         config.write_text(config.read_text() + '[ai]\nopenai_url = "http://127.0.0.1:9000/v1"\n')
 
-        assert stck.env("docs")["AI"] == "http://host.docker.internal:9000/v1"
+        assert render.env(stck, "docs")["AI"] == "http://host.docker.internal:9000/v1"
 
     def test_back_on_the_managed_engine_the_routes_return_to_its_ports(self, tmp_path, docker):
         """The routes follow `[ai]` both ways: to a server elsewhere and back

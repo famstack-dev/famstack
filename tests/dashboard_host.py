@@ -45,6 +45,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from tests.loopback import Listener
+from stack import render
 
 __all__ = ["DashboardHost", "FAMILY", "FIRST_DOCUMENT", "FIREWALL_BLOCKS", "FIREWALL_OFF", "STATES",
            "SIGN_INS", "on_the_macs_address", "serve_history"]
@@ -341,7 +342,7 @@ class DashboardHost:
             notice = devices_notice.added(self.root, request.get("device", ""),
                                           request.get("by", ""), language=language)
         else:
-            notice = devices_notice.waits(self.root, request, home=stack._home_url(),
+            notice = devices_notice.waits(self.root, request, home=render.home_url(stack),
                                           language=language)
         if "error" in notice:
             return notice

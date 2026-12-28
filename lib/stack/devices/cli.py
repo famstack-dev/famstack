@@ -29,7 +29,7 @@ import subprocess
 import sys
 from datetime import datetime
 
-from .. import devices
+from .. import devices, render
 from ..prompt import GREEN, RED, RESET
 from . import admin_key, joining, pairing
 from . import notice as devices_notice
@@ -179,7 +179,7 @@ def _notice(stck, args) -> None:
         notice = devices_notice.waits(
             stck.instance_dir, {"browser": args.browser, "system": args.system,
                                 "code": args.code, "since": args.since},
-            home=stck._home_url(), language=language)
+            home=render.home_url(stck), language=language)
     result = notice if "error" in notice else {"ok": True, **send_notice(stck, notice)}
     if args.json or "error" in result:
         return _print(result, args.json)

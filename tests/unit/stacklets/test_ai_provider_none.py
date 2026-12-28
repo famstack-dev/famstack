@@ -23,7 +23,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from stack import Stack
+from stack import Stack, render
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -44,7 +44,7 @@ NONE = '\n[ai]\nprovider = "none"\n'
 @pytest.mark.parametrize("sid, key", [("core", "OPENAI_URL"), ("memory", "OPENAI_URL"),
                                       ("agent", "AGENT_OPENAI_URL")])
 def test_with_provider_none_nothing_gets_an_ai_address(tmp_path, sid, key):
-    assert _stack(tmp_path, NONE).env(sid)[key] == ""
+    assert render.env(_stack(tmp_path, NONE), sid)[key] == ""
 
 
 def test_with_provider_none_the_bots_are_told_the_ai_is_off(tmp_path):
@@ -52,8 +52,8 @@ def test_with_provider_none_the_bots_are_told_the_ai_is_off(tmp_path):
     rendered from `[ai] provider`; an empty address is no signal."""
     stck = _stack(tmp_path, NONE)
 
-    assert stck.env("core")["AI_OFF"] == "true"
-    assert stck.env("memory")["AI_OFF"] == "true"
+    assert render.env(stck, "core")["AI_OFF"] == "true"
+    assert render.env(stck, "memory")["AI_OFF"] == "true"
 
 
 @pytest.mark.parametrize("sid, key", [("core", "SPEECH_URL"), ("core", "WHISPER_URL"),
@@ -61,7 +61,7 @@ def test_with_provider_none_the_bots_are_told_the_ai_is_off(tmp_path):
 def test_with_provider_none_nothing_gets_a_speech_address(tmp_path, sid, key):
     """No transcription or speech server either: core's `WHISPER_URL` keeps
     only its path, which the client reads as none (`Whisper.from_env`)."""
-    said = _stack(tmp_path, NONE).env(sid)[key]
+    said = render.env(_stack(tmp_path, NONE), sid)[key]
 
     assert said.removesuffix("/audio/transcriptions") == ""
 
@@ -70,9 +70,9 @@ def test_an_empty_ai_keeps_the_address_it_had(tmp_path):
     """No route chosen yet is not "none": the address stays as before."""
     stck = _stack(tmp_path, "")
 
-    assert stck.env("core")["OPENAI_URL"].startswith("http://")
-    assert stck.env("core")["SPEECH_URL"].startswith("http://")
-    assert stck.env("core")["AI_OFF"] == ""
+    assert render.env(stck, "core")["OPENAI_URL"].startswith("http://")
+    assert render.env(stck, "core")["SPEECH_URL"].startswith("http://")
+    assert render.env(stck, "core")["AI_OFF"] == ""
 
 
 # ── What the listing says ────────────────────────────────────────────────
