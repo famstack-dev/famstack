@@ -49,8 +49,10 @@ The rules (familiar's `AGENTS.md`, principle 1):
   refuses with a pointer to `aloud`. When `aloud` then works, the refusal
   is repaired. Without it the refusal is told, because nothing was heard.
 - The stack can refuse a change because several items fit its name
-  ("matches several items"), and the `send` tool does so for several people.
-  Such a refusal is a question, never a retry. The turn ends at once. The runtime asks which item is meant and names
+  ("matches several items"). The `send` tool does so for several people, and
+  the `change_list` tool for one item of a call and for several lists.
+  Such a refusal is a question, never a retry.
+- The turn then ends at once. The runtime asks which item is meant and names
   the stack's choices. The model does not pick one (`Changes.asking`). A
   read that fits several things stays as it is.
 - Such a question also takes the place of an earlier call that did not run on
@@ -109,10 +111,14 @@ __all__ = ["REASON_CHARS", "Changes", "Reporter"]
 # Each unclear name has its own line, also below the line of what a tick did.
 # The name is a Python repr: in double quotes when it holds an apostrophe.
 # The `send` tool writes the same form for people, with its choices unquoted
-# (`familiar.household.sending`).
+# (`familiar.household.sending`). The `change_list` tool writes it for items,
+# and for lists with the choices unquoted (`familiar.household.lists`).
 _SEVERAL = re.compile(r"""^[^'"\n]*(?P<quote>['"])(?P<name>.*)(?P=quote) matches several """
-                      r"""(?P<kind>items|people): (?P<choices>.*)\. Name the (?:item|person) more """
+                      r"""(?P<kind>items|people|lists): (?P<choices>.*)\. Name the (?:item|person|list) more """
                       r"""exactly\..*""", re.MULTILINE)
+
+# The question for each kind, in `phrases/<language>.toml`.
+_QUESTIONS = {"items": "ambiguous", "people": "ambiguous_person", "lists": "ambiguous_list"}
 
 # A failure's reason, as the chat shows it, at most this long.
 REASON_CHARS = 300
@@ -241,10 +247,9 @@ class Changes:
     def _which(self, several: re.Match) -> str:
         """The question which of the stack's choices one name means."""
         listed = several["choices"]
-        choices = listed.split("; ") if several["kind"] == "people" else listed[1:-1].split('"; "')
+        choices = listed[1:-1].split('"; "') if several["kind"] == "items" else listed.split("; ")
         joined = f"{', '.join(choices[:-1])} {LANGUAGES.format('or', self.language)} {choices[-1]}"
-        text = "ambiguous_person" if several["kind"] == "people" else "ambiguous"
-        return LANGUAGES.text(text, self.language).format(name=several["name"], choices=joined)
+        return LANGUAGES.text(_QUESTIONS[several["kind"]], self.language).format(name=several["name"], choices=joined)
 
     def _fail(self, change: Change) -> Change:
         """A failure, in place of the earlier one it retries: the latest reason wins.

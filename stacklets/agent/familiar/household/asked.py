@@ -22,11 +22,13 @@ import re
 
 from ..kernel import LANGUAGES
 
-__all__ = ["already_open", "also_fits", "left_out", "said_in_full", "says_bought"]
+__all__ = ["already_open", "left_out", "means_everything", "names_list", "said_in_full",
+           "says_bought", "unclear"]
 
-_BOUGHT, _ADDS, _REMOVES, _NEGATED, _EVERYTHING, _GLUE = (
+_BOUGHT, _ADDS, _REMOVES, _NEGATED, _EVERYTHING, _GLUE, _SHOPPING, _EVERY_LIST = (
     re.compile(LANGUAGES.words(name), re.I)
-    for name in ("bought", "adds", "removes", "negated", "everything", "glue"))
+    for name in ("bought", "adds", "removes", "negated", "everything", "glue", "shopping",
+                 "every_list"))
 _WORD = re.compile(r"[^\W\d_]{3,}")
 # What German and English add to a word for its plural or case. It counts from
 # a stem of four letters, because "Eis" is not "Eisen".
@@ -106,22 +108,57 @@ def left_out(items: list[str], message: str, open_items: list[str]) -> list[str]
     return missed
 
 
-def also_fits(items: list[str], message: str, open_items: list[str]) -> list[str]:
-    """The open items that the message names as well as one of `items`, which a call
-    on `items` leaves out. The person did not say which of them is meant.
+def unclear(items: list[str], message: str, open_items: list[str]) -> dict[str, list[str]]:
+    """The person's words that leave open which item is meant, each with the open items it fits.
 
-    >>> also_fits(["Pizza Käse"], "Pizza gekauft", ["Pizza Käse", "Pizza Teig"])
-    ['Pizza Teig']
-    >>> also_fits(["Pizza Käse"], "Pizza Käse gekauft", ["Pizza Käse", "Pizza Teig"])
-    []
+    A word is unclear when a call on `items` picks one of the items it fits and
+    leaves out another. An item said in full is clear and is no choice:
+
+    >>> unclear(["Brot", "Pizza Käse"], "Brot und Pizza gekauft", ["Brot", "Pizza Käse", "Pizza Teig"])
+    {'Pizza': ['Pizza Käse', 'Pizza Teig']}
+    >>> unclear(["Pizza Käse"], "Pizza Käse gekauft", ["Pizza Käse", "Pizza Teig"])
+    {}
     """
     if not _asks_one_change(message):
-        return []
+        return {}
     said, called = _said(message), {item.casefold() for item in items}
-    picked = [names for item in open_items if item.casefold() in called
-              and not said_in_full([item], message) and (names := _naming(said, item))]
-    return [item for item in open_items if item.casefold() not in called
-            and any(_naming(names, item) == names for names in picked)]
+    written = {word.casefold(): word for word in _WORD.findall(message)}
+    maybe = [item for item in dict.fromkeys(open_items)
+             if item.casefold() not in called or not said_in_full([item], message)]
+    found = {}
+    for picked in maybe:
+        names = list(dict.fromkeys(_naming(said, picked)))
+        fits = [item for item in maybe if _naming(names, item) == names]
+        if names and picked.casefold() in called and any(i.casefold() not in called for i in fits):
+            found[" ".join(written.get(name, name) for name in names)] = fits
+    return found
+
+
+def means_everything(items: list[str], message: str) -> bool:
+    """Whether a tick of `items` stands for "everything" in the message, which names none of them.
+
+    >>> means_everything(["Milch", "Brot"], "Alles gekauft"), means_everything(["Milch"], "Milch, dann ist alles da")
+    (True, False)
+    """
+    said = _said(message)
+    return bool(_EVERYTHING.search(message)) and not any(_naming(said, item) for item in items)
+
+
+def names_list(message: str, name: str, title: str) -> bool:
+    """Whether the message names the list `name` with its `title`, or says "all lists".
+
+    >>> names_list("Alles von der Drogerie gekauft", "drugstore", "Drogerie")
+    True
+    >>> names_list("Alles vom Einkauf hab ich", "groceries", "Groceries")
+    True
+    >>> names_list("Alles gekauft", "groceries", "Groceries")
+    False
+    """
+    if _EVERY_LIST.search(message) or (_SHOPPING.search(message) and _SHOPPING.search(f"{name} {title}")):
+        return True
+    said = _said(message)
+    return any(words and all(any(_starts(word, own) for word in said) for own in words)
+               for words in (_said(name), _said(title)))
 
 
 # ── Reading the message ─────────────────────────────────────────────────────
@@ -156,6 +193,11 @@ def _naming(words: list[str], item: str) -> list[str]:
 def _ends_a_compound(said: list[str], item: str) -> bool:
     """Whether a word of `item` ends in one of the words `said`: "Hafermilch" for "Milch"."""
     return any(len(word) >= _STEM and own.endswith(word) for word in said for own in _words(item))
+
+
+def _starts(word: str, own: str) -> bool:
+    """Whether `word` is `own` or a compound that starts with it: "Drogerieliste" for "Drogerie"."""
+    return _same(word, own) or (len(own) >= _STEM and word.startswith(own))
 
 
 def _same(a: str, b: str) -> bool:
