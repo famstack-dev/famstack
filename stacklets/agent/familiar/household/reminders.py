@@ -138,7 +138,7 @@ SCHEMA = {
 SPOKEN = "-say"
 
 # A message that speaks of a reminder, in any language.
-_REMINDER = re.compile(LANGUAGES.words("reminder"), re.I)
+_REMINDER = re.compile(LANGUAGES.words("reminder_asked"), re.I)
 # The reads that search the family's memory. `memory list` also reads the calendar and
 # the lists, which nobody calls "Erinnerung".
 _SEARCHES = ("memory find", "memory history", "memory card", "memory links", "memory source",
