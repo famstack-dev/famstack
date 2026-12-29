@@ -39,16 +39,11 @@ def no_admin(test_stack, matrix, memory_repo):
     original = users.read_text(encoding="utf-8")
     users.write_text(original.replace('"admin"', '"member"'), encoding="utf-8")
     try:
-        _up(test_stack, "core")
+        test_stack.run_ok("up", "core")
         yield
     finally:
         users.write_text(original, encoding="utf-8")
-        _up(test_stack, "core")
-
-
-def _up(test_stack, stacklet: str) -> None:
-    answer = test_stack.run("up", stacklet)
-    assert answer.get("ok"), answer
+        test_stack.run_ok("up", "core")
 
 
 def _started_at() -> dict[str, str]:
@@ -116,4 +111,4 @@ async def test_an_admin_restarts_a_stacklet_from_the_room(test_stack, memory_rep
     assert await _restarted(before), f"{CONTAINER} did not restart after {reply!r}"
     # A start of another stacklet waits until the room's run is over. The next
     # test then finds a stack at rest.
-    _up(test_stack, "core")
+    test_stack.run_ok("up", "core")

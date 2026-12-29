@@ -93,18 +93,11 @@ def installed(repo, test_stack, tmp_path) -> Path:
     of the person who runs the tests."""
     extensions = tmp_path / "extensions"
     with core_setting(f'extension_dirs = ["{extensions}"]'):
-        _stack(test_stack, "extensions", "add", repo.url, "--yes")
+        test_stack.run_ok("extensions", "add", repo.url, "--yes")
         yield extensions / NAME
-        _stack(test_stack, "destroy", NAME, "--yes")
+        test_stack.run_ok("destroy", NAME, "--yes")
     # `up` of the extension gave the bot runner this test's folder.
-    _stack(test_stack, "up", "core")
-
-
-def _stack(test_stack, *args: str) -> str:
-    """What `./stack <args>` printed. It must work."""
-    answer = test_stack.run(*args)
-    assert answer.get("ok"), answer
-    return answer.get("_stdout", "")
+    test_stack.run_ok("up", "core")
 
 
 def _commit_of(folder: Path) -> str:
@@ -124,12 +117,12 @@ def test_an_update_brings_the_new_commit_and_up_runs_it(installed, repo, test_st
     newest = repo.gets_a_commit(water="hot")
     assert _commit_of(installed) != newest
 
-    _stack(test_stack, "extensions", "update", NAME, "--yes")
+    test_stack.run_ok("extensions", "update", NAME, "--yes")
 
     assert _commit_of(installed) == newest
     assert (installed / "docker-compose.yml").read_text(encoding="utf-8") == COMPOSE % "hot"
 
-    _stack(test_stack, "up", NAME)
+    test_stack.run_ok("up", NAME)
 
     env = subprocess.run(["docker", "exec", CONTAINER, "printenv", "KETTLE_WATER"],
                          capture_output=True, text=True, timeout=30)
@@ -142,7 +135,7 @@ def test_without_a_new_commit_nothing_changes(installed, test_stack):
     Then it says that the extension is up to date, and writes no file."""
     before = _files(installed)
 
-    said = _stack(test_stack, "extensions", "update", NAME, "--yes")
+    said = test_stack.run_ok("extensions", "update", NAME, "--yes")["_stdout"]
 
     assert NAME in said and "up to date" in said
     assert _files(installed) == before

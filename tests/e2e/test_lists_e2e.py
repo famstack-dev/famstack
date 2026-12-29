@@ -31,9 +31,7 @@ def groceries(agent, test_stack, scope) -> str:
 
 def _list_command(test_stack, *args: str) -> dict:
     """The answer of `./stack memory list <args>`, which must work."""
-    answer = test_stack.run("memory", "list", *args, "--json")
-    assert "error" not in answer and answer.get("ok", True), answer
-    return answer
+    return test_stack.run_ok("memory", "list", *args, "--json")
 
 
 def _file(code, test_stack, name: str) -> str:

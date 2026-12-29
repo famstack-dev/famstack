@@ -162,6 +162,16 @@ class TestStack:
             "_code": result.returncode,
         }
 
+    def run_ok(self, *args: str, **kwargs) -> dict:
+        """The answer of `run`, for a command that must work. Fails the test
+        with the answer when it did not.
+
+        A JSON answer names its failure in `error` and can leave out `ok`.
+        For any other output, `ok` comes from the exit code."""
+        answer = self.run(*args, **kwargs)
+        assert "error" not in answer and answer.get("ok", True), answer
+        return answer
+
 
 @pytest.fixture(scope="session")
 def test_stack() -> TestStack:
@@ -555,14 +565,12 @@ def agent(matrix, memory_repo, test_stack) -> Iterator[str]:
     Mac ignores the answer given here. The image build makes the first
     start slow.
 
-    Stopped at the end of the session: `stacktests down` does not know the
-    agent, and left running it would ask a stub that is gone.
+    Stopped at the end of the session, because left running it would ask a
+    stub that is gone. After a run that was killed, `stacktests down` stops it.
     """
-    result = test_stack.run("up", "agent", "--answer", "start_anyway=yes", timeout=600)
-    if not result.get("ok"):
-        pytest.fail(f"`stack up agent` failed: {result}")
+    test_stack.run_ok("up", "agent", "--answer", "start_anyway=yes", timeout=600)
     yield mxid("stacky-bot")
-    test_stack.run("down", "agent")
+    test_stack.run_ok("down", "agent")
 
 
 # What the scripted model says when the agent joins a room.

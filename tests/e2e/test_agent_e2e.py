@@ -24,8 +24,7 @@ async def test_the_agent_runs_the_command_its_model_calls(agent_room, openai, te
     When the model calls `stack` with `memory list show`.
     Then its next request holds the command's output as the call's result."""
     slug, title = scope.tag("camping"), f"Camping {scope.uid}"
-    created = test_stack.run("memory", "list", "create", slug, "--title", title, "--as", "homer")
-    assert "error" not in created and created.get("ok", True), created
+    test_stack.run_ok("memory", "list", "create", slug, "--title", title, "--as", "homer")
     scope.on_cleanup.append(lambda _: test_stack.run(
         "memory", "list", "delete", slug, "--yes", "--as", "homer"))
     openai.agent_calls(("stack", {"command": "memory list show"}))

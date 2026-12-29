@@ -66,9 +66,7 @@ def _write_marges_card(test_stack, tmp_path, text: str) -> None:
 
 def _memory(test_stack, *args: str) -> dict:
     """The answer of `./stack memory <args>`, which must work."""
-    answer = test_stack.run("memory", *args, "--json")
-    assert "error" not in answer and answer.get("ok", True), answer
-    return answer
+    return test_stack.run_ok("memory", *args, "--json")
 
 
 def _remove_file(code, test_stack, path: str) -> None:
