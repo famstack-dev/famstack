@@ -33,6 +33,25 @@ document = ['\b(?:dokument\w*|unterlagen|brief|rechnung\w*|vertrag|versicherung\
 # A list named by its word in a message: "Einkaufsliste" (the first group).
 list = ['\b(\w*liste)\b']
 
+# What a message asks to change on a list (`familiar/household/asked.py`). "bought" says that
+# items are done. "Muss noch gekauft werden" does not. "hab ich" counts at the end of its clause
+# only, because "hab ich vergessen" goes on.
+bought = ['\bhak\w*\b.*\bab\b', '\babhaken\b', '\babgehakt\b',
+          '\b(?:(?:ein)?gekauft|besorgt|geholt|mitgebracht|erledigt)\b(?! (?:werden|sein))',
+          '\bim (?:einkaufs)?wagen\b',
+          '\b(?:habe? ich|haben wir)\b(?: (?:schon|jetzt|auch|alle|beide))*\s*(?:[.,;!]|$)']
+adds = ['setz', 'schreib', 'notier', 'brauch', 'fehl', 'hinzu', '\b(?:trag|füg|nimm|pack|leg|stell|erstell|mach|merk)\w*\b',
+        '\bnoch\b', '\bdazu\b', '\bdrauf\b', '\bauf (?:die|unsere|meine) (?:\w+ )?\w*liste\b', '\bleer\b',
+        # "Butter ist alle" is used up. "Die sind alle gekauft" goes on.
+        '\b(?:ist|sind) (?:\w+ )?alle\s*(?:[.,;!]|$)']
+removes = ['streich', 'gestrichen', 'lösch', 'entfern', '\b(?:weg|runter|raus)\b']
+negated = ['\bkein\w*\b', '\bnicht\b', '\bnie\b', '\bohne\b', '\bstatt\b', '\bvergessen\b']
+# "Alles außer Milch" names what stays.
+everything = ['\balle[ns]?\b', '\brest\b', '\baußer\b', '\bbis auf\b', '\bnur\b']
+# Words that name no item, also when an item holds them ("Geschenk für Oma").
+glue = ['für', 'mit', 'und', 'oder', 'der', 'die', 'das', 'den', 'dem', 'ein(?:e[nmr]?)?', 'von', 'vom',
+        'zum', 'zur', 'bei', 'auf', 'aus']
+
 # ── How the runtime puts names into sentences ─────────────────────────────
 [format]
 list = "Liste {name}"            # a list the family named: "Liste Groceries"

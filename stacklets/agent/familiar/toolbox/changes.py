@@ -53,6 +53,8 @@ The rules (familiar's `AGENTS.md`, principle 1):
   Such a refusal is a question, never a retry. The turn ends at once. The runtime asks which item is meant and names
   the stack's choices. The model does not pick one (`Changes.asking`). A
   read that fits several things stays as it is.
+- Such a question also takes the place of an earlier call that did not run on
+  the same items. The corrected call got as far as the question.
 - A tick can work for the clear names and leave an unclear one open. It is
   then two changes: a success on the clear names, and the question.
 - A change is known by its command and what it acts on (`Change.identity`).
@@ -182,8 +184,12 @@ class Changes:
                         "" if ok else _reason(output), identity=command.identity,
                         exact=command.exact, text=tuple(command.rest.split()), items=acted_on if ok else (),
                         command=command)
+        if not ok and unclear:
+            asked = replace(change, items=acted_on)
+            self._repair([f for f in self.failed if not f.exact and asked.repairs(f)])
+            return self._fail(self._question(change, unclear))
         if not ok:
-            return self._fail(self._question(change, unclear) if unclear else change)
+            return self._fail(change)
         self._round.append(False)
         self._repair([f for f in self.failed if change.repairs(f)])
         self.failed = [replace(f, items=change.uncovered(f)) for f in self.failed]
