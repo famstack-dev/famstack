@@ -22,7 +22,8 @@ from stacklets.agent import familiar
 
 PUBLIC = {
     "build_agent", "Settings", "Agent",
-    "Model", "CommandRunner", "Speaker", "ContextSource", "Channel", "Ports",
+    "Model", "CommandRunner", "Speaker", "ContextSource", "Channel",
+    "FindPeople", "Ports",
     "Message", "Turn", "TurnResult", "TurnFailed", "Change", "ThreadRoot",
     "Plugin",
     "OpenAIModel", "as_data_url",
@@ -45,7 +46,7 @@ def test_every_public_name_is_the_one_its_module_defines():
 
     homes = {"build_agent": assembly, "Settings": settings, "Agent": agent,
              **{n: ports for n in ("Model", "CommandRunner", "Speaker", "ContextSource",
-                                   "Channel", "Ports")},
+                                   "Channel", "FindPeople", "Ports")},
              **{n: types for n in ("Message", "Turn", "TurnResult", "TurnFailed", "Change",
                                    "ThreadRoot")},
              "Plugin": plugins, "Feedback": feedback, "CommandTable": commands,

@@ -55,10 +55,10 @@ answer posted (thread kept); everything recorded in the room's pi session file
 | `model_clients.py` | The model and the photo reader, clients of the AI server. |
 | `log_bridge.py` | The engine's log lines in the container's log. |
 | `matrix_channel.py` | The `Channel` port: posts a turn's result, fetches a photo or a thread's root. |
-| `memory_context.py` | The `ContextSource` port: the shared facts, a message's brief, the list titles, a room's greeting. |
+| `memory_context.py` | The `ContextSource` port: the shared facts, a message's brief, the list titles, a room's greeting. Also who a name means, for the `send` tool. |
 | `room_brief.py` | The brief: who speaks, the room's topic, the topic's lists with open items. |
 | `join_greeting.py` | What the agent is asked to write when it joins a room, in the household's language. |
-| `cards_api.py` | The reads of memory's cards API: the shared context, and what the people of one room may read. |
+| `cards_api.py` | The reads of memory's cards API: the shared context, what the people of one room may read, and who a name means. |
 | `stack_api.py` | The `CommandRunner` port: `stack` command lines through famstack's host API. It adds the option that names who asked (`--as`, `--by`). |
 | `command_list.py` | The `stack` commands offered to the agent, read from the list `stack up agent` writes. |
 | `mac_speaker.py` | The `Speaker` port on the Mac's speaker. |

@@ -20,8 +20,8 @@ The agent stacklet holds both parts:
 
 ## Decision
 
-1. **The engine imports no famstack code.** The adapter fills four ports: `CommandRunner`, `Speaker`, `ContextSource`
-   and `Channel`. It gives the engine one OpenAI-compatible address and a model name. The engine imports only its own
+1. **The engine imports no famstack code.** The adapter fills five ports: `CommandRunner`, `Speaker`, `ContextSource`,
+   `Channel` and `FindPeople`, which tells who a name means. It gives the engine one OpenAI-compatible address and a model name. The engine imports only its own
    modules, the standard library, `openai`, `yaml`, `PIL` and `typing_extensions`. The test
    `tests/agent/unit/test_engine_imports_no_famstack.py` checks this direction and names each file that breaks it.
 2. **The agent runs in its own container.** It reaches the stack through two HTTP contracts: the host API for

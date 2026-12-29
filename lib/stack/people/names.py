@@ -18,7 +18,6 @@ The memory stacklet re-exports these names.
 from __future__ import annotations
 
 import os
-import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,7 +25,7 @@ from typing import List, Optional
 
 from ..frontmatter import FrontmatterError, card_fields, parse as _parse_frontmatter_new
 from .files import Person as DeclaredPerson
-from .files import load_people
+from .files import load_people, name_mentions
 from ..vault import DEFAULT_SHARED_BUCKET
 
 # ─── People ──────────────────────────────────────────────────────────────
@@ -192,14 +191,11 @@ def card_people(persons, known: list[str]) -> dict[str, str]:
 def named_in(text: str, people: "dict[str, str]") -> list[str]:
     """The people that `text` names, in the order it names them.
 
-    A name counts as a whole word that is written as a name.
-    "Will" in "Will and Sam" is a person. "will" in "Sam will bake" is not.
+    `name_mentions` says what counts as a name. `named_people` keeps everyone a
+    shared name fits.
     """
-    found: list[tuple[int, str]] = []
-    for name, canonical in people.items():
-        for m in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE):
-            if m.group(0)[0].isupper():
-                found.append((m.start(), canonical))
+    found = [(m.start(), canonical) for name, canonical in people.items()
+             for m in name_mentions(text, name)]
     return [canonical for _, canonical in sorted(found)]
 
 

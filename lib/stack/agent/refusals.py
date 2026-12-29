@@ -35,15 +35,18 @@ AGENT_SENDER = "agent"
 def sender_refusal(args):
     """Why the agent may not run this command line, or None.
 
-    Refuses a `messages` command whose `--as` names anyone but the agent,
-    because leave to send is not leave to write as a person.
-    On other commands `--as` says who did something, and it passes.
+    Refuses a `messages` command whose `--as` names anyone but the agent.
+    An admin who lets the agent send messages has not let it write as a
+    person. Other commands are left alone, because their `--as` is who did
+    something.
 
-    Refuses `--event` on a `messages` command too.
+    Refuses a message to a person (`--to`) that does not name the agent,
+    because it would come from the system account.
 
-    SAFETY: only the stack writes a famstack envelope, never the agent or a
-    reminder. The bots trust one on a message of the stack's own account.
-    An admin's reply `allow` to a waiting notice lets its code in.
+    Refuses `--event` on a `messages` command too. SAFETY: the bots trust a
+    famstack envelope on a message of the stack's own account. An example is
+    a waiting notice's code, which an admin's reply `allow` lets in. Only the
+    stack writes one, never the agent or a reminder.
     """
     if args[:1] != ["messages"]:
         return None
@@ -52,7 +55,21 @@ def sender_refusal(args):
     for i, word in enumerate(args):
         if word == "--as" and args[i + 1:i + 2] != [AGENT_SENDER]:
             return f"the agent sends only as itself (--as {AGENT_SENDER}), never as a person"
+    if "--to" in args and not _names_its_sender(args):
+        return f"the agent sends to a person only as itself (--as {AGENT_SENDER})"
     return None
+
+
+def _names_its_sender(args: list[str]) -> bool:
+    """Whether the command reads an `--as` of `args` as its sender.
+
+    SAFETY: an option of `messages send` takes the next word as its value,
+    whatever it is. In `--mention --as agent hi` the `--as` is who to
+    mention, and the message has no sender. So an `--as` right after another
+    option does not count.
+    """
+    return any(word == "--as" and not before.startswith("--")
+               for before, word in zip(args, args[1:]))
 
 
 # ── Notes ─────────────────────────────────────────────────────────────

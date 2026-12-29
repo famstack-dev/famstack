@@ -491,7 +491,7 @@ async def test_the_tools_are_the_same_bytes_in_every_room(stacky, model_server):
     first, second = (json.dumps(r["tools"]) for r in model_server.requests)
     assert first == second
     names = [t["function"]["name"] for t in model_server.requests[0]["tools"]]
-    assert names == ["stack", "remind", "change_list"]
+    assert names == ["stack", "remind", "change_list", "send"]
     row = next(line for line in model_server.requests[0]["tools"][0]["function"]["description"].splitlines()
                if "stack memory list" in line)
     assert not {"add", "tick", "untick", "remove", "move"} & set(row.split("  ")[1].replace("|", " ").split())

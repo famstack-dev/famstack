@@ -27,7 +27,7 @@ What the names are for:
 |---|---|
 | `build_agent`, `Settings` | the composition root and what a bot is: its name, profile, language, plugins |
 | `Agent` | the orchestrator: it answers a message, greets a room, tidies, takes feedback |
-| `Model`, `CommandRunner`, `Speaker`, `ContextSource`, `Channel`, `Ports` | the ports an adapter implements, and their bundle |
+| `Model`, `CommandRunner`, `Speaker`, `ContextSource`, `Channel`, `FindPeople`, `Ports` | the ports an adapter implements, and their bundle |
 | `Message`, `Turn`, `TurnResult`, `TurnFailed`, `Change`, `ThreadRoot` | the types that cross the border |
 | `Plugin` | the interface for code that hears the events of a turn |
 | `OpenAIModel`, `as_data_url` | the `Model` port over an OpenAI-compatible server, and a photo as the data URL it takes |
@@ -52,6 +52,7 @@ from .kernel import (
     Channel,
     CommandRunner,
     ContextSource,
+    FindPeople,
     Message,
     Model,
     Plugin,
@@ -70,7 +71,7 @@ from .toolbox import CommandTable
 
 __all__ = [  # noqa: RUF022 - grouped as the table above
     "build_agent", "Settings", "Agent",
-    "Model", "CommandRunner", "Speaker", "ContextSource", "Channel", "Ports",
+    "Model", "CommandRunner", "Speaker", "ContextSource", "Channel", "FindPeople", "Ports",
     "Message", "Turn", "TurnResult", "TurnFailed", "Change", "ThreadRoot",
     "Plugin",
     "OpenAIModel", "as_data_url",

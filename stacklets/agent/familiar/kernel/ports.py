@@ -20,12 +20,14 @@ not a change to the Agent.
 | `CommandRunner` | runs one command line as a person and returns its output and exit code | `StackAPI` (`bot.stack_api`), famstack's `stack` command line through its host API |
 | `Speaker` | says a sentence aloud, back once it starts playing | `MacSpeaker` (`bot.mac_speaker`), `stack ai say --no-wait` on the Mac's speaker |
 | `ContextSource` | gives the facts that are not in the conversation: shared, about one message, the list titles, a room's greeting | `MemoryContext` (`bot.memory_context`), the cards of famstack's memory |
+| `FindPeople` | tells the `send` tool who of the family a name or a text means | `MemoryContext` (`bot.memory_context`), the person cards |
 | `Channel` | delivers a turn's result to the chat. It also tells the bot's own events and fetches what a message refers to | `MatrixChannel` (`bot.matrix_channel`) |
 
 The speaker is optional. It is the one switch for speech. Without one, a bot
 has no voice rooms and no `aloud`. It also has no spoken reminder and no
 skill that needs a speaker. `Ports.detect_language` is optional too: it tells a
-text's language ("" when it is too short to tell).
+text's language ("" when it is too short to tell). A bot without
+`Ports.find_people` has no `send` tool.
 
 Each protocol says what it promises and what it does when the outside
 world fails, because a port is a contract. A `ContextSource` that is down
@@ -37,7 +39,7 @@ agent loop reports this as a failed command.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -46,7 +48,7 @@ from ..model import Event, ModelProfile, Reply
 if TYPE_CHECKING:
     from .types import Message, TurnResult
 
-__all__ = ["Channel", "CommandRunner", "ContextSource", "Model", "Ports", "Speaker"]
+__all__ = ["Channel", "CommandRunner", "ContextSource", "FindPeople", "Model", "Ports", "Speaker"]
 
 
 class Model(Protocol):
@@ -169,6 +171,30 @@ class ContextSource(Protocol):
         ...
 
 
+class FindPeople(Protocol):
+    """Who of the family a name means. Each person is `(full name, chat account)`.
+
+    The account is "" for a person without one. More than one person for a
+    name means that the name is ambiguous. Both calls raise `OSError` while
+    the source is down.
+
+        await family.find_people("Marge")          # [("Marge Simpson", "marge")]
+        await family.named_people("Tell Mom hi")   # {"Mom": [("Marge Simpson", "marge")]}
+    """
+
+    async def find_people(self, name: str) -> Sequence[tuple[str, str]]:
+        """Everyone `name` fits."""
+        ...
+
+    async def named_people(self, text: str) -> Mapping[str, Sequence[tuple[str, str]]]:
+        """Each name that `text` uses for a person, with everyone it fits.
+
+        A name that fits several people counts in any case. A name of one person
+        counts only with a capital, because "will" can be a verb.
+        """
+        ...
+
+
 class Channel(Protocol):
     """The chat the bot answers in: delivery of a result, facts about events, fetching.
 
@@ -232,6 +258,8 @@ class Ports:
     `detect_language` gives a text's two-letter language code, or "" when
     it cannot tell. Then the turn takes `Settings.language`. The turn also
     takes it when `detect_language` is None.
+    `find_people` tells the `send` tool who a name or a text means. None
+    leaves the tool out.
 
         Ports(model=model, commands=StackAPI(token=token), context=cards, channel=matrix,
               detect_language=written_in)
@@ -243,3 +271,4 @@ class Ports:
     channel: Channel
     speaker: Speaker | None = None
     detect_language: Callable[[str], str] | None = None
+    find_people: FindPeople | None = None

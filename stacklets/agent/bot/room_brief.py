@@ -69,11 +69,12 @@ def room_topic(room_name: str, cards: RoomCards) -> RoomTopic | None:
 
 
 def _speaker(name: str, card: dict | None) -> str:
+    """Who writes, by the name on their card. Their other names are in the people
+    lines of the prompt, without a name that two people share (`cards_api._person`).
+    Naming them here too would tie a shared name to the speaker."""
     if card is None:
         return f"You are speaking with {name} (@{name})."
-    also = [str(a) for a in card["meta"].get("aliases") or [] if str(a) != card["title"]]
-    return (f"You are speaking with {card['title']} (@{name})"
-            + (f", also called {', '.join(also)}" if also else "") + ".")
+    return f"You are speaking with {card['title']} (@{name})."
 
 
 # ── A room's name as a topic id ───────────────────────────────────────────

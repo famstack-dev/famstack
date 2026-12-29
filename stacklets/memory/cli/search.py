@@ -223,6 +223,20 @@ def _format_block(r: dict, link_base: str = "", show_matches: bool = False) -> s
     return "\n".join(lines)
 
 
+def card_link(fields, config) -> str:
+    """The public link of the card with this frontmatter. "" without a home
+    address, or for a card without an id."""
+    return public(go_card(fields), _link_base(config))
+
+
+def _link_base(config) -> str:
+    """The base of a public link. `home_url` is core's mode-correct base, and
+    LINK_BASE_URL is that plus `/go`. The containers get it rendered. The host
+    joins it the same way, because it reads no container's env."""
+    home_url = (config or {}).get("home_url", "")
+    return f"{home_url}/go" if home_url else ""
+
+
 def resolve_vault(vault_arg: str | None, config) -> "Path | dict":
     """The vault to search: `--vault`, else the instance's own.
 
@@ -289,11 +303,7 @@ def run(args, stacklet, config) -> dict | None:
             print(r["rel"])
         return None
 
-    # `home_url` is core's mode-correct base; LINK_BASE_URL is that plus
-    # `/go`, and the containers get it rendered. On the host we join it
-    # the same way rather than reading a container's env.
-    home_url = (config or {}).get("home_url", "")
-    link_base = f"{home_url}/go" if home_url else ""
+    link_base = _link_base(config)
     show_matches = len(split_alternatives(query)) > 1
     print("\n\n".join(_format_block(r, link_base, show_matches) for r in results))
     return None

@@ -49,8 +49,8 @@ The rules (familiar's `AGENTS.md`, principle 1):
   refuses with a pointer to `aloud`. When `aloud` then works, the refusal
   is repaired. Without it the refusal is told, because nothing was heard.
 - The stack can refuse a change because several items fit its name
-  ("matches several items"). Such a refusal is a question, never a retry.
-  The turn ends at once. The runtime asks which item is meant and names
+  ("matches several items"), and the `send` tool does so for several people.
+  Such a refusal is a question, never a retry. The turn ends at once. The runtime asks which item is meant and names
   the stack's choices. The model does not pick one (`Changes.asking`). A
   read that fits several things stays as it is.
 - A tick can work for the clear names and leave an unclear one open. It is
@@ -104,8 +104,11 @@ __all__ = ["REASON_CHARS", "Changes", "Reporter"]
 # (`test_a_name_that_fits_several_items_names_them_all`): change both together.
 # Each unclear name has its own line, also below the line of what a tick did.
 # The name is a Python repr: in double quotes when it holds an apostrophe.
-_SEVERAL = re.compile(r"""^[^'"\n]*(?P<quote>['"])(?P<name>.*)(?P=quote) matches several items: """
-                      r""""(?P<choices>.*)"\. Name the item more exactly\..*""", re.MULTILINE)
+# The `send` tool writes the same form for people, with its choices unquoted
+# (`familiar.household.sending`).
+_SEVERAL = re.compile(r"""^[^'"\n]*(?P<quote>['"])(?P<name>.*)(?P=quote) matches several """
+                      r"""(?P<kind>items|people): (?P<choices>.*)\. Name the (?:item|person) more """
+                      r"""exactly\..*""", re.MULTILINE)
 
 # A failure's reason, as the chat shows it, at most this long.
 REASON_CHARS = 300
@@ -220,10 +223,11 @@ class Changes:
 
     def _which(self, several: re.Match) -> str:
         """The question which of the stack's choices one name means."""
-        choices = several["choices"].split('"; "')
+        listed = several["choices"]
+        choices = listed.split("; ") if several["kind"] == "people" else listed[1:-1].split('"; "')
         joined = f"{', '.join(choices[:-1])} {LANGUAGES.format('or', self.language)} {choices[-1]}"
-        return LANGUAGES.text("ambiguous", self.language).format(name=several["name"],
-                                                                 choices=joined)
+        text = "ambiguous_person" if several["kind"] == "people" else "ambiguous"
+        return LANGUAGES.text(text, self.language).format(name=several["name"], choices=joined)
 
     def _fail(self, change: Change) -> Change:
         """A failure, in place of the earlier one it retries: the latest reason wins.

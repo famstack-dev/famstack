@@ -1,6 +1,6 @@
 """The engine's ports, filled with famstack's adapters.
 
-The engine needs four ports and a model (`familiar.Ports`, ADR-025).
+The engine needs five ports and a model (`familiar.Ports`, ADR-025).
 `ports_for` fills them for the Matrix bot:
 
 | Port | Adapter |
@@ -8,6 +8,7 @@ The engine needs four ports and a model (`familiar.Ports`, ADR-025).
 | `CommandRunner` | `StackAPI`, the host API, with the agent's token and signed audience |
 | `ContextSource` | `MemoryContext`, the memory's cards API |
 | `Channel` | the bot's `MatrixChannel` |
+| `FindPeople` | `MemoryContext`, the memory's person cards |
 | `Speaker` | `MacSpeaker`, only when the stack offers `stack ai say` |
 
     ports = ports_for(bot, model, paths, speaks=True)
@@ -42,7 +43,8 @@ def ports_for(bot, model: OpenAIModel, paths: BotPaths, *, speaks: bool) -> Port
     table = CommandTable.discover([paths.stacklets], paths.familiar_root / "status", tool=TOOL,
                                   granted=paths.granted_table)
     api = StackAPI(token=container_token, sign=signed_with_container_key, table=table)
-    return Ports(model=model, commands=api, context=MemoryContext.from_env(),
+    context = MemoryContext.from_env()
+    return Ports(model=model, commands=api, context=context, find_people=context,
                  channel=bot.channel, speaker=MacSpeaker(api) if speaks else None,
                  detect_language=written_in)
 

@@ -63,7 +63,7 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
 9. A change that worked does not run again in the same turn
    (`familiar.loop.calls`). The model reads the first result instead.
 10. A link the model mistyped is shown as a command of the turn printed it
-   (`familiar.loop.printed_links`). This happens after the plugins spoke the
+   (`familiar.toolbox.printed_links`). This happens after the plugins spoke the
    answer, thus speech and the conversation keep the model's text.
 
     talk = Conversation.open(folder, "!kitchen:simpson")
@@ -103,7 +103,7 @@ from dataclasses import replace
 from ..kernel import LANGUAGES, Plugins, Turn, TurnFailed, TurnResult
 from ..model import Model, Reply
 from ..sessions import Conversation, Prompt
-from ..toolbox import Changes, Reporter, Result, Tools
+from ..toolbox import Changes, Reporter, Result, Tools, with_printed_links
 from .calls import Calls
 from .model_call import call_model, details_of
 from .written_commands import as_meant
@@ -201,7 +201,7 @@ async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_st
             raise RuntimeError("the model wrote text without an answer in it")
         if not reply.tool_calls:
             await _answer(result, reply.text, changes, plugins, turn)
-            result.answer = calls.with_printed_links(result.answer)
+            result.answer = with_printed_links(result.answer, turn.printed)[0]
             return result
         if await _round(reply, tools, calls, conversation, turn, plugins, changes, on_step):
             # The sentences only, because the reasons are in the results above.

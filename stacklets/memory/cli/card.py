@@ -35,11 +35,11 @@ from pathlib import Path
 
 from ._graph import graph_for, take_audience
 from ._shared_bucket import shared_bucket
+from .search import card_link
 from stack.cards.audience import readable
 
 from ..lib import vault_path_for
-from stack.cards.lookup import find_by_card_id, removal_of
-from stack.cards import is_card_id
+from stack.cards import is_card_id, lookup
 
 HELP = "Show cards of the family memory by id, with their links and history; `edit` changes one"
 
@@ -84,7 +84,7 @@ def run(args, stacklet, config):
     alone = len(cards) == 1
     budget = _TEXT_CHARS_ALONE if alone else _TEXT_CHARS_TOGETHER // len(cards)
     rendered = [_rendered(card, graph, config) for card in cards]
-    print("\n\n".join(_shown(card, text, graph, budget, alone=alone)
+    print("\n\n".join(_shown(card, text, graph, config, budget, alone=alone)
                       for card, text in zip(cards, rendered)))
     for said in asked.values():
         print(f"\n{said}")
@@ -118,13 +118,13 @@ def asked_card(ref: str, graph, config, audience):
     if not is_card_id(ref):
         return graph.card(ref), ""
     vault = vault_path_for(Path(config["data_dir"]))
-    hit = find_by_card_id(ref, root=vault)
+    hit = lookup.find_by_card_id(ref, root=vault)
     if hit is not None:
         card = graph.card(hit.path)
         said = f"Asked for {ref}: an id this card had before; it is {hit.card_id} now." \
             if card is not None and hit.former else ""
         return card, said
-    removal = removal_of(ref, repo=vault)
+    removal = lookup.removal_of(ref, repo=vault)
     if removal is None or (audience is not None
                            and not readable(removal.path, audience, shared_bucket=shared_bucket(config))):
         return None, ""
@@ -137,7 +137,7 @@ def shown_alone(card, graph, config) -> str:
 
     `stack memory topic <name>` and `stack memory person show <name>` print their card this way too.
     """
-    return _shown(card, _rendered(card, graph, config), graph, _TEXT_CHARS_ALONE, alone=True)
+    return _shown(card, _rendered(card, graph, config), graph, config, _TEXT_CHARS_ALONE, alone=True)
 
 
 def _rendered(card, graph, config) -> str:
@@ -146,8 +146,10 @@ def _rendered(card, graph, config) -> str:
     return graph.rendered(card, language=language).markdown
 
 
-def _shown(card, text: str, graph, budget: int, *, alone: bool) -> str:
+def _shown(card, text: str, graph, config, budget: int, *, alone: bool) -> str:
     lines = [card.line(), f"file: {card.path}"]
+    if link := card_link(card.meta, config):
+        lines.append(f"open: {link}")
     for change in card.changes[:3]:
         lines.append(f"changed {change.day} by {change.who} @{change.sha}: {change.subject}")
     lines += _links("links to", card.links_out, graph)

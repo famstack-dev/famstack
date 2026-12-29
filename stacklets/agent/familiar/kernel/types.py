@@ -283,6 +283,10 @@ class Turn:
     # How fast the turn may go on. It changes when the turn moves to the
     # background while it runs (`familiar.agent.promotion`).
     pace: Pace = field(default_factory=Pace, repr=False, compare=False)
+    # What each command of the turn that worked printed, whole. A link in the
+    # answer or in a message to a person comes from here
+    # (`familiar.toolbox.printed_links`).
+    printed: list[str] = field(default_factory=list)
 
     @property
     def reminder(self) -> str:
