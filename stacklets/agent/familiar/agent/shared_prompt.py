@@ -10,6 +10,7 @@ once, as the table shows. Then it makes the prompt cache around it.
 | the rules | the profile's `AGENTS.md`, with the bot's name and language |
 | the skills | the catalog of the profile's and the stacklets' skills |
 | the use of the commands | `Settings.command_docs` |
+| the typed tools' own lines | `Tools.prompt` |
 | the plugins' sections | `Plugins.system_sections` |
 | the tools | the offer's schemas (`familiar.agent.capabilities`) |
 
@@ -43,7 +44,8 @@ def prompt_cache_for(settings: Settings, ports: Ports, offer: Capabilities, plug
         # the offer's tool schemas
     """
     prompt = Prompt(tools=offer.tools.schemas,
-                    system=rules_of(settings, offer.skills) + plugins.system_sections())
+                    system=rules_of(settings, offer.skills) + offer.tools.prompt
+                    + plugins.system_sections())
     return PromptCache(
         ports.model, prompt, settings.records, context=ports.context, busy=conversations.busy,
         namespace=conversations.namespace, tool=settings.tool,

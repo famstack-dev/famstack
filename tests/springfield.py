@@ -42,19 +42,21 @@ def write_instance(root: Path, *, extra: str = "",
                    data_dir: Path | None = None, core: str = "",
                    secrets: dict[str, str] | None = None,
                    extension_dirs: list[Path] | None = None,
-                   language: str = "en") -> Path:
+                   language: str = "en", timezone: str = "America/Chicago") -> Path:
     """Write a Simpsons instance under `root` and return its directory.
 
-    `extension_dirs` names a directory that stays empty, so discovery sees
-    only what the repo ships, whatever the machine running the suite has
-    in its home; a test of an extension names its own (`extension_dirs`),
-    the first of them the one the bot runner mounts. `host` is set so no
-    command has to work out a LAN address.
-    `server_name` is the Matrix server's name; None leaves `[messages]` out.
-    `data_dir` is where the stacklets keep their data, `<root>/data` unless
-    given; `core` is more lines of `[core]`, `secrets` more secrets, both as
-    a stacklet's `stack up` leaves them; `extra` is appended to stack.toml
-    for a test that needs one more section. `language` is `[core] language`.
+    `extension_dirs` are the folders with the test's own extensions. The bot
+    runner mounts the first one. The default is an empty folder, because
+    discovery must not see the extensions of the Mac that runs the suite.
+    `host` is set, because no command should have to work out a LAN address.
+
+    `server_name` is the Matrix server's name. None leaves `[messages]` out.
+    `data_dir` is where the stacklets keep their data, or `<root>/data`.
+    `core` is more lines of `[core]`, and `secrets` are more secrets. Both
+    are written as a stacklet's `stack up` leaves them.
+
+    `extra` is appended to stack.toml for a test that needs one more section.
+    `language` is `[core] language`, and `timezone` is `[core] timezone`.
     """
     messages = f'[messages]\nserver_name = "{server_name}"\n' if server_name else ""
     data_dir = data_dir or root / "data"
@@ -68,7 +70,7 @@ def write_instance(root: Path, *, extra: str = "",
     (instance / "stack.toml").write_text(
         f'[core]\nname = "stack"\ndomain = ""\nhost = "127.0.0.1"\n'
         f'data_dir = "{data_dir}"\nextension_dirs = [{searched}]\n'
-        f'timezone = "America/Chicago"\nlanguage = "{language}"\n{core}\n{messages}{extra}',
+        f'timezone = "{timezone}"\nlanguage = "{language}"\n{core}\n{messages}{extra}',
         encoding="utf-8")
     (instance / "users.toml").write_text(USERS, encoding="utf-8")
     held = {"global__ADMIN_PASSWORD": "donuts", **(secrets or {})}

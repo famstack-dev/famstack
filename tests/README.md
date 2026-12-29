@@ -126,6 +126,7 @@ tests/unit/framework/     unit          offline, no Docker, no live services
 tests/unit/stacklets/     unit
 tests/unit/web/           unit          reading web pages (`lib/stack/web`)
 tests/<module>/unit/      unit          one module's unit tests, its test instance
+tests/bench/              unit          the selftest of `bench/run`, with a scripted model
 tests/extensions/         unit          the extension lane's instance (`instance.py`), the made-up `kettle`, the lane's own tests in `unit/`
 tests/integration/        integration   real things on the host
 tests/e2e/                demo, smoke, e2e, eval, all through stacktests

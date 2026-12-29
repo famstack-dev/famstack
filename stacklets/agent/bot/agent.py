@@ -62,7 +62,9 @@ class AgentBot(MicroBot):
 
     `bot.main` starts it with the account login. Settings passed as keyword
     arguments override the profile's `settings.toml`. Each room sets its
-    own `voice` mode with `!config`.
+    own `voice` mode with `!config`. `typed_tools` holds `TypedTool`s
+    that add to the engine's own or replace them. Only code can give them, as
+    the benchmark's design mode does.
 
         bot = AgentBot(homeserver="http://stack-matrix:8008", user_id="@stacky-bot:simpson",
                        password=secret, session_dir="/data/agent/bot", plugins=["aloud"])

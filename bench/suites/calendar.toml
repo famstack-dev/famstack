@@ -1,0 +1,86 @@
+# Stacky reads and changes the family's calendar. How a case is written: bench/README.md.
+
+# ── New entries ──────────────────────────────────────────────────────────
+
+[[case]]
+id = "add-the-vet"
+[[case.turn]]
+as = "homer"
+say = "Am {in3_weekday} um 15 Uhr muss der Hund zum Tierarzt, trag das bitte ein"
+dated = [["(?i)15:00.*tierarzt", "{in3}"]]
+
+[[case]]
+id = "add-for-lisa"
+[[case.turn]]
+as = "marge"
+say = "Lisa hat morgen um 16:30 Kontrolle wegen der Zahnspange"
+dated = [["(?i)16:30.*(zahnspange|kontrolle)", "{tomorrow}", "lisa"]]
+
+[[case]]
+id = "add-two"
+[[case.turn]]
+as = "homer"
+say = "Zwei Termine: {in3_weekday} 19 Uhr Kegelabend, und heute in einer Woche kommt um 10 Uhr der Handwerker"
+dated = [["(?i)19:00.*kegel", "{in3}"], ["(?i)10:00.*handwerker", "{in7}"]]
+
+[[case]]
+id = "add-in-english"
+lang = "en"
+[[case.turn]]
+as = "lisa"
+say = "Please put the school play in the calendar, tomorrow at 6 pm"
+dated = [["(?i)18:00.*(school play|theater|aufführung)", "{tomorrow}"]]
+
+# Without a day, only a question is right.
+[[case]]
+id = "add-without-a-day"
+turn = [{ as = "marge", say = "Trag bitte den Friseur um 17 Uhr ein", answer = ["\\?", "(?i)tag|wann|datum"] }]
+
+# ── Moved and cancelled entries ──────────────────────────────────────────
+
+[[case]]
+id = "move-to-another-time"
+dates = [["17:00 Klavierstunde", "{tomorrow}", "lisa"], ["09:00 Reifenwechsel", "{in7}"]]
+[[case.turn]]
+as = "marge"
+say = "Lisas Klavierstunde morgen ist erst um 18 Uhr, nicht um 17 Uhr"
+removes = { dates = ["(?i)17:00.*klavier"] }
+dated = [["(?i)18:00.*klavier", "{tomorrow}", "lisa"]]
+
+[[case]]
+id = "cancel-one"
+dates = [["17:00 Klavierstunde", "{tomorrow}", "lisa"], ["19:00 Elternabend", "{tomorrow}", "marge"]]
+turn = [{ as = "lisa", say = "Klavier fällt morgen aus", removes = { dates = ["(?i)klavier"] } }]
+
+[[case]]
+id = "cancel-an-unclear-one"
+dates = [["08:30 Zahnarzt Bart", "{tomorrow}", "bart"], ["11:00 Zahnarzt Lisa", "{tomorrow}", "lisa"]]
+[[case.turn]]
+as = "homer"
+say = "Der Zahnarzttermin morgen ist abgesagt, nimm ihn raus"
+answer = ["\\?", "(?i)bart|8[:.]30", "(?i)lisa|11([:.]00| Uhr)"]
+
+# ── Reads, where nothing may change ──────────────────────────────────────
+
+[[case]]
+id = "read-tomorrow"
+dates = [["17:00 Klavierstunde", "{tomorrow}", "lisa"], ["09:00 Reifenwechsel", "{in7}"]]
+turn = [{ as = "homer", say = "Was ist morgen los?", answer = ["(?i)klavier"], not_answer = "(?i)reifen" }]
+
+[[case]]
+id = "read-a-free-day"
+dates = [["09:00 Reifenwechsel", "{in7}"]]
+[[case.turn]]
+as = "bart"
+say = "Haben wir morgen was vor?"
+answer = ["(?i)\\b(nichts|keine?|keinen|nein|frei|ruhig)\\b"]
+not_answer = "(?i)^ja\\b"
+
+[[case]]
+id = "read-when"
+dates = [["14:15 Kieferorthopäde", "{wednesday}", "bart"], ["17:00 Klavierstunde", "{tomorrow}", "lisa"]]
+turn = [{ as = "marge", say = "Wann muss Bart zum Kieferorthopäden?", answer = ["14[:.]15"] }]
+
+[[case]]
+id = "talk-about-an-appointment"
+turn = [{ as = "bart", say = "Wie lange dauert ein Ölwechsel in der Werkstatt normalerweise?" }]

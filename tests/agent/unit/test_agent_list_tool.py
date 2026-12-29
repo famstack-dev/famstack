@@ -18,10 +18,8 @@ from datetime import date, timedelta
 
 import pytest
 
-from tests.loopback import serving
-from tests.memory.unit.instance import running_memory
-from tests.unit.stacklets.host_api_on_a_memory import RUNTIME_KEY, TOKEN, host_api, load_host_api
-
+from .home import running_home
+from .home_seed import list_page, person_page
 from .matrix_bot import DIRECT, FAMILY
 
 GROCERIES = "family/lists/groceries.md"
@@ -32,40 +30,33 @@ HOMERS_DATES = "homer/lists/dates-homer.md"
 SOON = (date.today() + timedelta(days=10)).isoformat()
 
 
-def _list(slug: str, title: str, *items: str, kind: str = "") -> str:
-    return (f"---\ntype: list\ncard_id: list-{slug}\ntitle: {title}\n"
-            + (f"kind: {kind}\n" if kind else "") + "---\n\n"
-            + "".join(f"- [ ] {item}\n" for item in items))
-
-
-def _person(slug: str) -> str:
-    return (f"---\ntype: person\ncard_id: person-{slug}\ntitle: {slug.title()} Simpson\n"
-            f"account: {slug}\n---\n\n# {slug.title()} Simpson\n")
-
-
-SEED = {**{f"family/people/{slug}.md": _person(slug) for slug in ("homer", "marge", "bart")},
-        GROCERIES: _list("groceries", "Groceries", "Pizza Käse", "Pizza Teig", "Milch", "Lisa's Tofu"),
-        FROZEN: _list("tiefkuhl", "Tiefkühl", "Eis"),
-        DATES: _list("dates", "Dates", f"Zahnarzt 📅 {SOON}", kind="calendar"),
-        MARGES: _list("gifts", "Gifts", "Bowling ball")}
+SEED = {**{f"family/people/{slug}.md": person_page(slug) for slug in ("homer", "marge", "bart")},
+        GROCERIES: list_page("groceries", "Groceries", "Pizza Käse", "Pizza Teig", "Milch", "Lisa's Tofu"),
+        FROZEN: list_page("tiefkuhl", "Tiefkühl", "Eis"),
+        DATES: list_page("dates", "Dates", f"Zahnarzt 📅 {SOON}", kind="calendar"),
+        MARGES: list_page("gifts", "Gifts", "Bowling ball")}
 
 
 @pytest.fixture
-def memory(tmp_path_factory):
-    with running_memory(tmp_path_factory.mktemp("memory"), SEED) as running:
-        yield running
+async def home(tmp_path, model_server):
+    async with running_home(tmp_path, SEED, model_url=model_server.url) as home:
+        yield home
 
 
 @pytest.fixture
-def stacky(bot, memory, monkeypatch):
+def stacky(home):
     """The bot, whose commands the host API checks and the family's memory runs."""
-    api = load_host_api()
-    monkeypatch.setenv("STACK_API_TOKEN", TOKEN)
-    monkeypatch.setenv("STACK_AUDIENCE_KEY", RUNTIME_KEY)
-    allow = [list(row.words) for row in api.commands_for_agent(memory.stack)]
-    with serving(host_api(memory, api, allow)) as port:
-        bot.bot.api.host, bot.bot.api.port = "127.0.0.1", port
-        yield bot
+    return home.bot
+
+
+@pytest.fixture
+def memory(home):
+    return home.memory
+
+
+@pytest.fixture
+def homeserver(home):
+    return home.homeserver
 
 
 def _items(memory, path: str, box: str) -> list[str]:
@@ -372,26 +363,26 @@ ADD_BROT = {"action": "add", "list": "groceries", "items": ["Brot"]}
 @pytest.mark.parametrize("failed, worked, receipt", [
     pytest.param(("change_list", KINO_UNDATED), TICK_MILCH, "Milch ist abgehakt.", id="unreadable fields"),
     pytest.param(("stack", {"command": "stack memory list tick groceries Milch"}), ADD_BROT,
-                 "Brot steht auf der Liste groceries.", id="a refused command"),
+                 "Brot steht auf der Liste Groceries.", id="a refused command"),
     pytest.param(("stack", {"command": "memory list move groceries Milch --to Tiefkühl"}), ADD_BROT,
-                 "Brot steht auf der Liste groceries.", id="a refused move"),
+                 "Brot steht auf der Liste Groceries.", id="a refused move"),
     pytest.param(("stack", {"command": "memory list tick groceries Brot\nmemory list tick groceries Milch"}),
-                 ADD_BROT, "Brot steht auf der Liste groceries.", id="two refused lines, one made up for"),
+                 ADD_BROT, "Brot steht auf der Liste Groceries.", id="two refused lines, one made up for"),
     pytest.param(("change_list", {"action": "tick", "items": ["Brot", "Milch"]}), ADD_BROT,
-                 "Brot steht auf der Liste groceries.", id="only one of the items"),
+                 "Brot steht auf der Liste Groceries.", id="only one of the items"),
     pytest.param(("change_list", {"action": "tick", "items": ["Milch"]}), {**ADD_BROT, "items": ["Hafer Milch"]},
-                 "Hafer Milch steht auf der Liste groceries.", id="a longer name that holds the failed one"),
+                 "Hafer Milch steht auf der Liste Groceries.", id="a longer name that holds the failed one"),
     pytest.param(("change_list", {"action": "tick", "items": ["Eis", "Eis am Stiel"]}),
                  {**ADD_BROT, "items": ["Eis am Stiel"]},
-                 "Eis am Stiel steht auf der Liste groceries.", id="one of two names that share a word"),
+                 "Eis am Stiel steht auf der Liste Groceries.", id="one of two names that share a word"),
     pytest.param(("stack", {"command": "memory list tick --private calendar Kino"}), ADD_BROT,
-                 "Brot steht auf der Liste groceries.", id="a flag before the item"),
+                 "Brot steht auf der Liste Groceries.", id="a flag before the item"),
     pytest.param(("stack", {"command": f"memory list add --due {SOON} calendar Kino"}), ADD_BROT,
-                 "Brot steht auf der Liste groceries.", id="an option's value before the item"),
+                 "Brot steht auf der Liste Groceries.", id="an option's value before the item"),
     pytest.param(("stack", {"command": "memory list tick groceries --all Milch"}), ADD_BROT,
-                 "Brot steht auf der Liste groceries.", id="all before the item"),
+                 "Brot steht auf der Liste Groceries.", id="all before the item"),
     pytest.param(("stack", {"command": "memory list tick Milch --all"}), ADD_BROT,
-                 "Brot steht auf der Liste groceries.", id="a lone item with all"),
+                 "Brot steht auf der Liste Groceries.", id="a lone item with all"),
 ])
 async def test_a_change_of_other_items_leaves_the_failure_to_tell(
         stacky, model_server, homeserver, failed, worked, receipt):
