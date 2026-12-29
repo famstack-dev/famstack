@@ -1,16 +1,16 @@
 """Integration test fixtures.
 
-The rig now runs against the *repo root* as a test instance — same
-layout as a real famstack (`stack.toml`, `users.toml`, `.stack/` at
-the repo root). A sentinel file `.stack/.test-instance` marks the
-repo as test-owned; `_seed_secrets.seed()` refuses to clobber a
-non-test setup, so running the rig over a real user's stack errors
-out with a cleanup hint instead of silently overwriting it.
+The rig runs against the *repo root* as a test instance. The layout is
+that of a real famstack (`stack.toml`, `users.toml`, `.stack/` at the
+repo root). A sentinel file `.stack/.test-instance` marks the repo as
+test-owned. Without it, `_seed_secrets.seed()` refuses to overwrite the
+setup it finds and prints a cleanup hint.
 
-Stacklets are spun up on demand by the fixtures below — `paperless`
-brings up `docs`, `matrix` brings up `messages`, `code` brings up
-Forgejo. They stay running across pytest invocations; tear them down
-between coding sessions with `tests/e2e/stacktests cleanup`.
+The fixtures below bring up stacklets on demand. `paperless` brings up
+`docs`, `matrix` brings up `messages`, and `code` brings up Forgejo.
+They stay running across pytest invocations. Tear them down between
+coding sessions with `tests/e2e/stacktests cleanup`. The `agent`
+fixture stops its stacklet itself, because only its own tests need it.
 
 Per-test isolation is by prefix: every entity a test creates in a
 backend carries its scope uid, and teardown deletes only what matches.
@@ -29,10 +29,17 @@ import subprocess
 import sys
 import tomllib
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from nio import AsyncClient
+
+    from tests.e2e.openai_stub import OpenAIStub
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 # The test instance IS the repo root. Kept as a distinct name so
@@ -42,7 +49,7 @@ INSTANCE_DIR = REPO_ROOT
 sys.path.insert(0, str(REPO_ROOT / "lib"))
 
 from tests.e2e.paperless import PaperlessAPI, cleanup_prefix
-from tests.e2e.matrix import login
+from tests.e2e.matrix import login, matrix_call, mxid, wait_for_room_event
 from tests.e2e.forgejo import ForgejoAPI, cleanup_mirror_files
 from tests.e2e.bdd import BDDLog
 from tests.failure_logs import pytest_runtest_makereport, pytest_runtest_setup  # noqa: E402, F401
@@ -95,17 +102,17 @@ def openai(httpserver):
         stub_classify(openai, {"title": "...", "tags": [...], ...})
         stub_reformat(openai, "# clean markdown")
         openai.rewrite(["keyword"])
+        openai.agent_says("Hallo Homer.")
 
-    Responses are routed by prompt content (classify / reformat /
-    rewrite / synthesize), so a pipeline gaining a call can never steal
-    another call's response — it fails loudly instead. Teardown asserts
-    no unexpected calls arrived and every queued stub was consumed.
-    Polling helpers should call `openai.raise_if_unexpected()` per tick
-    to turn a wrong call count into an instant, named failure.
+    Responses are routed by prompt content. A pipeline that gains a call
+    cannot take another call's response, and fails loudly instead.
+    Teardown asserts that no unexpected call arrived and that every queued
+    stub was consumed. Polling helpers call `openai.raise_if_unexpected()`
+    per tick. A wrong call count then fails at once and names the call.
 
-    The stub answers only in the instance's `mock` AI mode; outside it
+    The stub answers only in the instance's `mock` AI mode. In another mode
     such a test is skipped when the tests are collected
-    (`pytest_collection_modifyitems` below).
+    (`pytest_collection_modifyitems` above).
     """
     from tests.e2e.openai_stub import OpenAIStub
 
@@ -500,3 +507,74 @@ def mirror_scope(code, memory_repo, scope) -> Scope:
         lambda uid: cleanup_mirror_files(code, FORGEJO_DOCS_OWNER, FORGEJO_DOCS_REPO, uid)
     )
     return scope
+
+
+# ── The family agent (shared, session-scoped) ────────────────────────────
+
+@pytest.fixture(scope="session")
+def agent(matrix, memory_repo, test_stack) -> Iterator[str]:
+    """Brings up the agent stacklet and yields the Matrix id of its account.
+
+    Memory comes first, because the agent's commands read it. On a 16 GB
+    Mac the first start asks whether to start the agent at all. Any other
+    Mac ignores the answer given here. The image build makes the first
+    start slow.
+
+    Stopped at the end of the session: `stacktests down` does not know the
+    agent, and left running it would ask a stub that is gone.
+    """
+    result = test_stack.run("up", "agent", "--answer", "start_anyway=yes", timeout=600)
+    if not result.get("ok"):
+        pytest.fail(f"`stack up agent` failed: {result}")
+    yield mxid("stacky-bot")
+    test_stack.run("down", "agent")
+
+
+@dataclass
+class AgentRoom:
+    """Homer's direct room with the agent: he writes, the agent answers.
+
+        await agent_room.homer_writes("Stacky, hallo")
+        await agent_room.agent_answers("Hallo Homer.")
+    """
+
+    homer: AsyncClient
+    room_id: str
+    agent: str
+    openai: OpenAIStub
+
+    async def homer_writes(self, text: str) -> None:
+        await matrix_call("send to the agent", self.homer.room_send(
+            self.room_id, "m.room.message", {"msgtype": "m.text", "body": text}))
+
+    async def agent_answers(self, text: str, *, timeout: float = 60.0) -> None:
+        """Wait until the agent posts exactly `text`. Fails at the agent's
+        next message when it made a model call the stub could not serve."""
+        def is_answer(event) -> bool:
+            if getattr(event, "sender", None) != self.agent:
+                return False
+            self.openai.raise_if_unexpected()
+            return getattr(event, "body", None) == text
+
+        answer = await wait_for_room_event(self.homer, self.room_id, is_answer, timeout=timeout)
+        self.openai.raise_if_unexpected()
+        assert answer, f"the agent did not answer {text!r} within {timeout:g}s"
+
+
+@pytest.fixture
+async def agent_room(agent, openai, homer) -> AgentRoom:
+    """A new direct room of Homer and the agent, with the greeting done.
+
+    The agent greets each room it joins with a model call of its own. The
+    fixture queues that answer and waits for it. A test then queues only its
+    own answers, and `openai.agent_requests` holds only its own requests.
+    """
+    greeting = "Hallo, ich bin Stacky."
+    openai.agent_says(greeting)
+    created = await matrix_call("create the direct room", homer.room_create(
+        is_direct=True, invite=[agent]))
+    room = AgentRoom(homer, created.room_id, agent, openai)
+    # After `stack up`, the agent still logs in and syncs before it joins.
+    await room.agent_answers(greeting, timeout=130)
+    openai.agent_requests.clear()
+    return room
