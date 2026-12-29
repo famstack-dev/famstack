@@ -77,6 +77,11 @@ _KINDS = ("classify", "reformat", "correct", "retext", "rewrite", "synthesize", 
 # The agent's cache probes ask for this much output. A turn asks for more.
 _PROBE_MAX_TOKENS = 1
 
+# The longest that `agent_says_later` holds an answer. The limit is there
+# because the server answers one request at a time, and a test that failed
+# would block it for the next ones.
+_HOLD_SECONDS = 60.0
+
 
 def _chat_completion(content: str, model: str = "test-model") -> dict:
     """OpenAI chat.completion response envelope around a text answer."""
@@ -178,7 +183,8 @@ class OpenAIStub:
     def __init__(self, server: HTTPServer):
         self._server = server
         self._lock = threading.Lock()
-        # Text for every kind but `agent`, which queues whole messages.
+        # Text for every kind but `agent`. That one queues a whole message, and
+        # the event it waits for or None.
         self._queues: dict[str, deque] = {k: deque() for k in _KINDS}
         self._unavailable = False
         self.errors: list[str] = []
@@ -223,7 +229,10 @@ class OpenAIStub:
                 return Response(f"openai stub: {kind} queue empty", status=500)
             content = queue.popleft()
         if kind == "agent":
-            return _agent_response(body, content)
+            message, release = content
+            if release:
+                release.wait(_HOLD_SECONDS)
+            return _agent_response(body, message)
         return Response(
             json.dumps(_chat_completion(content)),
             content_type="application/json",
@@ -266,7 +275,20 @@ class OpenAIStub:
 
     def agent_says(self, text: str) -> None:
         """Queue one answer of the agent's model: `text`, which ends the turn."""
-        self._queues["agent"].append({"role": "assistant", "content": text})
+        self._queues["agent"].append(({"role": "assistant", "content": text}, None))
+
+    def agent_says_later(self, text: str) -> threading.Event:
+        """Queue `text` as `agent_says` does, but hold it back until the
+        returned event is set:
+
+            release = openai.agent_says_later("Milk.")
+            await agent_room.homer_writes("What is on the list?")   # the turn is slow now
+            release.set()
+
+        Meanwhile the stub answers no other request."""
+        release = threading.Event()
+        self._queues["agent"].append(({"role": "assistant", "content": text}, release))
+        return release
 
     def agent_calls(self, *calls: tuple[str, dict]) -> None:
         """Queue one reply of the agent's model that calls tools, each as
@@ -276,11 +298,11 @@ class OpenAIStub:
             openai.agent_calls(("stack", {"command": "memory list show"}))
             openai.agent_says("You have two lists.")
         """
-        self._queues["agent"].append({
+        self._queues["agent"].append(({
             "role": "assistant", "content": "",
             "tool_calls": [{"id": f"call_{uuid.uuid4().hex[:8]}", "type": "function",
                             "function": {"name": name, "arguments": json.dumps(arguments)}}
-                           for name, arguments in calls]})
+                           for name, arguments in calls]}, None))
 
     def set_unavailable(self) -> None:
         """Simulate an LLM outage — every call gets 503 from now on."""

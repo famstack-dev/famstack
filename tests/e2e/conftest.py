@@ -561,29 +561,41 @@ class AgentRoom:
 
     async def agent_answers(self, text: str, *, timeout: float = 60.0) -> None:
         """Wait until the agent posts exactly `text`."""
-        await self._answer(lambda body: body == text, repr(text), timeout)
+        await self._message("m.text", lambda body: body == text, repr(text), timeout)
+
+    async def agent_notes(self, text: str, *, timeout: float = 60.0) -> None:
+        """Wait until the agent posts the notice `text`, a line of its own and
+        not the model's."""
+        await self._message("m.notice", lambda body: body == text, repr(text), timeout)
 
     async def agent_answers_with(self, *parts: str) -> str:
         """Wait for an answer of the agent that holds each of `parts`, and return it whole."""
-        return await self._answer(lambda body: all(part in body for part in parts), f"with {parts}")
+        return await self._message("m.text", lambda body: all(part in body for part in parts),
+                                   f"with {parts}")
 
-    async def _answer(self, fits: Callable[[str], bool], wanted: str,
-                      timeout: float = 60.0) -> str:
-        """The agent's first answer that `fits`. Fails at the agent's next
-        message when it made a model call the stub could not serve.
+    async def posted(self) -> list[str]:
+        """Every message and notice of the agent in the room, the oldest first."""
+        page = await matrix_call("read the room", self.person.room_messages(self.room_id, limit=50))
+        return [event.body for event in reversed(page.chunk)
+                if event.sender == self.agent and hasattr(event, "body")]
 
-        Only a text message is an answer. The agent posts its status lines as
-        notices, and they can name the same list and items."""
+    async def _message(self, msgtype: str, fits: Callable[[str], bool], wanted: str,
+                       timeout: float = 60.0) -> str:
+        """The agent's first message of `msgtype` that `fits`. Fails at the
+        agent's next message when it made a model call the stub could not serve.
+
+        An answer is an `m.text`. The agent posts its status lines as
+        `m.notice`, and they can name the same list and items."""
         def is_answer(event) -> bool:
             if getattr(event, "sender", None) != self.agent:
                 return False
             self.openai.raise_if_unexpected()
             content = event.source.get("content", {})
-            return content.get("msgtype") == "m.text" and fits(content.get("body", ""))
+            return content.get("msgtype") == msgtype and fits(content.get("body", ""))
 
         answer = await wait_for_room_event(self.person, self.room_id, is_answer, timeout=timeout)
         self.openai.raise_if_unexpected()
-        assert answer, f"the agent did not answer {wanted} within {timeout:g}s"
+        assert answer, f"the agent did not post {wanted} within {timeout:g}s"
         return answer.body
 
 

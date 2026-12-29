@@ -16,11 +16,9 @@ from tests.e2e.conftest import (
     FORGEJO_DOCS_OWNER,
     FORGEJO_DOCS_REPO,
     GREETING,
-    AgentRoom,
     matrix_client,
     open_agent_room,
 )
-from tests.e2e.matrix import matrix_call
 
 MARGES_CARD = "family/people/marge.md"
 
@@ -79,13 +77,6 @@ def _remove_file(code, test_stack, path: str) -> None:
     _memory(test_stack, "pull")
 
 
-async def _posted_by_the_agent(room: AgentRoom) -> list[str]:
-    """Every message of the agent in `room`, the oldest first."""
-    page = await matrix_call("read the room", room.person.room_messages(room.room_id, limit=50))
-    return [event.body for event in reversed(page.chunk)
-            if event.sender == room.agent and hasattr(event, "body")]
-
-
 async def test_a_note_with_a_link_reaches_marges_room_and_names_homer(
         agent_room, marges_room, openai, test_stack):
     """Given Homer and Marge, each with a direct room with the agent.
@@ -103,7 +94,7 @@ async def test_a_note_with_a_link_reaches_marges_room_and_names_homer(
 
     note = await marges_room.agent_answers_with("Homer", text)
     await agent_room.agent_answers_with("I told Marge.")
-    assert await _posted_by_the_agent(marges_room) == [GREETING, note]
+    assert await marges_room.posted() == [GREETING, note]
 
 
 async def test_a_name_of_two_people_sends_nothing_and_asks_who_is_meant(
@@ -118,7 +109,7 @@ async def test_a_name_of_two_people_sends_nothing_and_asks_who_is_meant(
 
     question = await agent_room.agent_answers_with("Marge", other)
     assert question.endswith("?")
-    assert await _posted_by_the_agent(marges_room) == [GREETING]
+    assert await marges_room.posted() == [GREETING]
 
 
 async def test_the_api_refuses_a_note_that_does_not_name_the_agent(marges_room):
@@ -135,4 +126,4 @@ async def test_the_api_refuses_a_note_that_does_not_name_the_agent(marges_room):
 
     assert asked.returncode == 126, asked
     assert "--as agent" in asked.stdout, asked
-    assert await _posted_by_the_agent(marges_room) == [GREETING]
+    assert await marges_room.posted() == [GREETING]
