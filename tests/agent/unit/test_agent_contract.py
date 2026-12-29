@@ -816,6 +816,70 @@ async def test_a_reminder_for_someone_else_mentions_them(tmp_path):
     assert "--by ann --for bob" in message and message.endswith("--mention bob")
 
 
+@pytest.mark.parametrize("language, word", [("de", "Erinnerung"), ("en", "reminder"), ("fr", "reminder")])
+async def test_the_rules_name_the_households_word_for_a_reminder(tmp_path, language, word):
+    """Given a word that also means a memory (German), then the rules say which of the two it is."""
+    model = ScriptedModel("Hello Ann.")
+    agent = _agent(tmp_path, model, language=language)
+
+    await agent.answer(_from_ann("hello"))
+
+    rules = model.requests[0][0]["content"]
+    assert f'"{word}": a reminder I set, not the memory' in rules and "__REMINDER__" not in rules
+
+
+# What `core schedule list --for ann` prints: two reminders with their spoken
+# entries, and an entry the admin made for Ann.
+ANNS_SCHEDULE = """The scheduler last checked 12 s ago.
+dates-ann          Dates                              admin for ann        daily 07:00        next Wed 04 Nov 07:00 last ok
+remind-ann-3f9a1c  Put the bin out                    ann for ann          at 2026-11-04 07:30 next Wed 04 Nov 07:30 last -
+remind-ann-3f9a1c-say Reminder: Put the bin out          ann for ann          at 2026-11-04 07:30 next Wed 04 Nov 07:30 last -
+remind-ann-a41c07  Pills                              ann for ann          daily 18:15        next Tue 03 Nov 18:15 last ok
+remind-ann-a41c07-say Reminder: Pills                    ann for ann          daily 18:15        next Tue 03 Nov 18:15 last ok
+"""
+
+
+async def test_a_person_reads_their_reminders_each_once(tmp_path):
+    """Given two reminders for Ann, then the model reads those two when she asks.
+
+    It reads neither their spoken entries nor another scheduled command. Nothing
+    is told as a change."""
+    runner = Runner(core_schedule_list=(ANNS_SCHEDULE, 0))
+    model = ScriptedModel(("remind", {"action": "list"}), "The bin at 7:30, the pills at 18:15.")
+    agent = _agent(tmp_path, model, runner=runner)
+
+    result = await agent.answer(_from_ann("which reminders do I have?"))
+
+    assert runner.lines == ["core schedule list --for ann"]
+    read = model.requests[-1][-1]["content"]
+    assert [line.split()[0] for line in read.splitlines() if line.startswith(("remind-", "dates"))] == [
+        "remind-ann-3f9a1c", "remind-ann-a41c07"]
+    assert result.text == "The bin at 7:30, the pills at 18:15."
+    assert result.told == [] and result.failed == []
+
+
+async def test_the_reminders_of_someone_else_are_read_by_their_name(tmp_path):
+    runner = Runner(core_schedule_list=("The scheduler last checked 12 s ago.\nNothing scheduled.", 0))
+    model = ScriptedModel(("remind", {"action": "list", "for": "Bob"}), "Bob has none.")
+    agent = _agent(tmp_path, model, runner=runner)
+
+    await agent.answer(_from_ann("which reminders does Bob have?"))
+
+    assert runner.lines == ["core schedule list --for bob"]
+    assert "No reminders for bob." in model.requests[-1][-1]["content"]
+
+
+async def test_reminders_that_cannot_be_read_are_not_reported_as_none(tmp_path):
+    runner = Runner(core_schedule_list=("core is not running", 1))
+    model = ScriptedModel(("remind", {"action": "list"}), "I could not read them.")
+    agent = _agent(tmp_path, model, runner=runner)
+
+    await agent.answer(_from_ann("which reminders do I have?"))
+
+    read = model.requests[-1][-1]["content"]
+    assert "Error: core is not running (exit 1)" in read and "No reminders" not in read
+
+
 async def test_removing_a_reminder_by_its_name_removes_both_entries(tmp_path):
     runner = Runner()
     agent = _agent(tmp_path, ScriptedModel(

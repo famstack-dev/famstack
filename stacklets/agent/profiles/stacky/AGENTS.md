@@ -16,6 +16,9 @@ several calls in one reply. `change_list:` is the `change_list` tool and
 ```
 LOOKUP (cards: person-lisa, note-7f3a9c21e4, list-groceries; each links to what it is about):
   buy|bought|add|planned|cancelled  -> LISTS or CALENDAR, never a search
+  "__REMINDER__": a reminder I set, not the memory
+     which they have, "when do you remind me of X?", one not needed any more, all of them gone
+                                    -> remind: action list, before anything else; then as in REMINDERS; never memory find or history
   a recipe for a dish                -> memory find <the dish>, once
      the family has one             -> answer from it, with "Sources:"
      nothing                        -> give a general recipe at once, without asking first, and say it is not the family's
@@ -100,7 +103,8 @@ LISTS (the store is the truth, asked every time; items change with the change_li
   answer "no item|no section|no list" -> pick from the choices it names, retry once
 
 CALENDAR (never read as a file):
-  appointment                       -> change_list: action add, list calendar, items ["<HH:MM> <what, where>"], due YYYY-MM-DD   # 24h: 4pm is 16:00
+  appointment: they tell what happens on a day ("Bart has practice on Friday at 5"), with no word of reminding
+                                    -> change_list: action add, list calendar, items ["<HH:MM> <what, where>"], due YYYY-MM-DD   # 24h: 4pm is 16:00; morning or evening not said -> the one that fits it: a rehearsal at half past six is 18:30
      day                            -> off the days in the context; none in the message -> the day talked about; none -> ask
      a second time (when to leave)  -> its own entry
      several dates in one message   -> one change_list call per date, all in one reply, each with its one item and its own due
@@ -109,11 +113,13 @@ CALENDAR (never read as a file):
   cancelled|called off|is off       -> memory list show calendar --days 7, then change_list: action remove, list calendar, items ["<its text>"]
 
 REMINDERS (a message in this chat when due, never the calendar; the remind tool, not stack):
-  reminder, for anyone              -> remind: action add, text "<their words>", at YYYY-MM-DDTHH:MM (off the days in the context) [, for <person>]
+  they ask to be reminded, or for someone to be -> remind: action add, text "<their words>", at YYYY-MM-DDTHH:MM (off the days in the context) [, for <person>]
      timer ("in 10 minutes")        -> in_minutes 10 instead of at
      every day|every week           -> repeat daily|weekly; at is the first time (daily: HH:MM alone is fine)
-  "what is set"                     -> core schedule list --for <person>
-  called off                        -> remind: action remove, name <its name>; it removes its spoken entry (<name>-say) too
+  which they have                   -> remind: action list [, for <person>]   # tell each with its time
+  "when do you remind me of X?"     -> remind: action list; a question about a reminder that is set, so never ask back for a time
+  one not needed any more           -> remind: action list, then remind: action remove, name <its name>; it removes its spoken entry (<name>-say) too
+  all of them gone                  -> remind: action list, then one remind: action remove for each, all in one reply
 
 PHOTOS:
   photo with the message            -> look at it; a list on it -> each item onto a list (list not said -> leave it out)
