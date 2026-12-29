@@ -28,6 +28,8 @@ open = ['^\W*(?:why|explain)\b', 'what do you think', 'what would you', 'should 
         '\bideas?\b', 'tell me (?:a|about)', 'how (?:do|can|should) (?:i|we)']
 lookup = ['^\W*(?:and|show|what|when|where|who|which|how many|is there|do we)\b']
 calendar = ['\b(?:calendar|schedule|appointments?)\b']
+# A reminder that is set (`familiar/household/reminders.py`).
+reminder = ['\b(?:reminders?|timers?)\b', '\bdo you remind (?:me|us)\b']
 document = ['\b(?:documents?|letter|invoice|contract|insurance|policy)\b']
 # A list named by its words in a message: "the groceries list" gives "groceries list".
 list = ['\b(?:the |our |my |a |this |that )?((?:\w+ )?list)\b']
