@@ -32,6 +32,7 @@ What the names are for:
 | `Plugin` | the interface for code that hears the events of a turn |
 | `OpenAIModel`, `as_data_url` | the `Model` port over an OpenAI-compatible server, and a photo as the data URL it takes |
 | `CommandTable`, `StatusLines`, `StatusLine` | the commands' status lines, for a channel that shows what a turn is doing |
+| `TypedTool`, `Result` | a tool of the adapter's own that the model fills in as fields, and what a call returns |
 | `Feedback` | a person's feedback on an answer |
 
 Why one front door: familiar is one bounded context with its own language.
@@ -67,7 +68,7 @@ from .model import Model as OpenAIModel
 from .model import as_data_url
 from .presence import StatusLine, StatusLines
 from .sessions import Feedback
-from .toolbox import CommandTable
+from .toolbox import CommandTable, Result, TypedTool
 
 __all__ = [  # noqa: RUF022 - grouped as the table above
     "build_agent", "Settings", "Agent",
@@ -76,5 +77,6 @@ __all__ = [  # noqa: RUF022 - grouped as the table above
     "Plugin",
     "OpenAIModel", "as_data_url",
     "CommandTable", "StatusLines", "StatusLine",
+    "TypedTool", "Result",
     "Feedback",
 ]

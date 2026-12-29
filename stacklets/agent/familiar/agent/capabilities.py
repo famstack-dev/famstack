@@ -3,8 +3,8 @@
 `build_agent` asks this module for two things (`familiar.agent.assembly`):
 
 - `capabilities_for` makes the model's offer: the `stack` tool, the
-  `remind` tool, the `change_list` tool and, when the bot can find people,
-  the `send` tool. The `stack` tool holds the command lines, the bot's own
+  `remind` tool, the `change_list` tool, when the bot can find people the
+  `send` tool, and the adapter's own typed tools. The `stack` tool holds the command lines, the bot's own
   commands and the skills. It also makes `aloud` when the settings name it
   and the bot has a speaker.
 - `plugins_for` makes the plugins that `Settings.plugins` names, in that
@@ -38,17 +38,17 @@ Elsewhere, the answer is to use `stack aloud`.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from ..household import list_tool, remind, remind_tool, send_tool
 from ..kernel import Plugin, Ports
 from ..presence import IN_A_VOICE_ROOM, Aloud, Personality, StatusLines, VoiceMode
-from ..toolbox import CommandTable, Local, Skills, Tools
+from ..toolbox import CommandTable, Local, Skills, Tools, TypedTool
 from .settings import Settings
 
-__all__ = ["Capabilities", "LocalCommands", "capabilities_for", "plugins_for"]
+__all__ = ["Capabilities", "LocalCommands", "TypedTools", "capabilities_for", "plugins_for"]
 
 # The log lines keep the composition root's name, which the operators know.
 _log = logging.getLogger("agent.assembly")
@@ -58,6 +58,9 @@ FAMILIAR = Path(__file__).resolve().parents[2]
 
 # Commands the channel answers itself: name -> (usage, help, handler).
 LocalCommands = Mapping[str, tuple[str, str, Local]]
+
+# The adapter's own tools with fields, in the order the model is offered them.
+TypedTools = Sequence[TypedTool]
 
 
 @dataclass(frozen=True)
@@ -79,12 +82,16 @@ class Capabilities:
 
 
 def capabilities_for(settings: Settings, ports: Ports,
-                     local_commands: LocalCommands) -> Capabilities:
+                     local_commands: LocalCommands,
+                     typed_tools: TypedTools = ()) -> Capabilities:
     """The skills, the command table, `aloud` and the tools for `settings` and `ports`.
 
     Reads the profile's skills, the command roots' `status.toml` files and
     the granted commands' table.
     Makes no request.
+
+    `typed_tools` come after the fixed typed tools. A fixed one is left out
+    when one of them has its name, or names it in `TypedTool.replaces`.
 
         capabilities_for(Settings(records=tmp, profile=Path("profiles/stacky"), name="Max"),
                          fake_ports, {}).tools
@@ -95,7 +102,7 @@ def capabilities_for(settings: Settings, ports: Ports,
     aloud = Aloud(say=ports.speaker.say, detect_language=ports.detect_language) \
         if ports.speaker and settings.has_aloud(ports) else None
     return Capabilities(skills, table, _tools(settings, ports, skills, table, aloud,
-                                              local_commands), aloud)
+                                              local_commands, typed_tools), aloud)
 
 
 def plugins_for(settings: Settings, ports: Ports, offer: Capabilities) -> list[Plugin]:
@@ -140,9 +147,10 @@ def _skills(settings: Settings, *, speaker: bool) -> Skills:
 
 
 def _tools(settings: Settings, ports: Ports, skills: Skills, table: CommandTable,
-           aloud: Aloud | None, local_commands: LocalCommands) -> Tools:
+           aloud: Aloud | None, local_commands: LocalCommands,
+           typed_tools: TypedTools) -> Tools:
     """The command tool (the command lines, the bot's own commands, the
-    skills), the `remind` tool, the `change_list` tool and the `send` tool.
+    skills), the `remind` tool, the `change_list` tool, the `send` tool and the adapter's `typed_tools`.
 
     A reminder is set with the `remind` tool's fields: the text command
     still runs (a person's `!remind`), but is not offered, because two ways to do one thing leave
@@ -162,11 +170,12 @@ def _tools(settings: Settings, ports: Ports, skills: Skills, table: CommandTable
         local["ai"] = ("", "", _ai_say(aloud, settings.tool))
     if aloud:
         local["aloud"] = aloud.command
-    typed = [remind_tool(ports.commands, speak=speak), list_tool(ports.commands, settings.tool)]
+    replaced = {name for tool in typed_tools for name in (tool.name, *tool.replaces)}
+    fixed = [remind_tool(ports.commands, speak=speak), list_tool(ports.commands, settings.tool)]
     if ports.find_people:
-        typed.append(send_tool(ports.commands, ports.find_people))
+        fixed.append(send_tool(ports.commands, ports.find_people))
     return Tools(ports.commands, commands=commands, local=local, skills=skills, table=table,
-                 typed=typed)
+                 typed=[*(tool for tool in fixed if tool.name not in replaced), *typed_tools])
 
 
 def _ai_say(aloud: Aloud | None, tool: str) -> Local:

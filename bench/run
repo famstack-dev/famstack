@@ -1,0 +1,189 @@
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# ///
+"""Run suites of the bench against a model server, and score each turn.
+
+    bench/run lists --url https://ai.example/v1 --model Qwen3.6-35B-A3B-UD-MLX-4bit
+    bench/run --all --url ... --model ...
+    bench/run lists --url ... --model ... --runs 3
+    bench/run lists --url ... --model ... --compare bench/results/2026-12-28-213000.json
+    bench/run lists --url ... --model ... --design list_api
+    bench/run --cases ~/private/held-out --url ... --model ...
+
+A suite is a file in `bench/suites/`, or in the folder of `--cases`. With
+`--all`, or without a name, all suites of the folder run.
+
+Each case runs in a process of its own (`case.py`), in a fresh home on
+localhost with Stacky in it. The judge
+(`judge.py`) reads the score from the home. The run prints a line for each
+turn and the table of the rates (`report.py`). It writes one JSON file into
+`bench/results/`.
+
+Cases outside the repo are private. Their result goes into `results/` next to
+them, because it holds their messages. The bench refuses to write it into
+the repo.
+
+With `--design`, the cases run against the tools of a design
+(`bench/designs/`). No release ships these tools.
+
+A server that needs a key takes it from `OPENAI_KEY`, because the arguments
+of a process are visible to everyone on the machine.
+
+This file uses the standard library only. The case's process gets the
+repo's test environment from `uv`. The exit code is 0 also
+for a low score, because that is a result. It is 1 when a case could not run,
+and 2 for a wrong argument.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+import judge
+import report
+from case_format import read_suites
+
+BENCH = Path(__file__).resolve().parent
+REPO = BENCH.parent
+SUITES = BENCH / "suites"
+DESIGNS = BENCH / "designs"
+
+# What a case's process keeps of the caller's environment. A setting such as
+# STACK_TODAY or a git option of the caller would change the home.
+KEPT = ("PATH", "HOME", "LANG", "TMPDIR", "UV_")
+
+
+# ── A case ────────────────────────────────────────────────────────────────
+
+def play(case: dict, *, url: str, model: str, design: str | None) -> list[dict]:
+    """Run `case` in its own process. Returns each played turn with its score.
+
+    Raises `RuntimeError` with the end of the process's log when it breaks.
+    """
+    env = {k: v for k, v in os.environ.items() if k.startswith(KEPT)} | {
+        "PYTHONPATH": f"{REPO}{os.pathsep}{REPO / 'lib'}",
+        "OPENAI_URL": url, "OPENAI_KEY": os.environ.get("OPENAI_KEY", ""),
+        "AI_DEFAULT_MODEL": model, "AI_MODELS_JSON": "{}",
+        "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    with tempfile.TemporaryDirectory(prefix="bench-job-") as folder:
+        job, seen = Path(folder) / "job.json", Path(folder) / "seen.json"
+        job.write_text(json.dumps(case | {"design": design}, ensure_ascii=False))
+        done = subprocess.run(
+            ["uv", "run", "--quiet", "--project", str(REPO), "--extra", "test",
+             "python", str(BENCH / "case.py"), str(job), str(seen)],
+            cwd=REPO, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if done.returncode:
+            raise RuntimeError(f"case {case['id']!r} did not run:\n{done.stdout[-4000:]}")
+        turns = json.loads(seen.read_text())
+    return [_scored(turn) for turn in turns]
+
+
+def _scored(seen: dict) -> dict:
+    """The turn with its score. `hand` stays with it, because only a person can judge that."""
+    asked, before, after, record = seen["asked"], seen["before"], seen["after"], seen["record"]
+    return {"as": asked["as"], "say": asked["say"],
+            "score": judge.score(asked, before, after, record),
+            "changed": judge.differences(before, after), "record": record,
+            "warnings": seen["warnings"]} | {key: asked[key] for key in ("hand",) if key in asked}
+
+
+# ── The run ───────────────────────────────────────────────────────────────
+
+def run_cases(cases: list[dict], *, runs: int, url: str, model: str,
+              design: str | None) -> list[dict]:
+    """Every case `runs` times, with a printed line for each turn."""
+    turns = []
+    for run in range(1, runs + 1):
+        for case in cases:
+            for number, turn in enumerate(play(case, url=url, model=model, design=design), start=1):
+                turns.append({"suite": case["suite"], "case": case["id"], "cell": case["cell"],
+                              "turn": number, "run": run, **turn})
+                print(f"{case['id'] + '#' + str(number):28} {turn['record'].get('seconds', 0):6.1f} s  "
+                      f"{', '.join(turn['score'])}", flush=True)
+    return turns
+
+
+def results_folder(cases: Path, asked: Path | None) -> Path:
+    """Where the result goes: `asked`, or the folder that belongs to the cases.
+
+    Raises `ValueError` when private cases would leave a result in the repo.
+    """
+    if cases.resolve().is_relative_to(REPO):
+        return asked or BENCH / "results"
+    folder = asked or cases / "results"
+    if folder.resolve().is_relative_to(REPO):
+        raise ValueError(f"--results {folder} is in the repo, and the cases of {cases} are not")
+    return folder
+
+
+def earlier_run(path: Path) -> dict:
+    """The result of an earlier run. Raises `ValueError` when `path` holds none."""
+    try:
+        result = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as wrong:
+        raise ValueError(f"--compare {path} cannot be read: {wrong}") from wrong
+    if not isinstance(result, dict) or "cells" not in result or "turns" not in result:
+        raise ValueError(f"--compare {path} is no result of this bench")
+    return result
+
+
+def arguments() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("suite", nargs="?",
+                        help="a file in the folder of the cases, without .toml (default all)")
+    parser.add_argument("--all", action="store_true", help="every suite of the folder, as without a name")
+    parser.add_argument("--url", required=True, help="the model server's address, ending in /v1")
+    parser.add_argument("--model", required=True, help="the model's id on that server")
+    parser.add_argument("--runs", type=int, default=1, help="how often each case runs (default 1)")
+    parser.add_argument("--design", choices=sorted(p.stem for p in DESIGNS.glob("*.py")),
+                        help="a file in bench/designs/, without .py: its tools in place of the shipped ones")
+    parser.add_argument("--cases", type=Path, default=SUITES,
+                        help="the folder with the case files (default bench/suites)")
+    parser.add_argument("--compare", type=Path, metavar="RESULT",
+                        help="the result of an earlier run, to show next to this one")
+    parser.add_argument("--results", type=Path,
+                        help="the folder for the result (default bench/results, or results/ in "
+                             "the folder of --cases outside the repo)")
+    return parser
+
+
+def main() -> int:
+    parser = arguments()
+    args = parser.parse_args()
+    if args.all and args.suite:
+        parser.error(f"--all runs every suite, so leave out {args.suite!r}")
+    try:
+        suites = read_suites(args.cases, args.suite, design=args.design)
+        folder = results_folder(args.cases, args.results)
+        earlier = earlier_run(args.compare) if args.compare else None
+    except ValueError as wrong:
+        parser.error(str(wrong))
+    started = datetime.now().astimezone()
+    try:
+        turns = run_cases([case for suite in suites for case in suite.cases],
+                          runs=args.runs, url=args.url, model=args.model, design=args.design)
+    except RuntimeError as broken:
+        print(broken, file=sys.stderr)
+        return 1
+    result = {"design": args.design, "url": args.url, "model": args.model, "runs": args.runs,
+              "started": started.isoformat(timespec="seconds"),
+              "cells": {suite.name: suite.cells for suite in suites},
+              "skipped": [left for suite in suites for left in suite.skipped], "turns": turns}
+    folder.mkdir(parents=True, exist_ok=True)
+    written = folder / f"{started:%Y-%m-%d-%H%M%S}.json"
+    written.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print("\n".join(filter(None, ["", report.table(result, earlier), report.skipped(result),
+                                  str(written)])))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

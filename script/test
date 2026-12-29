@@ -30,7 +30,7 @@ PYTEST=(uv run --extra test pytest)
 # one line saying which. Bash 3.2 (macOS) has no mapfile, hence the loops.
 
 unit_test_files() {
-  git ls-files 'tests/unit/*test_*.py' 'tests/*/unit/*test_*.py' | grep -E '(^|/)test_[^/]*\.py$' || true
+  git ls-files 'tests/unit/*test_*.py' 'tests/*/unit/*test_*.py' 'tests/bench/test_*.py' | grep -E '(^|/)test_[^/]*\.py$' || true
 }
 
 # Sets CHANGED_TESTS to the files to run and CHANGED_HOW to why.
@@ -155,11 +155,12 @@ case "$lane" in
   # One worker per core: most of the time is git and fresh interpreters,
   # which wait rather than compute. Work stealing hands a slow file's
   # remaining tests to idle workers. `-n 0` runs it in one process.
-  # The lane is tests/unit and each module's own tests/<module>/unit.
+  # The lane is tests/unit, each module's own tests/<module>/unit, and the
+  # bench's selftest.
   unit)
     script/setup --hooks-only
     shopt -s nullglob
-    targets=(tests/unit tests/*/unit)
+    targets=(tests/unit tests/*/unit tests/bench/test_*.py)
     if has_test_path "$@"; then
       targets=()
     elif [[ -n "${TEST_CHANGED_SINCE:-}" ]]; then

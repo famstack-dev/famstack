@@ -16,14 +16,9 @@ the bot.toml's `[settings]`.
 
 from __future__ import annotations
 
-import json
-import logging
-
 import pytest
-from .command_list import start_agent
-from .matrix_bot import Bot
-from .paths import load_bot
-from .stand_ins import SPEECH_KEY, VOICES, Homeserver, MemoryCards, SpeechServer
+from .running_bot import running_bot
+from .stand_ins import Homeserver, MemoryCards, SpeechServer
 from .test_agent_own_runtime import ModelServer
 
 __all__ = ["bot", "cards", "homeserver", "model_server", "speech_server"]
@@ -52,23 +47,8 @@ def cards(httpserver):
 @pytest.fixture
 async def bot(homeserver, model_server, speech_server, cards, tmp_path, monkeypatch,
               request):
-    agent_log = logging.getLogger("agent")
-    handlers, propagate = list(agent_log.handlers), agent_log.propagate
-    # As core's stacklet.toml renders them for every bot.
-    monkeypatch.setenv("OPENAI_URL", model_server.url)
-    monkeypatch.setenv("SPEECH_URL", speech_server.url)
-    monkeypatch.setenv("SPEECH_KEY", SPEECH_KEY)
-    monkeypatch.setenv("SPEECH_VOICES_JSON", json.dumps(VOICES))
-    monkeypatch.setenv("MEMORY_API_URL", cards.url)
-    # `language` is the house's (`[core] language`). The rest is the bot.toml's [settings].
-    # `speech` is the instance's: `[ai] speech = false` when it is False.
-    settings = dict(getattr(request, "param", {}))
-    monkeypatch.setenv("LANGUAGE", settings.pop("language", "de"))
-    session_dir = start_agent(tmp_path, speech=settings.pop("speech", True))
-    bot = Bot(load_bot(), homeserver, tmp_path, session_dir=session_dir, **settings)
-    try:
+    # `language` and `speech` are the instance's. The rest is the bot.toml's [settings].
+    async with running_bot(tmp_path, monkeypatch, homeserver, speech_server,
+                           model_url=model_server.url, memory_url=cards.url,
+                           **getattr(request, "param", {})) as bot:
         yield bot
-    finally:
-        await bot.close()
-        agent_log.handlers[:] = handlers
-        agent_log.propagate = propagate

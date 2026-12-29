@@ -20,9 +20,9 @@ What it makes, from the settings and the ports, and where:
 |---|---|---|
 | activation | the triggers (direct chat, a voice room, the bot's name, "!", its threads, replies) with the `Channel` and the conversations | here |
 | conversations | `Settings.records / "conversations"` | here |
-| tools | the command lines, the bot's own commands, the skills, `remind`, `change_list`, `send` with `Ports.find_people` | `familiar.agent.capabilities` |
+| tools | the command lines, the bot's own commands, the skills, `remind`, `change_list`, `send` with `Ports.find_people`, and `typed_tools=` | `familiar.agent.capabilities` |
 | plugins | `Settings.plugins` (personality, aloud with the `Speaker`) and voice mode with the `Speaker`, then the bot's own (`plugins=`) | `familiar.agent.capabilities` |
-| prompt cache | the `Model` and the budgets, the rules (the profile's, its skills, the command docs, the plugins' sections) and the `ContextSource` | `familiar.agent.shared_prompt` |
+| prompt cache | the `Model` and the budgets, the rules (the profile's, its skills, the command docs, the typed tools' lines, the plugins' sections) and the `ContextSource` | `familiar.agent.shared_prompt` |
 | turns | the `ContextSource` (a message's context, the list titles), `Settings.timezone`, `Ports.detect_language` | `familiar.agent.turn_answering` |
 | answerers | courtesy (for voice rooms), direct commands, the model turn | `familiar.agent.turn_answering` |
 | promotion | the conversations, the plugins, the `Channel`, the turns' language | `familiar.agent.agent` |
@@ -41,7 +41,7 @@ from ..kernel import Plugin, Plugins, Ports
 from ..sessions import Conversations, Records
 from .activation import Activation, Command
 from .agent import Agent
-from .capabilities import LocalCommands, capabilities_for, plugins_for
+from .capabilities import LocalCommands, TypedTools, capabilities_for, plugins_for
 from .settings import Settings
 from .shared_prompt import prompt_cache_for
 from .turn_answering import answerers_for, turns_for
@@ -50,15 +50,19 @@ __all__ = ["build_agent"]
 
 
 def build_agent(settings: Settings, ports: Ports, *, plugins: Sequence[Plugin] = (),
-                local_commands: LocalCommands | None = None) -> Agent:
+                local_commands: LocalCommands | None = None,
+                typed_tools: TypedTools = ()) -> Agent:
     """An Agent with every part made from `settings` and `ports`, not started yet.
 
     `plugins` are the bot's own plugins, heard after the ones `settings`
     names (the Matrix bot's status-line notice). `local_commands` are
     commands the channel answers itself, offered to the model next to the
     command line's (the Matrix bot's `voice "<text>"`): name -> (usage,
-    help, handler). Makes no request and writes nothing but the records
-    folder. `start` calibrates and warms.
+    help, handler). `typed_tools` are the adapter's own tools with fields. They
+    add to the fixed ones or replace them (`capabilities_for`).
+
+    Makes no request and writes nothing but the records folder. `start`
+    calibrates and warms.
 
         agent = build_agent(Settings(records=tmp, profile=Path("profiles/stacky"), name="Max"),
                             fake_ports)
@@ -68,7 +72,7 @@ def build_agent(settings: Settings, ports: Ports, *, plugins: Sequence[Plugin] =
     records = Records(settings.records, settings.namespace)
     conversations = Conversations(settings.records / "conversations", settings.namespace)
     turns = turns_for(settings, ports)
-    offer = capabilities_for(settings, ports, local_commands or {})
+    offer = capabilities_for(settings, ports, local_commands or {}, typed_tools)
     plugin_set = Plugins([*plugins_for(settings, ports, offer), *plugins])
     cache = prompt_cache_for(settings, ports, offer, plugin_set, conversations)
     return Agent(activation=_activation(settings, ports, conversations),

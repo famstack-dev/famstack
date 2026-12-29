@@ -348,12 +348,14 @@ class RunningMemory:
         return self.stack_with()
 
     def stack_with(self, core: str = ""):
-        """The Stack of `stack`, with `core` (TOML lines) added to its
-        stack.toml's `[core]`, such as `shared_bucket = "home"`. It writes
-        the same instance files, so a test uses this one or `stack`."""
+        """The Stack of `stack`, with `core` added to its stack.toml's `[core]`.
+
+        `core` is TOML lines, such as `shared_bucket = "home"`. A test uses
+        this one or `stack`, because both write the same instance files. The
+        zone is UTC, as in the containers."""
         port = self.config["stack"]["core"]["cards_port"]
         instance = write_instance(self.root, server_name=self.server_name, data_dir=self.root,
-                                  core=f"cards_port = {port}\n{core}",
+                                  core=f"cards_port = {port}\n{core}", timezone="UTC",
                                   secrets={"memory__CARDS_WRITE_TOKEN": TOKEN})
         return make_stack(instance)
 

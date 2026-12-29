@@ -143,7 +143,13 @@ class TypedTool:
 
     `replaces` holds the commands the tool takes over, as their first
     words ("memory list tick"). The model can then no longer run them
-    through the command tool (`Tools.replaced`).
+    through the command tool (`Tools.replaced`). It can also name a fixed
+    typed tool ("change_list"), which is then not offered
+    (`familiar.agent.capabilities`). The commands of that tool are named
+    here too, or they run through the command tool again.
+
+    `prompt` holds the tool's lines for the system prompt, the same for
+    every turn (`Tools.prompt`).
 
         TypedTool(reminders.SCHEMA, reminders.remind_line, run)
         # {"action": "add", "text": "Take out the trash", "at": "2026-11-03T08:00"}
@@ -154,6 +160,7 @@ class TypedTool:
     line: Callable[[dict], str | None]
     run: Callable[[dict, Turn], Awaitable[Result]]
     replaces: tuple[str, ...] = ()
+    prompt: str = ""
 
     @property
     def name(self) -> str:
@@ -199,6 +206,11 @@ class Tools:
         self._placeholders = _placeholders(usages)
         # The command words each offered usage line starts with, for a line written as text.
         self._offered = [head for head in map(_command_head, usages) if head]
+
+    @property
+    def prompt(self) -> str:
+        """The typed tools' own prompt lines, "" when none has any."""
+        return "".join(f"\n{tool.prompt.strip()}\n" for tool in self.typed.values() if tool.prompt)
 
     async def run(self, name: str, arguments: dict | None, turn: Turn) -> str:
         """The text of the call's result: what the model reads."""
@@ -250,7 +262,8 @@ class Tools:
         The refusal is a failed change, because the model can claim it all
         the same. Its part names the command without its last word, and the
         items of every such line. Changes of that group which cover the items
-        repair it (`Change.repairs`).
+        repair it (`Change.repairs`). A refused read has no part, because
+        there is no change that the model could claim.
 
             tools.replaced("stack", {"args": ["memory", "list", "tick", "groceries", "Milk"]}, turn)
             # Result("Error: nothing ran. `memory list tick` goes through the `change_list` tool: ...",
@@ -262,12 +275,14 @@ class Tools:
         taken = [(*over, line) for line in lines if (over := self._taken_over(line))]
         if not taken:
             return None
-        command, tool, _ = taken[0]
-        items = tuple(item for command, _, line in taken
+        changes = [row for row in taken if not self.table.parse(row[0]).read]
+        command, tool, _ = (changes or taken)[0]
+        items = tuple(item for command, _, line in changes
                       for item in self._items_after(command, line, turn.list_titles))
         refused = Result(f"Error: nothing ran. `{command}` goes through the `{tool}` tool: "
                          f"call `{tool}` and fill in its fields.", error=True, loose=True, items=items)
-        return Result(refused.text, True, ((command.rpartition(" ")[0], refused),))
+        return Result(refused.text, True,
+                      ((command.rpartition(" ")[0], refused),) if changes else ())
 
     def _taken_over(self, line: str) -> tuple[str, str] | None:
         """The command a line runs and the typed tool that took it over, None for no such line."""

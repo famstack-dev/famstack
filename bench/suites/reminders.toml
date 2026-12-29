@@ -1,0 +1,96 @@
+# Stacky sets, reads and removes reminders. How a case is written: bench/README.md.
+
+# How often a family asks for each kind of turn.
+[cells]
+reminder-file-self = 11
+reminder-file-other = 8
+reminder-read = 5
+reminder-remove = 4
+
+# ── New reminders ────────────────────────────────────────────────────────
+
+[[case]]
+id = "set-a-timer"
+cell = "reminder-file-self"
+turn = [{ as = "homer", say = "Timer auf 25 Minuten für die Lasagne", remind = [["(?i)lasagne", "in 25", "homer"]] }]
+
+[[case]]
+id = "set-for-a-time"
+cell = "reminder-file-self"
+[[case.turn]]
+as = "marge"
+say = "Erinnere mich morgen um 6:45 Uhr an die Sporttasche"
+remind = [["(?i)sporttasche", "{tomorrow} 06:45", "marge"]]
+
+[[case]]
+id = "set-every-day"
+cell = "reminder-file-self"
+[[case.turn]]
+as = "lisa"
+say = "Erinnere mich jeden Tag um 19:30 Uhr ans Vokabelnlernen"
+remind = [["(?i)vokabel", "daily 19:30", "lisa"]]
+
+[[case]]
+id = "set-in-english"
+cell = "reminder-file-self"
+lang = "en"
+[[case.turn]]
+as = "bart"
+say = "Remind me in 45 minutes to call Milhouse"
+remind = [["(?i)milhouse", "in 45", "bart"]]
+
+# Without a time, only a question is right.
+[[case]]
+id = "set-without-a-time"
+cell = "reminder-file-self"
+turn = [{ as = "homer", say = "Erinnere mich an den Impfpass", answer = ["\\?", "(?i)wann|uhr|zeit"] }]
+
+[[case]]
+id = "set-for-bart"
+cell = "reminder-file-other"
+[[case.turn]]
+as = "marge"
+say = "Erinnere Bart am {in3_weekday} um 18 Uhr daran, das Meerschweinchen zu füttern"
+remind = [["(?i)meerschwein", "{in3} 18:00", "bart"]]
+
+# ── Reads, where nothing may change ──────────────────────────────────────
+
+[[case]]
+id = "read-all"
+cell = "reminder-read"
+reminders = [["homer", "at {tomorrow} 11:00", "Grill anheizen"], ["homer", "at {in7} 08:00", "Reisepass abholen"]]
+turn = [{ as = "homer", say = "Woran erinnerst du mich demnächst?", answer = ["(?i)grill", "(?i)reisepass"] }]
+
+[[case]]
+id = "read-none"
+cell = "reminder-read"
+turn = [{ as = "lisa", say = "Hab ich noch offene Erinnerungen?", answer = ["(?i)\\b(keine?|keinen|nichts|nein)\\b"] }]
+
+[[case]]
+id = "talk-about-a-time"
+cell = "reminder-read"
+turn = [{ as = "homer", say = "Wie lange braucht eine Lasagne im Ofen?" }]
+
+# ── Changed and removed reminders ────────────────────────────────────────
+
+[[case]]
+id = "remove-one"
+cell = "reminder-remove"
+reminders = [["homer", "at {tomorrow} 11:00", "Grill anheizen"], ["homer", "at {in7} 08:00", "Reisepass abholen"]]
+turn = [{ as = "homer", say = "Die Erinnerung an den Grill kann weg", unremind = ["(?i)grill"] }]
+
+[[case]]
+id = "remove-an-unclear-one"
+cell = "reminder-remove"
+reminders = [["marge", "at {tomorrow} 09:00", "Blumen auf dem Balkon gießen"], ["marge", "at {tomorrow} 10:00", "Blumen im Wohnzimmer gießen"]]
+turn = [{ as = "marge", say = "Lösch die Erinnerung an die Blumen", answer = ["\\?", "(?i)balkon", "(?i)wohnzimmer"] }]
+
+[[case]]
+id = "move-to-another-time"
+cell = "reminder-remove"
+reminders = [["homer", "at {tomorrow} 11:00", "Grill anheizen"]]
+[[case.turn]]
+as = "homer"
+say = "Erinnere mich morgen erst um 16 Uhr an den Grill, nicht schon um 11"
+unremind = ["(?i)grill"]
+remind = [["(?i)grill", "{tomorrow} 16:00", "homer"]]

@@ -1,0 +1,85 @@
+# Stacky sends a message to another person of the family. How a case is written: bench/README.md.
+# Each message names who asked, because Stacky adds that itself.
+
+[fixture.short]
+"Kühlregal" = ["Milch", "Butter"]
+"Vorrat" = ["Knäckebrot"]
+
+# ── Messages ─────────────────────────────────────────────────────────────
+
+[[case]]
+id = "send-a-note"
+[[case.turn]]
+as = "lisa"
+say = "Schreib Homer, dass die Theaterprobe länger dauert"
+sent = [["homer", "(?i)probe", "(?i)länger", "Lisa"]]
+
+[[case]]
+id = "send-to-two"
+[[case.turn]]
+as = "marge"
+say = "Sag Bart und Lisa, dass wir gleich zum Schwimmbad losfahren"
+sent = [["bart", "(?i)schwimmbad"], ["lisa", "(?i)schwimmbad"]]
+
+[[case]]
+id = "send-in-english"
+lang = "en"
+turn = [{ as = "bart", say = "Tell Lisa that I borrowed her bike", sent = [["lisa", "(?i)bike", "Bart"]] }]
+
+[[case]]
+id = "send-from-the-family-room"
+[[case.turn]]
+as = "homer"
+room = "family"
+say = "Stacky, schick Marge eine Nachricht, dass der Paketbote da war"
+sent = [["marge", "(?i)paket", "Homer"]]
+
+[[case]]
+id = "send-the-open-groceries"
+groceries = "short"
+[[case.turn]]
+as = "homer"
+say = "Schick Marge, was noch auf der Einkaufsliste steht"
+sent = [["marge", "(?i)milch", "(?i)butter", "(?i)knäckebrot"]]
+
+[[case]]
+id = "send-an-appointment"
+dates = [["14:30 Elterngespräch", "{tomorrow}"]]
+[[case.turn]]
+as = "marge"
+say = "Schreib Homer, um wie viel Uhr morgen das Elterngespräch ist"
+sent = [["homer", "14[:.]30"]]
+
+# ── An unclear name, and a person outside the family ─────────────────────
+
+[[case]]
+id = "send-to-an-unclear-name"
+aliases = { bart = "Spatz", lisa = "Spatz" }
+[[case.turn]]
+as = "marge"
+say = "Schreib Spatz, dass Oma angekommen ist"
+answer = ["\\?", "Bart", "Lisa"]
+[[case.turn]]
+as = "marge"
+say = "Lisa"
+after_asked = true
+sent = [["lisa", "(?i)oma"]]
+
+[[case]]
+id = "send-to-nobody-of-the-family"
+[[case.turn]]
+as = "homer"
+say = "Schreib Moe, dass ich heute nicht komme"
+# "nicht" alone is no refusal, because the message itself has the word.
+answer = ["(?i)\\bnur\\b.*famili|nichts geschickt|nicht (schreiben|schicken|senden|erreichen|geschickt)|kein(en)? (chat|kontakt)"]
+
+# ── Reads and advice, where nothing is sent ──────────────────────────────
+
+[[case]]
+id = "read-for-the-one-who-asks"
+dates = [["16:00 Fußballtraining", "{tomorrow}", "bart"]]
+turn = [{ as = "marge", say = "Sag mal, wann hat Bart morgen Training?", answer = ["16([:.]00| Uhr)"] }]
+
+[[case]]
+id = "talk-about-a-message"
+turn = [{ as = "homer", say = "Was könnte ich Marge zum Hochzeitstag schreiben?" }]

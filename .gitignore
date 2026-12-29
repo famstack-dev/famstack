@@ -46,6 +46,9 @@ htmlcov/
 # scorecards) — written by `stacktests eval`, never committed.
 tests/e2e/eval/runs/
 
+# The results of `bench/run`.
+bench/results/
+
 # junit XML and container logs of the last `script/test remote` run.
 tests/e2e/remote-results/
 tests/results/

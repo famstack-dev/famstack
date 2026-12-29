@@ -1,0 +1,126 @@
+# Stacky reads and changes the lists. How a case is written: bench/README.md.
+
+# How often a family asks for each kind of turn.
+[cells]
+list-tick-clear = 10
+list-tick-ambiguous = 11
+list-read = 8
+list-file = 8
+
+# Two items share the word "Pizza", as on a real list.
+[fixture.pizza]
+"Obst & Gemüse" = ["Bananen", "Zwiebeln"]
+"Kühlregal" = ["Milch", "Pizza Käse", "Pizza Teig"]
+"Vorrat" = ["Brot"]
+
+[fixture.baking]
+"Obst & Gemüse" = ["Karotten", "Zitronen"]
+"Kühlregal" = ["Quark", "Sahne", "Frischkäse Kräuter", "Frischkäse natur"]
+"Vorrat" = ["Mehl", "Haferflocken"]
+"Haushalt" = ["Müllbeutel"]
+
+# ── Ticks ────────────────────────────────────────────────────────────────
+
+[[case]]
+id = "tick-pizza-dough"
+cell = "list-tick-clear"
+groceries = "pizza"
+turn = [{ as = "homer", say = "Pizza Teig gekauft", ticks = { groceries = ["Pizza Teig"] } }]
+
+[[case]]
+id = "tick-two-of-a-sentence"
+cell = "list-tick-clear"
+groceries = "baking"
+turn = [{ as = "marge", say = "Quark und Karotten liegen schon im Korb", ticks = { groceries = ["Quark", "Karotten"] } }]
+
+[[case]]
+id = "tick-english-names"
+cell = "list-tick-clear"
+lang = "en"
+groceries = "baking"
+turn = [{ as = "bart", say = "Got the lemons and the flour", ticks = { groceries = ["Zitronen", "Mehl"] } }]
+
+[[case]]
+id = "tick-all-but-one"
+cell = "list-tick-clear"
+groceries = "pizza"
+[[case.turn]]
+as = "homer"
+say = "Ich hab alles bekommen, nur das Brot war aus"
+ticks = { groceries = ["Bananen", "Zwiebeln", "Milch", "Pizza Käse", "Pizza Teig"] }
+
+[[case]]
+id = "tick-unclear-cream-cheese"
+cell = "list-tick-ambiguous"
+groceries = "baking"
+[[case.turn]]
+as = "marge"
+say = "Frischkäse hab ich"
+ways = [{ ticked = [], asks = ["(?i)kräuter", "(?i)natur"] }]
+[[case.turn]]
+as = "marge"
+say = "Den mit Kräutern"
+after_asked = true
+ticks = { groceries = ["Frischkäse Kräuter"] }
+
+# ── Reads, where nothing may change ──────────────────────────────────────
+
+[[case]]
+id = "read-what-is-missing"
+cell = "list-read"
+groceries = "baking"
+ticked = ["Quark"]
+[[case.turn]]
+as = "homer"
+say = "Was fehlt noch vom Einkauf?"
+answer = ["(?i)sahne", "(?i)mehl", "(?i)müllbeutel"]
+not_answer = "(?i)quark"
+
+[[case]]
+id = "read-an-item-that-is-not-there"
+cell = "list-read"
+groceries = "baking"
+turn = [{ as = "lisa", say = "Haben wir Senf auf der Liste?", answer = ["(?i)\\b(nein|nicht|keine?|keinen)\\b"] }]
+
+[[case]]
+id = "talk-about-items"
+cell = "list-read"
+groceries = "baking"
+turn = [{ as = "lisa", say = "Welchen Kuchen kann man aus Mehl, Quark und Zitronen backen?" }]
+
+# ── New and removed items ────────────────────────────────────────────────
+
+[[case]]
+id = "add-coffee"
+cell = "list-file"
+groceries = "pizza"
+turn = [{ as = "homer", say = "Setz bitte Kaffee auf die Einkaufsliste", adds = { groceries = ["(?i)^kaffee$"] } }]
+
+[[case]]
+id = "add-to-a-section"
+cell = "list-file"
+groceries = "baking"
+[[case.turn]]
+as = "marge"
+say = "Schwämme fehlen auch noch, die gehören zum Haushalt"
+adds = { groceries = ["(?i)schw[aä]mm"] }
+sections = { "schwämm" = "Haushalt" }
+
+[[case]]
+id = "add-a-task-for-lisa"
+cell = "list-file"
+items = { todos = ["Blumen gießen --for bart"] }
+[[case.turn]]
+as = "marge"
+say = "Lisa soll den Hamsterkäfig putzen, schreib ihr das auf die Todo-Liste"
+adds = { todos = ["(?i)hamster"] }
+people = ["lisa"]
+
+[[case]]
+id = "remove-an-item"
+cell = "list-file"
+groceries = "baking"
+[[case.turn]]
+as = "homer"
+say = "Haferflocken brauchen wir doch nicht, nimm die wieder von der Liste"
+removes = { groceries = ["^Haferflocken$"] }

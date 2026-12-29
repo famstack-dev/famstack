@@ -42,11 +42,12 @@ def load_host_api():
     return module
 
 
-def host_api(memory, api, allow):
+def host_api(memory, api, allow, run=None):
     """The host API's side of the client's wire, as a handler for `serving`.
 
     `allow` is what the API allows: the rows of the agent's command table
-    for the memory's instance, as `_domain_allow` reads them.
+    for the memory's instance, as `_domain_allow` reads them. `run` takes the
+    place of `run_command`, for a command whose service the test stands in for.
 
     It does what `handle_plaintext` does for the agent. The API's own
     `agent_command` turns the line into the command or a refusal. Then the
@@ -56,6 +57,7 @@ def host_api(memory, api, allow):
     The commands run one at a time on the test's memory. The host's own
     `./stack` is not used, because it would reach what runs on this Mac.
     """
+    run = run or run_command
     one_at_a_time = threading.Lock()
 
     def handle(conn) -> None:
@@ -71,7 +73,7 @@ def host_api(memory, api, allow):
             conn.sendall(refusal.encode())
             return
         with one_at_a_time:
-            code, text = run_command(memory, args)
+            code, text = run(memory, args)
         if code:
             text = f"{text.rstrip(chr(10))}\n{EXIT_MARKER} {code}\n"
         conn.sendall(text.encode())

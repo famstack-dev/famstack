@@ -8,6 +8,7 @@ what `import familiar` gives:
 - the plugin interface
 - the parts an adapter reuses: the OpenAI-compatible model client, the
   command table and the status lines
+- the typed tool, for a tool of the adapter's own
 - more parts an adapter reuses: the lists and the read feedback
 
 These tests pin that surface. A name added to it or dropped from it is
@@ -28,6 +29,7 @@ PUBLIC = {
     "Plugin",
     "OpenAIModel", "as_data_url",
     "CommandTable", "StatusLines", "StatusLine",
+    "TypedTool", "Result",
     "Feedback",
 }
 
@@ -42,7 +44,7 @@ def test_every_public_name_is_the_one_its_module_defines():
     from stacklets.agent.familiar.model import images, model
     from stacklets.agent.familiar.presence import status_lines
     from stacklets.agent.familiar.sessions import feedback
-    from stacklets.agent.familiar.toolbox import commands
+    from stacklets.agent.familiar.toolbox import commands, tools
 
     homes = {"build_agent": assembly, "Settings": settings, "Agent": agent,
              **{n: ports for n in ("Model", "CommandRunner", "Speaker", "ContextSource",
@@ -50,6 +52,7 @@ def test_every_public_name_is_the_one_its_module_defines():
              **{n: types for n in ("Message", "Turn", "TurnResult", "TurnFailed", "Change",
                                    "ThreadRoot")},
              "Plugin": plugins, "Feedback": feedback, "CommandTable": commands,
+             "TypedTool": tools, "Result": tools,
              **{n: status_lines for n in ("StatusLine", "StatusLines")}}
     for name, module in homes.items():
         assert getattr(familiar, name) is getattr(module, name), name

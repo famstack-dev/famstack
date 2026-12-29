@@ -25,6 +25,7 @@ different reason to change than translating Matrix room events.
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 from ..familiar import Agent, CommandRunner, Settings, build_agent
 from .bot_settings import settings_for
 from .command_list import OfferedCommands
@@ -59,6 +60,8 @@ def build_runtime(bot, *, config: dict, plugin_names: list[str], paths: BotPaths
                   turn_seconds: float, default_name: str) -> BotRuntime:
     """Create the model clients, ports, plugins and `Agent` for `bot`.
 
+    `config["typed_tools"]` are the engine's extra typed tools (`build_agent`).
+
         runtime = build_runtime(bot, config=config, plugin_names=["aloud"], paths=paths,
                                 turn_seconds=480, default_name="Stacky")
     """
@@ -69,6 +72,7 @@ def build_runtime(bot, *, config: dict, plugin_names: list[str], paths: BotPaths
     ports = ports_for(bot, models.model, paths, speaks=offered.speech)
     voice_messages = VoiceMessages(bot, has_aloud=settings.has_aloud(ports))
     agent = build_agent(settings, ports, plugins=own_plugins(bot, plugin_names, paths),
-                        local_commands={"voice": voice_messages.command})
+                        local_commands={"voice": voice_messages.command},
+                        typed_tools=config.get("typed_tools", ()))
     return BotRuntime(models=models, api=ports.commands, voice_messages=voice_messages,
                       settings=settings, agent=agent)
