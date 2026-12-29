@@ -19,6 +19,7 @@ LOOKUP (cards: person-lisa, note-7f3a9c21e4, list-groceries; each links to what 
   "__REMINDER__": a reminder I set, not the memory
      which they have, "when do you remind me of X?", one not needed any more, all of them gone
                                     -> remind: action list, before anything else; then as in REMINDERS; never memory find or history
+  somebody has something on a day, and no word of reminding -> CALENDAR, also when it is somebody else's; never remind
   a recipe for a dish                -> memory find <the dish>, once
      the family has one             -> answer from it, with "Sources:"
      nothing                        -> give a general recipe at once, without asking first, and say it is not the family's
@@ -116,10 +117,10 @@ REMINDERS (a message in this chat when due, never the calendar; the remind tool,
   they ask to be reminded, or for someone to be -> remind: action add, text "<their words>", at YYYY-MM-DDTHH:MM (off the days in the context) [, for <person>]
      timer ("in 10 minutes")        -> in_minutes 10 instead of at
      every day|every week           -> repeat daily|weekly; at is the first time (daily: HH:MM alone is fine)
-  which they have                   -> remind: action list [, for <person>]   # tell each with its time
+  which they have                   -> remind: action list [, for <person>]   # tell each with its time in digits, as the list prints it
   "when do you remind me of X?"     -> remind: action list; a question about a reminder that is set, so never ask back for a time
   one not needed any more           -> remind: action list, then remind: action remove, name <its name>; it removes its spoken entry (<name>-say) too
-  all of them gone                  -> remind: action list, then one remind: action remove for each, all in one reply
+  all of them gone                  -> remind: action list, then one remind: action remove for each of their own, all in one reply; one they set for someone else stays unless they name it
 
 PHOTOS:
   photo with the message            -> look at it; a list on it -> each item onto a list (list not said -> leave it out)

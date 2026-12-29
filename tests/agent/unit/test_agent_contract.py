@@ -844,18 +844,52 @@ async def test_a_person_reads_their_reminders_each_once(tmp_path):
 
     It reads neither their spoken entries nor another scheduled command. Nothing
     is told as a change."""
-    runner = Runner(core_schedule_list=(ANNS_SCHEDULE, 0))
+    runner = Runner(core_schedule_list=(ANNS_SCHEDULE, 0))   # she set both herself
     model = ScriptedModel(("remind", {"action": "list"}), "The bin at 7:30, the pills at 18:15.")
     agent = _agent(tmp_path, model, runner=runner)
 
     result = await agent.answer(_from_ann("which reminders do I have?"))
 
-    assert runner.lines == ["core schedule list --for ann"]
+    assert runner.lines == ["core schedule list --for ann", "core schedule list --by ann"]
     read = model.requests[-1][-1]["content"]
     assert [line.split()[0] for line in read.splitlines() if line.startswith(("remind-", "dates"))] == [
         "remind-ann-3f9a1c", "remind-ann-a41c07"]
     assert result.text == "The bin at 7:30, the pills at 18:15."
     assert result.told == [] and result.failed == []
+
+
+@pytest.mark.parametrize("asked_for", [{}, {"for": "Ann"}])
+async def test_a_reminder_set_for_someone_else_is_found_by_who_set_it(tmp_path, asked_for):
+    """Given a reminder that Ann set for Bob, then her list names it below her own.
+
+    The model leaves the person out or names Ann, who asks.
+    She can cancel it, and "all my reminders" can leave it alone."""
+    for_bob = "remind-bob-77b0de  Trash    ann for bob   at 2026-11-04 17:00 next Wed 04 Nov 17:00 last -"
+    runner = Runner(**{"core_schedule_list_--for": (ANNS_SCHEDULE, 0),
+                       "core_schedule_list_--by": (f"{ANNS_SCHEDULE}{for_bob}\n", 0)})
+    model = ScriptedModel(("remind", {"action": "list", **asked_for}), "")
+    agent = _agent(tmp_path, model, runner=runner)
+
+    await agent.answer(_from_ann("cancel the trash reminder"))
+
+    own, others = model.requests[-1][-1]["content"].split("for other people")
+    assert "remind-ann-3f9a1c" in own and "remind-bob-77b0de" not in own
+    assert "remind-bob-77b0de" in others and "remind-ann-" not in others
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+async def test_a_list_that_could_not_be_read_is_not_told_as_a_failed_change(tmp_path, language):
+    """Given a refused list call for two people, then the model's answer stands."""
+    model = ScriptedModel(("remind", {"action": "list", "for": "bart, bob"}),
+                          ("remind", {"action": "list", "for": "bob"}), "Bob has none.")
+    runner = Runner(core_schedule_list=("Nothing scheduled.", 0))
+    agent = _agent(tmp_path, model, runner=runner, language=language)
+
+    result = await agent.answer(_from_ann("which reminders do Bart and Bob have?"))
+
+    assert "Error: `for` takes one person" in model.requests[1][-1]["content"]
+    assert result.text == "Bob has none."
+    assert result.failed == [] and result.told == []
 
 
 async def test_the_reminders_of_someone_else_are_read_by_their_name(tmp_path):
