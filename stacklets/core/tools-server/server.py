@@ -678,7 +678,7 @@ async def card_text(card_id: str, request: Request):
 memory_ui.document_page.routes(
     app, reads=lambda request: _reads(request), language=lambda request: _language(request), answer=lambda answer: _answer(answer),
     framing=memory_home.framing_of, never_set_up=lambda: _memory_never_set_up(), today=lambda: _now().date(), paperless=lambda: DOCS_PUBLIC_URL,
-    archive=lambda: memory_ui.document_page.Archive(os.environ.get("PAPERLESS_URL", ""), token=lambda: _core_value("PAPERLESS_TOKEN")))
+    archive=lambda: memory_ui.document_page.Archive(os.environ.get("PAPERLESS_URL", ""), token=lambda: _search_token("PAPERLESS_TOKEN")))
 
 
 @app.get(f"{CARD_PREFIX}/{{ref:path}}", include_in_schema=False)
