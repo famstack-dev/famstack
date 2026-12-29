@@ -24,6 +24,10 @@ That is what **lists** are for. A **list** is a checklist that **Stacky** keeps 
    - **A photo of a handwritten list:** send it with a caption starting with "Stacky,", for example "Stacky, put this on the shopping list". You can also send the photo first and write the caption within five minutes. Stacky takes only your own last photo in that room.
 3. Tick off items when you have them: "Stacky, I got the milk and the bread." You do not have to name the list. A ticked item stays on the list for the rest of the day, because "did we get eggs?" then still has an answer. Overnight, it moves to the list's archive.
 
+   When a word fits several items, Stacky ticks the clear ones and asks about that word: "Which one do you mean by Yogurt: Yogurt plain or Yogurt strawberry?"
+
+   "Stacky, everything is bought" ticks one whole list. Name the lists when you mean more than one: "Everything from the supermarket and the drugstore." If it is not clear which list you mean, Stacky asks.
+
    You can also type the command yourself: `!memory list tick supermarket "oat milk" eggs`. Put a name of several words in quotes, because each word without quotes is an item of its own.
 
    Under its answer, Stacky shows what it really changed: "✓ Milk and Bread are ticked off." If this line is missing, check the list. Stacky's text alone can be wrong. The line also stands under other changes, such as a new reminder. A command from an extension has no such line.

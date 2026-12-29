@@ -287,6 +287,9 @@ class Turn:
     # answer or in a message to a person comes from here
     # (`familiar.toolbox.printed_links`).
     printed: list[str] = field(default_factory=list)
+    # The calls of the model's reply that runs now (`familiar.loop.calls`). A typed
+    # tool reads them when one call is only right without the others.
+    calls: list[Any] = field(default_factory=list, repr=False, compare=False)
 
     @property
     def reminder(self) -> str:
