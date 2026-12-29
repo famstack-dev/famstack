@@ -46,7 +46,7 @@ COMMANDS = [("stack memory list show|add|tick|remove ...", "the lists"),
 class Model:
     """Answers each call with the next scripted reply: text, or command lines, one
     tool call each ("$ memory list add groceries Coffee\n$ memory find Coffee"). A
-    line "? <name>" is a call to a tool of that name, without arguments."""
+    line "? <name> <JSON>" is a call to a tool of that name, the arguments optional."""
 
     model = "scripted"
 
@@ -55,7 +55,7 @@ class Model:
 
     def _next(self) -> Reply:
         step = self.replies.pop(0)
-        if step.startswith("$ ") and not isinstance(step, Written):
+        if step.startswith(("$ ", "? ")) and not isinstance(step, Written):
             calls = tuple(_call(f"c{len(self.replies)}-{n}", line)
                           for n, line in enumerate(step.split("\n")))
             return Reply("", calls, "tool_calls", Usage(),
@@ -81,7 +81,9 @@ class Written(str):
 
 def _call(id_: str, line: str) -> ToolCall:
     if line.startswith("? "):
-        return ToolCall(id=id_, name=line[2:], raw_arguments="{}", arguments={})
+        name, _, fields = line[2:].partition(" ")
+        return ToolCall(id=id_, name=name, raw_arguments=fields or "{}",
+                        arguments=json.loads(fields or "{}"))
     arguments = {"command": line[2:]}
     return ToolCall(id=id_, name="stack", raw_arguments=json.dumps(arguments),
                     arguments=arguments)
@@ -137,7 +139,7 @@ class Speaker:
 
 
 async def _turn(model: Model, stack: Stack, *, voice: bool, message="Put coffee on the shopping list.",
-                language="en", talk: Conversation | None = None):
+                language="en", talk: Conversation | None = None, typed=()):
     talk = talk or Conversation(None)
     talk.say("Marge", message)
     if voice:  # the filler is asked for before the model answers
@@ -146,7 +148,7 @@ async def _turn(model: Model, stack: Stack, *, voice: bool, message="Put coffee 
     # The filler at once, no status line: what follows it is the answer.
     plugins = Plugins([VoiceMode(say=speaker, lines=LINES, filler_after=0.0,
                                  status_after_turn=999.0)]) if voice else Plugins()
-    tools = Tools(stack, commands=COMMANDS, skills=Skills([]), table=LINES.table)
+    tools = Tools(stack, commands=COMMANDS, skills=Skills([]), table=LINES.table, typed=typed)
     turn = Turn(person="marge", room="!kitchen:simpson", language=language, message=message,
                 voice_room=voice, list_titles=NAMES)
     outcome = await run_turn(model, tools, PROMPT, talk, turn, plugins=plugins,

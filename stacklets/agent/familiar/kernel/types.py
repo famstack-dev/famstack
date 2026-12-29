@@ -161,9 +161,12 @@ class Change:
     # How often the turn tried it: a failure tried again on the same items counts up.
     attempts: int = 1
     # Whether the line names the change exactly (`Command.exact`), and the words
-    # of its free text.
+    # of its free text. For a call that did not run: every item it named.
     exact: bool = True
     text: tuple[str, ...] = ()
+    # The items a done change acted on. For a failed call that did not run, the
+    # items it named that no later change of the turn acted on (`Change.uncovered`).
+    items: tuple[str, ...] = ()
     # The parsed `Command` from the command table, to tell several changes in one sentence.
     command: Any = field(default=None, repr=False, compare=False)
     # Whether the sentence is the runtime's question for the person (several items fit).
@@ -173,12 +176,46 @@ class Change:
         """Whether this change, done, repairs `failure`.
 
         It does when it is the same change. It also does when it is an exact
-        change for what a loose failure named."""
+        change for what a loose failure named:
+
+        - A call that did not run names the start of a command and the items
+          it was for. A change of the same kind repairs it only when it covers
+          all of those items. "memory list" for Milk is repaired by any change
+          of Milk on a list, never by a change of Bread.
+        - Such a call that named no item is repaired by any change of its kind.
+        - A line that names its change by free text is repaired by a change
+          whose text it holds."""
         if failure.identity == self.identity:
             return True
-        loose = self.exact and not failure.exact and failure.identity[:1] == self.identity[:1]
+        if not self._is_exact_kind_of(failure):
+            return False
+        if failure.items:
+            return not self.uncovered(failure)
         named = failure.identity[1] if len(failure.identity) > 1 else ()
-        return loose and (not named or set(self.text) <= set(named))
+        return not named or set(self.text) <= set(named)
+
+    def uncovered(self, failure: Change) -> tuple[str, ...]:
+        """The items `failure` named that this change, done, did not act on.
+
+        A corrected call can be several changes, one for each item. What one
+        leaves is still open for the next.
+
+        A name is covered by an item of the same name, never by a longer one:
+        "Hafer Milch" is not "Milch". A command can also hold "Pizza Teig" as
+        two names. The item then covers both, when all its words are names of
+        the failure. A name with a space shows that the names are whole."""
+        if not self._is_exact_kind_of(failure):
+            return failure.items
+        done = [item.casefold().split() for item in self.items]
+        named = [name.casefold().split() for name in failure.text]
+        split = {words[0] for words in named} if all(len(words) == 1 for words in named) else set()
+        covered = [*done, *([word] for words in done if set(words) <= split for word in words)]
+        return tuple(name for name in failure.items if name.casefold().split() not in covered)
+
+    def _is_exact_kind_of(self, failure: Change) -> bool:
+        """Whether `failure` is loose, and this is an exact change of the command it starts."""
+        done, failed = (str(change.identity[0]) if change.identity else "" for change in (self, failure))
+        return self.exact and not failure.exact and f"{done} ".startswith(f"{failed} ")
 
     @property
     def paragraph(self) -> str:

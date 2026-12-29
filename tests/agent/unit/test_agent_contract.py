@@ -28,11 +28,13 @@ from stacklets.agent.familiar.model import Done, Reply, TextDelta, ToolCall, Usa
 from stacklets.agent.familiar.presence.fillers import PhraseBook  # noqa: E402
 from stacklets.agent.familiar.sessions import Conversation  # noqa: E402
 
-COMMANDS = (("stack memory list show|add|tick|remove ...", "Show and change the lists"),
+COMMANDS = (("stack memory list show|create ...", "Show and change the lists"),
             ("stack memory find <words>", "Find cards"))
 DOCS = ("### stack memory find\n\nFind cards by their words, the newest first.",)
 DM = "!dm-ann:example"
 KITCHEN = "!kitchen:example"
+# The model puts milk on the groceries list.
+ADD_MILK = ("change_list", {"action": "add", "list": "groceries", "items": ["milk"]})
 FAMILY = ("ann", "bob", "cara")
 # The opener of a long wait: "One moment."
 ONE_MOMENT = PhraseBook.load().matching("en", kind="any", wait="long")[0].text
@@ -451,7 +453,7 @@ async def test_d3_a_turn_that_fails_after_a_change_delivers_the_change(tmp_path)
             self.sentences.append(sentence)
 
     broken, channel = RuntimeError("500"), Channel()
-    model = ScriptedModel("$ memory list add groceries milk", broken, broken)
+    model = ScriptedModel(ADD_MILK, broken, broken)
     heard = Heard()
     agent = _agent(tmp_path, model, channel=channel, extra=(heard,),
                    runner=Runner(memory_list_add=("added milk to Groceries", 0)))
@@ -494,7 +496,7 @@ async def test_f3_a_turn_that_hangs_after_a_change_delivers_it_before_the_channe
     model call, a 480 s turn, and 600 s for the bot runner.
     """
     never, channel = asyncio.Event(), Channel()
-    model = ScriptedModel("$ memory list add groceries milk", never, never)
+    model = ScriptedModel(ADD_MILK, never, never)
     agent = _agent(tmp_path, model, channel=channel, model_timeout_seconds=0.3,
                    turn_seconds=0.45, runner=Runner(memory_list_add=("added milk to Groceries", 0)))
 
@@ -512,7 +514,7 @@ async def test_e6_a_change_the_command_line_cannot_make_is_the_answer(tmp_path):
 
     The model asks for a change and then claims that it worked. Its text is dropped.
     """
-    model = ScriptedModel("$ memory list add groceries milk", "Milk is on the list now!")
+    model = ScriptedModel(ADD_MILK, "Milk is on the list now!")
     agent = _agent(tmp_path, model, runner=Runner(memory_list_add=OSError("connection refused")))
 
     result = await agent.answer(_from_ann("add milk to the groceries list"))
@@ -544,7 +546,7 @@ async def test_e17_a_told_sentence_starts_with_a_capital_letter(tmp_path):
 
     This applies when the change works.
     """
-    model = ScriptedModel("$ memory list add groceries milk", "")
+    model = ScriptedModel(ADD_MILK, "")
     agent = _agent(tmp_path, model, runner=Runner(memory_list_add=("added milk to Groceries", 0)))
 
     result = await agent.answer(_from_ann("add milk to the groceries list"))
@@ -996,7 +998,7 @@ async def test_the_model_is_offered_the_remind_tool_not_the_remind_line(tmp_path
     await agent.answer(_from_ann("hello again"))
 
     first, second = model.tool_lists
-    assert [t["function"]["name"] for t in first] == ["stack", "remind"]
+    assert [t["function"]["name"] for t in first] == ["stack", "remind", "change_list"]
     assert "remind" not in first[0]["function"]["description"]
     assert json.dumps(first) == json.dumps(second)
 
@@ -1029,84 +1031,83 @@ async def test_e16_a_restart_during_a_turn_keeps_the_message_and_posts_no_half_a
 
 # ── A call of several lines runs whole or not at all ──────────────────────
 
-SORTED = ('memory list add groceries toilet paper --section "Toiletries"\n'
-          'Gas cartridges for the camping stove --section "Camping"\n'
-          'Marshmallows --section "Camping"')
+STARTED = ('memory list create toiletries --title "Toiletries"\n'
+           'camping gear for the summer --title "Camping"\n'
+           'picnic --title "Picnic"')
 
 
 async def test_a_call_whose_lines_are_not_all_commands_runs_none_and_says_how(tmp_path):
-    """On the test machine a sort was one call of 22 lines: the first a whole command,
-    the others only items and their section. The first ran and added
-    "toilet" and "paper". The others were refused. The list was half sorted.
-    Nothing runs now, and the model reads which lines are no
-    commands and how each line must start."""
+    """A model can write the first line of a call as a whole command, and the
+    others only as what follows it. Run line by line, such a call is half
+    done. Nothing runs, and the model reads which lines are no commands
+    and how each line must start."""
     runner = Runner()
-    model = ScriptedModel(f"$ {SORTED}", "")
+    model = ScriptedModel(f"$ {STARTED}", "")
     agent = _agent(tmp_path, model, runner=runner)
 
-    await agent.answer(_from_ann("sort the groceries by aisle"))
+    await agent.answer(_from_ann("start three lists"))
 
     assert runner.lines == []
     result = model.requests[1][-1]["content"]
     assert result.startswith("Error: nothing ran. 2 lines are no command: "
-                             "`Gas cartridges for the camping stove --section \"Camping\"`, "
-                             "`Marshmallows --section \"Camping\"`.")
+                             "`camping gear for the summer --title \"Camping\"`, "
+                             "`picnic --title \"Picnic\"`.")
     assert "Start every line with the command, e.g. " \
-        "`memory list add groceries <items> --section <section>`." in result
+        "`memory list create --title <title>`." in result
 
 
 async def test_a_call_of_whole_commands_runs_every_line(tmp_path):
     runner = Runner()
-    model = ScriptedModel('$ memory list add groceries "toilet paper" --section Toiletries\n'
-                          'memory list add groceries Marshmallows --section Camping', "")
+    model = ScriptedModel('$ memory list create toiletries --title Toiletries\n'
+                          'memory list create camping --title Camping', "")
     agent = _agent(tmp_path, model, runner=runner)
 
-    await agent.answer(_from_ann("sort the groceries by aisle"))
+    await agent.answer(_from_ann("start three lists"))
 
     assert len(runner.lines) == 2
 
 
 async def test_a_refused_call_the_model_then_claims_is_told_as_failed(tmp_path):
-    """The model's "sorted" is not the answer, because nothing ran."""
-    model = ScriptedModel(f"$ {SORTED}", "Sorted by aisle!")
+    """The model's "started" is not the answer, because nothing ran."""
+    model = ScriptedModel(f"$ {STARTED}", "All three are started!")
     agent = _agent(tmp_path, model)
 
-    result = await agent.answer(_from_ann("sort the groceries by aisle"))
+    result = await agent.answer(_from_ann("start three lists"))
 
     assert result.text.startswith("That did not work.\nError: nothing ran.")
-    assert "Sorted" not in result.text
+    assert "started" not in result.text
 
 
 async def test_a_refused_call_repaired_with_whole_commands_is_not_told(tmp_path):
     runner = Runner()
-    model = ScriptedModel(f"$ {SORTED}",
-                          '$ memory list add groceries "toilet paper" --section Toiletries\n'
-                          'memory list add groceries Marshmallows --section Camping', "Sorted.")
+    model = ScriptedModel(f"$ {STARTED}",
+                          '$ memory list create toiletries --title Toiletries\n'
+                          'memory list create camping --title Camping', "Done.")
     agent = _agent(tmp_path, model, runner=runner)
 
-    result = await agent.answer(_from_ann("sort the groceries by aisle"))
+    result = await agent.answer(_from_ann("start three lists"))
 
-    assert result.failed == [] and result.answer == "Sorted."
+    assert result.failed == [] and result.answer == "Done."
     assert len(runner.lines) == 2
 
 
 async def test_a_refused_call_sent_again_ends_the_turn(tmp_path):
-    model = ScriptedModel(f"$ {SORTED}", f"$ {SORTED}", f"$ {SORTED}", "Done.")
+    model = ScriptedModel(f"$ {STARTED}", f"$ {STARTED}", f"$ {STARTED}", "Done.")
     agent = _agent(tmp_path, model)
 
-    result = await agent.answer(_from_ann("sort the groceries by aisle"))
+    result = await agent.answer(_from_ann("start three lists"))
 
     assert result.calls == 2 and result.text.startswith("That did not work.")
 
 
 async def test_a_line_with_an_open_quote_stops_the_whole_call(tmp_path):
     runner = Runner()
-    model = ScriptedModel('$ memory list add groceries Seife --section Bad\n'
-                          'memory list add groceries "toilet paper --section Bad', "")
+    model = ScriptedModel('$ memory list create bad --title Bad\n'
+                          'memory list create "camping gear --title Camping', "")
     agent = _agent(tmp_path, model, runner=runner)
 
-    await agent.answer(_from_ann("sort the groceries by aisle"))
+    await agent.answer(_from_ann("start three lists"))
 
     assert runner.lines == []
-    assert "`memory list add groceries <items> --section <section>`" in \
+    assert "`memory list create --title <title>`" in \
         model.requests[1][-1]["content"]

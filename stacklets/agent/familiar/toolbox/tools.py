@@ -43,6 +43,11 @@ prompt, where Qwen's template puts the tools. It would also grow with every stac
   field without trouble. The tool runs its fields itself. Its call has a
   `stack`-style line for its status line, its sentence and its
   record.
+- A typed tool can take commands over from the command tool
+  (`TypedTool.replaces`). A model's call of such a command runs nothing and
+  names the tool (`Tools.replaced`). List items work this way
+  (`familiar.household.lists`), because the model splits an item's name
+  into words. A person's "!" line still runs.
 - A reply whose text is only command lines is the call the model meant
   (`Tools.written`): Qwen writes `stack memory list add ...` as its text
   now and then, instead of sending it.
@@ -77,28 +82,24 @@ says how to get less.
 
 from __future__ import annotations
 
-import json
 import re
 import shlex
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from .arguments import args_line, texts_of
 from .commands import Command, CommandTable, command_argv
 
 if TYPE_CHECKING:
     from ..kernel import CommandRunner, Turn
 
 __all__ = ["RESULT_CHARS", "UNCONVERTED", "Local",
-           "Result", "Tools", "TypedTool"]
+           "Result", "Tools", "TypedTool", "run_command"]
 
 # ~2k tokens. Coding agents allow 30-50 KB. At ~400 tokens a second of
 # prefill, that is half a minute of waiting for one result.
 RESULT_CHARS = 7000
-
-# A chat template's parameter tag that leaked into an argument's value.
-_TEMPLATE_TAG = re.compile(r"^\s*<parameter=[^>]*>")
-
 
 # A command the bot answers itself: (the text after its name, the turn) -> what to report.
 # What it reports starts with "Error:" when it failed.
@@ -120,8 +121,10 @@ class Result:
     # The command did nothing on purpose (a local command declining): nothing to tell.
     noop: bool = False
     # The call did not run as a whole. Its part names the command only loosely.
-    # The next command of its kind that works repairs it (`Changes.ran`).
+    # Later commands of its kind repair it (`Change.repairs`).
     loose: bool = False
+    # The items such a call named.
+    items: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -135,8 +138,12 @@ class TypedTool:
     line, the sentence and the record use that line. It is None when the
     fields cannot be read. `run` runs a call, and its result has a part
     for each line. Because of this, a change is told as for `stack`. A
-    change whose fields could not be read is told too, under a line that
+    call whose fields could not be read is told too, under a line that
     names it.
+
+    `replaces` holds the commands the tool takes over, as their first
+    words ("memory list tick"). The model can then no longer run them
+    through the command tool (`Tools.replaced`).
 
         TypedTool(reminders.SCHEMA, reminders.remind_line, run)
         # {"action": "add", "text": "Take out the trash", "at": "2026-11-03T08:00"}
@@ -146,6 +153,7 @@ class TypedTool:
     schema: dict
     line: Callable[[dict], str | None]
     run: Callable[[dict, Turn], Awaitable[Result]]
+    replaces: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:
@@ -230,6 +238,64 @@ class Tools:
             failed = _failed(f"Error: {e}")
             return Result(failed.text, True, ((tool.line(fields) or tool.name, failed),))
         return Result(_cut(ran.text), ran.error, ran.parts, ran.noop)
+
+    def replaced(self, name: str, arguments: dict | None, turn: Turn) -> Result | None:
+        """The refusal of a model's call of a command that a typed tool took
+        over (`TypedTool.replaces`), None for any other call.
+
+        One such line refuses the whole call. The turn loop asks this for the
+        model's calls only (`familiar.loop.calls`), because a person's "!"
+        line comes to `call` in the same shape and must run.
+
+        The refusal is a failed change, because the model can claim it all
+        the same. Its part names the command without its last word, and the
+        items of every such line. Changes of that group which cover the items
+        repair it (`Change.repairs`).
+
+            tools.replaced("stack", {"args": ["memory", "list", "tick", "groceries", "Milk"]}, turn)
+            # Result("Error: nothing ran. `memory list tick` goes through the `change_list` tool: ...",
+            #        error=True, parts=(("memory list", Result(..., items=("Milk",))),))
+        """
+        if name in self.typed:
+            return None
+        lines = (self.line(name, arguments or {}) or "").splitlines()
+        taken = [(*over, line) for line in lines if (over := self._taken_over(line))]
+        if not taken:
+            return None
+        command, tool, _ = taken[0]
+        items = tuple(item for command, _, line in taken
+                      for item in self._items_after(command, line, turn.list_titles))
+        refused = Result(f"Error: nothing ran. `{command}` goes through the `{tool}` tool: "
+                         f"call `{tool}` and fill in its fields.", error=True, loose=True, items=items)
+        return Result(refused.text, True, ((command.rpartition(" ")[0], refused),))
+
+    def _taken_over(self, line: str) -> tuple[str, str] | None:
+        """The command a line runs and the typed tool that took it over, None for no such line."""
+        words = self._plain_words(line)
+        return next(((command, tool.name) for tool in self.typed.values() for command in tool.replaces
+                     if words[:len(command.split())] == command.split()), None)
+
+    def _items_after(self, command: str, line: str, titles: dict[str, str]) -> tuple[str, ...]:
+        """The items a line names after `command`, none for a known list as a whole.
+
+        Options can stand between the command's words and before its items. The
+        table does not read such a line, so the options go behind the items. One
+        word that is no known list counts as an item, because the CLI can read it
+        as one: `memory list tick Milk --all`."""
+        words = self.table.words_of(line)
+        verb = command.split()[-1]
+        after = words[words.index(verb) + 1:]
+        read = self.table.parse(self.table.options_last(command, after), titles)
+        return () if not read.items and read.list in titles.values() else read.acted_on
+
+    def _plain_words(self, line: str) -> list[str]:
+        """A line's words without its options, the actor's name and the tool's name.
+
+        An option can stand between the words of a command and still run:
+        `memory list --json tick`, or `memory list --as homer tick`."""
+        words, actors = self.table.words_of(line), self.table.actor_options()
+        return [word for before, word in zip(["", *words], words)
+                if not word.startswith("-") and word != self.tool and before not in actors]
 
     def written(self, text: str) -> str | None:
         """The command lines a reply wrote as its text, when its text is nothing
@@ -374,11 +440,11 @@ class Tools:
         options: list[str] = []
         for key, value in arguments.items():
             word = key.strip().strip("<>\"'").lstrip("-").lower()
-            texts = _texts(value)
+            texts = texts_of(value)
             if texts is None:
                 return None
             if word == "args" and not key.startswith("-"):
-                lead.append(_joined(value, texts, self.tool))
+                lead.append(args_line(value, texts, self.tool))
             elif word == "command" and not key.startswith("-"):
                 lead.append("\n".join(texts))
             elif word == last or (named and word in self._command_words):
@@ -414,11 +480,26 @@ class Tools:
                 return _answered(await self.local[words[0]][2](" ".join(words[1:]), turn))
             argv = command_argv(self.table.parse(shlex.join(words)), person=turn.person,
                                 actors=self.table.actor_options())
-            text, code = await self.api.run(argv, person=turn.person, audience=turn.audience)
         except Exception as e:  # a failing line is an answer for the model, not a crash
             return _failed(f"Error: {e}")
-        text = text.strip() or "(no output)"
-        return Result(text) if code == 0 else _failed(f"{text}\n(exit {code})")
+        return await run_command(self.api, argv, turn)
+
+
+async def run_command(api: CommandRunner, argv: list[str], turn: Turn) -> Result:
+    """Run one command as the turn's person, for the people in the room.
+
+    A command that fails is a failed `Result`, never an exception. The same
+    is true when the runner cannot reach its command line.
+
+        await run_command(api, ["memory", "list", "tick", "groceries", "Milk"], turn)
+        # Result("ticked off Milk on Groceries (by marge)")
+    """
+    try:
+        text, code = await api.run(argv, person=turn.person, audience=turn.audience)
+    except Exception as e:  # a failing command is an answer for the model, not a crash
+        return _failed(f"Error: {e}")
+    text = text.strip() or "(no output)"
+    return Result(text) if code == 0 else _failed(f"{text}\n(exit {code})")
 
 
 # What a call whose arguments make no command line gets back: nothing ran.
@@ -465,82 +546,20 @@ def _schema(commands: list[tuple[str, str]], skill_names: list[str], tool: str) 
                 "properties": {"args": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": ("the command's words, one entry per word; an item or a text of "
-                                    "several words is one entry, e.g. [\"memory\", \"list\", "
-                                    "\"add\", \"groceries\", \"Joghurt natur\"]")}},
+                    "description": ("the command's words, one entry per word; a text of several words "
+                                    "is one entry, e.g. [\"memory\", \"capture\", "
+                                    "\"The tent is in the basement\"]")}},
                 "required": ["args"],
             },
         },
     }
 
 
-# ── Reading a call's arguments ──────────────────────────────────────────────
-
-def _joined(value, texts: list[str], tool: str) -> str:
-    """The line an `args` value stands for: its words (`texts`, read by
-    `_texts`) quoted and joined, a leading `tool` left out. A text that holds
-    the list as JSON is read as the list, any other text is the line.
-
-    >>> words = ["memory", "list", "tick", "groceries", "Joghurt natur"]
-    >>> _joined(words, words, "stack")
-    "memory list tick groceries 'Joghurt natur'"
-    >>> words = ["stack", "memory", "capture", "The tent\\nis in the basement"]
-    >>> _joined(words, words, "stack")
-    "memory capture 'The tent is in the basement'"
-
-    Quotes around a whole word are the line's habit carried into the array,
-    and the runtime quotes for it, so they go:
-
-    >>> words = ["memory", "list", "add", "groceries", '"Greek yogurt"']
-    >>> _joined(words, words, "stack")
-    "memory list add groceries 'Greek yogurt'"
-
-    >>> text = '["memory", "list", "tick", "groceries", "Joghurt natur"]'
-    >>> _joined(text, [text], "stack")
-    "memory list tick groceries 'Joghurt natur'"
-    """
-    if isinstance(value, str) and (written := _written_list("\n".join(texts))) is not None:
-        return _joined(written, _texts(written) or [], tool)
-    if not isinstance(value, list):
-        return "\n".join(texts)
-    words = [_unquoted(" ".join(text.split())) for text in texts]
-    return shlex.join(words[1:] if words[:1] == [tool] else words)
-
-
-def _written_list(text: str) -> list[str] | None:
-    """The words of a text that holds a JSON list of texts; None for anything else."""
-    if not text.startswith("["):
-        return None
-    try:
-        words = json.loads(text)
-    except ValueError:
-        return None
-    return words if all(isinstance(word, str) for word in words) else None
-
-
 def _failed(text: str) -> Result:
     return Result(text, error=True)
 
 
-def _unquoted(word: str) -> str:
-    """The word without one pair of quotes around all of it: `"Greek yogurt"`
-    is `Greek yogurt`; `5" nails` stays as it is."""
-    if len(word) > 1 and word[0] == word[-1] and word[0] in "\"'":
-        return word[1:-1]
-    return word
-
-
-def _texts(value) -> list[str] | None:
-    """A named argument's value as texts, none for an empty one or a flag's
-    `true`, several for a list; None when it is not text, a number or a list
-    of them."""
-    items = value if isinstance(value, list) else [value]
-    if not all(v is None or isinstance(v, (str, int, float)) for v in items):
-        return None
-    texts = (_TEMPLATE_TAG.sub("", str(v)).strip() for v in items
-             if v is not None and not isinstance(v, bool))
-    return [t for t in texts if t]
-
+# ── Reading the usage lines ─────────────────────────────────────────────────
 
 def _command_words(usages: list[str]) -> set[str]:
     """The words that name commands: those before a usage line's first

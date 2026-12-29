@@ -257,7 +257,7 @@ def _note(ran: Result, changes: Changes | None) -> None:
     """Note each line the call ran, for the turn's end and its record."""
     for line, part in ran.parts if changes else ():
         if not part.noop:
-            changes.ran(line, not part.error, part.text, loose=part.loose)
+            changes.ran(line, not part.error, part.text, loose=part.loose, items=part.items)
 
 
 async def _answer(result: TurnResult, text: str, changes: Changes | None, plugins: Plugins,

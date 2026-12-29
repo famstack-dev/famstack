@@ -28,7 +28,7 @@ from ..answering import (
     help_for,
     tools_runner,
 )
-from ..household import REMIND_HELP, REMIND_USAGE
+from ..household import LIST_HELP, LIST_USAGE, REMIND_HELP, REMIND_USAGE
 from ..kernel import Plugins, Ports
 from ..loop import Turns
 from ..presence import Courtesy
@@ -55,7 +55,8 @@ def answerers_for(settings: Settings, ports: Ports, offer: Capabilities, plugins
 
     `turns` comes from `turns_for`: the courtesy answerer shares its
     courtesy. The help
-    of the direct commands lists the offer's commands and `remind`.
+    of the direct commands lists the offer's commands, the item commands of
+    `memory list` and `remind`.
 
         answerers_for(Settings(..., direct_commands=False), ports, offer, plugins, turns)
         # Answerers([CourtesyAnswerer, ModelTurn])
@@ -63,7 +64,7 @@ def answerers_for(settings: Settings, ports: Ports, offer: Capabilities, plugins
     courtesy = turns.courtesy
     assert courtesy is not None, "turns_for gives the turns a courtesy"
     tools = offer.tools
-    help_text = help_for(tools, also=[(REMIND_USAGE, REMIND_HELP)])
+    help_text = help_for(tools, also=[(LIST_USAGE, LIST_HELP), (REMIND_USAGE, REMIND_HELP)])
     direct = DirectCommands(tools_runner(tools), help_text=help_text) \
         if settings.direct_commands else None
     return Answerers([

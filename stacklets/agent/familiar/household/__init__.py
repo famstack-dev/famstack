@@ -1,13 +1,13 @@
-"""The family's reminders, built on the command runner port.
+"""The family's reminders and list items, built on the command runner port.
 
 This package schedules or removes chat and spoken reminders (`remind`,
-`remind_tool`) through a `CommandRunner`.
+`remind_tool`) and changes list items (`list_tool`) through a `CommandRunner`.
 
-    from familiar.household import remind_tool
+    from familiar.household import list_tool, remind_tool
 
-    tool = remind_tool(runner)
+    typed = [remind_tool(runner), list_tool(runner, tool)]
 
-This package exists because reminder scheduling is a household domain tool
+This package exists because reminders and lists are household domain tools
 above the generic command layer. It depends only on
 `familiar.kernel` and `familiar.toolbox`. Other packages import only the names
 listed in `__all__`.
@@ -15,6 +15,9 @@ listed in `__all__`.
 
 from __future__ import annotations
 
+from .lists import HELP as LIST_HELP
+from .lists import USAGE as LIST_USAGE
+from .lists import list_line, list_tool
 from .reminders import (
     HELP as REMIND_HELP,
 )
@@ -38,10 +41,14 @@ from .reminders import (
 )
 
 __all__ = [
+    "LIST_HELP",
+    "LIST_USAGE",
     "REMIND_HELP",
     "REMIND_SCHEMA",
     "REMIND_SPOKEN",
     "REMIND_USAGE",
+    "list_line",
+    "list_tool",
     "remind",
     "remind_line",
     "remind_tool",

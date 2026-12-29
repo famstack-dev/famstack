@@ -25,8 +25,8 @@ For example, a user writes "Stacky, add milk to the groceries list":
     channel           resolves what the message refers to: a photo, a thread's root
     cache             ready: its history is cached, the wait is short
     turns             begin: the message goes into the conversation with its context
-    answerers         courtesy and direct commands pass; the model turn runs
-                      `memory list add groceries milk`; the model confirms
+    answerers         courtesy and direct commands pass; the model turn calls
+                      `change_list` to add milk to groceries; the model confirms
                       "Milk is on the list now."
     channel           delivers it to the room
     activation        hears what the bot said (an open question waits for its answer)

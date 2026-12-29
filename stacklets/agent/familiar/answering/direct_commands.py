@@ -86,8 +86,8 @@ def help_for(tools: Tools, also: Sequence[tuple[str, str]] = ()) -> str:
     """The answer to a bare "!": the commands a person can type after "!".
 
     First come the commands the `stack` tool offers. Then come those in `also`
-    (usage, help), which a person types but the model is not offered (`remind`:
-    the model has a tool for it).
+    (usage, help). A person types them. The model has a tool for each
+    instead (`remind`, `change_list`).
 
         help_for(tools, also=[(reminders.USAGE, reminders.HELP)])
         # "Commands, typed after !:\\n```\\nmemory list show|add ...\\nmemory find <words>\\n```"
