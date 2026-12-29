@@ -29,7 +29,8 @@ import subprocess
 import sys
 import tomllib
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -49,7 +50,7 @@ INSTANCE_DIR = REPO_ROOT
 sys.path.insert(0, str(REPO_ROOT / "lib"))
 
 from tests.e2e.paperless import PaperlessAPI, cleanup_prefix
-from tests.e2e.matrix import login, matrix_call, mxid, wait_for_room_event
+from tests.e2e.matrix import MatrixCreds, login, matrix_call, mxid, wait_for_room_event
 from tests.e2e.forgejo import ForgejoAPI, cleanup_mirror_files
 from tests.e2e.bdd import BDDLog
 from tests.failure_logs import pytest_runtest_makereport, pytest_runtest_setup  # noqa: E402, F401
@@ -317,20 +318,27 @@ def matrix(test_stack) -> dict:
     return creds
 
 
-@pytest.fixture
-async def homer(matrix):
-    """An nio AsyncClient logged in as Homer. Function-scoped so every
-    test gets a fresh client with clean sync state."""
+@asynccontextmanager
+async def matrix_client(creds: MatrixCreds) -> AsyncIterator[AsyncClient]:
+    """A new nio client logged in as `creds`, closed when the block ends."""
     from nio import AsyncClient
-    c = matrix["homer"]
-    client = AsyncClient(c.homeserver, c.user_id)
-    client.access_token = c.access_token
-    client.device_id = c.device_id
-    client.user_id = c.user_id
+
+    client = AsyncClient(creds.homeserver, creds.user_id)
+    client.access_token = creds.access_token
+    client.device_id = creds.device_id
+    client.user_id = creds.user_id
     try:
         yield client
     finally:
         await client.close()
+
+
+@pytest.fixture
+async def homer(matrix):
+    """An nio AsyncClient logged in as Homer. Function-scoped so every
+    test gets a fresh client with clean sync state."""
+    async with matrix_client(matrix["homer"]) as client:
+        yield client
 
 
 # ── Forgejo / code stacklet (shared, session-scoped) ─────────────────────
@@ -530,21 +538,25 @@ def agent(matrix, memory_repo, test_stack) -> Iterator[str]:
     test_stack.run("down", "agent")
 
 
+# What the scripted model says when the agent joins a room.
+GREETING = "Hallo, ich bin Stacky."
+
+
 @dataclass
 class AgentRoom:
-    """Homer's direct room with the agent: he writes, the agent answers.
+    """A person's direct room with the agent, Homer's in `agent_room`.
 
         await agent_room.homer_writes("Stacky, hallo")
         await agent_room.agent_answers("Hallo Homer.")
     """
 
-    homer: AsyncClient
+    person: AsyncClient
     room_id: str
     agent: str
     openai: OpenAIStub
 
     async def homer_writes(self, text: str) -> None:
-        await matrix_call("send to the agent", self.homer.room_send(
+        await matrix_call("send to the agent", self.person.room_send(
             self.room_id, "m.room.message", {"msgtype": "m.text", "body": text}))
 
     async def agent_answers(self, text: str, *, timeout: float = 60.0) -> None:
@@ -569,26 +581,30 @@ class AgentRoom:
             content = event.source.get("content", {})
             return content.get("msgtype") == "m.text" and fits(content.get("body", ""))
 
-        answer = await wait_for_room_event(self.homer, self.room_id, is_answer, timeout=timeout)
+        answer = await wait_for_room_event(self.person, self.room_id, is_answer, timeout=timeout)
         self.openai.raise_if_unexpected()
         assert answer, f"the agent did not answer {wanted} within {timeout:g}s"
         return answer.body
 
 
-@pytest.fixture
-async def agent_room(agent, openai, homer) -> AgentRoom:
-    """A new direct room of Homer and the agent, with the greeting done.
+async def open_agent_room(person: AsyncClient, agent: str, openai: OpenAIStub) -> AgentRoom:
+    """A new direct room of `person` and the agent, with the greeting done.
 
-    The agent greets each room it joins with a model call of its own. The
-    fixture queues that answer and waits for it. A test then queues only its
-    own answers, and `openai.agent_requests` holds only its own requests.
+    The agent greets each room it joins with a model call of its own. This
+    queues that answer and waits for it. A test then queues only its own
+    answers, and `openai.agent_requests` holds only its own requests.
     """
-    greeting = "Hallo, ich bin Stacky."
-    openai.agent_says(greeting)
-    created = await matrix_call("create the direct room", homer.room_create(
+    openai.agent_says(GREETING)
+    created = await matrix_call("create the direct room", person.room_create(
         is_direct=True, invite=[agent]))
-    room = AgentRoom(homer, created.room_id, agent, openai)
+    room = AgentRoom(person, created.room_id, agent, openai)
     # After `stack up`, the agent still logs in and syncs before it joins.
-    await room.agent_answers(greeting, timeout=130)
+    await room.agent_answers(GREETING, timeout=130)
     openai.agent_requests.clear()
     return room
+
+
+@pytest.fixture
+async def agent_room(agent, openai, homer) -> AgentRoom:
+    """Homer's new direct room with the agent."""
+    return await open_agent_room(homer, agent, openai)
