@@ -16,6 +16,7 @@ import asyncio
 import logging
 import time
 
+from ..kernel import Pace
 from ..model import Done, Model, Reply
 from ..sessions import Conversation, Prompt, usage_record
 
@@ -26,7 +27,8 @@ _log = logging.getLogger("agent.loop")
 
 
 async def call_model(model: Model, prompt: Prompt, conversation: Conversation,
-                     timeout: float | None, deadline: float | None) -> Reply:
+                     timeout: float | None, deadline: float | None,
+                     pace: Pace | None = None) -> Reply:
     """One model call, streamed so the engine's time to the first token is measured.
 
     The engine has broken off replies in the middle of a tool call ("500
@@ -35,15 +37,22 @@ async def call_model(model: Model, prompt: Prompt, conversation: Conversation,
     call is asked once more, plainly. A second failure fails the turn. A
     call that takes longer than `timeout` seconds counts as broken off. A
     call that passes the turn's `deadline` counts too.
+
+    With a `pace` in the background, each of the two calls first waits for
+    the foreground turns. That wait does not count against `timeout`. The
+    pace's own deadline then replaces `deadline`.
     """
+    pace = pace or Pace()
+    await pace.my_turn()
     try:
         return await asyncio.wait_for(_streamed(model, prompt, conversation),
-                                      _time_left(timeout, deadline))
+                                      _time_left(timeout, pace.deadline or deadline))
     except Exception as e:
         _log.warning("the model server broke off a reply (%r); asking again", e)
+        await pace.my_turn()
         return await asyncio.wait_for(
             model.reply(prompt.request(conversation), prompt.tool_list),
-            _time_left(timeout, deadline))
+            _time_left(timeout, pace.deadline or deadline))
 
 
 def details_of(model: Model, reply: Reply) -> dict:

@@ -231,13 +231,22 @@ class VoiceMode(Plugin):
     @override
     async def tool_execution_start(self, reply, turn) -> None:
         voice = self._turns.get(id(turn))
-        if voice is None or not reply.tool_calls:
+        if voice is None or voice.background or not reply.tool_calls:
             return
         voice.round += 1
         voice.running = True
         line = self._status(reply.tool_calls[-1], voice.language, turn.list_titles)
         voice.waits.append(keep(asyncio.create_task(
             self._status_when_due(id(turn), voice, voice.round, line, self._clock()))))
+
+    @override
+    async def moved_to_background(self, line: str, turn) -> bool:
+        """Say the line, and no status line after it. The chat gets it from someone else."""
+        voice = self._turns.get(id(turn))
+        if voice and not voice.answered:
+            voice.background = True
+            self._utter(id(turn), voice, line)
+        return False
 
     @override
     def tool_result(self, name: str, text: str, turn) -> str:
@@ -280,7 +289,7 @@ class VoiceMode(Plugin):
         due = max(voice.started + self._after_turn, began + self._after_command)
         await self._sleep(max(0.0, due - self._clock()))
         if (self._turns.get(key) is not voice or voice.round != round_ or not voice.running
-                or voice.answered or not line or line in voice.said):
+                or voice.answered or voice.background or not line or line in voice.said):
             return
         # The general line ("One moment") only fills a wait nothing filled yet.
         if voice.asked_at is None or not self._general(line):

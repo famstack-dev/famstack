@@ -134,7 +134,8 @@ async def run_turn(model: Model, tools: Tools, prompt: Prompt, conversation: Con
     courtesy, `familiar.presence.courtesy`). They are said at once, first in
     the answer. The message's context should carry `already_told(told)`.
     `timeout` bounds each model call, in seconds. `deadline`
-    (`time.monotonic`) bounds the whole turn.
+    (`time.monotonic`) bounds the whole turn, until the turn moves to the
+    background and gets the deadline of its `Turn.pace`.
 
     Raises `TurnFailed` when the model fails twice in a row or the deadline
     passes. A reply with text but no answer in it raises it too.
@@ -191,8 +192,8 @@ async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_st
     calls = Calls(tools)
     for _ in range(max_calls):
         conversation.saw(prompt.system, prompt.tool_list)
-        reply = as_meant(await call_model(model, prompt, conversation, timeout, deadline), tools,
-                         conversation)
+        reply = as_meant(await call_model(model, prompt, conversation, timeout, deadline,
+                                          turn.pace), tools, conversation)
         result.calls += 1
         result.usage.append(reply.usage)
         conversation.append(reply.message, details=details_of(model, reply))

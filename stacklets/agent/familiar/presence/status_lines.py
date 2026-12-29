@@ -39,7 +39,7 @@ SHOW_AFTER = 7.0
 SHOW_FROM_ROUND = 3
 __all__ = ["ANY", "SHOW_AFTER", "SHOW_FROM_ROUND", "Show", "StatusLine", "StatusLines"]
 
-Show = Callable[[str], Awaitable[None]]
+Show = Callable[[str], Awaitable[object]]
 
 
 class StatusLines:

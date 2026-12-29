@@ -22,6 +22,7 @@ from contextvars import ContextVar
 from dataclasses import replace
 
 from loguru import logger
+from nio import RoomSendResponse
 
 from ..familiar import Message, ThreadRoot, TurnResult, as_data_url
 
@@ -31,6 +32,7 @@ __all__ = [
     "PHOTO_UNSEEN",
     "SPOKEN",
     "MatrixChannel",
+    "accepted",
     "record_sent",
     "turn_sent_scope",
 ]
@@ -60,6 +62,10 @@ def quoted(heard: str, answer: str) -> str:
 def turn_sent_scope() -> Iterator[list[str]]:
     """Collect Matrix event ids sent during a single turn.
 
+    Each message opens a scope of its own. A turn that goes on in the
+    background runs in a task made inside that scope. The task keeps the
+    list after the scope ends here, and no other turn writes to it.
+
         with turn_sent_scope() as sent:
             record_sent("$event-1")
             assert sent == ["$event-1"]
@@ -82,6 +88,14 @@ def record_sent(event_id: str | None) -> None:
         sent.append(event_id)
 
 
+def accepted(answer) -> bool:
+    """Whether the homeserver took a message. nio returns a refusal and does not raise it.
+
+        accepted(await client.room_send(room, "m.room.message", content))
+    """
+    return isinstance(answer, RoomSendResponse)
+
+
 class MatrixChannel:
     """The `Channel` port over Matrix: delivers results and resolves references.
 
@@ -94,17 +108,40 @@ class MatrixChannel:
 
     def __init__(self, bot):
         self.bot = bot
-        # A voice message's transcript as whisper wrote it, by event id, until delivered.
-        self.heard: dict[str, str] = {}
         self._agents: dict[str, bool] = {}
 
     async def deliver(self, message: Message, result: TurnResult) -> list[str]:
-        """Post `result` in the message's room or thread and return sent event ids."""
+        """Post `result` in the message's room or thread and return sent event ids.
+
+        Raises when the homeserver refuses the message."""
         answer = _chat_text(result) or "…"
         if message.spoken:
-            answer = quoted(self.heard.get(message.event_id, message.text), answer)
-        await self.bot._send(message.room, answer, thread_root_event_id=message.thread)
+            answer = quoted(message.heard or message.text, answer)
+        await self._post(message, answer)
         return list(_SENT.get() or [])
+
+    async def say(self, message: Message, line: str) -> None:
+        """Post the runtime's `line` as a notice, with no quote and no speaker mark."""
+        await self._post(message, line, msgtype="m.notice")
+
+    async def failed(self, message: Message, error: Exception) -> None:
+        """Post the framework's error notice, as it does for a handler that fails.
+
+        The framework reads only `event_id` of what it reports on, and a
+        `Message` has it. It logs a notice that did not go out and raises
+        nothing. Therefore the events sent say whether the room got it.
+        """
+        with turn_sent_scope() as sent:
+            await self.bot._send_error(message.room, message, error)
+        if not sent:
+            raise RuntimeError("the error notice did not reach the room")
+
+    async def _post(self, message: Message, text: str, *, msgtype: str = "m.text") -> None:
+        """Send `text` to the message's room or thread. Raises when the homeserver refuses it."""
+        answer = await self.bot._send(message.room, text, thread_root_event_id=message.thread,
+                                      msgtype=msgtype)
+        if not accepted(answer):
+            raise RuntimeError(f"the homeserver refused the message: {answer}")
 
     async def resolve(self, message: Message, *, new_thread: bool) -> Message:
         """Fetch the message's photo and, for a new thread, its thread root."""

@@ -119,8 +119,9 @@ The agent answers with the model of the role `agent-bot/agent`
 
 - `memory history` and `memory list show` are not yet read by the room's
   people. `find`, `card` and `links` are.
-- Rooms are handled one after another (MicroBot's drain). A long turn holds
-  the other rooms.
+- Rooms are handled one after another (MicroBot's drain). A turn holds the
+  other rooms for at most 15 seconds. Then it goes on in the background
+  (`familiar/agent/promotion.py`).
 - Encrypted rooms are not read (MicroBot's rule). Direct chats from
   Element X are encrypted.
 - No spoken input other than Matrix voice messages.

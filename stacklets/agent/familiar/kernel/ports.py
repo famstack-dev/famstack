@@ -179,6 +179,11 @@ class Channel(Protocol):
     keeps them. `sent_by_agent` answers whether an event was the bot's own.
     Activation asks this for a reply.
 
+    `say` posts one of the runtime's fixed lines there, for example that an
+    answer comes later. `failed` tells the people there that a turn failed
+    in the background. A failure in the foreground is raised to the
+    channel instead.
+
     `resolve` fetches what a message only refers to, once the agent answers
     it. That is the photo (`Message.photo`, into `Message.photos`) and the
     message a new thread hangs off (`Message.thread_root`). When the model
@@ -193,7 +198,21 @@ class Channel(Protocol):
     """
 
     async def deliver(self, message: Message, result: TurnResult) -> list[str]:
-        """Post the result in the message's room or thread. Returns the ids of the events sent."""
+        """Post the result in the message's room or thread. Returns the ids of the events sent.
+
+        Raises when the chat did not take it."""
+        ...
+
+    async def say(self, message: Message, line: str) -> None:
+        """Post the runtime's own `line` in the message's room or thread.
+
+        Raises when the chat did not take the line."""
+        ...
+
+    async def failed(self, message: Message, error: Exception) -> None:
+        """Tell the message's room that its answer failed after the handler had returned.
+
+        Raises when the chat did not take it."""
         ...
 
     async def sent_by_agent(self, room: str, event_id: str) -> bool:

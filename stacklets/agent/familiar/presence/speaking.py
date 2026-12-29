@@ -115,6 +115,7 @@ class TurnVoice:
     round: int = 0  # the tool round running now
     running: bool = False
     answered: bool = False
+    background: bool = False  # the house heard that the answer comes later
     told: bool = False  # the runtime told what a change did
 
 

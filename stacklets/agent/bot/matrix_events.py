@@ -71,7 +71,7 @@ class MatrixEvents:
             return
         message = await self._message(room, event, self._what_was_said(event))
         if message.text:
-            await self._to_agent(message, heard=event.body if message.spoken else None)
+            await self._to_agent(message)
 
     async def _on_image(self, room, event: RoomMessageImage) -> None:
         """Pass a photo event to the agent with its Matrix URL; fetched only if answered."""
@@ -80,15 +80,10 @@ class MatrixEvents:
         text = self._what_was_said(event) if _caption(event) else ""
         await self._to_agent(await self._message(room, event, text, photo=event.url))
 
-    async def _to_agent(self, message: Message, *, heard: str | None = None) -> None:
+    async def _to_agent(self, message: Message) -> None:
         """Deliver `message` to the agent while tracking sent Matrix event ids."""
         with turn_sent_scope():
-            if heard is not None:
-                self.bot.channel.heard[message.event_id] = heard
-            try:
-                await self.bot.agent.answer(message)
-            finally:
-                self.bot.channel.heard.pop(message.event_id, None)
+            await self.bot.agent.answer(message)
 
     async def _message(self, room, event, text: str, *, photo: str = "") -> Message:
         """Convert a Matrix event and room context into a `familiar.Message`."""
@@ -97,11 +92,13 @@ class MatrixEvents:
         thread = self.bot.get_thread_root(event)
         context = await self.bot._message_context(room)
         people = [m for m in context.members if not self.bot.is_bot_user(m)]
+        spoken = TRANSCRIPT_KEY in content
         return Message(
             room=room.room_id, sender=event.sender, text=text, audience=slugs(people),
             named=self.bot._is_bot_mentioned(event), thread=thread,
             reply_to=None if thread else (relates.get("m.in_reply_to") or {}).get("event_id"),
-            room_name=room.display_name or "", spoken=TRANSCRIPT_KEY in content, photo=photo,
+            room_name=room.display_name or "", spoken=spoken,
+            heard=event.body if spoken else "", photo=photo,
             event_id=event.event_id, at=event.server_timestamp / 1000,
             voice_room=context.config.get("voice") == "on" and self._of_the_family(event.sender))
 

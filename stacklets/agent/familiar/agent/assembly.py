@@ -25,6 +25,7 @@ What it makes, from the settings and the ports, and where:
 | prompt cache | the `Model` and the budgets, the rules (the profile's, its skills, the command docs, the plugins' sections) and the `ContextSource` | `familiar.agent.shared_prompt` |
 | turns | the `ContextSource` (a message's context, the list titles), `Settings.timezone`, `Ports.detect_language` | `familiar.agent.turn_answering` |
 | answerers | courtesy (for voice rooms), direct commands, the model turn | `familiar.agent.turn_answering` |
+| promotion | the conversations, the plugins, the `Channel`, the turns' language | `familiar.agent.agent` |
 | records | `Settings.records`: the turn records, the prefill log | here |
 
 A composition root keeps the wiring in one place. There a reader sees
@@ -73,7 +74,7 @@ def build_agent(settings: Settings, ports: Ports, *, plugins: Sequence[Plugin] =
     return Agent(activation=_activation(settings, ports, conversations),
                  conversations=conversations, cache=cache, turns=turns,
                  answerers=answerers_for(settings, ports, offer, plugin_set, turns),
-                 channel=ports.channel, records=records)
+                 channel=ports.channel, records=records, plugins=plugin_set)
 
 
 def _activation(settings: Settings, ports: Ports, conversations: Conversations) -> Activation:

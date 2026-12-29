@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from .language import LANGUAGE_NAMES
+from .pace import Pace
 
 if TYPE_CHECKING:
     from ..model import Usage
@@ -69,8 +70,11 @@ class Message:
 
     `named` is true when the message mentions the bot or starts with its
     name. The adapter knows this best, from a mention or a wake word.
-    `text` has the name taken off already. `spoken` marks a voice message:
-    `text` is its transcript.
+    `text` has the name taken off already.
+
+    `spoken` marks a voice message:
+    `text` is its transcript. `heard` is the transcript with the bot's name
+    still in it. The channel quotes `heard` above the answer.
 
     `photo` is the channel's reference to a photo sent with it (a Matrix
     URL). `photos` are the photos as data URLs, once the channel fetched
@@ -108,6 +112,7 @@ class Message:
     reply_to: str | None = None
     room_name: str = ""
     spoken: bool = False
+    heard: str = ""
     photo: str = ""
     photos: tuple[str, ...] = ()
     event_id: str = ""
@@ -275,6 +280,9 @@ class Turn:
     # turn's own, because rooms are answered at the same time and each may
     # read other lists.
     list_titles: dict[str, str] = field(default_factory=dict)
+    # How fast the turn may go on. It changes when the turn moves to the
+    # background while it runs (`familiar.agent.promotion`).
+    pace: Pace = field(default_factory=Pace, repr=False, compare=False)
 
     @property
     def reminder(self) -> str:

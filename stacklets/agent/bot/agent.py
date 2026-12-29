@@ -118,6 +118,21 @@ class AgentBot(MicroBot):
         await super().start()
         self._calibration.cancel()
 
+    @override
+    async def _sync_until_stopped(self, device) -> None:
+        """Tell the rooms whose answer the last stop cut, then take messages.
+
+        The framework calls it once the bot is logged in and knows its rooms.
+        """
+        await self.agent.tell_cut_answers()
+        await super()._sync_until_stopped(device)
+
+    @override
+    async def _aclose(self) -> None:
+        """End the background turns while they can still reach Matrix, then close the client."""
+        await self.agent.stop()
+        await super()._aclose()
+
     async def on_room_joined(self, room_id: str) -> None:
         """Greet a newly joined room once (`Agent.greet`)."""
         room = self.client.rooms.get(room_id)
@@ -138,12 +153,17 @@ class AgentBot(MicroBot):
             await self.agent.tidy()
 
     async def _room_send(self, room_id: str, content: dict,
-                         message_type: str = "m.room.message") -> None:
-        """Send a Matrix event and record message event ids for the active turn."""
+                         message_type: str = "m.room.message"):
+        """Send a Matrix event and record message event ids for the active turn.
+
+        Returns the homeserver's answer, as the framework's method does. A
+        refusal is an error response and is not raised.
+        """
         resp = await self.client.room_send(room_id=room_id, message_type=message_type,
                                            content=content)
         if message_type == "m.room.message":
             record_sent(getattr(resp, "event_id", None))
+        return resp
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────

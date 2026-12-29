@@ -90,6 +90,12 @@ class Plugin:
         """What a tool returned, as the model will read it."""
         return text
 
+    async def moved_to_background(self, line: str, turn) -> bool:
+        """The turn is slow and goes on in the background: `line` says so in the
+        room. True when this plugin wrote it there. From here on, a plugin
+        says nothing more about the turn's progress."""
+        return False
+
     async def told(self, sentence: str, turn) -> None:
         """The runtime told what a change did."""
         return None
@@ -140,6 +146,13 @@ class Plugins(Plugin):
         for m in self.plugins:
             text = _safe(m, "tool_result", lambda: m.tool_result(name, text, turn)) or text
         return text
+
+    @override
+    async def moved_to_background(self, line: str, turn) -> bool:
+        written = False
+        for m in self.plugins:
+            written = bool(await _safe_async(m, m.moved_to_background(line, turn))) or written
+        return written
 
     @override
     async def told(self, sentence: str, turn) -> None:

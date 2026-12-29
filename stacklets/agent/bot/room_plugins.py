@@ -23,7 +23,7 @@ from ..familiar import CommandTable, Plugin, StatusLine, StatusLines
 
 from .bot_settings import TOOL
 from .layout import BotPaths
-from .matrix_channel import record_sent
+from .matrix_channel import accepted, record_sent
 
 __all__ = ["RoomNotice", "StatusLineNotice", "TypingPlugin", "own_plugins"]
 
@@ -71,7 +71,7 @@ class StatusLineNotice(Plugin):
     def __init__(self, bot, lines: StatusLines):
         self.bot = bot
         self.lines = lines
-        self._status: dict[int, StatusLine] = {}
+        self._status: dict[int, tuple[RoomNotice, StatusLine]] = {}
 
     @classmethod
     def for_stacklets(cls, bot, roots: list[Path], own_status: Path, *,
@@ -82,18 +82,34 @@ class StatusLineNotice(Plugin):
 
     @override
     async def tool_execution_start(self, reply, turn) -> None:
-        status = self._status.get(id(turn))
-        if status is None:
-            notice = RoomNotice(self.bot, turn.room, turn.thread)
-            status = self._status[id(turn)] = StatusLine(
-                notice.show, self.lines, turn.language, started=turn.started,
-                names=turn.list_titles)
+        _, status = self._status_of(turn)
         await status.step(reply.tool_calls)
 
     @override
+    async def moved_to_background(self, line: str, turn) -> bool:
+        """Put `line` in the notice's place and leave it there.
+
+        The status line stays closed, because a later round of tools would
+        write over it. False when the homeserver refused the line. The
+        engine then posts it as a message of its own.
+        """
+        notice, status = self._status_of(turn)
+        status.close()
+        return await notice.show(line)
+
+    @override
     async def agent_end(self, result, turn) -> None:
-        if status := self._status.pop(id(turn), None):
-            status.close()
+        if of_turn := self._status.pop(id(turn), None):
+            of_turn[1].close()
+
+    def _status_of(self, turn) -> tuple[RoomNotice, StatusLine]:
+        """The turn's notice and the status line that writes it, made at the first use."""
+        if id(turn) not in self._status:
+            notice = RoomNotice(self.bot, turn.room, turn.thread)
+            self._status[id(turn)] = notice, StatusLine(
+                notice.show, self.lines, turn.language, started=turn.started,
+                names=turn.list_titles)
+        return self._status[id(turn)]
 
 
 class RoomNotice:
@@ -107,8 +123,10 @@ class RoomNotice:
         self.bot, self.room_id, self.thread = bot, room_id, thread
         self.event_id: str | None = None
 
-    async def show(self, line: str) -> None:
-        """Send `line` as a new notice or replace the previous notice in place."""
+    async def show(self, line: str) -> bool:
+        """Send `line` as a new notice or replace the previous notice in place.
+
+        Returns whether the homeserver took it."""
         content: dict = {"msgtype": "m.notice", "body": line}
         if self.event_id:
             content = {"msgtype": "m.notice", "body": f"* {line}",
@@ -121,3 +139,4 @@ class RoomNotice:
             self.event_id = getattr(resp, "event_id", None)
             record_sent(self.event_id)
         await self.bot._set_typing(self.room_id, on=True)
+        return accepted(resp)
