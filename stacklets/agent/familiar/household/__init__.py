@@ -1,5 +1,4 @@
-"""The family's reminders, list items and messages to a person, built on the
-command runner port.
+"""The family's reminders, list items and messages to a person, on the command runner port.
 
 This package schedules or removes chat and spoken reminders (`remind`,
 `remind_tool`), changes list items (`list_tool`) and sends a note to one
