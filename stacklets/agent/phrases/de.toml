@@ -32,7 +32,7 @@ calendar = ['\b(?:kalender|termin\w*)\b']
 # A reminder that is set. "Erinnerung" can also mean a memory (`familiar/household/reminders.py`).
 # Not "erinnerst du dich an ...", which asks for a memory.
 # A compound counts too: "Müllerinnerung", "Nudeltimer".
-reminder = ['erinnerung(?:en)?\b', 'timer\b', '\berinnerst du (?:mich|uns)\b']
+reminder_asked = ['erinnerung(?:en)?\b', 'timer\b', '\berinnerst du (?:mich|uns)\b']
 document = ['\b(?:dokument\w*|unterlagen|brief|rechnung\w*|vertrag|versicherung\w*|police)\b']
 # A list named by its word in a message: "Einkaufsliste" (the first group).
 list = ['\b(\w*liste)\b']
