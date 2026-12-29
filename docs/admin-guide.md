@@ -1191,6 +1191,18 @@ famstack downloads no model onto your own server, because the server is yours.
 | Port | `42050` |
 | Data | `~/famstack-data/chatai/` |
 
+#### How does a person get a ChatAI account?
+
+The install makes an account for each person in `users.toml` who has an email address. Nobody can sign up on the web page. To add an account for a person who joins later:
+
+1. Sign in to ChatAI as an admin.
+2. Open **Admin Panel** > **Users**.
+3. Select **Add User**.
+
+Each `./stack up chatai` closes signup again if an admin opened it. Accounts that exist stay.
+
+If the start warns that signup may be open, turn off **Admin Panel** > **Settings** > **Authentication** > **New Sign Ups** yourself. This happens when the password of `stackadmin` was changed in ChatAI.
+
 ### Code (`code`) optional
 
 #### What is code?
@@ -2380,6 +2392,7 @@ Release 0.6 changes how Stacky answers, and it replaces the family wiki with the
 | Commands in the Server Room | Without an admin, everyone in the room could start and stop stacklets | They need an [admin](#which-commands-does-the-server-room-run). `down` and `restart` of `all` or `core` run only on the Mac. |
 | Texts that people wrote on wiki pages | In the wiki's files | The first start of `memory` saves them as notes. |
 | New accounts in Forgejo (`code`) | Any device at home could sign up | Only [an admin adds an account](#how-does-a-person-get-an-account). Existing accounts stay. |
+| New accounts in ChatAI (`chatai`) | An admin could open signup to every device at home | Each start closes signup, and [an admin adds an account](#how-does-a-person-get-a-chatai-account). Existing accounts stay. |
 | Webhooks in Forgejo | To each container of the stack (`stack-*`) | Only to the memory curator. Forgejo keeps your other webhooks but does not deliver them. |
 
 These settings and commands have no function in 0.6. Do not remove the settings before the update, because a rollback does not restore `stack.toml`.

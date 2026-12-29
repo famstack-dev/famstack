@@ -38,6 +38,9 @@ OPENAI_API_KEY  = "{ai_openai_key}"
 DEFAULT_MODELS  = "{ai_default_model_short}"
 # Each family member gets their own account with personal chat history.
 WEBUI_AUTH      = "true"
+# Nobody signs up: an admin adds people. This is only the value a new
+# database starts with. hooks/on_start_ready.py closes an installed one.
+ENABLE_SIGNUP   = "false"
 # Created automatically from users.toml on first start.
 WEBUI_ADMIN_NAME     = "{admin_username}"
 WEBUI_ADMIN_EMAIL    = "{admin_email}"
