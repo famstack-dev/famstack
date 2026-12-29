@@ -31,6 +31,21 @@ calendar = ['\b(?:calendar|schedule|appointments?)\b']
 document = ['\b(?:documents?|letter|invoice|contract|insurance|policy)\b']
 # A list named by its words in a message: "the groceries list" gives "groceries list".
 list = ['\b(?:the |our |my |a |this |that )?((?:\w+ )?list)\b']
+# What an answer sounds like when it can claim a change (`familiar/loop/claims.py`). Wide on
+# purpose: a word too many costs one short question to the model, a missing one lets a claim pass.
+claim = ['\b(?:tick(?:ed|ing)?|check(?:ed|ing)? off|cross(?:ed|ing)?|mark(?:ed|ing)?|struck)\b',
+         '\b(?:add(?:ed|ing)?|put(?:ting)?|enter(?:ed|ing)?|not(?:ed?|es|ing)|sav(?:ed?|ing)|remember|creat(?:ed?|ing)|schedul(?:ed?|ing)|book(?:ed|ing)|written|wrote)\b',
+         '\b(?:remov(?:ed?|ing)|delet(?:ed?|ing)|tak(?:e|en|ing)|took|clear(?:ed|ing)|cancell?(?:ed|ing)|mov(?:ed?|ing)|chang(?:ed?|ing)|off|gone|history)\b',
+         '\b(?:told|passed|sent|list|calendar)\b',
+         '\b(?:remind\w*|timer|alarm|on the clock|nudge|ping|buzz|let you know|hear from me)\b',
+         '\b(?:done|on it|will do|all set|bought|set|now|right away)\b']
+# How a question starts that only asks what is or was, once a name with a comma is off.
+# Not here: a question that proposes something ("How about ...", "Why don't you ...", "Is it possible ...").
+asks = ['^\W*(?:(?:stacky|and|so)\W+)?(?:when|what(?! if| about)|who|where|which|how(?! about)|why(?! don| not)|did|have you|has|is(?! it possible| it ok)|are(?! you)|was|were|do we|do i)\b']
+# A word that turns to Stacky or to the person: after "and", it can start a request ("and wake me").
+addressed = ['\b(?:you|me|us|please)\b']
+# A message or an answer about a reminder, for the sentence that none was set.
+reminder = ['\bremind\w*', '\b(?:timer|alarm|wake me)\b']
 
 # ── How the runtime puts names into sentences ─────────────────────────────
 [format]
@@ -48,6 +63,9 @@ background = "This takes a bit longer. I'll write as soon as I have it."
 still_busy = "I'm still on your last question. I'll answer this one after it."
 # ... and after a restart that cut a slow turn.
 restarted = "I could not finish your question, because I was restarted. Please ask me again."
+# When the model claimed a change that no command made (`familiar/loop/claims.py`).
+unmade = "I have not changed anything just now. If you want me to, please tell me once more."
+unmade_reminder = "I have not set a reminder just now. If you need one, please tell me once more."
 # The question when the stack says several items fit a name (`familiar/toolbox/changes.py`).
 ambiguous = "Which one do you mean by {name}: {choices}?"
 ambiguous_person = "{name} can be {choices}. Who should I send it to?"

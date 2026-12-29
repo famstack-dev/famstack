@@ -331,6 +331,11 @@ class Command:
         return self.reading is not None and not self.read
 
     @property
+    def acts(self) -> bool:
+        """Whether the line does something although it is run as a read (`aloud`)."""
+        return self.read and bool(self._entry("runtime")) and self._entry("kind") == _ACTION
+
+    @property
     def repairs(self) -> str:
         """The key of the change whose failure this read repairs ("ai say"), or ""."""
         return str(self._entry("repairs") or "")

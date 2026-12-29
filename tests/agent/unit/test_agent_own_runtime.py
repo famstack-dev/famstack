@@ -62,6 +62,9 @@ class ModelServer:
     def __init__(self, httpserver):
         self.requests: list[dict] = []
         self._script: deque = deque()
+        # The runtime's questions whether an answer claims a change, and the word they get.
+        self.claim_checks: list[dict] = []
+        self.verdict = "other"
         httpserver.expect_request("/v1/chat/completions", method="POST") \
             .respond_with_handler(self._handle)
         self.url = httpserver.url_for("/v1")
@@ -90,6 +93,9 @@ class ModelServer:
 
     def _handle(self, request):
         body = request.get_json()
+        if is_claim_check(body):
+            self.claim_checks.append(body)
+            return Response(verdict(body["model"], self.verdict), content_type="application/json")
         self.requests.append(body)
         message, finish = self._script.popleft() if self._script else (
             {"role": "assistant", "content": "(script ran out)"}, "stop")
@@ -102,6 +108,18 @@ class ModelServer:
                 "choices": [{"index": 0, "message": message, "finish_reason": finish}],
                 "usage": usage}), content_type="application/json")
         return Response(_sse(body["model"], message, finish, usage), content_type="text/event-stream")
+
+
+def is_claim_check(body: dict) -> bool:
+    """Whether a request asks if an answer reports an action (`familiar.loop.claims`)."""
+    return str(body["messages"][-1]["content"]).startswith("Message: ")
+
+
+def verdict(model: str, word: str) -> str:
+    """The model's reply of one word to such a request."""
+    return json.dumps({"id": "x", "object": "chat.completion", "created": 0, "model": model,
+                       "choices": [{"index": 0, "finish_reason": "stop",
+                                    "message": {"role": "assistant", "content": word}}]})
 
 
 def _sse(model, message, finish, usage):

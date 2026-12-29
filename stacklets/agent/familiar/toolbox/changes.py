@@ -78,6 +78,8 @@ The rules (familiar's `AGENTS.md`, principle 1):
   are one sentence or one paragraph naming every item. On the test machine a turn told
   14 sentences "X is on the Groceries list." and one failure 11 times.
   The record keeps every change on its own.
+- An announcement (`aloud`) runs as a read and is no change on record. It
+  is an action all the same (`acted`). An answer after it is no false claim.
 - In a round of calls, every line can repeat a failure with the same
   reason. Such a round is `stuck`. The turn ends there. As at the call
   cap, the failure is the answer. A read or a call that could not run in the round
@@ -147,6 +149,8 @@ class Changes:
     worked: list[Change] = field(default_factory=list)
     failed: list[Change] = field(default_factory=list)
     repaired: list[Change] = field(default_factory=list)  # failed, then worked: not told
+    # Whether a command acted that is no change on record: an announcement in the house.
+    acted: bool = False
     # Per change of the current round: whether it repeated a failure, reason and all.
     _round: list[bool] = field(default_factory=list, init=False, repr=False)
 
@@ -165,6 +169,7 @@ class Changes:
         """
         command = self.table.parse(line, self.names)
         if command.read and not loose:
+            self.acted |= ok and command.acts
             if ok and command.repairs:
                 self._repair([f for f in self.failed if f.identity[0] == command.repairs])
             return None
@@ -198,6 +203,12 @@ class Changes:
         """Move the failures in `fixed` to the repaired ones, which are not told."""
         self.repaired += fixed
         self.failed = [f for f in self.failed if f not in fixed]
+
+    @property
+    def none_tried(self) -> bool:
+        """Whether no command of the turn changed or did anything, or tried to. A model's
+        text that claims a change is then false (`familiar.loop.claims`)."""
+        return not (self.acted or self.worked or self.failed or self.repaired)
 
     def round(self) -> None:
         """Start a round of calls: one model reply's commands."""

@@ -22,7 +22,7 @@ renders the same bytes.
 That keeps the engine's prefix cache: a history that renders differently
 the next turn is read again from the first changed token.
 
-Three ways to call, each optimised for its caller:
+Four ways to call, each optimised for its caller:
 
 - `reply()`: one request, the whole reply back. For steps nobody watches.
 - `stream()`: one streamed request, as events: a `TextDelta` with the
@@ -31,6 +31,8 @@ Three ways to call, each optimised for its caller:
   plus writing).
 - `probe()`: reads the prompt and writes one token. For calibration and
   for warming a room's prompt in the engine's cache.
+- `word()`: one word back, without thinking. For a question of the runtime
+  about a text, with a short prompt of its own.
 
 The engine can send the model's reasoning as normal text, ended by a closing
 `</think>` or `</thinking>` tag without an opening one. `Reply.text` is only
@@ -49,6 +51,10 @@ Qwen3.6-35B-A3B on oMLX streams no text and one tool call, `stack` with
 
 Its `Usage` says, for example: 5,212 prompt tokens, 4,096 of them from the
 cache. The first token came after 640 ms, the whole reply after 1,310 ms.
+
+Debt: `word()` gives "" for a model that thinks and has no profile, because its
+thinking uses up the tokens. The claim check then finds no claim. Trigger: a
+family runs such a model. Give it a profile in `model_profiles.py`.
 """
 
 from __future__ import annotations
@@ -57,7 +63,7 @@ import json
 import re
 import time
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from openai import APIError
 
@@ -66,6 +72,8 @@ from .model_profiles import ModelProfile, profile_for
 __all__ = ["PROBE_CALL_TOKENS", "Done", "Event", "Model", "Reply", "TextDelta", "ToolCall",
            "Usage", "answer_in"]
 
+# Room for the one word of `Model.word`.
+_WORD_TOKENS = 4
 # Room for a whole tool call, when a probe's one token opened one (28 tokens on the test machine).
 PROBE_CALL_TOKENS = 96
 
@@ -228,6 +236,20 @@ class Model:
             raise RuntimeError(f"the model server answered no choices: {_error_code(response)}")
         return _assemble("", [], response.choices[0].finish_reason or "",
                          getattr(response, "usage", None), first_ms=None, total_ms=None)
+
+    async def word(self, messages: list[dict]) -> str:
+        """The one word the model answers `messages` with, in lowercase without marks.
+
+        The model does not think, because the thinking would use up the few
+        tokens there are. The same question gets the same word (temperature 0).
+
+            await model.word([{"role": "system", "content": "Reply with yes or no."}, ...])   # "yes"
+        """
+        _, extra = replace(self.profile, sampling_params={}, thinking_budget=0).request_fields()
+        response = await self._client.chat.completions.create(
+            model=self.model, messages=messages, max_tokens=_WORD_TOKENS, temperature=0,
+            extra_body=extra or None, stream=False)
+        return (response.choices[0].message.content or "").strip().strip(".*\"'").lower()
 
     def _request(self, messages: list[dict], tools: list[dict]) -> dict:
         """The request's fields; a request without tools has no `tools` key at all."""

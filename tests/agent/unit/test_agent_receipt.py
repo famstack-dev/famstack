@@ -60,10 +60,9 @@ async def test_each_change_that_worked_has_its_line(commands, lines):
 
 @VOICE
 @pytest.mark.parametrize("replies, message", [
-    (["Ticked eggs.", "Ticked eggs."], "Thanks"),
     (["$ memory find eggs", "Two cards."], "Find the eggs"),
     (["Hello Marge."], "Hello"),
-], ids=["a claim without a command", "only a read", "no command"])
+], ids=["only a read", "no command"])
 async def test_a_turn_without_a_change_has_no_receipt(replies, message, voice):
     outcome, _, _ = await _turn(Model(*replies), Stack(), voice=voice, message=message)
 

@@ -48,6 +48,12 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
    keep it, because the model repeats what it reads there.
 
    Without a reporter, the model's text is the whole answer.
+
+   The model's text can claim a change although no command tried one
+   (`familiar.loop.replies`). The model then gets one more try, with a note
+   that nothing is changed yet. When it again tries no change, the answer is
+   the runtime's sentence that nothing changed. The claim is not sent.
+   The conversation does not keep it, because the model copies what it reads there.
 8. Some replies have no tool calls and their text is only command lines.
    Such text is the call the model meant (`Tools.written`,
    `familiar.loop.written_commands`). It runs as a call to `stack`. The conversation keeps it as that call, never as
@@ -105,8 +111,7 @@ from ..model import Model, Reply
 from ..sessions import Conversation, Prompt
 from ..toolbox import Changes, Reporter, Result, Tools, with_printed_links
 from .calls import Calls
-from .model_call import call_model, details_of
-from .written_commands import as_meant
+from .replies import Replies
 
 __all__ = ["CAP_ANSWER", "MAX_CALLS", "StepHook", "already_told", "run_turn"]
 
@@ -190,13 +195,15 @@ async def _turn(model, tools, prompt, conversation, turn, result, plugins, on_st
                 max_calls, changes: Changes | None, timeout: float | None,
                 deadline: float | None) -> TurnResult:
     calls = Calls(tools)
+    replies = Replies(model, tools, prompt, conversation, turn, result, changes=changes,
+                      timeout=timeout, deadline=deadline)
     for _ in range(max_calls):
-        conversation.saw(prompt.system, prompt.tool_list)
-        reply = as_meant(await call_model(model, prompt, conversation, timeout, deadline,
-                                          turn.pace), tools, conversation)
-        result.calls += 1
-        result.usage.append(reply.usage)
-        conversation.append(reply.message, details=details_of(model, reply))
+        reply = await replies.next()
+        if replies.unmade:
+            return await _end(result, replies.unmade, "unmade-change", changes, plugins, turn,
+                              conversation)
+        if reply is None:
+            continue
         if reply.without_answer:
             raise RuntimeError("the model wrote text without an answer in it")
         if not reply.tool_calls:
@@ -257,7 +264,9 @@ async def _end(result: TurnResult, text: str, why: str, changes: Changes | None,
 def _note(ran: Result, changes: Changes | None) -> None:
     """Note each line the call ran, for the turn's end and its record."""
     for line, part in ran.parts if changes else ():
-        if not part.noop:
+        if part.noop:  # `aloud` in a voice room: the answer itself is heard
+            changes.acted = True
+        else:
             changes.ran(line, not part.error, part.text, loose=part.loose, items=part.items)
 
 
