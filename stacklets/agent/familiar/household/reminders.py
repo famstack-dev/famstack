@@ -19,8 +19,12 @@ The model sets one with the `remind` tool (`remind_tool`), as fields:
 
 The tool also lists a person's reminders, so that the model finds the name to
 remove. The list leaves out the spoken entries, because a removal takes them
-along. When the model saw them, it removed them with a second call, which
-failed. The person then read that the reminder could not be removed.
+along. A model that sees them removes them with a second call. That call
+fails, and the person reads that the reminder was not removed.
+
+A list of the asker's own reminders ends with those they set for other
+people, under a heading of their own. A person can thus cancel what they set
+for someone else, and "all my reminders" leaves it alone.
 
 The tool takes fields, not a command line. The reason is that the model
 fills in an ISO time without trouble. The model does not learn a grammar
@@ -38,7 +42,7 @@ record. Any other command gets these the same way:
 
     remind 'Get the cake out' --when 'in 4m'
     remind 'Take out the trash' --when 'at 2026-11-01 17:00' --for homer
-    core schedule list --for homer
+    core schedule list
     remind remove remind-homer-3f9a1c
 
 A call whose fields cannot be read fails with one line that names the
@@ -156,11 +160,9 @@ def remind_tool(api: CommandRunner, *, speak: bool = True) -> TypedTool:
             failed = Result(f"Error: {e}", error=True)
             return Result(failed.text, True, ((_named(fields), failed),))
         if asked.listing:
-            person = asked.person or turn.person
-            text, code = await api.run(_list_line(person))
-            ran = _reminders_in(text, person) if code == 0 else f"Error: {text.strip()} (exit {code})"
-            read = Result(ran, error=code != 0)
-            return Result(ran, read.error, ((asked.line, read),))
+            text = await _listed(api, asked.person, turn.person)
+            read = Result(text, error=text.startswith("Error:"))
+            return Result(text, read.error, ((asked.line, read),))
         if asked.remove:
             lines = removal_lines(asked.remove)
         else:
@@ -320,17 +322,39 @@ async def _schedule(api: CommandRunner, lines: list[list[str]]) -> str:
 
 # ── Listing ─────────────────────────────────────────────────────────────────
 
-def _list_line(person: str) -> list[str]:
-    """The argv that lists what is scheduled for `person`, or for everyone when it is ""."""
-    return ["core", "schedule", "list", *(["--for", person] if person else [])]
+# The command that lists what is scheduled, `--for` or `--by` a person.
+_LIST = ("core", "schedule", "list")
+# Over the reminders the model reads. A model that puts a time into words can
+# get it wrong: 18:15 became "half past six".
+_HEADING = "Reminders for {person}. In the answer, write each time in digits, as here (18:15):"
 
 
-def _reminders_in(schedule: str, person: str) -> str:
-    """The lines of `person`'s reminders in the scheduler's list, without their
-    spoken entries and without other scheduled commands."""
-    lines = [line for line in schedule.splitlines()
-             if line.startswith("remind-") and not line.split()[0].endswith(SPOKEN)]
-    return "\n".join(lines) or f"No reminders for {person}."
+async def _listed(api: CommandRunner, person: str, asker: str) -> str:
+    """The reminders for `person`. For the asker, by name or as "", those the
+    asker set for other people follow. "Error: ... (exit N)" when the
+    scheduler does not answer."""
+    person = person or asker
+    text, code = await api.run([*_LIST, "--for", person])
+    if code != 0:
+        return f"Error: {text.strip()} (exit {code})"
+    own = _reminders_in(text)
+    listed = [_HEADING.format(person=person), *own] if own else [f"No reminders for {person}."]
+    if person != asker:
+        return "\n".join(listed)
+    text, code = await api.run([*_LIST, "--by", asker])
+    if code != 0:
+        return f"Error: {text.strip()} (exit {code})"
+    others = [line for line in _reminders_in(text) if line not in own]
+    if others:
+        listed += [f"Set by {asker} for other people, not {asker}'s own:", *others]
+    return "\n".join(listed)
+
+
+def _reminders_in(schedule: str) -> list[str]:
+    """The lines of the reminders in the scheduler's list, without their spoken
+    entries and without other scheduled commands."""
+    return [line for line in schedule.splitlines()
+            if line.startswith("remind-") and not line.split()[0].endswith(SPOKEN)]
 
 
 # ── Reading a call's fields ─────────────────────────────────────────────────
@@ -377,7 +401,7 @@ class _Asked:
     def line(self) -> str:
         """The line the call stands for: the reminder named by its text, its time an option."""
         if self.listing:
-            return shlex.join(_list_line(self.person))
+            return shlex.join([*_LIST, *(["--for", self.person] if self.person else [])])
         if self.remove:
             return f"remind remove {shlex.quote(self.remove)}"
         words = ["remind", shlex.quote(" ".join(self.text.split())), "--when", shlex.quote(self.when)]
@@ -387,12 +411,15 @@ class _Asked:
 def _named(fields: dict) -> str:
     """The line for a call whose fields cannot be read, named by what can be read:
     its text, or the name to remove. A later call that works names the same, so
-    it repairs this one (`familiar.toolbox.changes`)."""
+    it repairs this one (`familiar.toolbox.changes`). A list is named as the
+    read it is, because a failed read is no failed change."""
     def readable(name: str) -> str:
         try:
             return " ".join(_field(fields, name).split())
         except ValueError:
             return ""
+    if readable("action").lower() == "list":
+        return shlex.join(_LIST)
     if readable("action").lower() == "remove":
         name = readable("name")
         return f"remind remove {shlex.quote(name)}" if name else "remind remove"
