@@ -14,6 +14,8 @@ prompt of each incoming request and routes it:
                 correction: the text with a wrong fact fixed)
     rewrite     "You extract search keywords from a question..."
     synthesize  "You are answering a family member's question..."
+    read        "You answer questions about one document..." (a question to
+                a filed document, `stack memory source ask`)
     agent       "# Stacky" (the family agent's system prompt)
 
 Ordered expectations do not work here, because they match URL and method
@@ -69,10 +71,11 @@ _ROUTES: tuple[tuple[str, str], ...] = (
     ("retext", "You update a family card's text"),
     ("rewrite", "You extract search keywords from a question"),
     ("synthesize", "You are answering a family member's question"),
+    ("read", "You answer questions about one document"),
     ("agent", "# Stacky"),
 )
 
-_KINDS = ("classify", "reformat", "correct", "retext", "rewrite", "synthesize", "agent")
+_KINDS = ("classify", "reformat", "correct", "retext", "rewrite", "synthesize", "read", "agent")
 
 # The agent's cache probes ask for this much output. A turn asks for more.
 _PROBE_MAX_TOKENS = 1
@@ -272,6 +275,12 @@ class OpenAIStub:
     def synthesize(self, text: str) -> None:
         """Queue one Q&A synthesis answer, returned verbatim."""
         self._queues["synthesize"].append(text)
+
+    def reads(self, answer: str, *, page: int, quote: str) -> None:
+        """Queue the answer to a question about a filed document, with one
+        quote. The model answers at once and calls no tool to read first."""
+        self._queues["read"].append(json.dumps(
+            {"found": True, "answer": answer, "citations": [{"page": page, "quote": quote}]}))
 
     def agent_says(self, text: str) -> None:
         """Queue one answer of the agent's model: `text`, which ends the turn."""

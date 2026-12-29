@@ -52,6 +52,7 @@ sys.path.insert(0, str(REPO_ROOT / "lib"))
 from tests.e2e.paperless import PaperlessAPI, cleanup_prefix
 from tests.e2e.matrix import MatrixCreds, login, matrix_call, mxid, wait_for_room_event
 from tests.e2e.forgejo import ForgejoAPI, cleanup_mirror_files
+from tests.e2e.phone import Phone, paired_phone
 from tests.e2e.bdd import BDDLog
 from tests.failure_logs import pytest_runtest_makereport, pytest_runtest_setup  # noqa: E402, F401
 from tests.e2e._seed_secrets import (
@@ -515,6 +516,15 @@ def mirror_scope(code, memory_repo, scope) -> Scope:
         lambda uid: cleanup_mirror_files(code, FORGEJO_DOCS_OWNER, FORGEJO_DOCS_REPO, uid)
     )
     return scope
+
+
+# ── A paired phone ───────────────────────────────────────────────────────
+
+@pytest.fixture(scope="module")
+def phone(test_stack) -> Iterator[Phone]:
+    """Homer's phone, because a card's link opens only for a paired device."""
+    with paired_phone(test_stack, "homer") as paired:
+        yield paired
 
 
 # ── The family agent (shared, session-scoped) ────────────────────────────
