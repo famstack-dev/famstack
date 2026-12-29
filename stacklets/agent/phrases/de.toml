@@ -29,6 +29,10 @@ open = ['^\W*(?:warum|wieso|weshalb|erklär)\b', 'was (?:meinst|denkst|hältst) 
 # How a question or follow-up that wants facts starts ("Und morgen?").
 lookup = ['^\W*(?:und|zeig|was|wann|wo|wer|welche\w*|wie viele?|gibt es|haben wir|steht|sind)\b']
 calendar = ['\b(?:kalender|termin\w*)\b']
+# A reminder that is set. "Erinnerung" can also mean a memory (`familiar/household/reminders.py`).
+# Not "erinnerst du dich an ...", which asks for a memory.
+# A compound counts too: "Müllerinnerung", "Nudeltimer".
+reminder = ['erinnerung(?:en)?\b', 'timer\b', '\berinnerst du (?:mich|uns)\b']
 document = ['\b(?:dokument\w*|unterlagen|brief|rechnung\w*|vertrag|versicherung\w*|police)\b']
 # A list named by its word in a message: "Einkaufsliste" (the first group).
 list = ['\b(\w*liste)\b']

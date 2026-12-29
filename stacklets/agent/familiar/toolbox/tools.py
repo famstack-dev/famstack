@@ -48,6 +48,10 @@ prompt, where Qwen's template puts the tools. It would also grow with every stac
   names the tool (`Tools.replaced`). List items work this way
   (`familiar.household.lists`), because the model splits an item's name
   into words. A person's "!" line still runs.
+- A typed tool can come first for the messages about what it keeps
+  (`TypedTool.first`). The model's reads of another store do not run in such a
+  turn until a call of the tool worked (`Tools.kept_back`). Reminders work this
+  way, because the model searched the family memory for them.
 - A reply whose text is only command lines is the call the model meant
   (`Tools.written`): Qwen writes `stack memory list add ...` as its text
   now and then, instead of sending it.
@@ -84,7 +88,7 @@ from __future__ import annotations
 
 import re
 import shlex
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -94,7 +98,7 @@ from .commands import Command, CommandTable, command_argv
 if TYPE_CHECKING:
     from ..kernel import CommandRunner, Turn
 
-__all__ = ["RESULT_CHARS", "UNCONVERTED", "Local",
+__all__ = ["RESULT_CHARS", "UNCONVERTED", "First", "Local",
            "Result", "Tools", "TypedTool", "run_command"]
 
 # ~2k tokens. Coding agents allow 30-50 KB. At ~400 tokens a second of
@@ -128,6 +132,22 @@ class Result:
 
 
 @dataclass(frozen=True)
+class First:
+    """When a typed tool comes before the reads of another store (`TypedTool.first`).
+
+        First(about=lambda message: "reminder" in message, before=("memory find",),
+              hint="Call `remind` with action list.")
+    """
+
+    # Whether a person's message is about what the tool keeps.
+    about: Callable[[str], bool]
+    # The first words of the reads that wait for the tool, as in `TypedTool.replaces`.
+    before: tuple[str, ...]
+    # What the model reads in place of such a read: which call to make.
+    hint: str
+
+
+@dataclass(frozen=True)
 class TypedTool:
     """A tool the model fills in as fields, next to `stack`.
 
@@ -151,6 +171,9 @@ class TypedTool:
     `prompt` holds the tool's lines for the system prompt, the same for
     every turn (`Tools.prompt`).
 
+    `first` names the messages for which the tool comes before the reads of
+    another store. None: it never does.
+
         TypedTool(reminders.SCHEMA, reminders.remind_line, run)
         # {"action": "add", "text": "Take out the trash", "at": "2026-11-03T08:00"}
         # line: remind 'Take out the trash' --when 'at 2026-11-03 08:00'
@@ -161,6 +184,7 @@ class TypedTool:
     run: Callable[[dict, Turn], Awaitable[Result]]
     replaces: tuple[str, ...] = ()
     prompt: str = ""
+    first: First | None = None
 
     @property
     def name(self) -> str:
@@ -284,11 +308,35 @@ class Tools:
         return Result(refused.text, True,
                       ((command.rpartition(" ")[0], refused),) if changes else ())
 
+    def kept_back(self, name: str, arguments: dict | None, turn: Turn,
+                  worked: Collection[str]) -> Result | None:
+        """The refusal of a model's read that has to wait for a typed tool
+        (`TypedTool.first`), None for any other call.
+
+        `worked` holds the names of the typed tools that worked in this turn. The
+        read waits only until the tool is among them, because a message can also
+        be about the other store: "Erinnerung" is a reminder and a memory. A
+        call with a change in it never waits. The refusal has no part, because
+        there is no change that the model could claim.
+
+            tools.kept_back("stack", {"args": ["memory", "find", "bin"]}, turn, set())
+            # turn.message "which reminders do I have?":
+            # Result("Error: nothing ran. ... Call `remind` with action list.", error=True)
+        """
+        if name in self.typed or self.changes(name, arguments):
+            return None
+        lines = [self._plain_words(line)
+                 for line in (self.line(name, arguments or {}) or "").splitlines()]
+        return next((_failed(f"Error: nothing ran. {tool.first.hint}") for tool in self.typed.values()
+                     if tool.first and tool.name not in worked and tool.first.about(turn.message)
+                     and any(_starts(words, command) for words in lines
+                             for command in tool.first.before)), None)
+
     def _taken_over(self, line: str) -> tuple[str, str] | None:
         """The command a line runs and the typed tool that took it over, None for no such line."""
         words = self._plain_words(line)
         return next(((command, tool.name) for tool in self.typed.values() for command in tool.replaces
-                     if words[:len(command.split())] == command.split()), None)
+                     if _starts(words, command)), None)
 
     def _items_after(self, command: str, line: str, titles: dict[str, str]) -> tuple[str, ...]:
         """The items a line names after `command`, none for a known list as a whole.
@@ -568,6 +616,12 @@ def _schema(commands: list[tuple[str, str]], skill_names: list[str], tool: str) 
             },
         },
     }
+
+
+def _starts(words: list[str], command: str) -> bool:
+    """Whether a line's words start with those of `command`, such as "memory find"."""
+    start = command.split()
+    return words[:len(start)] == start
 
 
 def _failed(text: str) -> Result:
