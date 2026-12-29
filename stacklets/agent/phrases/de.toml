@@ -65,6 +65,9 @@ removes = ['streich', 'gestrichen', 'lösch', 'entfern', '\b(?:weg|runter|raus)\
 negated = ['\bkein\w*\b', '\bnicht\b', '\bnie\b', '\bohne\b', '\bstatt\b', '\bvergessen\b']
 # "Alles außer Milch" names what stays.
 everything = ['\balle[ns]?\b', '\brest\b', '\baußer\b', '\bbis auf\b', '\bnur\b']
+# "Vom Einkauf" names the list "Groceries" (`names_list`).
+shopping = ['\beinkauf\w*', '\bsupermarkt\b']
+every_list = ['\b(?:alle[nr]?|beiden?)\b (?:\w+ )?listen\b']
 # Words that name no item, also when an item holds them ("Geschenk für Oma").
 glue = ['für', 'mit', 'und', 'oder', 'der', 'die', 'das', 'den', 'dem', 'ein(?:e[nmr]?)?', 'von', 'vom',
         'zum', 'zur', 'bei', 'auf', 'aus']
@@ -90,6 +93,8 @@ unmade = "Ich habe gerade nichts geändert. Wenn ich etwas ändern soll, sag es 
 unmade_reminder = "Ich habe gerade keine Erinnerung eingetragen. Wenn du eine brauchst, sag es mir bitte noch einmal."
 # The question when the stack says several items fit a name (`familiar/toolbox/changes.py`).
 ambiguous = "Was genau meinst du mit {name}: {choices}?"
+# The question when a tick of everything reaches several lists (`familiar/household/lists.py`).
+ambiguous_list = "Welche Listen meinst du? Nenn sie bitte beim Namen, oder sag: alle Listen."
 ambiguous_person = "Mit {name} kann ich {choices} meinen. Wem soll ich es schicken?"
 # What `!forget` says: the room's conversation is set aside (`familiar/answering/direct_commands.py`).
 forgot = "Ich habe vergessen, was in diesem Raum gesagt wurde. Wir fangen neu an."

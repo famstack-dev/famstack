@@ -6,7 +6,9 @@ Forgejo holds them.
 
 - Bought or done is a tick. A remove or an add in its place changes nothing.
 - A tick of an item the person did not name changes nothing, when they named another.
-- A tick of one of several items that fit the person's word changes nothing.
+- When a word of the person fits several items, the clear items are ticked and the person is
+  asked about this word only.
+- "Everything" is ticked on one list, or on the lists the person named. Otherwise they are asked.
 - An item that only looks like a word of the message is never taken for a named one.
 - One call puts one entry on the calendar, because a call has one day.
 - The corrected call runs, and the family reads no failure.
@@ -23,6 +25,7 @@ from .home import running_home
 from .home_seed import list_page
 from .test_agent_list_tool import (  # noqa: F401  (homeserver, memory and stacky are fixtures)
     DATES,
+    FROZEN,
     GROCERIES,
     SEED,
     SOON,
@@ -142,7 +145,7 @@ async def test_a_tick_that_fits_the_message_in_other_words_runs(
 @pytest.mark.parametrize("action, text", [("tick", "Pizza gekauft"), ("remove", "Streich die Pizza")])
 async def test_one_of_two_items_that_fit_is_not_picked_for_the_person(
         stacky, memory, model_server, homeserver, action, text):  # noqa: F811
-    model_server.calls(_call(action, "Pizza Käse")).calls(_call(action, "Pizza"))
+    model_server.calls(_call(action, "Pizza Käse"))
     await stacky.types(text)
 
     said = homeserver.sent[-1]["body"]
@@ -173,6 +176,132 @@ async def test_a_look_alike_of_the_message_does_not_stop_the_right_change(
     assert [c["ok"] for c in turn["changes"]] == [True]
     assert _open(memory, PANTRY) == [i for i in LOOK_ALIKES if i != item]
     assert _ticked(memory, PANTRY) == ([item] if action == "tick" else [])
+
+
+async def test_the_clear_items_are_ticked_and_only_the_unclear_one_is_asked_for(
+        stacky, memory, model_server, homeserver):  # noqa: F811
+    model_server.calls(_call("tick", "Milch", "Pizza Käse", "Lisa's Tofu"))
+    await stacky.types("Milch, Pizza und Lisa's Tofu sind im Wagen")
+
+    assert sorted(_ticked(memory)) == ["Lisa's Tofu", "Milch"]
+    assert homeserver.sent[-1]["body"] == (
+        "Milch und Lisa's Tofu sind abgehakt.\n\n"
+        "Was genau meinst du mit Pizza: Pizza Käse oder Pizza Teig?")
+
+
+async def test_a_plural_of_the_person_is_asked_for_too(stacky, memory, model_server, homeserver):  # noqa: F811
+    model_server.calls(_call("tick", "Milch", "Pizza Teig"))
+    await stacky.types("Milch und Pizzen gekauft, die Pizzas sind im Wagen")
+
+    assert _ticked(memory) == ["Milch"]
+    assert "mit Pizzas: Pizza Käse oder Pizza Teig?" in homeserver.sent[-1]["body"]
+
+
+async def test_the_unclear_item_with_all_never_ticks_the_whole_list(
+        stacky, memory, model_server):  # noqa: F811
+    model_server.calls(_call("tick", "Pizza Käse", all=True))
+    await stacky.types("Pizza gekauft")
+
+    assert memory.new_commits() == []
+
+
+async def test_a_remove_with_an_unclear_item_removes_nothing_and_asks(
+        stacky, memory, model_server, homeserver):  # noqa: F811
+    model_server.calls(_call("remove", "Milch", "Pizza Käse"))
+    await stacky.types("Streich Milch und Pizza")
+
+    assert memory.new_commits() == []
+    assert homeserver.sent[-1]["body"] == "Was genau meinst du mit Pizza: Pizza Käse oder Pizza Teig?"
+
+
+# ── Everything on one list ────────────────────────────────────────────────
+
+WHICH_LISTS = "Welche Listen meinst du? Nenn sie bitte beim Namen, oder sag: alle Listen."
+
+
+def _all_of(name: str) -> tuple[str, dict]:
+    return "change_list", {"action": "tick", "list": name, "all": True}
+
+
+def _done_lists(memory) -> list[str]:  # noqa: F811
+    """The lists on which nothing is open any more."""
+    return [name for name, path in (("groceries", GROCERIES), ("tiefkuhl", FROZEN), ("pantry", PANTRY))
+            if not _open(memory, path)]
+
+
+@pytest.mark.parametrize("calls", [
+    pytest.param([_all_of("pantry"), _all_of("groceries"), _all_of("Tiefkühl")], id="whole lists"),
+    pytest.param([_call("tick", "Eis", list="tiefkuhl"), _call("tick", "Milch")], id="by their items"),
+])
+async def test_everything_on_several_lists_ticks_nothing_and_asks_which(
+        stacky, memory, model_server, homeserver, calls):  # noqa: F811
+    model_server.calls(*calls)
+    await stacky.types("Stacky, alles gekauft.")
+
+    assert memory.new_commits() == []
+    assert homeserver.sent[-1]["body"] == WHICH_LISTS
+
+
+async def test_everything_on_one_list_is_ticked_without_a_question(
+        stacky, memory, model_server, homeserver):  # noqa: F811
+    await _asks(stacky, model_server, _all_of("groceries"), text="Stacky, alles gekauft.")
+
+    assert _done_lists(memory) == ["groceries"]
+    assert homeserver.sent[-1]["body"].startswith("Erledigt.")
+
+
+async def test_a_second_whole_list_in_a_later_reply_stays_open(
+        stacky, memory, model_server, homeserver):  # noqa: F811
+    model_server.calls(_all_of("groceries")).calls(_all_of("pantry"))
+    await stacky.types("Stacky, alles gekauft.")
+
+    assert _done_lists(memory) == ["groceries"]
+    assert homeserver.sent[-1]["body"].endswith(WHICH_LISTS)
+
+
+async def test_after_a_list_with_nothing_open_the_right_one_is_ticked(
+        stacky, memory, model_server):  # noqa: F811
+    await _asks(stacky, model_server, _all_of("tiefkuhl"), text="Tiefkühl alles gekauft")
+    turn = await _asks(stacky, model_server, _all_of("tiefkuhl"), _all_of("groceries"), text="alles gekauft")
+
+    assert _done_lists(memory) == ["groceries", "tiefkuhl"] and _told_failures(turn) == []
+
+
+async def test_the_next_message_can_tick_another_whole_list(stacky, memory, model_server):  # noqa: F811
+    await _asks(stacky, model_server, _all_of("groceries"), text="alles gekauft")
+    await _asks(stacky, model_server, _all_of("pantry"), text="und da auch alles")
+
+    assert _done_lists(memory) == ["groceries", "pantry"]
+
+
+@pytest.mark.parametrize("text", [
+    "Alles vom Einkauf und von Tiefkühl gekauft",
+    "Alles von der Einkaufsliste und der Tiefkühlliste ist erledigt",
+    "I bought everything on the groceries and the Tiefkühl list",
+    "Auf allen Listen ist alles erledigt",
+])
+async def test_everything_on_the_lists_the_person_named_is_ticked(
+        stacky, memory, model_server, homeserver, text):  # noqa: F811
+    model_server.calls(_all_of("groceries"), _all_of("tiefkuhl")).answers("Erledigt.")
+    await stacky.types(text)
+
+    assert _done_lists(memory) == ["groceries", "tiefkuhl"]
+    assert homeserver.sent[-1]["body"].startswith("Erledigt.")
+
+
+async def test_a_list_the_person_did_not_name_stays_beside_the_named_one(
+        stacky, memory, model_server):  # noqa: F811
+    model_server.calls(_all_of("pantry"), _all_of("tiefkuhl"))
+    await stacky.types("Alles von Tiefkühl gekauft")
+
+    assert _done_lists(memory) == ["tiefkuhl"]
+
+
+async def test_named_items_on_two_lists_are_both_ticked(stacky, memory, model_server):  # noqa: F811
+    model_server.calls(_call("tick", "Eis", list="tiefkuhl"), _call("tick", "Milch")).answers("Erledigt.")
+    await stacky.types("Milch und Eis, alles gekauft")
+
+    assert _ticked(memory) == ["Milch"] and _ticked(memory, FROZEN) == ["Eis"]
 
 
 # ── One day, one entry ────────────────────────────────────────────────────
