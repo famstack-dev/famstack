@@ -55,9 +55,11 @@ class TestAnAmbiguousNameEndsTheTurnWithTheQuestion:
         for verb in ["tick", "remove", "move"]:
             to, option = ({"to": "market"}, " --to market") if verb == "move" else ({}, "")
             stack = Stack(**{f"memory_list_{verb}": AMBIGUOUS})
+            # A remove does not run on "milk is done", because that asks for a tick.
+            message = "Stacky, milk is done" if verb == "tick" else f"Stacky, {verb} the milk"
 
             outcome, said, _ = await _turn(Model(_list(verb, "Milk", **to), PICK, SAID), stack,
-                                           voice=voice, message="Stacky, milk is done")
+                                           voice=voice, message=message)
 
             assert stack.lines == [f"memory list {verb} groceries Milk{option} --as marge"]
             assert outcome.calls == 1 and outcome.text == QUESTION

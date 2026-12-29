@@ -26,6 +26,20 @@ The tool runs `stack memory list`, one line for a call (`list_line`):
 This line gives the call its status line, its sentence and its record. It
 runs as a `stack` line does: as the turn's person, for the people in the room.
 
+Before a call runs, it is compared with the message (`household/asked.py`).
+These calls contradict it:
+
+- a remove when the person says that something is bought, or an add of an
+  item that is open already. Both stand for a tick.
+- a tick or a remove of an item the person did not name, which misses the
+  items they did name.
+- a tick or a remove of one item, when the person's word fits several.
+
+Such a call runs nothing, and the model reads what was asked for.
+
+A call makes one dated entry, because it has one day (`due`). Several
+entries would all get the first day.
+
 An `add` can leave the list out. Each item is then a line of its own,
 because the first of several words would be read as the list.
 
@@ -49,6 +63,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from ..toolbox import Result, TypedTool, run_command, whole_texts
+from .asked import already_open, also_fits, left_out, said_in_full, says_bought
 
 if TYPE_CHECKING:
     from ..kernel import CommandRunner, Turn
@@ -94,7 +109,7 @@ def schema(tool: str) -> dict:
                                            "the whole list"},
                     "section": {"type": "string", "description": "add, move: the section they go in"},
                     "to": {"type": "string", "description": "move: the other list or section"},
-                    "due": {"type": "string", "description": "add: the day, YYYY-MM-DD"},
+                    "due": {"type": "string", "description": "add: the day, YYYY-MM-DD, of the one item in this call"},
                     "for": {"type": "array", "items": {"type": "string"},
                             "description": "add: the people it is for"},
                     "private": {"type": "boolean",
@@ -116,6 +131,8 @@ _ANY_CHANGE = "memory list"
 _COMMAND_HINT = re.compile(r' To sort items into a section of .*? --section "<section>"\.')
 # The command's options, as its answers name them.
 _OPTION = re.compile(r"(?<![\w-])--(section|private|due|for|to)\b")
+# An open item as `memory list show` prints it, without the people and the day after it.
+_SHOWN = re.compile(r"^- \[ \] (.+?)(?:  \(.*\))?$", re.MULTILINE)
 
 
 def list_tool(api: CommandRunner, tool: str) -> TypedTool:
@@ -132,9 +149,10 @@ def list_tool(api: CommandRunner, tool: str) -> TypedTool:
         try:
             commands = _commands(fields)
         except ValueError as e:
-            failed = Result(f"Error: {e}", error=True, loose=True, items=_readable_items(fields))
-            return Result(failed.text, True, ((_ANY_CHANGE, failed),))
+            return _refused(str(e), _readable_items(fields))
         unknown = await _unknown_list(api, _text(fields, "list"), turn)
+        if not unknown and (refused := await _contradiction(api, fields, turn)):
+            return refused
         parts = []
         for argv in commands:
             ran = unknown or await run_command(api, argv, turn)
@@ -167,6 +185,76 @@ def list_line(fields: dict) -> str | None:
 
 
 # ── Running a call ──────────────────────────────────────────────────────────
+
+def _refused(why: str, items: tuple[str, ...]) -> Result:
+    """The result of a call that ran nothing. `items` are what a later change must cover."""
+    failed = Result(f"Error: {why}", error=True, loose=True, items=items)
+    return Result(failed.text, True, ((_ANY_CHANGE, failed),))
+
+
+# ── Comparing a call with the message ───────────────────────────────────────
+
+_TICK_INSTEAD = ('nothing ran. The message says these items are bought or done. Call again with '
+                 '"action": "tick" and the same items: a tick keeps them on the list.')
+_ADDED_AGAIN = ("nothing ran. The message says that something is bought, and these are on the list "
+                'already: {open}. Call again with "action": "tick" for what is bought. Add only what '
+                "the message asks to add.")
+_ADD_WHERE = ("nothing ran. The message says that something is bought. Bought items are ticked, not "
+              "added. To add another item, call again and name its `list`.")
+_OTHER_ITEMS = ("nothing ran. The message does not name every item of this call, and it names others "
+                "that are open: {open}. Call again with all the items the message names, in one call.")
+_WHICH_ONE = ("nothing ran. The person's word also fits other items that are open: {open}. Call again "
+              "with all of them. To ask which one is meant, call again with the person's own word.")
+
+
+async def _contradiction(api: CommandRunner, fields: dict, turn: Turn) -> Result | None:
+    """The refusal of a call that contradicts the turn's message, None when it can be right.
+
+    A date is left alone, because "tickets bought" can well add the show."""
+    action, name = _text(fields, "action").lower(), _text(fields, "list")
+    if name.casefold() == _CALENDAR or _text(fields, "due"):
+        return None
+    items = _texts(fields, "items")
+    if action in ("add", "remove") and says_bought(turn.message):
+        why = _TICK_INSTEAD if action == "remove" else await _added_again(api, name, items, turn)
+        return _refused(why, tuple(items)) if why else None
+    if action in ("tick", "remove"):
+        why = await _wrong_items(api, name, items, turn)
+        # Any later change makes up for the call, because its items are the wrong ones.
+        return _refused(why, ()) if why else None
+    return None
+
+
+async def _added_again(api: CommandRunner, name: str, items: list[str], turn: Turn) -> str:
+    """Why an add next to something bought does not run, "" when it adds something new.
+
+    "Brot gekauft, dann Eier bitte" asks for the eggs. Only an item that is open
+    already shows that the add stands for a tick, and only a named list shows that."""
+    if not name:
+        return _ADD_WHERE
+    again = already_open(items, await _open_items(api, name, turn))
+    return _ADDED_AGAIN.format(open="; ".join(again)) if again else ""
+
+
+async def _wrong_items(api: CommandRunner, name: str, items: list[str], turn: Turn) -> str:
+    """Why a tick or a remove does not fit the items the message names, "" when it can.
+
+    The list is read only when the message does not say each item in full."""
+    if said_in_full(items, turn.message):
+        return ""
+    open_items = await _open_items(api, name, turn)
+    if missed := left_out(items, turn.message, open_items):
+        return _OTHER_ITEMS.format(open="; ".join(missed))
+    if others := also_fits(items, turn.message, open_items):
+        return _WHICH_ONE.format(open="; ".join(others))
+    return ""
+
+
+async def _open_items(api: CommandRunner, name: str, turn: Turn) -> list[str]:
+    """The texts of the list's open items, none when it cannot be read."""
+    shown = await run_command(api, ["memory", "list", "show", name], turn)
+    return [] if shown.error else _SHOWN.findall(shown.text)
+
 
 async def _unknown_list(api: CommandRunner, name: str, turn: Turn) -> Result | None:
     """The refusal when `name` is no list, None when it is one or none is named.
@@ -248,6 +336,9 @@ def _check_call(action: str, name: str, items: list[str], options: list[str]) ->
         raise ValueError('`due` is missing: a date needs its day, e.g. "due": "2027-01-08".')
     if "--due" in options and not _is_day(options[options.index("--due") + 1]):
         raise ValueError('`due` must be a day as YYYY-MM-DD, e.g. "due": "2027-01-08".')
+    if "--due" in options and len(items) > 1:
+        raise ValueError(f"`due` is the day of one item, not of {len(items)}. Make a call for each item, "
+                         "each with its own day, all in one reply.")
     if "--private" not in options:
         return
     if name != _CALENDAR:

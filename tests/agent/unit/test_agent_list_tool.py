@@ -79,8 +79,11 @@ def _read_back(model_server) -> str:
     return [m["content"] for m in model_server.requests[-1]["messages"] if m["role"] == "tool"][-1]
 
 
-async def _asks(stacky, model_server, *calls, text="Pizza Teig gekauft", room=DIRECT) -> dict:
-    """The turn's record after the model made `calls`, one reply each."""
+async def _asks(stacky, model_server, *calls, text="Kümmer dich um die Listen", room=DIRECT) -> dict:
+    """The turn's record after the model made `calls`, one reply each.
+
+    The default message names no change and no item, because a call that
+    contradicts its message does not run (`test_agent_list_asked.py`)."""
     for name, fields in calls:
         model_server.calls((name, fields))
     model_server.answers("Erledigt.")
