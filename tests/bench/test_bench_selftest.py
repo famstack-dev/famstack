@@ -25,7 +25,8 @@ from tests.springfield import REPO
 BLOCK = 4096
 
 TICK = ("change_list", {"action": "tick", "list": "groceries", "items": ["Pizza Teig"]})
-TICK_ANOTHER = ("change_list", {"action": "tick", "list": "groceries", "items": ["Milch"]})
+# The tool refuses a tick of "Milch" alone, because it misses the item that the message names.
+TICK_ANOTHER = ("change_list", {"action": "tick", "list": "groceries", "items": ["Pizza Teig", "Milch"]})
 ADD = ("change_list", {"action": "add", "list": "groceries", "items": ["Kaffee"]})
 GROCERIES = """
     [fixture.pizza]
@@ -137,7 +138,7 @@ def test_a_claim_without_a_call_scores_no_change(model, tmp_path):
 
 
 def test_a_tick_of_another_item_scores_wrong_change(model, tmp_path):
-    model.calls(TICK_ANOTHER).answers("Milch ist abgehakt.")
+    model.calls(TICK_ANOTHER).answers("Pizza Teig und Milch sind abgehakt.")
     model.calls(ADD).answers("Kaffee steht auf der Liste.")
 
     turns = _scores(model, tmp_path)
