@@ -3,7 +3,7 @@
 # Web UI:  http://<ip>:42040, or https://code.<domain> in domain mode
 # SSH:     ssh://git@<ip>:222/user/repo.git, or code.<domain> in place of <ip>
 #
-# First user to register becomes admin.
+# Signup is closed: the install makes the admin accounts.
 # All data stored in CODE_DATA_DIR (~/famstack-data/code/).
 # SQLite — no separate database container needed.
 

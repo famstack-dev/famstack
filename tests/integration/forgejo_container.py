@@ -3,9 +3,9 @@
 Only a real Forgejo shows what its API and its git server do. Examples are
 the first commit of a new repository and a clone of an empty one.
 
-A test module starts a Forgejo here with the image that the code stacklet
-ships. The image name comes from the stacklet's compose file, because a
-copy of it would get out of date. The install is done and there is an
+A test module starts a Forgejo here with the image and the environment that
+the code stacklet ships. Both are read from the stacklet, because a copy
+would get out of date. The install is done and there is an
 admin, but no organization and no repository. A test makes its
 repositories through the code under test. A repository made here would
 hide what that code asks Forgejo for.
@@ -32,9 +32,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-import yaml
 
-REPO_ROOT = Path(__file__).parent.parent.parent
+from tests.integration.shipped_forgejo import code_env, code_image
 
 ADMIN, PASSWORD = "stackadmin", "only-for-this-test-7f3a"
 
@@ -50,27 +49,30 @@ def _has_docker() -> bool:
 needs_docker = pytest.mark.skipif(not _has_docker(), reason="Docker not available")
 
 
-def code_image() -> str:
-    """The Forgejo image the code stacklet runs."""
-    compose = yaml.safe_load((REPO_ROOT / "stacklets" / "code" / "docker-compose.yml").read_text())
-    return compose["services"]["stack-code"]["image"]
-
-
 @contextmanager
-def running_forgejo(container: str) -> Iterator[str]:
-    """The address of a fresh Forgejo in the container `container`, with its
-    install done and the admin `ADMIN`. It is removed on the way out."""
+def running_forgejo(container: str, *, env: dict[str, str] | None = None,
+                    data: Path | None = None, network: str | None = None,
+                    new: bool = True) -> Iterator[str]:
+    """The address of a Forgejo in the container `container`, with its
+    install done and the admin `ADMIN`. It is removed on the way out.
+
+    `env` changes single settings of the shipped environment. `data` is
+    the folder for Forgejo's data. `new=False` makes no admin, because the
+    data of an earlier start has one. `network` is a Docker network to join."""
     subprocess.run(["docker", "rm", "-f", container], capture_output=True, timeout=60)
+    settings = {**code_env(), **(env or {})}
     _docker("run", "-d", "--name", container, "-p", "127.0.0.1::3000",
-            "-e", "FORGEJO__security__INSTALL_LOCK=true",
-            "-e", "FORGEJO__database__DB_TYPE=sqlite3",
+            *(part for key, value in settings.items() for part in ("-e", f"{key}={value}")),
+            *(["-v", f"{data}:/data"] if data else []),
+            *(["--network", network] if network else []),
             code_image(), timeout=600)
     try:
         url = "http://" + _docker("port", container, "3000/tcp").splitlines()[0]
         _wait_until_up(url, container)
-        _docker("exec", "-u", "git", container, "forgejo", "admin", "user", "create",
-                "--username", ADMIN, "--password", PASSWORD, "--email", "stackadmin@local",
-                "--admin", "--must-change-password=false")
+        if new:
+            _docker("exec", "-u", "git", container, "forgejo", "admin", "user", "create",
+                    "--username", ADMIN, "--password", PASSWORD, "--email", "stackadmin@local",
+                    "--admin", "--must-change-password=false")
         yield url
     finally:
         subprocess.run(["docker", "rm", "-f", container], capture_output=True, timeout=60)
