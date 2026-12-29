@@ -14,7 +14,17 @@ The model sets one with the `remind` tool (`remind_tool`), as fields:
     {"action": "add", "text": "Get the cake out", "in_minutes": 4}
     {"action": "add", "text": "Take out the trash", "at": "2026-11-01T17:00", "for": "homer"}
     {"action": "add", "text": "Pills", "at": "08:00", "repeat": "daily"}
+    {"action": "list"}
     {"action": "remove", "name": "remind-homer-3f9a1c"}
+
+The tool also lists a person's reminders, so that the model finds the name to
+remove. The list leaves out the spoken entries, because a removal takes them
+along. A model that sees them removes them with a second call. That call
+fails, and the person reads that the reminder was not removed.
+
+A list of the asker's own reminders ends with those they set for other
+people, under a heading of their own. A person can thus cancel what they set
+for someone else, and "all my reminders" leaves it alone.
 
 The tool takes fields, not a command line. The reason is that the model
 fills in an ISO time without trouble. The model does not learn a grammar
@@ -32,6 +42,7 @@ record. Any other command gets these the same way:
 
     remind 'Get the cake out' --when 'in 4m'
     remind 'Take out the trash' --when 'at 2026-11-01 17:00' --for homer
+    core schedule list
     remind remove remind-homer-3f9a1c
 
 A call whose fields cannot be read fails with one line that names the
@@ -90,11 +101,13 @@ SCHEMA = {
     "type": "function",
     "function": {
         "name": "remind",
-        "description": HELP + " Removing one needs its name, from core schedule list.",
+        "description": HELP + " list shows the reminders a person has; remove needs the name that "
+                              "list shows. add is for a request to be reminded: what they only "
+                              "tell, such as a rehearsal on Friday at 5, is an appointment.",
         "parameters": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["add", "remove"]},
+                "action": {"type": "string", "enum": ["add", "list", "remove"]},
                 "text": {"type": "string", "description": "what to remind of, in their words"},
                 "at": {"type": "string",
                        "description": "local time, YYYY-MM-DDTHH:MM, e.g. 2026-11-03T08:00"},
@@ -104,7 +117,7 @@ SCHEMA = {
                            "description": "every day at the time of at, or every week on its "
                                           "weekday"},
                 "for": {"type": "string",
-                        "description": "the person to remind, when not the one asking"},
+                        "description": "the person the reminder is for, when not the one asking"},
                 "name": {"type": "string",
                          "description": "remove: the reminder's name, e.g. remind-homer-3f9a1c"},
             },
@@ -131,7 +144,7 @@ _CLOCK = re.compile(r"([01]?\d|2[0-3]):([0-5]\d)")
 
 def remind_tool(api: CommandRunner, *, speak: bool = True) -> TypedTool:
     """The `remind` tool: a call's fields add a reminder and, with `speak`, its
-    spoken entry, or remove both.
+    spoken entry, list a person's reminders, or remove both entries of one.
 
     The call's result is the scheduler's output, or "Error: ..." when the
     fields cannot be read or the core API refuses the message.
@@ -146,6 +159,10 @@ def remind_tool(api: CommandRunner, *, speak: bool = True) -> TypedTool:
         except ValueError as e:
             failed = Result(f"Error: {e}", error=True)
             return Result(failed.text, True, ((_named(fields), failed),))
+        if asked.listing:
+            text = await _listed(api, asked.person, turn.person)
+            read = Result(text, error=text.startswith("Error:"))
+            return Result(text, read.error, ((asked.line, read),))
         if asked.remove:
             lines = removal_lines(asked.remove)
         else:
@@ -169,6 +186,8 @@ def remind_line(fields: dict) -> str | None:
         "remind Tea --when 'weekly tue 17:00'"
         >>> remind_line({"action": "remove", "name": "remind-homer-3f9a1c"})
         'remind remove remind-homer-3f9a1c'
+        >>> remind_line({"action": "list", "for": "Homer"})
+        'core schedule list --for homer'
         >>> remind_line({"action": "add", "text": "Trash", "at": "tomorrow 8"}) is None
         True
     """
@@ -301,6 +320,43 @@ async def _schedule(api: CommandRunner, lines: list[list[str]]) -> str:
     return text
 
 
+# ── Listing ─────────────────────────────────────────────────────────────────
+
+# The command that lists what is scheduled, `--for` or `--by` a person.
+_LIST = ("core", "schedule", "list")
+# Over the reminders the model reads. A model that puts a time into words can
+# get it wrong: 18:15 became "half past six".
+_HEADING = "Reminders for {person}. In the answer, write each time in digits, as here (18:15):"
+
+
+async def _listed(api: CommandRunner, person: str, asker: str) -> str:
+    """The reminders for `person`. For the asker, by name or as "", those the
+    asker set for other people follow. "Error: ... (exit N)" when the
+    scheduler does not answer."""
+    person = person or asker
+    text, code = await api.run([*_LIST, "--for", person])
+    if code != 0:
+        return f"Error: {text.strip()} (exit {code})"
+    own = _reminders_in(text)
+    listed = [_HEADING.format(person=person), *own] if own else [f"No reminders for {person}."]
+    if person != asker:
+        return "\n".join(listed)
+    text, code = await api.run([*_LIST, "--by", asker])
+    if code != 0:
+        return f"Error: {text.strip()} (exit {code})"
+    others = [line for line in _reminders_in(text) if line not in own]
+    if others:
+        listed += [f"Set by {asker} for other people, not {asker}'s own:", *others]
+    return "\n".join(listed)
+
+
+def _reminders_in(schedule: str) -> list[str]:
+    """The lines of the reminders in the scheduler's list, without their spoken
+    entries and without other scheduled commands."""
+    return [line for line in schedule.splitlines()
+            if line.startswith("remind-") and not line.split()[0].endswith(SPOKEN)]
+
+
 # ── Reading a call's fields ─────────────────────────────────────────────────
 
 @dataclass(frozen=True)
@@ -314,6 +370,8 @@ class _Asked:
     person: str = ""
     # The name of the reminder to remove, or "" for an add.
     remove: str = ""
+    # Whether the call asks for the person's reminders.
+    listing: bool = False
 
     @classmethod
     def read(cls, fields: dict) -> _Asked:
@@ -325,21 +383,25 @@ class _Asked:
                 raise ValueError('`name` is missing: the reminder\'s name, e.g. '
                                  '"name": "remind-homer-3f9a1c".')
             return cls(remove=name)
-        if action != "add":
-            raise ValueError(f'`action` must be "add" or "remove", e.g. "action": "add", '
+        if action not in ("add", "list"):
+            raise ValueError(f'`action` must be "add", "list" or "remove", e.g. "action": "add", '
                              f"not {action!r}.")
         text = _field(fields, "text")
-        if not text:
+        if action == "add" and not text:
             raise ValueError('`text` is missing: what to remind of, e.g. "text": "Müll rausbringen".')
         person = _field(fields, "for").lower()
         if len(person.split()) > 1:
             raise ValueError(f'`for` takes one person, by their name in the family, e.g. '
                              f'"for": "homer", not {person!r}.')
+        if action == "list":
+            return cls(person=person, listing=True)
         return cls(text=text, when=_when(fields), person=person)
 
     @property
     def line(self) -> str:
         """The line the call stands for: the reminder named by its text, its time an option."""
+        if self.listing:
+            return shlex.join([*_LIST, *(["--for", self.person] if self.person else [])])
         if self.remove:
             return f"remind remove {shlex.quote(self.remove)}"
         words = ["remind", shlex.quote(" ".join(self.text.split())), "--when", shlex.quote(self.when)]
@@ -349,12 +411,15 @@ class _Asked:
 def _named(fields: dict) -> str:
     """The line for a call whose fields cannot be read, named by what can be read:
     its text, or the name to remove. A later call that works names the same, so
-    it repairs this one (`familiar.toolbox.changes`)."""
+    it repairs this one (`familiar.toolbox.changes`). A list is named as the
+    read it is, because a failed read is no failed change."""
     def readable(name: str) -> str:
         try:
             return " ".join(_field(fields, name).split())
         except ValueError:
             return ""
+    if readable("action").lower() == "list":
+        return shlex.join(_LIST)
     if readable("action").lower() == "remove":
         name = readable("name")
         return f"remind remove {shlex.quote(name)}" if name else "remind remove"

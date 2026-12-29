@@ -24,7 +24,7 @@ context, because they must stay when the context source is down.
 from __future__ import annotations
 
 from ..cache import PromptCache
-from ..kernel import LANGUAGE_NAMES, Plugins, Ports
+from ..kernel import LANGUAGE_NAMES, LANGUAGES, Plugins, Ports
 from ..sessions import Conversations, Prompt
 from ..toolbox import Skills
 from .capabilities import Capabilities
@@ -57,8 +57,8 @@ def prompt_cache_for(settings: Settings, ports: Ports, offer: Capabilities, plug
 def rules_of(settings: Settings, skills: Skills) -> str:
     """The bot's rules from its profile, then its skills and the use of its commands.
 
-    `__AGENT_NAME__` and `__LANGUAGE__` in `AGENTS.md` become the bot's name
-    and the household's language.
+    `__AGENT_NAME__`, `__LANGUAGE__` and `__REMINDER__` in `AGENTS.md` become
+    the bot's name, the household's language and its word for a reminder.
 
         rules_of(Settings(records=tmp, profile=Path("profiles/stacky"), name="Max",
                           language="de"), skills)
@@ -70,6 +70,9 @@ def rules_of(settings: Settings, skills: Skills) -> str:
     # prompts carry no example phrasings of their own.
     rules = rules.replace("__LANGUAGE__", LANGUAGE_NAMES.get(settings.language, settings.language)
                           or "more than one language")
+    # In some languages this word also means a memory (German "Erinnerung").
+    # Without the word in the rules, the model searches the family's memory for a reminder.
+    rules = rules.replace("__REMINDER__", LANGUAGES.text("reminder_word", settings.language))
     catalog = skills.catalog()
     rules += (f"\n## Skills\n\nOpen one with `{settings.tool} skill <name>` when the task needs it.\n\n"
               + catalog + "\n" if catalog else "")

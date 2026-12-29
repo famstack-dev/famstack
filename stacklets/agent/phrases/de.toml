@@ -96,6 +96,8 @@ forgot = "Ich habe vergessen, was in diesem Raum gesagt wurde. Wir fangen neu an
 # A reminder, as the house hears it when it is due (`familiar/household/reminders.py`).
 reminder = "Erinnerung: {text}"                    # for the person who set it
 reminder_for = "Erinnerung für {person}: {text}"   # for someone else
+# The word people use for a reminder. The agent's rules name it, because it can also mean a memory.
+reminder_word = "Erinnerung"
 # A message to a person, and why none was sent (`familiar/household/sending.py`).
 sent_from = "Von {person}: {text}"
 only_family = "Ich kann nur Leuten aus der Familie schreiben."
