@@ -23,8 +23,8 @@ Let's say it is Monday evening, and the trash goes out on Tuesday afternoon. Or 
 
    At the same time, the Mac says it aloud ("Reminder: Take out the trash", or "Reminder for Alex: Take out the trash" when set for someone else).
 4. To check or cancel reminders, ask Stacky in the chat:
-   - **List:** "Stacky, which reminders are set?" Stacky lists each reminder with the person and the next time.
-   - **Cancel:** "Stacky, cancel the trash reminder." Stacky cancels both the message and the spoken reminder. A one-time reminder is removed after it runs.
+   - **List:** "Stacky, which reminders do I have?" Stacky lists your reminders with their times. For another person, use the name: "Which reminders does Alex have?"
+   - **Cancel:** "Stacky, cancel the trash reminder." Stacky cancels both the message and the spoken reminder. "Stacky, delete all my reminders" cancels yours and nobody else's. A one-time reminder is removed after it runs.
 
 ## Options and limits
 
