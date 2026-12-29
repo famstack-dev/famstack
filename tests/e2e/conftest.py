@@ -30,7 +30,7 @@ import sys
 import tomllib
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -175,6 +175,23 @@ def stack():
     Repo root and instance dir are the same in the repo-root rig."""
     from stack.cli import create_stack
     return create_stack(REPO_ROOT, REPO_ROOT)
+
+
+@contextmanager
+def core_setting(line: str) -> Iterator[None]:
+    """The instance's `stack.toml` with `line` in its `[core]` table. The
+    original file comes back when the block ends, also when the test fails.
+
+        with core_setting('profile = "large"'):
+            ...
+    """
+    settings = INSTANCE_DIR / "stack.toml"
+    original = settings.read_text(encoding="utf-8")
+    settings.write_text(original.replace("[core]\n", f"[core]\n{line}\n", 1), encoding="utf-8")
+    try:
+        yield
+    finally:
+        settings.write_text(original, encoding="utf-8")
 
 
 # ── Per-test prefix + cleanup ────────────────────────────────────────────

@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from PIL import Image
 
-from tests.e2e.conftest import FORGEJO_DOCS_OWNER, FORGEJO_DOCS_REPO, INSTANCE_DIR
+from tests.e2e.conftest import FORGEJO_DOCS_OWNER, FORGEJO_DOCS_REPO, core_setting
 from tests.e2e.matrix import ensure_joined, room_alias, upload_and_send_file, wait_for_room
 from tests.e2e.openai_stub import stub_classify, stub_reformat
 from tests.e2e.test_git_mirror_e2e import _wait_for_mirror_file, _wait_for_paperless_doc
@@ -32,13 +32,8 @@ QUOTE = "cancel the policy three months before its end"
 def large_profile():
     """The test instance as a Mac with 32 GB. With less memory the command
     gives pages and no answer. It reads the profile at each run."""
-    settings = INSTANCE_DIR / "stack.toml"
-    original = settings.read_text(encoding="utf-8")
-    settings.write_text(original.replace("[core]\n", '[core]\nprofile = "large"\n', 1), encoding="utf-8")
-    try:
+    with core_setting('profile = "large"'):
         yield
-    finally:
-        settings.write_text(original, encoding="utf-8")
 
 
 @pytest.fixture
