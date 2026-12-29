@@ -234,7 +234,7 @@ class ForgejoClient:
         """Have Forgejo POST each of `events` in `owner/repo` to `url`, as JSON.
 
         Forgejo delivers only to hosts its `[webhook] ALLOWED_HOST_LIST`
-        names; the code stacklet allows the stack's own containers.
+        names. The code stacklet sets it to the hosts that need one.
         """
         self._req("POST", f"/api/v1/repos/{owner}/{repo}/hooks", headers=self._admin_header(),
                   body={"type": "forgejo", "active": True, "events": list(events),

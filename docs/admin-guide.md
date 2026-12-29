@@ -1209,6 +1209,10 @@ famstack downloads no model onto your own server, because the server is yours.
 | SSH clone port | `222` (macOS uses 22 for itself) |
 | Data | `~/famstack-data/code/` |
 
+#### Where can a webhook go?
+
+Forgejo sends webhooks only to the memory curator (`stack-memory-curator`). It does not deliver a webhook to any other address.
+
 ### Memory (`memory`) optional
 
 #### What is memory?
@@ -2365,6 +2369,7 @@ Release 0.6 changes how Stacky answers, and it replaces the family wiki with the
 | Family wiki | On port 42070 | Gone. The old address opens the [memory pages](#what-is-memory). |
 | Commands in the Server Room | Without an admin, everyone in the room could start and stop stacklets | They need an [admin](#which-commands-does-the-server-room-run). `down` and `restart` of `all` or `core` run only on the Mac. |
 | Texts that people wrote on wiki pages | In the wiki's files | The first start of `memory` saves them as notes. |
+| Webhooks in Forgejo | To each container of the stack (`stack-*`) | Only to the memory curator. Forgejo keeps your other webhooks but does not deliver them. |
 
 These settings and commands have no function in 0.6. Do not remove the settings before the update, because a rollback does not restore `stack.toml`.
 
