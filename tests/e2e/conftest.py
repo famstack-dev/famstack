@@ -29,7 +29,7 @@ import subprocess
 import sys
 import tomllib
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -548,17 +548,31 @@ class AgentRoom:
             self.room_id, "m.room.message", {"msgtype": "m.text", "body": text}))
 
     async def agent_answers(self, text: str, *, timeout: float = 60.0) -> None:
-        """Wait until the agent posts exactly `text`. Fails at the agent's
-        next message when it made a model call the stub could not serve."""
+        """Wait until the agent posts exactly `text`."""
+        await self._answer(lambda body: body == text, repr(text), timeout)
+
+    async def agent_answers_with(self, *parts: str) -> str:
+        """Wait for an answer of the agent that holds each of `parts`, and return it whole."""
+        return await self._answer(lambda body: all(part in body for part in parts), f"with {parts}")
+
+    async def _answer(self, fits: Callable[[str], bool], wanted: str,
+                      timeout: float = 60.0) -> str:
+        """The agent's first answer that `fits`. Fails at the agent's next
+        message when it made a model call the stub could not serve.
+
+        Only a text message is an answer. The agent posts its status lines as
+        notices, and they can name the same list and items."""
         def is_answer(event) -> bool:
             if getattr(event, "sender", None) != self.agent:
                 return False
             self.openai.raise_if_unexpected()
-            return getattr(event, "body", None) == text
+            content = event.source.get("content", {})
+            return content.get("msgtype") == "m.text" and fits(content.get("body", ""))
 
         answer = await wait_for_room_event(self.homer, self.room_id, is_answer, timeout=timeout)
         self.openai.raise_if_unexpected()
-        assert answer, f"the agent did not answer {text!r} within {timeout:g}s"
+        assert answer, f"the agent did not answer {wanted} within {timeout:g}s"
+        return answer.body
 
 
 @pytest.fixture
