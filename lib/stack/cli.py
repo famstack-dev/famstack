@@ -529,7 +529,7 @@ def _notify_up(stck, result):
             lines.append(f"- {hint}")
         _notify(stck, "\n".join(lines))
 
-VERSION = "0.5.1"
+VERSION = "0.6.0-alpha.1"
 
 
 # ── Stack + Docker orchestration ──────────────────────────────────────────
