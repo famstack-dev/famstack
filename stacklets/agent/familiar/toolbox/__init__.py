@@ -12,8 +12,9 @@ confirmations, and it knows which links a command printed.
     result = await tools.call("stack", {"command": "memory list show groceries"}, turn)
 
 This package exists because command parsing, tool execution, skills and change
-sentences share the command table. It depends only on `familiar.kernel`. Other
-packages import only the names listed in `__all__`.
+sentences share the command table. It depends on `familiar.kernel`, and on
+`familiar.model` for the size of a picture. Other packages import only the names
+listed in `__all__`.
 """
 
 from __future__ import annotations

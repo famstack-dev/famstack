@@ -48,5 +48,7 @@ def ports_for(bot, model: OpenAIModel, paths: BotPaths, *, speaks: bool) -> Port
     context = MemoryContext.from_env()
     return Ports(model=model, commands=api, context=context, find_people=context,
                  channel=bot.channel, speaker=MacSpeaker(api) if speaks else None,
-                 detect_language=written_in, now=lambda: clock.now().timestamp())
+                 detect_language=written_in, now=lambda: clock.now().timestamp(),
+                 # Asked per picture, because the bot has its vision reader only after its ports.
+                 sees_pictures=lambda: bot._vision.has_vision(model_override=model.model))
 

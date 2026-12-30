@@ -15,6 +15,7 @@
 #   flags            the options that take no value, of this command and the
 #                    longer ones: the word after one belongs to an item
 #   list_left_out_with  the option that means the list is not named
+#   picture = true   its first line can be a picture, which the model gets to see
 #   actor            the option the runtime adds with the person who asked
 #   refuse           an option the agent may not pass, and why
 #   done, done_many (more than one item), failed: what the runtime tells the
@@ -84,6 +85,14 @@ kind = "memory"
 takes = "rest"
 en = "Reading up on it…"
 de = "Lese nach…"
+
+["look"]
+kind = "memory"
+takes = "rest"
+# Its first line can be a picture for the model (`familiar/toolbox/pictures.py`).
+picture = true
+en = "Looking at the picture…"
+de = "Schaue mir das Bild an…"
 
 ["source ask"]
 kind = "memory"

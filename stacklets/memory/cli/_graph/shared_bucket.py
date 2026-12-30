@@ -3,20 +3,18 @@
     shared_bucket(config)        # "home" for `[core] shared_bucket = "home"`, else "family"
 
 The shared bucket is the vault's folder everyone reads (`family/` by
-default). It is a core setting, `[core] shared_bucket` in `stack.toml`,
-because the archivist, the curator and the pages read it too. A command
-that read it from another section always got the default, so an instance
-with its own name for the bucket saw a person's folder where the shared
-one belongs. The loader skips `_`-prefixed files, so this registers no
-command.
+default). Its setting is `[core] shared_bucket` in `stack.toml`, because
+the archivist and the pages read it too. A command must not read it from
+another section. It would get the default there, also on an instance that
+has its own name for the bucket.
 """
 
 from __future__ import annotations
 
 __all__ = ["shared_bucket"]
 
-# The framework's default (`stack.vault.DEFAULT_SHARED_BUCKET`, and the
-# default `Stack` renders); a host command imports no domain module.
+# The framework's default (`stack.vault.DEFAULT_SHARED_BUCKET`), written again
+# because a host command imports no domain module.
 DEFAULT_SHARED_BUCKET = "family"
 
 

@@ -76,6 +76,8 @@ ALLOWED_ARROWS: set[tuple[str, str, str]] = {
     ("sessions", "kernel", "type-only"),
     ("sessions", "model", "runtime"),
     ("toolbox", "kernel", "runtime"),
+    # A command's picture is made small by the one owner of size limits (`model.images`).
+    ("toolbox", "model", "runtime"),
 }
 
 

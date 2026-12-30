@@ -56,13 +56,15 @@ TABLE_FILE = "command-table.json"
 # order the agent sees them. There is no `docs show`, because Paperless has
 # one account for the stack and would show any person's document in any room.
 # `memory card` reads a document's card for the room, and `memory source ask`
-# the document itself. `core schedule` covers `add` too: the agent's reminder
-# tool adds, and the API checks what a reminder runs. `memory list` covers
-# `add`, `tick`, `untick`, `remove` and `move` too: the agent's `change_list`
-# tool runs them.
+# the document itself. `memory look` shows its pages.
+#
+# `core schedule` covers `add` too: the agent's reminder tool adds, and the
+# API checks what a reminder runs. `memory list` covers `add`, `tick`,
+# `untick`, `remove` and `move` too: the agent's `change_list` tool runs them.
 BUILT_IN: tuple[tuple[tuple[str, ...], str], ...] = (
     (("memory", "find"), "stack memory find <words> [--type <type>] [--since YYYY-MM-DD]"),
     (("memory", "card"), "stack memory card <id> [<id> ...]"),
+    (("memory", "look"), "stack memory look <id> [<n>]"),
     (("memory", "source"), 'stack memory source ask <id> "<question>"'),
     (("memory", "links"), "stack memory links <id> [--depth 2]"),
     (("memory", "history"), "stack memory history"),

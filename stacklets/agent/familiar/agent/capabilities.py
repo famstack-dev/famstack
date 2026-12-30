@@ -175,7 +175,8 @@ def _tools(settings: Settings, ports: Ports, skills: Skills, table: CommandTable
     if ports.find_people:
         fixed.append(send_tool(ports.commands, ports.find_people))
     return Tools(ports.commands, commands=commands, local=local, skills=skills, table=table,
-                 typed=[*(tool for tool in fixed if tool.name not in replaced), *typed_tools])
+                 typed=[*(tool for tool in fixed if tool.name not in replaced), *typed_tools],
+                 sees_pictures=ports.sees_pictures)
 
 
 def _ai_say(aloud: Aloud | None, tool: str) -> Local:

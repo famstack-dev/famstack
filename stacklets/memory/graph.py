@@ -62,7 +62,6 @@ from __future__ import annotations
 
 import json
 import math
-import posixpath
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -92,6 +91,15 @@ from stack.tags import tag_words
 
 from stack.topics import TOPIC_CARDS
 
+# `PICTURE_TYPES` and `media_file` are passed on to the cards API and the host commands.
+# The host commands reach the service code through this module alone.
+from .card_links import (
+    PICTURE_TYPES as PICTURE_TYPES,
+    media_file as media_file,
+    media_in,
+    pages_in,
+    pictures_in,
+)
 from .lib import get_ontology
 
 # How fast a card ages, in days until its weight halves. None: never.
@@ -104,12 +112,6 @@ HALF_LIFE_DAYS: dict[str, float | None] = {
 _SHORT_ID = 10
 # Found only when asked for by kind: pages to navigate by, and lists' archives.
 _LEFT_OUT = {INDEX, ARCHIVE}
-_LINK = re.compile(r"\]\(([^)\s#:]+\.md|/[^)\s#:]+)\)")
-# A media embed (`![[/media/2026/10/<event id>.png]]`, ADR-017 §3), and a
-# link to a file of the media archive (the record's `**File**` line).
-_EMBED = re.compile(r"!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")
-_FILE_LINK = re.compile(r"\]\(([^)\s#]+)\)")
-_MEDIA = "media/"
 _WORD = re.compile(r"[^\W_]+")
 _GENERATED = re.compile(r"<!--\s*(?:begin|end):\s*generated\s*-->")
 
@@ -273,6 +275,10 @@ class Graph:
     def document_of(self, card: Card) -> int | None:
         """The Paperless document `card` was filed from (`stack.cards.lookup.document_of`), or None."""
         return document_of(card.path, card.meta, repo=self._vault) if self._vault else None
+
+    def pictures(self, card: Card) -> list[str]:
+        """The pictures in `card`'s text, as paths in the media store (`card_links.pictures_in`)."""
+        return pictures_in(card.text, card.path)
 
     def rendered(self, card: Card, *, language: str = "en") -> Rendered:
         """`card` as its type's renderer shows it, its people by first name."""
@@ -628,49 +634,14 @@ def tags_of(card: Card) -> list[str]:
 
 
 def links_of(card: Card) -> list[tuple[str, str]]:
-    """(the link as written, the vault path it points at) for each link in
-    `card`'s text to another card. Links to media and to the web are not."""
-    found = []
-    for link in _LINK.findall(card.text):
-        if target := _page(link, card.path):
-            found.append((link, target))
-    return found
+    """The links in `card`'s text to other cards, as written and as vault paths (`card_links.pages_in`)."""
+    return pages_in(card.text, card.path)
 
 
 def media_of(card: Card) -> set[str]:
     """The files of the media archive `card` embeds or links, as paths inside
     the archive (`2026/10/x.png`)."""
     return media_in(card.text, card.path)
-
-
-def media_in(text: str, path: str) -> set[str]:
-    """The files of the media archive the card `text` at `path` embeds or
-    links, as paths inside the archive.
-
-        >>> media_in("![[/media/2026/10/x.png]]", "family/notes/n.md")
-        {'2026/10/x.png'}
-    """
-    found = set()
-    for link in _EMBED.findall(text) + _FILE_LINK.findall(text):
-        link = link.strip()
-        target = link.lstrip("/") if link.startswith("/") else \
-            posixpath.normpath(posixpath.join(posixpath.dirname(path), link))
-        if target.startswith(_MEDIA) and ".." not in target.split("/"):
-            found.add(target.removeprefix(_MEDIA))
-    return found
-
-
-def _page(link: str, here: str) -> str:
-    """The card path a link points to: site paths (`/family/lists/dates.md`)
-    and paths relative to the linking card (`../../people/lisa.md`). ""
-    for a file that is no card (`/media/2026/10/photo.png`)."""
-    if link.startswith("/"):
-        path = link.lstrip("/")
-    else:
-        path = posixpath.normpath(posixpath.join(posixpath.dirname(here), link))
-    if posixpath.splitext(path)[1] not in ("", ".md"):
-        return ""
-    return path if path.endswith(".md") else f"{path}.md"
 
 
 def _match(card: Card, terms: list[str]) -> float:

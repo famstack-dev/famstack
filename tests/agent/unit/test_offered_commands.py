@@ -21,6 +21,7 @@ from .paths import load_bot
 TODAYS_LINES = [
     "stack memory find <words> [--type <type>] [--since YYYY-MM-DD]",
     "stack memory card <id> [<id> ...]",
+    "stack memory look <id> [<n>]",
     'stack memory source ask <id> "<question>"',
     "stack memory links <id> [--depth 2]",
     "stack memory history",

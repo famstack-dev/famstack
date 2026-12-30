@@ -1,4 +1,4 @@
-"""Shared by `find`, `card`, `links`, `topic`, `person show` and `check-format`: the graph of the family memory.
+"""Shared by `find`, `card`, `look`, `links`, `topic`, `person show` and `check-format`: the graph of the family memory.
 
 It is also the one home of the audience for every memory command that takes `--audience`.
 It parses the option the same way for all of them.
@@ -17,12 +17,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..graph import Graph, load_graph, person_slug, readable
-from ..lib import topic_cards, vault_path_for
-from ._shared_bucket import shared_bucket
+from ...graph import PICTURE_TYPES, Graph, load_graph, media_file, person_slug, readable
+from ...lib import topic_cards, vault_path_for
+from .shared_bucket import shared_bucket
 
-# `person_slug` is the graph's, passed on to the commands that read it.
-__all__ = ["graph_for", "may_read", "person_slug", "scopes_for", "take_audience", "topics_for"]
+# `person_slug`, `media_file` and `PICTURE_TYPES` are the graph's, passed on to the commands that read them.
+__all__ = ["PICTURE_TYPES", "graph_for", "may_read", "media_file", "person_slug", "scopes_for",
+           "take_audience", "topics_for"]
 
 
 # Who will see the answer: `--audience marge` or `--audience bart,homer`. Only
@@ -49,7 +50,7 @@ def graph_for(config, audience: frozenset[str] | None = None) -> Graph | None:
 
 
 def may_read(rel: str, audience: frozenset[str] | None, config) -> bool:
-    """Whether everyone in `audience` may read the vault path `rel`; None reads all."""
+    """Whether everyone in `audience` may read the vault path `rel`. None reads all."""
     return audience is None or readable(rel, audience, shared_bucket=shared_bucket(config))
 
 
@@ -68,9 +69,9 @@ def topics_for(audience: frozenset[str] | None, config) -> list[str]:
 
 
 def scopes_for(audience: frozenset[str] | None, config) -> list[str] | None:
-    """The vault folders `audience` may read, as `search_memory`'s scopes; None: all.
+    """The vault folders `audience` may read, as `search_memory`'s scopes. None: all.
 
-    The candidates are the shared folder and each listener's own; the rule
+    The candidates are the shared folder and each listener's own. The rule
     keeps a listener's folder only when that listener is the whole audience.
     """
     if audience is None:

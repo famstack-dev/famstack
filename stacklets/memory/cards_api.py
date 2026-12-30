@@ -69,7 +69,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from .format_check import format_report
 from .bot.diary.card import DIARY_TYPE, diary_sources
 from .note_card import card_sources
-from .graph import Card, Graph, load_graph, media_of, person_slug, tags_of
+from .graph import PICTURE_TYPES, Card, Graph, load_graph, media_file, media_of, person_slug, tags_of
 from .aibox import BoxStore
 from .overview import NoSuchPage, overview
 from stack import clock
@@ -96,8 +96,7 @@ _FRONTMATTER_END = "\n---\n"
 # file is sent as bytes to download, so nothing in the archive runs as a
 # page (an SVG or HTML a family member filed).
 _MEDIA_TYPES = {
-    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
-    ".webp": "image/webp", ".heic": "image/heic",
+    **PICTURE_TYPES,
     ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg",
     ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
     ".pdf": "application/pdf",
@@ -223,14 +222,10 @@ class CardsAPI:
         A file no card of theirs refers to is answered as missing, so an
         audience cannot learn which photos another person keeps.
         """
-        parts = rel.split("/")
-        if not self.media or not rel or "" in parts or ".." in parts:
+        if not self.media or (audience is not None and rel not in graph.media):
             return _NOT_FOUND
-        if audience is not None and rel not in graph.media:
-            return _NOT_FOUND
-        root = self.media.resolve()
-        file = (root / rel).resolve()
-        if not file.is_relative_to(root) or not file.is_file():
+        file = media_file(self.media, rel)
+        if file is None:
             return _NOT_FOUND
         kind = _MEDIA_TYPES.get(file.suffix.lower(), "application/octet-stream")
         return 200, kind, file.read_bytes()
