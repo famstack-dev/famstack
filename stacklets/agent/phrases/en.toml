@@ -47,6 +47,19 @@ addressed = ['\b(?:you|me|us|please)\b']
 # A message or an answer about a reminder, for the sentence that none was set.
 reminder = ['\bremind\w*', '\b(?:timer|alarm|wake me)\b']
 
+# What a message asks to change on a list (`familiar/household/asked.py`). "bought" says that
+# items are done. "Needs to be bought" does not, because of "needs".
+bought = ['\b(?:bought|purchased)\b', '\b(?:tick|check)\w*\b.*\boff\b', '''\b(?:i|we)(?:[’']ve| have)? got\b''',
+          '\bin the (?:cart|trolley|basket)\b', '''(?:\b(?:is|are)|[’']s) (?:all )?done\b''']
+adds = ['\b(?:add|put|write|note|need|make|create|start)s?\b', '\bout of\b', '\bempty\b',
+        '\bon (?:the|our|my) (?:\w+ )?list\b']
+removes = ['\b(?:remove|delete|drop)\b', '\btake\b.*\boff\b', '\bcross\b']
+negated = ['\b(?:not|no|none|never|without|forgot|instead)\b', '''n[’']t\b''']
+# "Everything but milk" names what stays.
+everything = ['\b(?:everything|all|rest|except|but|only)\b']
+# Words that name no item, also when an item holds them ("Present for Grandma").
+glue = ['the', 'and', 'for', 'with', 'from', 'some', 'our']
+
 # ── How the runtime puts names into sentences ─────────────────────────────
 [format]
 list = "{name} list"             # a list the family named: "groceries list"

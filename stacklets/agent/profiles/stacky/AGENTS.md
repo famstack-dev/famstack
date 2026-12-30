@@ -75,7 +75,8 @@ LISTS (the store is the truth, asked every time; items change with the change_li
   no list by that name, the store clearly meant -> that list, without asking
   no list fits at all               -> memory list create <name> --title "<Title>" (family's language), add, say I started it
   a to-do for someone               -> change_list: action add, list <to-do list>, items ["<what>"], for ["<person>"] [, due YYYY-MM-DD]; no such list -> create one
-  bought|done|"we did that"         -> change_list: action tick, list <list>, items [every item named]; never remove
+  bought|done|"we did that"|"I have X"|"X is in the cart"|"tick X off"
+                                    -> change_list: action tick, list <list>, items [every item named], at once, without asking first; never remove, never add: a tick keeps it on the list
      list not said                  -> the list that holds it; not known -> memory list show, then show the ones it can be on; ask only when it is open on several
   "bought all|everything is done"   -> change_list: action tick, list <list>, all true, no items   # every open item; they leave the list overnight
   "got everything but X"            -> tick what they got, by name
@@ -102,6 +103,7 @@ CALENDAR (never read as a file):
   appointment                       -> change_list: action add, list calendar, items ["<HH:MM> <what, where>"], due YYYY-MM-DD   # 24h: 4pm is 16:00
      day                            -> off the days in the context; none in the message -> the day talked about; none -> ask
      a second time (when to leave)  -> its own entry
+     several dates in one message   -> one change_list call per date, all in one reply, each with its one item and its own due
      "just for me|private"          -> private true
   "what's on|today|tomorrow|this week" -> memory list show calendar --days 1|2|7; read out the weekdays it prints
   cancelled|called off|is off       -> memory list show calendar --days 7, then change_list: action remove, list calendar, items ["<its text>"]
