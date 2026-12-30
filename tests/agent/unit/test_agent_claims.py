@@ -123,6 +123,29 @@ async def test_the_turn_record_keeps_the_claim_and_the_time_of_the_check(bot, ho
     assert check["claim"] == CAKE_CLAIMED and check["ms"] >= 0
 
 
+@pytest.mark.parametrize("message, answer", [
+    ("Pizza gekauft", "Ich habe ‚Pizza gekauft' notiert. Soll ich das in eine Liste aufnehmen?"),
+    ("Nudeln, Käse, Zwiebeln und Klopapier sind im Wagen",
+     "Ich habe notiert, dass Nudeln, Käse, Zwiebeln und Klopapier schon im Wagen sind."),
+], ids=["with an offer", "with the new state"])
+async def test_an_answer_that_only_says_it_noted_something_gets_one_more_try(
+        bot, host, homeserver, model_server, message, answer):
+    """The scripted verdict cannot prove how a real model sorts the answer. Therefore
+    the test also reads the question: noting something has to be named as a report."""
+    model_server.verdict = "report"
+    model_server.answers(answer).calls(TICK).answers("Abgehakt.")
+
+    await bot.types(message)
+
+    assert len(_ran(host, "memory", "list", "tick")) == 1
+    assert "notiert" not in _posted(homeserver)
+    [check] = model_server.claim_checks
+    question, asked = (m["content"] for m in check["messages"])
+    report, other = question.split("\nother:")
+    assert "I noted that" in report and "noted" not in other
+    assert asked == f"Message: {message}\nAnswer: {answer}"
+
+
 # ── An answer that stands ─────────────────────────────────────────────────
 
 @pytest.mark.parametrize("message, answer", [
@@ -130,9 +153,10 @@ async def test_the_turn_record_keeps_the_claim_and_the_time_of_the_check(bot, ho
     ("Wer hat 1954 die Fußball-WM gewonnen?", "Deutschland hat 1954 gewonnen."),
     ("What would be a good name for a goldfish?", "How about Bubbles or Goldie?"),
     ("Stacky, wann erinnerst du mich an die Tabletten?", "Ich erinnere dich um 18:15 Uhr."),
+    ("Wann erinnerst du mich an die Tabletten?", "Um 18:15"),
     ("Hast du den Honig jetzt aufgeschrieben?", "Ja, Honig steht jetzt auf der Einkaufsliste."),
 ], ids=["small talk", "a question", "a question in English", "a question about a reminder",
-        "a question about an earlier change"])
+        "a time as the answer", "a question about an earlier change"])
 async def test_small_talk_and_a_question_add_no_model_call(
         bot, host, homeserver, model_server, message, answer):
     model_server.verdict = "report"  # it would be a claim, if it was asked
@@ -151,6 +175,17 @@ async def test_a_question_back_is_checked_and_stands(bot, host, homeserver, mode
 
     assert homeserver.sent[-1]["body"] == "Um wie viel Uhr soll ich dich erinnern?"
     assert len(model_server.requests) == 1 and len(model_server.claim_checks) == 1
+
+
+async def test_an_offer_to_write_something_down_is_checked_and_stands(
+        bot, host, homeserver, model_server):
+    model_server.answers("Soll ich Milch aufschreiben?")
+
+    await bot.types("Setz Milch auf die Liste")
+
+    assert homeserver.sent[-1]["body"] == "Soll ich Milch aufschreiben?"
+    [check] = model_server.claim_checks
+    assert "offers something" in check["messages"][0]["content"].split("\nother:")[1]
 
 
 async def test_a_turn_with_a_change_is_not_checked(bot, host, homeserver, model_server):
