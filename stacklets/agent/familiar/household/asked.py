@@ -15,8 +15,9 @@ do one of three things:
 - They find the items that one word ticked together (`ticked_together`). A pick
   in the next message then replaces the model's call (`household/picks.py`).
 
-A rule acts only on a message that it can read in full, each word of it. The model alone understands a message that asks for
-several things, or that no rule reads. An item counts as named only by a
+A pick rule acts only on a message that it can read in full, each word of
+it. The model alone understands a message that asks for several things, or
+that no rule reads. An item counts as named only by a
 whole word of the message: "Milch" names "Milch 3%", never "Milchreis".
 
 The words are in `phrases/<language>.toml`, under `[words]`.
