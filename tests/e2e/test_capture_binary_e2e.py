@@ -473,7 +473,8 @@ async def test_capture_reply_to_correct_rewrites_mirror_and_emits_reclassified(
     assert filed_reply is not None, "missing capture.filed envelope"
 
     bdd.when("Homer replies to the Gespeichert message with a correction")
-    correction = "Actually the title should reflect a Correct classification."
+    # A correction removes only a tag that Homer names, so he names both.
+    correction = f"The tag is {corrected_tag}, not {initial_tag}."
     before_reprocess = _now_ms()
     await homer.room_send(
         room_id=room_id, message_type="m.room.message",
