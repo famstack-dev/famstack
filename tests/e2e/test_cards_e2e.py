@@ -19,17 +19,15 @@ Run with `-s` to stream the BDD narration live:
 from __future__ import annotations
 
 import asyncio
-import http.client
 import tempfile
 import time
-import urllib.parse
 from datetime import datetime
 from pathlib import Path
 
-import pytest
 import yaml
 
 from tests.e2e.openai_stub import stub_classify
+from tests.e2e.phone import Phone
 from tests.e2e.test_capture_binary_e2e import (
     ARCHIVIST_MXID,
     MEMORY_OWNER,
@@ -38,8 +36,6 @@ from tests.e2e.test_capture_binary_e2e import (
     _now_ms,
     _wait_for_bot_reply,
 )
-
-RESOLVER = ("localhost", 42000)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────
@@ -93,55 +89,13 @@ def _remove(code, *paths: str) -> None:
             pass
 
 
-@pytest.fixture(scope="module")
-def phone(test_stack):
-    """The cookie of a phone paired with the home address, as a family's
-    phone is: a card link on core's resolver opens only for a paired
-    device. Paired as the family pairs one (`stack devices pair`, then the
-    link opened), and removed again afterwards, also when the pairing
-    fails halfway, so no paired device outlives the module."""
-    before = {d["id"] for d in test_stack.run("devices", "--json")["devices"]}
-    try:
-        link = urllib.parse.urlsplit(test_stack.run("devices", "pair", "homer", "--json")["link"])
-        conn = http.client.HTTPConnection(*RESOLVER, timeout=10)
-        try:
-            conn.request("GET", f"{link.path}?{link.query}")
-            answer = conn.getresponse()
-            cookies = [c.split(";", 1)[0] for c in answer.headers.get_all("Set-Cookie") or []]
-        finally:
-            conn.close()
-        cookie = next((c for c in cookies if c.startswith("stack-device=")), "")
-        assert cookie, f"the pairing link set no device cookie: {answer.status} {cookies}"
-        yield cookie
-    finally:
-        for device in test_stack.run("devices", "--json")["devices"]:
-            if device["id"] not in before:
-                test_stack.run("devices", "remove", device["id"])
+def _go(card_id: str, phone: Phone) -> tuple[int, str]:
+    """The status and the redirect of `/go/card/<card_id>`."""
+    answer = phone.opens(f"/go/card/{card_id}")
+    return answer.status, answer.headers["Location"] or ""
 
 
-def _go(card_id: str, phone: str) -> tuple[int, str]:
-    """`GET /go/card/<card_id>` on core's resolver from the paired phone,
-    without following the redirect."""
-    conn = http.client.HTTPConnection(*RESOLVER, timeout=10)
-    try:
-        conn.request("GET", f"/go/card/{card_id}", headers={"Cookie": phone})
-        answer = conn.getresponse()
-        return answer.status, answer.getheader("Location") or ""
-    finally:
-        conn.close()
-
-
-def _page(path: str, phone: str) -> int:
-    """The status of a page on core's resolver, opened by the paired phone."""
-    conn = http.client.HTTPConnection(*RESOLVER, timeout=10)
-    try:
-        conn.request("GET", path, headers={"Cookie": phone})
-        return conn.getresponse().status
-    finally:
-        conn.close()
-
-
-async def _go_until(card_id: str, status: int, phone: str, timeout: int = 120) -> tuple[int, str]:
+async def _go_until(card_id: str, status: int, phone: Phone, timeout: int = 120) -> tuple[int, str]:
     """`_go` until it answers `status` (the clone takes a push to follow)."""
     deadline = time.monotonic() + timeout
     answer = _go(card_id, phone)
@@ -252,7 +206,7 @@ async def test_a_card_id_opens_its_page(code, test_stack, scope, phone):
     rig's memory holds no correspondent of an earlier test when this runs."""
     status, location = await _go_until("person-homer", 302, phone)
     assert (status, location) == (302, "/card/person-homer")
-    assert _page(location, phone) == 200
+    assert phone.opens(location).status == 200
 
     slug = f"springfield-power-plant-{scope.uid}"
     path = f"family/correspondents/{slug}.md"
@@ -267,10 +221,10 @@ async def test_a_card_id_opens_its_page(code, test_stack, scope, phone):
 
     status, location = await _go_until(f"correspondent-{slug}", 302, phone)
     assert (status, location) == (302, f"/card/correspondent-{slug}")
-    assert _page(location, phone) == 200
+    assert phone.opens(location).status == 200
 
     status, location = _go("note-0000000000", phone)
-    assert (status, _page(location, phone)) == (302, 404)
+    assert (status, phone.opens(location).status) == (302, 404)
 
 
 # ── stack memory write files a note as the chat does ─────────────────────

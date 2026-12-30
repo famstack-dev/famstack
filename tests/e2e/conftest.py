@@ -1,16 +1,16 @@
 """Integration test fixtures.
 
-The rig now runs against the *repo root* as a test instance — same
-layout as a real famstack (`stack.toml`, `users.toml`, `.stack/` at
-the repo root). A sentinel file `.stack/.test-instance` marks the
-repo as test-owned; `_seed_secrets.seed()` refuses to clobber a
-non-test setup, so running the rig over a real user's stack errors
-out with a cleanup hint instead of silently overwriting it.
+The rig runs against the *repo root* as a test instance. The layout is
+that of a real famstack (`stack.toml`, `users.toml`, `.stack/` at the
+repo root). A sentinel file `.stack/.test-instance` marks the repo as
+test-owned. Without it, `_seed_secrets.seed()` refuses to overwrite the
+setup it finds and prints a cleanup hint.
 
-Stacklets are spun up on demand by the fixtures below — `paperless`
-brings up `docs`, `matrix` brings up `messages`, `code` brings up
-Forgejo. They stay running across pytest invocations; tear them down
-between coding sessions with `tests/e2e/stacktests cleanup`.
+The fixtures below bring up stacklets on demand. `paperless` brings up
+`docs`, `matrix` brings up `messages`, and `code` brings up Forgejo.
+They stay running across pytest invocations. Tear them down between
+coding sessions with `tests/e2e/stacktests cleanup`. The `agent`
+fixture stops its stacklet itself, because only its own tests need it.
 
 Per-test isolation is by prefix: every entity a test creates in a
 backend carries its scope uid, and teardown deletes only what matches.
@@ -29,10 +29,18 @@ import subprocess
 import sys
 import tomllib
 import uuid
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from nio import AsyncClient
+
+    from tests.e2e.openai_stub import OpenAIStub
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 # The test instance IS the repo root. Kept as a distinct name so
@@ -42,8 +50,9 @@ INSTANCE_DIR = REPO_ROOT
 sys.path.insert(0, str(REPO_ROOT / "lib"))
 
 from tests.e2e.paperless import PaperlessAPI, cleanup_prefix
-from tests.e2e.matrix import login
+from tests.e2e.matrix import MatrixCreds, login, matrix_call, mxid, wait_for_room_event
 from tests.e2e.forgejo import ForgejoAPI, cleanup_mirror_files
+from tests.e2e.phone import Phone, paired_phone
 from tests.e2e.bdd import BDDLog
 from tests.failure_logs import pytest_runtest_makereport, pytest_runtest_setup  # noqa: E402, F401
 from tests.e2e._seed_secrets import (
@@ -95,17 +104,17 @@ def openai(httpserver):
         stub_classify(openai, {"title": "...", "tags": [...], ...})
         stub_reformat(openai, "# clean markdown")
         openai.rewrite(["keyword"])
+        openai.agent_says("Hallo Homer.")
 
-    Responses are routed by prompt content (classify / reformat /
-    rewrite / synthesize), so a pipeline gaining a call can never steal
-    another call's response — it fails loudly instead. Teardown asserts
-    no unexpected calls arrived and every queued stub was consumed.
-    Polling helpers should call `openai.raise_if_unexpected()` per tick
-    to turn a wrong call count into an instant, named failure.
+    Responses are routed by prompt content. A pipeline that gains a call
+    cannot take another call's response, and fails loudly instead.
+    Teardown asserts that no unexpected call arrived and that every queued
+    stub was consumed. Polling helpers call `openai.raise_if_unexpected()`
+    per tick. A wrong call count then fails at once and names the call.
 
-    The stub answers only in the instance's `mock` AI mode; outside it
+    The stub answers only in the instance's `mock` AI mode. In another mode
     such a test is skipped when the tests are collected
-    (`pytest_collection_modifyitems` below).
+    (`pytest_collection_modifyitems` above).
     """
     from tests.e2e.openai_stub import OpenAIStub
 
@@ -153,6 +162,16 @@ class TestStack:
             "_code": result.returncode,
         }
 
+    def run_ok(self, *args: str, **kwargs) -> dict:
+        """The answer of `run`, for a command that must work. Fails the test
+        with the answer when it did not.
+
+        A JSON answer names its failure in `error` and can leave out `ok`.
+        For any other output, `ok` comes from the exit code."""
+        answer = self.run(*args, **kwargs)
+        assert "error" not in answer and answer.get("ok", True), answer
+        return answer
+
 
 @pytest.fixture(scope="session")
 def test_stack() -> TestStack:
@@ -166,6 +185,23 @@ def stack():
     Repo root and instance dir are the same in the repo-root rig."""
     from stack.cli import create_stack
     return create_stack(REPO_ROOT, REPO_ROOT)
+
+
+@contextmanager
+def core_setting(line: str) -> Iterator[None]:
+    """The instance's `stack.toml` with `line` in its `[core]` table. The
+    original file comes back when the block ends, also when the test fails.
+
+        with core_setting('profile = "large"'):
+            ...
+    """
+    settings = INSTANCE_DIR / "stack.toml"
+    original = settings.read_text(encoding="utf-8")
+    settings.write_text(original.replace("[core]\n", f"[core]\n{line}\n", 1), encoding="utf-8")
+    try:
+        yield
+    finally:
+        settings.write_text(original, encoding="utf-8")
 
 
 # ── Per-test prefix + cleanup ────────────────────────────────────────────
@@ -310,20 +346,27 @@ def matrix(test_stack) -> dict:
     return creds
 
 
-@pytest.fixture
-async def homer(matrix):
-    """An nio AsyncClient logged in as Homer. Function-scoped so every
-    test gets a fresh client with clean sync state."""
+@asynccontextmanager
+async def matrix_client(creds: MatrixCreds) -> AsyncIterator[AsyncClient]:
+    """A new nio client logged in as `creds`, closed when the block ends."""
     from nio import AsyncClient
-    c = matrix["homer"]
-    client = AsyncClient(c.homeserver, c.user_id)
-    client.access_token = c.access_token
-    client.device_id = c.device_id
-    client.user_id = c.user_id
+
+    client = AsyncClient(creds.homeserver, creds.user_id)
+    client.access_token = creds.access_token
+    client.device_id = creds.device_id
+    client.user_id = creds.user_id
     try:
         yield client
     finally:
         await client.close()
+
+
+@pytest.fixture
+async def homer(matrix):
+    """An nio AsyncClient logged in as Homer. Function-scoped so every
+    test gets a fresh client with clean sync state."""
+    async with matrix_client(matrix["homer"]) as client:
+        yield client
 
 
 # ── Forgejo / code stacklet (shared, session-scoped) ─────────────────────
@@ -500,3 +543,115 @@ def mirror_scope(code, memory_repo, scope) -> Scope:
         lambda uid: cleanup_mirror_files(code, FORGEJO_DOCS_OWNER, FORGEJO_DOCS_REPO, uid)
     )
     return scope
+
+
+# ── A paired phone ───────────────────────────────────────────────────────
+
+@pytest.fixture(scope="module")
+def phone(test_stack) -> Iterator[Phone]:
+    """Homer's phone, because a card's link opens only for a paired device."""
+    with paired_phone(test_stack, "homer") as paired:
+        yield paired
+
+
+# ── The family agent (shared, session-scoped) ────────────────────────────
+
+@pytest.fixture(scope="session")
+def agent(matrix, memory_repo, test_stack) -> Iterator[str]:
+    """Brings up the agent stacklet and yields the Matrix id of its account.
+
+    Memory comes first, because the agent's commands read it. On a 16 GB
+    Mac the first start asks whether to start the agent at all. Any other
+    Mac ignores the answer given here. The image build makes the first
+    start slow.
+
+    Stopped at the end of the session, because left running it would ask a
+    stub that is gone. After a run that was killed, `stacktests down` stops it.
+    """
+    test_stack.run_ok("up", "agent", "--answer", "start_anyway=yes", timeout=600)
+    yield mxid("stacky-bot")
+    test_stack.run_ok("down", "agent")
+
+
+# What the scripted model says when the agent joins a room.
+GREETING = "Hallo, ich bin Stacky."
+
+
+@dataclass
+class AgentRoom:
+    """A person's direct room with the agent, Homer's in `agent_room`.
+
+        await agent_room.homer_writes("Stacky, hallo")
+        await agent_room.agent_answers("Hallo Homer.")
+    """
+
+    person: AsyncClient
+    room_id: str
+    agent: str
+    openai: OpenAIStub
+
+    async def homer_writes(self, text: str) -> None:
+        await matrix_call("send to the agent", self.person.room_send(
+            self.room_id, "m.room.message", {"msgtype": "m.text", "body": text}))
+
+    async def agent_answers(self, text: str, *, timeout: float = 60.0) -> None:
+        """Wait until the agent posts exactly `text`."""
+        await self._message("m.text", lambda body: body == text, repr(text), timeout)
+
+    async def agent_notes(self, text: str, *, timeout: float = 60.0) -> None:
+        """Wait until the agent posts the notice `text`, a line of its own and
+        not the model's."""
+        await self._message("m.notice", lambda body: body == text, repr(text), timeout)
+
+    async def agent_answers_with(self, *parts: str) -> str:
+        """Wait for an answer of the agent that holds each of `parts`, and return it whole."""
+        return await self._message("m.text", lambda body: all(part in body for part in parts),
+                                   f"with {parts}")
+
+    async def posted(self) -> list[str]:
+        """Every message and notice of the agent in the room, the oldest first."""
+        page = await matrix_call("read the room", self.person.room_messages(self.room_id, limit=50))
+        return [event.body for event in reversed(page.chunk)
+                if event.sender == self.agent and hasattr(event, "body")]
+
+    async def _message(self, msgtype: str, fits: Callable[[str], bool], wanted: str,
+                       timeout: float = 60.0) -> str:
+        """The agent's first message of `msgtype` that `fits`. Fails at the
+        agent's next message when it made a model call the stub could not serve.
+
+        An answer is an `m.text`. The agent posts its status lines as
+        `m.notice`, and they can name the same list and items."""
+        def is_answer(event) -> bool:
+            if getattr(event, "sender", None) != self.agent:
+                return False
+            self.openai.raise_if_unexpected()
+            content = event.source.get("content", {})
+            return content.get("msgtype") == msgtype and fits(content.get("body", ""))
+
+        answer = await wait_for_room_event(self.person, self.room_id, is_answer, timeout=timeout)
+        self.openai.raise_if_unexpected()
+        assert answer, f"the agent did not post {wanted} within {timeout:g}s"
+        return answer.body
+
+
+async def open_agent_room(person: AsyncClient, agent: str, openai: OpenAIStub) -> AgentRoom:
+    """A new direct room of `person` and the agent, with the greeting done.
+
+    The agent greets each room it joins with a model call of its own. This
+    queues that answer and waits for it. A test then queues only its own
+    answers, and `openai.agent_requests` holds only its own requests.
+    """
+    openai.agent_says(GREETING)
+    created = await matrix_call("create the direct room", person.room_create(
+        is_direct=True, invite=[agent]))
+    room = AgentRoom(person, created.room_id, agent, openai)
+    # After `stack up`, the agent still logs in and syncs before it joins.
+    await room.agent_answers(GREETING, timeout=130)
+    openai.agent_requests.clear()
+    return room
+
+
+@pytest.fixture
+async def agent_room(agent, openai, homer) -> AgentRoom:
+    """Homer's new direct room with the agent."""
+    return await open_agent_room(homer, agent, openai)

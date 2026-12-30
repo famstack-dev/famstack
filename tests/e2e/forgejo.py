@@ -29,12 +29,14 @@ class ForgejoAPI:
         creds = f"{self.admin_user}:{self.admin_password}".encode()
         return "Basic " + base64.b64encode(creds).decode()
 
-    def _req(self, method: str, path: str, params: dict | None = None) -> Any:
+    def _req(self, method: str, path: str, params: dict | None = None,
+             body: dict | None = None) -> Any:
         full = f"{self.url.rstrip('/')}{path}"
         if params:
             full += "?" + urllib.parse.urlencode(params)
         req = urllib.request.Request(
-            full, headers={"Authorization": self._auth_header()}, method=method,
+            full, method=method, data=json.dumps(body).encode() if body is not None else None,
+            headers={"Authorization": self._auth_header(), "Content-Type": "application/json"},
         )
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
@@ -96,6 +98,15 @@ class ForgejoAPI:
             return True
         except ForgejoError:
             return False
+
+    def create_repo(self, name: str) -> str:
+        """Create an empty public repo of the admin. Returns its address for a clone."""
+        self._req("POST", "/api/v1/user/repos",
+                  body={"name": name, "private": False, "default_branch": "main"})
+        return f"{self.url.rstrip('/')}/{self.admin_user}/{name}.git"
+
+    def delete_repo(self, name: str) -> None:
+        self._req("DELETE", f"/api/v1/repos/{self.admin_user}/{name}")
 
     def list_collaborators(self, owner: str, repo: str) -> list[str]:
         data = self._req(

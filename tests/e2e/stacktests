@@ -74,9 +74,18 @@ stack_cli() { "$PYTHON" -m stack "$@"; }
 #   the tests that file into the memory pass only on a rig where it
 #   already runs.
 REQUIRED_STACKLETS=(core messages docs code memory)
-# The stacklets whose containers read the model's address and that the
-# stand-in tests talk to: the bot runner, where the archivist runs.
-# `e2e` brings only these up again when it switches the AI mode.
+# Stacklets that only their own tests start, through a fixture.
+# - agent: the family agent (the fixture `agent` in conftest.py).
+# `up` leaves them alone. `down`, `reset` and `cleanup` take them too,
+# because a run that is killed never gets to the end of the fixture.
+ON_DEMAND_STACKLETS=(agent)
+# Every stacklet the rig stops and destroys. The on-demand ones come
+# first, because they need the required ones.
+OWNED_STACKLETS=("${ON_DEMAND_STACKLETS[@]}" "${REQUIRED_STACKLETS[@]}")
+# The stacklets whose containers read the model's address and that run
+# when `e2e` switches the AI mode: the bot runner, where the archivist
+# runs. `e2e` brings them up again after the switch. The agent reads the
+# address too, but its fixture starts it after the switch.
 AI_STACKLETS=(core)
 
 # Stacklets that `down` and `cleanup` deliberately leave alone. The
@@ -238,7 +247,7 @@ case "${1:-}" in
     # `stacktests down ai` still works when a fresh ai state is wanted.
     shift || true
     if [[ -z "${1:-}" ]]; then
-      for sid in "${REQUIRED_STACKLETS[@]}"; do
+      for sid in "${OWNED_STACKLETS[@]}"; do
         echo "==> stack down $sid"
         stack_cli down "$sid" || true
       done
@@ -250,18 +259,21 @@ case "${1:-}" in
   reset)
     # Destroy + up — recover from a half-bootstrapped state without
     # hunting down setup markers or stale containers. --yes skips the
-    # destroy confirmation because this is a test stack.
+    # destroy confirmation because this is a test stack. Without a target,
+    # the on-demand stacklets are destroyed and not started again.
     shift || true
     if [[ -z "${1:-}" ]]; then
-      targets=("${REQUIRED_STACKLETS[@]}")
+      destroyed=("${OWNED_STACKLETS[@]}")
+      started=("${REQUIRED_STACKLETS[@]}")
     else
-      targets=("$@")
+      destroyed=("$@")
+      started=("$@")
     fi
-    for sid in "${targets[@]}"; do
+    for sid in "${destroyed[@]}"; do
       echo "==> stack destroy $sid --yes"
       stack_cli destroy "$sid" --yes || true
     done
-    for sid in "${targets[@]}"; do
+    for sid in "${started[@]}"; do
       echo "==> stack up $sid"
       stack_cli up "$sid"
     done
@@ -405,19 +417,20 @@ case "${1:-}" in
     shift || true
     TEST_DATA_DIR="${HOME}/famstack-test-data"
 
-    for sid in "${REQUIRED_STACKLETS[@]}"; do
+    for sid in "${OWNED_STACKLETS[@]}"; do
       echo "==> stack destroy $sid --yes"
       stack_cli destroy "$sid" --yes || true
     done
 
-    # Belt and suspenders: force-remove any stack-<id>-* containers that
-    # survived destroy (e.g. if compose_down silently errored). Without
+    # Belt and suspenders: force-remove any stack-<id> or stack-<id>-*
+    # containers that survived destroy (e.g. if compose_down silently
+    # errored). A stacklet with one service has the plain name. Without
     # this, a lingering container talking to a wiped data dir confuses
     # the next `up` into a schema-mismatch crash loop.
-    for sid in "${REQUIRED_STACKLETS[@]}"; do
-      leftovers=$(docker ps -aq --filter "name=^stack-${sid}-" 2>/dev/null || true)
+    for sid in "${OWNED_STACKLETS[@]}"; do
+      leftovers=$(docker ps -aq --filter "name=^stack-${sid}(-|\$)" 2>/dev/null || true)
       if [[ -n "$leftovers" ]]; then
-        echo "==> docker rm -f (leftover stack-${sid}-* containers)"
+        echo "==> docker rm -f (leftover containers of ${sid})"
         echo "$leftovers" | xargs docker rm -f || true
       fi
     done
