@@ -5,12 +5,19 @@
 
 A model picks the action and the items of a `change_list` call. The prompt
 says that bought is a tick, and a model still removes or adds such items.
-`list_tool` compares each call with the message before it runs, and a call
-that contradicts the message changes nothing.
+`list_tool` compares each call with the message before it runs. The rules
+do one of three things:
 
-The rules only refuse a clear contradiction, because a refusal points the
-model at another change. The model alone understands a message that asks for
-several things, or that no rule reads. An item counts as named only by a
+- They refuse a call that clearly contradicts the message. It changes nothing,
+  and the refusal points the model at another change.
+- They take items out of a tick that the message passed over for another one of
+  the same name (`picked`, `without_unpicked`).
+- They find the items that one word ticked together (`ticked_together`). A pick
+  in the next message then replaces the model's call (`household/picks.py`).
+
+A pick rule acts only on a message that it can read in full, each word of
+it. The model alone understands a message that asks for several things, or
+that no rule reads. An item counts as named only by a
 whole word of the message: "Milch" names "Milch 3%", never "Milchreis".
 
 The words are in `phrases/<language>.toml`, under `[words]`.
@@ -22,13 +29,13 @@ import re
 
 from ..kernel import LANGUAGES
 
-__all__ = ["already_open", "left_out", "means_everything", "names_list", "said_in_full",
-           "says_bought", "unclear"]
+__all__ = ["already_open", "left_out", "means_everything", "names_list", "picked", "said_in_full",
+           "says_bought", "ticked_together", "unclear", "without_unpicked"]
 
-_BOUGHT, _ADDS, _REMOVES, _NEGATED, _EVERYTHING, _GLUE, _SHOPPING, _EVERY_LIST = (
+_BOUGHT, _ADDS, _REMOVES, _NEGATED, _EVERYTHING, _GLUE, _SHOPPING, _EVERY_LIST, _PICKS = (
     re.compile(LANGUAGES.words(name), re.I)
     for name in ("bought", "adds", "removes", "negated", "everything", "glue", "shopping",
-                 "every_list"))
+                 "every_list", "picks"))
 _WORD = re.compile(r"[^\W\d_]{3,}")
 # What German and English add to a word for its plural or case. It counts from
 # a stem of four letters, because "Eis" is not "Eisen".
@@ -126,12 +133,79 @@ def unclear(items: list[str], message: str, open_items: list[str]) -> dict[str, 
     maybe = [item for item in dict.fromkeys(open_items)
              if item.casefold() not in called or not said_in_full([item], message)]
     found = {}
-    for picked in maybe:
-        names = list(dict.fromkeys(_naming(said, picked)))
+    for called_one in maybe:
+        names = list(dict.fromkeys(_naming(said, called_one)))
         fits = [item for item in maybe if _naming(names, item) == names]
-        if names and picked.casefold() in called and any(i.casefold() not in called for i in fits):
+        if names and called_one.casefold() in called and any(i.casefold() not in called for i in fits):
             found[" ".join(written.get(name, name) for name in names)] = fits
     return found
+
+
+def ticked_together(items: list[str], message: str) -> list[list[str]]:
+    """The groups of ticked `items` that one word of the message named together.
+
+    The person can pick one of such a group in the next message. An item said
+    in full was meant on its own, and "everything" means each item:
+
+    >>> ticked_together(["Joghurt natur", "Joghurt Erdbeer", "Milch"], "Joghurt und Milch sind erledigt")
+    [['Joghurt natur', 'Joghurt Erdbeer']]
+    >>> ticked_together(["Pizza Teig", "Pizza Käse"], "Pizza Teig und Pizza Käse gekauft")
+    []
+    """
+    if _EVERYTHING.search(message):
+        return []
+    vague = [item for item in items if not said_in_full([item], message)]
+    names = [word for word in _tokens(message) if not (_GLUE.fullmatch(word) or word.isdigit())]
+    groups = ([item for item in vague if _has(item, word)] for word in names)
+    return [group for group in groups if len(group) > 1]
+
+
+def picked(items: list[str], message: str) -> list[str]:
+    """Those of `items` that the message picks, when it does nothing else. Empty when it
+    picks none or all of them.
+
+    >>> picked(["Joghurt natur", "Joghurt Erdbeer"], "Stacky, den natur.")
+    ['Joghurt natur']
+    >>> picked(["Joghurt natur", "Joghurt Erdbeer"], "beide")
+    []
+
+    Any other word can change the meaning. Such a message is left to the model:
+
+    >>> picked(["Joghurt natur", "Joghurt Erdbeer"], "den natur auch")
+    []
+    >>> picked(["Joghurt natur", "Joghurt Erdbeer"], "Joghurt natur war aus")
+    []
+    """
+    if any(other.search(message) for other in (_ADDS, _REMOVES, _NEGATED)):
+        return []
+    said = _tokens(message)
+    names = [word for word in said if not _GLUE.fullmatch(word) and any(_has(item, word) for item in items)]
+    if any(word not in names and not _PICKS.fullmatch(word) for word in said):
+        return []
+    telling = [word for word in names if not all(_has(item, word) for item in items)]
+    fits = [item for item in items if any(_has(item, word) for word in telling)]
+    exact = [item for item in fits if all(_has(item, word) for word in telling)]
+    # A compound can be what the word means: "Hafermilch" for "Milch".
+    if any(_ends_a_compound(telling, item) for item in items if item not in fits):
+        return []
+    chosen = exact or fits
+    return chosen if len(chosen) < len(items) else []
+
+
+def without_unpicked(items: list[str], message: str) -> list[str]:
+    """`items` without those that the message passed over for another one of the same name.
+
+    >>> without_unpicked(["Joghurt natur", "Joghurt Erdbeer", "Brot"], "den natur")
+    ['Joghurt natur', 'Brot']
+
+    Only an item that shares a word with the picked one was a choice next to it:
+
+    >>> without_unpicked(["Öl", "Milch"], "Öl und Milch gekauft"), without_unpicked(["Öl", "Milch"], "Milch")
+    (['Öl', 'Milch'], ['Öl', 'Milch'])
+    """
+    chosen = picked(items, message)
+    shared = [word for item in chosen for word in _tokens(item) if not _GLUE.fullmatch(word)]
+    return [item for item in items if item in chosen or not any(_has(item, word) for word in shared)]
 
 
 def means_everything(items: list[str], message: str) -> bool:
@@ -183,6 +257,11 @@ def _tokens(text: str) -> list[str]:
 
 def _words(text: str) -> list[str]:
     return _WORD.findall(text.casefold())
+
+
+def _has(item: str, word: str) -> bool:
+    """Whether `word` is a word or a number of `item`, also a short one: "Öl", "3"."""
+    return any(_same(word, own) for own in _tokens(item))
 
 
 def _naming(words: list[str], item: str) -> list[str]:

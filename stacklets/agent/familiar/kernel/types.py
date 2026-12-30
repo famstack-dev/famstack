@@ -176,6 +176,11 @@ class Change:
     command: Any = field(default=None, repr=False, compare=False)
     # Whether the sentence is the runtime's question for the person (several items fit).
     question: bool = False
+    # Whether the reason is written for the model: how to correct its call. The
+    # record keeps it, and the person reads only the sentence.
+    for_model: bool = False
+    # For a call that did not run: the command it should have been ("memory list tick"), "" unknown.
+    meant: str = ""
 
     def repairs(self, failure: Change) -> bool:
         """Whether this change, done, repairs `failure`.
@@ -187,6 +192,9 @@ class Change:
           it was for. A change of the same kind repairs it only when it covers
           all of those items. "memory list" for Milk is repaired by any change
           of Milk on a list, never by a change of Bread.
+        - The command that such a call should have been (`meant`) can name an
+          item in other words. It repairs the call when it has another item
+          for each one that it does not cover.
         - Such a call that named no item is repaired by any change of its kind.
         - A line that names its change by free text is repaired by a change
           whose text it holds."""
@@ -195,7 +203,8 @@ class Change:
         if not self._is_exact_kind_of(failure):
             return False
         if failure.items:
-            return not self.uncovered(failure)
+            left = self.uncovered(failure)
+            return not left or (self.identity[0] == failure.meant and len(self._others(failure)) >= len(left))
         named = failure.identity[1] if len(failure.identity) > 1 else ()
         return not named or set(self.text) <= set(named)
 
@@ -217,6 +226,11 @@ class Change:
         covered = [*done, *([word] for words in done if set(words) <= split for word in words)]
         return tuple(name for name in failure.items if name.casefold().split() not in covered)
 
+    def _others(self, failure: Change) -> list[str]:
+        """The items this change acted on that `failure` did not name."""
+        named = {name.casefold() for name in failure.text}
+        return [item for item in self.items if item.casefold() not in named]
+
     def _is_exact_kind_of(self, failure: Change) -> bool:
         """Whether `failure` is loose, and this is an exact change of the command it starts."""
         done, failed = (str(change.identity[0]) if change.identity else "" for change in (self, failure))
@@ -225,8 +239,8 @@ class Change:
     @property
     def paragraph(self) -> str:
         """The change as the chat shows it: its sentence, and below it the reason a
-        failure gives."""
-        return self.sentence if self.question else f"{self.sentence}\n{self.reason}".strip()
+        failure gives, unless that reason is for the model."""
+        return self.sentence if self.question or self.for_model else f"{self.sentence}\n{self.reason}".strip()
 
     def record(self) -> dict:
         """The change as the turn record keeps it: line, ok, sentence, reason, and the
@@ -266,6 +280,9 @@ class Turn:
     uncached_tokens: int = 0
     # The channel's id of the message, for the turn's record ("" none).
     event: str = ""
+    # The id of the person's message before it in the conversation, for a tool that
+    # reads this message as the answer to that turn ("" none).
+    previous_event: str = ""
     # What answers the turn, read once at its start: the model, the shared
     # prompt's fingerprint, the calibration and the code (`familiar.sessions.records`).
     version: dict | None = None

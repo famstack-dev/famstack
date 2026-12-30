@@ -126,6 +126,7 @@ class Turns:
         detected = self.detect(message.text)
         language = self.language_of(message.text)
         told = self._told_first(message, language)
+        previous = conversation.last_event
         context = [*await self._context(message, detected), *([already_told(told)] if told else [])]
         conversation.say(message.person.capitalize(), message.text, images=message.photos,
                          context=context, event=message.event_id)
@@ -133,7 +134,7 @@ class Turns:
                     message=message.text, thread=message.thread, audience=message.audience,
                     spoken=message.spoken, voice_room=message.voice_room,
                     uncached_tokens=readiness.uncached(conversation),
-                    event=message.event_id, version=readiness.version, photos=message.photos,
+                    event=message.event_id, previous_event=previous, version=readiness.version, photos=message.photos,
                     told=tuple(told), prompt=readiness.prompt, list_titles=titles)
 
     def language_of(self, text: str) -> str:

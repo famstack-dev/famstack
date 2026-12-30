@@ -267,7 +267,8 @@ def _note(ran: Result, changes: Changes | None) -> None:
         if part.noop:  # `aloud` in a voice room: the answer itself is heard
             changes.acted = True
         else:
-            changes.ran(line, not part.error, part.text, loose=part.loose, items=part.items)
+            changes.ran(line, not part.error, part.text, loose=part.loose, items=part.items,
+                        meant=part.meant)
 
 
 async def _answer(result: TurnResult, text: str, changes: Changes | None, plugins: Plugins,

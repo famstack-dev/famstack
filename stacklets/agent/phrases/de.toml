@@ -75,6 +75,12 @@ every_list = ['\b(?:alle[nr]?|beiden?)\b (?:\w+ )?listen\b']
 # Words that name no item, also when an item holds them ("Geschenk für Oma").
 glue = ['für', 'mit', 'und', 'oder', 'der', 'die', 'das', 'den', 'dem', 'ein(?:e[nmr]?)?', 'von', 'vom',
         'zum', 'zur', 'bei', 'auf', 'aus']
+# Every word that may stand next to the name of an item that a person picks from several ("nur den
+# natur bitte"). Any other word leaves the message to the model: "auch" adds an item, "aus" says
+# that there was none.
+picks = ['stacky', 'nur', 'bitte', 'nein', 'ja', 'ich', 'mein(?:e|te)?', 'hab(?:e|en)?', 'wir', 'es', 'ist', 'war',
+         'gekauft', 'besorgt', 'geholt', 'erledigt', 'abgehakt', 'abhaken', 'hake?', 'ab',
+         'der', 'die', 'das', 'den', 'dem', 'ein(?:e[nmr]?)?', 'mit', 'und']
 
 # ── How the runtime puts names into sentences ─────────────────────────────
 [format]

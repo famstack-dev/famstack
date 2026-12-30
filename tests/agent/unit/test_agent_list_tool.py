@@ -27,6 +27,8 @@ FROZEN = "family/lists/tiefkuhl.md"
 DATES = "family/lists/dates.md"
 MARGES = "marge/lists/gifts.md"
 HOMERS_DATES = "homer/lists/dates-homer.md"
+# What the family reads when a call did not run and the model did not repair it.
+NOT_CHANGED = "Das konnte ich nicht ändern. Was genau meinst du, und auf welcher Liste?"
 SOON = (date.today() + timedelta(days=10)).isoformat()
 
 
@@ -335,7 +337,7 @@ async def test_a_change_the_model_only_claims_is_told_as_failed(stacky, memory, 
 
     assert memory.new_commits() == []
     said = homeserver.sent[-1]["body"]
-    assert "Kino steht im Kalender." not in said and "`due`" in said
+    assert said == NOT_CHANGED
 
 
 @pytest.mark.parametrize("wrong, right", [
@@ -393,7 +395,7 @@ async def test_a_change_of_other_items_leaves_the_failure_to_tell(
     turn = await _asks(stacky, model_server, failed, ("change_list", worked))
 
     said = homeserver.sent[-1]["body"]
-    assert "Erledigt." not in said and "Error: " in said
+    assert "Erledigt." not in said and NOT_CHANGED in said and "Error" not in said
     assert receipt in said
     assert [c["ok"] for c in turn["changes"] if not c.get("repaired")] == [True, False]
 
@@ -404,8 +406,9 @@ async def test_each_of_two_failures_is_told_until_its_own_items_are_changed(
     turn = await _asks(stacky, model_server, ("change_list", KINO_UNDATED),
                        ("change_list", {"action": "tick", "items": ["Milch"]}), ("change_list", TICK_MILCH))
 
-    assert "`due`" in homeserver.sent[-1]["body"] and "`list` is missing" not in homeserver.sent[-1]["body"]
-    assert [c.get("repaired", False) for c in turn["changes"] if not c["ok"]] == [True, False]
+    assert homeserver.sent[-1]["body"].endswith(NOT_CHANGED)
+    assert [("`due`" in c["reason"], c.get("repaired", False)) for c in turn["changes"] if not c["ok"]] == [
+        (False, True), (True, False)]
 
 
 @pytest.mark.parametrize("wrong, right", [

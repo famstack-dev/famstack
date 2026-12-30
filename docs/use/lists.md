@@ -24,7 +24,9 @@ That is what **lists** are for. A **list** is a checklist that **Stacky** keeps 
    - **A photo of a handwritten list:** send it with a caption starting with "Stacky,", for example "Stacky, put this on the shopping list". You can also send the photo first and write the caption within five minutes. Stacky takes only your own last photo in that room.
 3. Tick off items when you have them: "Stacky, I got the milk and the bread." You do not have to name the list. A ticked item stays on the list for the rest of the day, because "did we get eggs?" then still has an answer. Overnight, it moves to the list's archive.
 
-   When a word fits several items, Stacky ticks the clear ones and asks about that word: "Which one do you mean by Yogurt: Yogurt plain or Yogurt strawberry?"
+   When a word fits several items, Stacky ticks the clear ones and asks about that word: "Which one do you mean by Yogurt: Yogurt plain or Yogurt strawberry?" Answer with one of them: "the plain one".
+
+   Stacky can also tick all the items that the word fits. Then say which one you meant in your next message: "the plain one". That item stays ticked, and the others are open again.
 
    "Stacky, everything is bought" ticks one whole list. Name the lists when you mean more than one: "Everything from the supermarket and the drugstore." If it is not clear which list you mean, Stacky asks.
 

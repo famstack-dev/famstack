@@ -36,6 +36,10 @@ These calls contradict it:
 
 Such a call runs nothing, and the model reads what was asked for.
 
+A message can pick one of several items ("den natur"). A tick then takes only
+the picked one of the items that share its name. When the turn before ticked them all, the
+runtime sets the whole pick itself (`household/picks.py`).
+
 Two calls end the turn with a question to the person, because only they know
 the answer (`Changes.asking`):
 
@@ -56,7 +60,8 @@ because the first of several words would be read as the list.
 A call that does not fit its action runs nothing. The model reads one line
 that names the field. The call is a failed change, because the model can
 claim it all the same. It keeps the items it named. Changes of a list that
-cover all of them repair it, also with another action.
+cover all of them repair it, also with another action. After a remove or an
+add of bought items, a tick can name them in the list's words (`Change.meant`).
 
 The command answers with its options (`--all`). The tool names its fields in
 their place, because a model that reads `--all` writes it into `items`.
@@ -81,7 +86,9 @@ from .asked import (
     said_in_full,
     says_bought,
     unclear,
+    without_unpicked,
 )
+from .picks import Picks
 from .turn_notes import TurnNotes
 
 if TYPE_CHECKING:
@@ -166,6 +173,7 @@ def list_tool(api: CommandRunner, tool: str) -> TypedTool:
     """
     # The lists the turn ticked everything on.
     ticked = TurnNotes[str]()
+    picks = Picks(api)
 
     async def run(fields: dict, turn: Turn) -> Result:
         try:
@@ -175,6 +183,13 @@ def list_tool(api: CommandRunner, tool: str) -> TypedTool:
         unknown = await _unknown_list(api, _text(fields, "list"), turn)
         asked = ()
         if not unknown:
+            action, items = _text(fields, "action").lower(), _texts(fields, "items")
+            opens = items if action in ("untick", "remove") else []
+            if settled := await picks.settle(_text(fields, "list"), _known_as(fields, turn), opens, turn):
+                return settled
+            if action == "tick" and items:
+                fields = {**fields, "items": without_unpicked(items, turn.message)}
+                commands = _commands(fields)
             if several := _several_lists(fields, turn, ticked.of(turn)):
                 return _asking(commands[0], several)
             refused, doubts = await _contradiction(api, fields, turn)
@@ -188,6 +203,7 @@ def list_tool(api: CommandRunner, tool: str) -> TypedTool:
             parts.append((shlex.join(argv), Result(_with_fields(ran.text), ran.error)))
             if _TICKED in ran.text and _ticks_everything(fields, turn):
                 ticked.of(turn).add(_known_as(fields, turn))
+            picks.note(ran.text, _known_as(fields, turn), turn)
         parts += asked
         return Result("\n".join(ran.text for _, ran in parts),
                       any(ran.error for _, ran in parts), tuple(parts))
@@ -218,14 +234,17 @@ def list_line(fields: dict) -> str | None:
 
 # ── Running a call ──────────────────────────────────────────────────────────
 
-def _refused(why: str, items: tuple[str, ...]) -> Result:
-    """The result of a call that ran nothing. `items` are what a later change must cover."""
-    failed = Result(f"Error: {why}", error=True, loose=True, items=items)
+def _refused(why: str, items: tuple[str, ...], meant: str = "") -> Result:
+    """The result of a call that ran nothing. `items` are what a later change must cover.
+    `meant` is the command that the message asks for, when the call had the wrong action."""
+    failed = Result(f"Error: {why}", error=True, loose=True, items=items, meant=meant)
     return Result(failed.text, True, ((_ANY_CHANGE, failed),))
 
 
 # ── Comparing a call with the message ───────────────────────────────────────
 
+# The command for bought items, as the command table names it.
+_TICK = "memory list tick"
 _TICK_INSTEAD = ('nothing ran. The message says these items are bought or done. Call again with '
                  '"action": "tick" and the same items: a tick keeps them on the list.')
 _ADDED_AGAIN = ("nothing ran. The message says that something is bought, and these are on the list "
@@ -249,7 +268,8 @@ async def _contradiction(api: CommandRunner, fields: dict,
     items = _texts(fields, "items")
     if action in ("add", "remove") and says_bought(turn.message):
         why = _TICK_INSTEAD if action == "remove" else await _added_again(api, name, items, turn)
-        return _refused(why, tuple(items)) if why else None, {}
+        # An add without a list can be for an item that was not bought (`_ADD_WHERE`).
+        return _refused(why, tuple(items), meant=_TICK if name else "") if why else None, {}
     if action in ("tick", "remove"):
         # The list is read only when the message does not say each item in full.
         if said_in_full(items, turn.message):
