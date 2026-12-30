@@ -64,6 +64,11 @@ shopping = ['\bshopping\b', '\bgrocer(?:y|ies)\b', '\bsupermarket\b']
 every_list = ['\b(?:all|both|every)\b (?:\w+ )?lists?\b']
 # Words that name no item, also when an item holds them ("Present for Grandma").
 glue = ['the', 'and', 'for', 'with', 'from', 'some', 'our']
+# Every word that may stand next to the name of an item that a person picks from several ("just the
+# plain one please"). Any other word leaves the message to the model: "too" adds an item, "off" can
+# say that it was bad.
+picks = ['stacky', 'only', 'just', 'please', 'yes', 'i', 'we', 've', 'mean', 'meant', 'it', 's', 'is', 'was', 'got',
+         'have', 'bought', 'done', 'tick', 'the', 'a', 'one', 'with', 'and']
 
 # ── How the runtime puts names into sentences ─────────────────────────────
 [format]

@@ -51,6 +51,8 @@ actor = "--as"
 flags = ["--all", "--json", "--private"]
 en = "Going through the lists…"
 de = "Schaue in die Listen…"
+# For a call that named no command it could run, thus also no list or item for the sentence.
+failed = {en = "I could not change that. What exactly do you mean, and on which list?", de = "Das konnte ich nicht ändern. Was genau meinst du, und auf welcher Liste?"}
 
 ["list add"]
 takes = "list items"

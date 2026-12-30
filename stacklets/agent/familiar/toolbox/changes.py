@@ -44,6 +44,8 @@ The rules (familiar's `AGENTS.md`, principle 1):
   stays on record marked repaired. An unrepaired failure is the answer,
   with the command's reason. The model's text is then neither spoken nor
   sent (`familiar.loop`).
+- The reason of a call that did not run as a whole tells the model how to
+  correct the call. The person reads only the sentence (`Change.for_model`).
 - A read can do what a refused change was meant to do. Its entry names
   that change (`repairs`). `aloud` names `ai say`, which the agent
   refuses with a pointer to `aloud`. When `aloud` then works, the refusal
@@ -170,7 +172,8 @@ class Changes:
 
         A `loose` failure is a call that did not run as a whole. It names only
         the start of its command, and in `items` what it was for. It is told with
-        the general sentence. Later changes repair it (`Change.repairs`).
+        the command's `failed` sentence or the general one. Its reason is
+        written for the model. Later changes repair it (`Change.repairs`).
 
         A command that worked but left a name unclear is noted twice: the
         returned success on the other items, and the question.
@@ -182,9 +185,10 @@ class Changes:
                 self._repair([f for f in self.failed if f.identity[0] == command.repairs])
             return None
         if loose:
-            change = Change(line, False, self.table.parse("").sentence(False, self.language),
-                            _reason(output), identity=(command.identity[0], ()), exact=False,
-                            text=items, items=items)
+            # The command alone, because the words after it are what the model got wrong.
+            sentence = self.table.parse(command.key).sentence(False, self.language)
+            change = Change(line, False, sentence, _reason(output), identity=(command.identity[0], ()),
+                            exact=False, text=items, items=items, for_model=True)
             return self._fail(change)
         unclear = list(_SEVERAL.finditer(output))
         # An unclear item counts too, because its question is told in place of the failure.
@@ -330,7 +334,7 @@ def _group(change: Change, n: int) -> tuple:
     command = change.command
     if command and command.items:
         return ("items", command.key, command.list, change.reason) if command.many else (n,)
-    return ("same", change.sentence, change.reason)
+    return ("same", change.sentence, "" if change.for_model else change.reason)
 
 
 def _without(command: Command, names: set[str]) -> Command:

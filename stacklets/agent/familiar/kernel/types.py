@@ -176,6 +176,9 @@ class Change:
     command: Any = field(default=None, repr=False, compare=False)
     # Whether the sentence is the runtime's question for the person (several items fit).
     question: bool = False
+    # Whether the reason is written for the model: how to correct its call. The
+    # record keeps it, and the person reads only the sentence.
+    for_model: bool = False
 
     def repairs(self, failure: Change) -> bool:
         """Whether this change, done, repairs `failure`.
@@ -225,8 +228,8 @@ class Change:
     @property
     def paragraph(self) -> str:
         """The change as the chat shows it: its sentence, and below it the reason a
-        failure gives."""
-        return self.sentence if self.question else f"{self.sentence}\n{self.reason}".strip()
+        failure gives, unless that reason is for the model."""
+        return self.sentence if self.question or self.for_model else f"{self.sentence}\n{self.reason}".strip()
 
     def record(self) -> dict:
         """The change as the turn record keeps it: line, ok, sentence, reason, and the
@@ -266,6 +269,9 @@ class Turn:
     uncached_tokens: int = 0
     # The channel's id of the message, for the turn's record ("" none).
     event: str = ""
+    # The id of the person's message before it in the conversation, for a tool that
+    # reads this message as the answer to that turn ("" none).
+    previous_event: str = ""
     # What answers the turn, read once at its start: the model, the shared
     # prompt's fingerprint, the calibration and the code (`familiar.sessions.records`).
     version: dict | None = None

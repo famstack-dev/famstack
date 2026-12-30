@@ -36,6 +36,10 @@ These calls contradict it:
 
 Such a call runs nothing, and the model reads what was asked for.
 
+A message can pick one of several items ("den natur"). A tick then takes only
+the picked one of the items that share its name. When the turn before ticked them all, the
+runtime sets the whole pick itself (`household/picks.py`).
+
 Two calls end the turn with a question to the person, because only they know
 the answer (`Changes.asking`):
 
@@ -81,7 +85,9 @@ from .asked import (
     said_in_full,
     says_bought,
     unclear,
+    without_unpicked,
 )
+from .picks import Picks
 from .turn_notes import TurnNotes
 
 if TYPE_CHECKING:
@@ -166,6 +172,7 @@ def list_tool(api: CommandRunner, tool: str) -> TypedTool:
     """
     # The lists the turn ticked everything on.
     ticked = TurnNotes[str]()
+    picks = Picks(api)
 
     async def run(fields: dict, turn: Turn) -> Result:
         try:
@@ -175,6 +182,13 @@ def list_tool(api: CommandRunner, tool: str) -> TypedTool:
         unknown = await _unknown_list(api, _text(fields, "list"), turn)
         asked = ()
         if not unknown:
+            action, items = _text(fields, "action").lower(), _texts(fields, "items")
+            opens = items if action in ("untick", "remove") else []
+            if settled := await picks.settle(_text(fields, "list"), _known_as(fields, turn), opens, turn):
+                return settled
+            if action == "tick" and items:
+                fields = {**fields, "items": without_unpicked(items, turn.message)}
+                commands = _commands(fields)
             if several := _several_lists(fields, turn, ticked.of(turn)):
                 return _asking(commands[0], several)
             refused, doubts = await _contradiction(api, fields, turn)
@@ -188,6 +202,7 @@ def list_tool(api: CommandRunner, tool: str) -> TypedTool:
             parts.append((shlex.join(argv), Result(_with_fields(ran.text), ran.error)))
             if _TICKED in ran.text and _ticks_everything(fields, turn):
                 ticked.of(turn).add(_known_as(fields, turn))
+            picks.note(ran.text, _known_as(fields, turn), turn)
         parts += asked
         return Result("\n".join(ran.text for _, ran in parts),
                       any(ran.error for _, ran in parts), tuple(parts))

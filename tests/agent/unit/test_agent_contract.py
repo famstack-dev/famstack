@@ -1181,8 +1181,7 @@ async def test_a_refused_call_the_model_then_claims_is_told_as_failed(tmp_path):
 
     result = await agent.answer(_from_ann("start three lists"))
 
-    assert result.text.startswith("That did not work.\nError: nothing ran.")
-    assert "started" not in result.text
+    assert result.text == "That did not work."
 
 
 async def test_a_refused_call_repaired_with_whole_commands_is_not_told(tmp_path):
