@@ -417,9 +417,9 @@ async def test_capture_reply_to_correct_rewrites_mirror_and_emits_reclassified(
     bdd.given(f"Homer creates a notes room and invites {ARCHIVIST_MXID}")
     room_id = await _create_notes_room(homer, f"Homer Correct {scope.uid}")
 
-    bdd.given("the OpenAI mock will reformat once and classify twice")
-    # The PDF upload runs reformat → classify; the reprocess pass after
-    # Homer's correction re-reads the mirror summary, so classify only.
+    bdd.given("the OpenAI mock will reformat, classify, then correct")
+    # The PDF upload runs reformat, then classify. Homer's reply is a card
+    # correction: one `correct` call that names the changed fields.
     stub_reformat(openai, (
         "# Capture under test\n\n"
         f"Marker: {scope.uid}\n\n"
@@ -432,15 +432,11 @@ async def test_capture_reply_to_correct_rewrites_mirror_and_emits_reclassified(
         "summary": "Initial classification of a captured PDF.",
         "facts": [],
     })
-    # Reprocess pass. The bot reads the prior summary + tags from the
-    # mirror, classifier sees them in the source text and the chain
-    # walker's hint; we stub a fresh payload that the rewrite uses.
-    stub_classify(openai, {
+    # The correction swaps the title and one tag. Only the fields it names
+    # change, so the summary and the people of the first pass stay.
+    openai.correct_fields({
         "title": corrected_title,
-        "persons": ["Homer"],
-        "tags": [corrected_tag],
-        "summary": "Corrected classification reflecting Homer's hint.",
-        "facts": [],
+        "tags": {"add": [corrected_tag], "remove": [initial_tag]},
     })
 
     bdd.when("Homer uploads a small PDF to the notes room")
