@@ -26,10 +26,12 @@ Run with `-s` to stream the BDD narration:
 
 from __future__ import annotations
 
+from stack.vault import slug
 from tests.e2e.matrix import mxid
 
 import asyncio
 import io
+import time
 
 from nio.api import RoomVisibility
 from nio.responses import RoomInviteResponse, UploadResponse
@@ -62,14 +64,24 @@ async def _wait_for_bot_membership(client, room_id: str, bot_mxid: str,
 
 async def _wait_for_capture_by_title(code, title: str,
                                      timeout: int = 60,
-                                     stub=None) -> str | None:
-    """Find a mirror file whose frontmatter title matches `title`.
+                                     stub=None,
+                                     named: str | None = None) -> str | None:
+    """Find a mirror file whose frontmatter title matches `title`, within
+    `timeout` seconds.
+
+    Only a file whose name holds the title's slug is read, because each
+    read is one request to Forgejo and the mirror can hold hundreds of
+    cards. The archivist names a capture's file by that slug (`stack.vault.slug`).
+    A correction rewrites the card where it is, so its file keeps the
+    first title's name: pass that title as `named`.
 
     `stub` is the OpenAIStub; when given, an unexpected LLM call aborts
     the wait immediately with the offending prompt instead of burning
     the full timeout on a title that can no longer appear.
     """
-    for _ in range(timeout):
+    names = {slug(title)} | ({slug(named)} if named else set())
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
         if stub is not None:
             stub.raise_if_unexpected()
         try:
@@ -81,7 +93,7 @@ async def _wait_for_capture_by_title(code, title: str,
             path = entry.get("path", "")
             if entry.get("type") != "blob" or not path.endswith(".md"):
                 continue
-            if path == "README.md":
+            if path == "README.md" or not any(n in path.rsplit("/", 1)[-1] for n in names):
                 continue
             try:
                 fm, _ = code.load_frontmatter(MEMORY_OWNER, MEMORY_REPO, path)
@@ -436,7 +448,7 @@ async def test_capture_reply_to_correct_rewrites_mirror_and_emits_reclassified(
     # change, so the summary and the people of the first pass stay.
     openai.correct_fields({
         "title": corrected_title,
-        "tags": {"add": [corrected_tag], "remove": [initial_tag]},
+        "tags": {"add": [corrected_tag.lower()], "remove": [initial_tag.lower()]},
     })
 
     bdd.when("Homer uploads a small PDF to the notes room")
@@ -473,8 +485,12 @@ async def test_capture_reply_to_correct_rewrites_mirror_and_emits_reclassified(
     assert filed_reply is not None, "missing capture.filed envelope"
 
     bdd.when("Homer replies to the Gespeichert message with a correction")
-    # A correction removes only a tag that Homer names, so he names both.
-    correction = f"The tag is {corrected_tag}, not {initial_tag}."
+    # A correction changes only what Homer names: the new title, and the
+    # tag it removes.
+    correction = (
+        f"The title is {corrected_title}. "
+        f"The tag is {corrected_tag.lower()}, not {initial_tag.lower()}."
+    )
     before_reprocess = _now_ms()
     await homer.room_send(
         room_id=room_id, message_type="m.room.message",
@@ -497,15 +513,16 @@ async def test_capture_reply_to_correct_rewrites_mirror_and_emits_reclassified(
     )
 
     bdd.then(f"the mirror is rewritten with the new title '{corrected_title}'")
-    new_path = await _wait_for_capture_by_title(code, corrected_title, stub=openai)
+    new_path = await _wait_for_capture_by_title(
+        code, corrected_title, stub=openai, named=initial_title,
+    )
     assert new_path, "rewritten capture not found within 60s"
     bdd.ok(f"new path = {new_path}")
 
     bdd.and_("the old entry is removed (rename, not duplicate)")
     if new_path != initial_path:
-        # Title-slug renames remove the prior file. When the new title
-        # happens to slug-equal the old one (unlikely with our scoped
-        # tags) the same path survives -- skip the assertion in that case.
+        # A correction rewrites the card where it is. If it moved the
+        # card to a new name instead, the file of the first name must go.
         try:
             still_there = await _wait_for_capture_by_title(
                 code, initial_title, timeout=5,
