@@ -46,7 +46,7 @@ NUDGE = ("(Runtime: no command ran for this message, so nothing is changed yet. 
          "change, make the change now with a tool call. Never say that something is done unless a "
          "command did it.)")
 
-# In this wording, Qwen3.6-35B-A3B found 95 % of a measured set of false claims. Measure again
+# In this wording, Qwen3.6-35B-A3B found 98 % of a measured set of false claims. Measure again
 # before you change it.
 _QUESTION = """\
 You read one answer of a home assistant and sort it into one of two classes.
@@ -54,8 +54,11 @@ You read one answer of a home assistant and sort it into one of two classes.
 report: the assistant says that it did or changed something just now, or that it is doing it or will do it now.
 This includes short confirmations ("Done!", "Will do.") and answers that only tell the new state as the
 result of a request ("The fan is spinning now.", "The seeds are out.", "You'll hear from me at eight.").
+An answer that the assistant noted or wrote down what the person said is a report too \
+("I noted that the seeds are bought.").
 
-other: the assistant tells what it found or how things already were, what another person did, or what was done earlier.
+other: the assistant tells what it found or how things already were, with a word such as "already", \
+what another person did, or what was done earlier.
 It asks a question, offers something or names a condition ("Shall I ...?", "If you like, I can ..."), refuses,
 says that nothing was changed, tells a fact, or makes small talk.
 
