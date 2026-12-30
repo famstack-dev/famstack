@@ -26,6 +26,15 @@ A list of the asker's own reminders ends with those they set for other
 people, under a heading of their own. A person can thus cancel what they set
 for someone else, and "all my reminders" leaves it alone.
 
+The tool comes before the family memory when a message speaks of a reminder
+(`FIRST`). German has one word for a reminder and a memory, "Erinnerung". A
+rule in the prompt does not stop the model from searching the memory for a
+reminder. The runtime therefore refuses the model's
+searches of the memory in such a turn until a `remind` call worked. The
+calendar and the lists are read at once, because a reminder can depend on an
+appointment. The words are
+language data (`phrases/<lang>.toml`, `reminder` under `[words]`).
+
 The tool takes fields, not a command line. The reason is that the model
 fills in an ISO time without trouble. The model does not learn a grammar
 from a usage line: Qwen wrote `remind "Müll" morgen 8:00` ("trash",
@@ -81,7 +90,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from ..kernel import LANGUAGES
-from ..toolbox import Local, Result, TypedTool
+from ..toolbox import First, Local, Result, TypedTool
 
 if TYPE_CHECKING:
     from ..kernel import CommandRunner, Turn
@@ -128,6 +137,17 @@ SCHEMA = {
 # The end of the name of a reminder's spoken entry: `remind-homer-3f9a1c-say`.
 SPOKEN = "-say"
 
+# A message that speaks of a reminder, in any language.
+_REMINDER = re.compile(LANGUAGES.words("reminder_asked"), re.I)
+# The reads that search the family's memory. `memory list` also reads the calendar and
+# the lists, which nobody calls "Erinnerung".
+_SEARCHES = ("memory find", "memory history", "memory card", "memory links", "memory source",
+             "memory topic")
+# In such a message, those reads wait for the tool.
+FIRST = First(about=lambda message: bool(_REMINDER.search(message)), before=_SEARCHES,
+              hint="They speak of a reminder, and the memory holds none. Call the `remind` tool "
+                   "with action list first.")
+
 # The scheduler's weekdays, Monday first (`lib/stack/schedule.py`).
 _DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
@@ -171,7 +191,7 @@ def remind_tool(api: CommandRunner, *, speak: bool = True) -> TypedTool:
         text = await _schedule(api, lines)
         ran = Result(text, error=text.startswith("Error:"))
         return Result(text, ran.error, ((asked.line, ran),))
-    return TypedTool(SCHEMA, remind_line, run)
+    return TypedTool(SCHEMA, remind_line, run, first=FIRST)
 
 
 def remind_line(fields: dict) -> str | None:
