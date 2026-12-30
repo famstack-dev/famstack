@@ -60,7 +60,8 @@ because the first of several words would be read as the list.
 A call that does not fit its action runs nothing. The model reads one line
 that names the field. The call is a failed change, because the model can
 claim it all the same. It keeps the items it named. Changes of a list that
-cover all of them repair it, also with another action.
+cover all of them repair it, also with another action. After a remove or an
+add of bought items, a tick can name them in the list's words (`Change.meant`).
 
 The command answers with its options (`--all`). The tool names its fields in
 their place, because a model that reads `--all` writes it into `items`.
@@ -233,14 +234,17 @@ def list_line(fields: dict) -> str | None:
 
 # ── Running a call ──────────────────────────────────────────────────────────
 
-def _refused(why: str, items: tuple[str, ...]) -> Result:
-    """The result of a call that ran nothing. `items` are what a later change must cover."""
-    failed = Result(f"Error: {why}", error=True, loose=True, items=items)
+def _refused(why: str, items: tuple[str, ...], meant: str = "") -> Result:
+    """The result of a call that ran nothing. `items` are what a later change must cover.
+    `meant` is the command that the message asks for, when the call had the wrong action."""
+    failed = Result(f"Error: {why}", error=True, loose=True, items=items, meant=meant)
     return Result(failed.text, True, ((_ANY_CHANGE, failed),))
 
 
 # ── Comparing a call with the message ───────────────────────────────────────
 
+# The command for bought items, as the command table names it.
+_TICK = "memory list tick"
 _TICK_INSTEAD = ('nothing ran. The message says these items are bought or done. Call again with '
                  '"action": "tick" and the same items: a tick keeps them on the list.')
 _ADDED_AGAIN = ("nothing ran. The message says that something is bought, and these are on the list "
@@ -264,7 +268,8 @@ async def _contradiction(api: CommandRunner, fields: dict,
     items = _texts(fields, "items")
     if action in ("add", "remove") and says_bought(turn.message):
         why = _TICK_INSTEAD if action == "remove" else await _added_again(api, name, items, turn)
-        return _refused(why, tuple(items)) if why else None, {}
+        # An add without a list can be for an item that was not bought (`_ADD_WHERE`).
+        return _refused(why, tuple(items), meant=_TICK if name else "") if why else None, {}
     if action in ("tick", "remove"):
         # The list is read only when the message does not say each item in full.
         if said_in_full(items, turn.message):

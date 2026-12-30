@@ -27,6 +27,7 @@ from .test_agent_list_tool import (  # noqa: F401  (homeserver, memory and stack
     DATES,
     FROZEN,
     GROCERIES,
+    NOT_CHANGED,
     SEED,
     SOON,
     _asks,
@@ -89,6 +90,52 @@ async def test_a_wrong_action_for_bought_items_changes_nothing_and_the_tick_runs
     assert len(memory.new_commits()) == 1 and _told_failures(turn) == []
     assert [c["ok"] for c in turn["changes"]] == [False, True]
     assert homeserver.sent[-1]["body"].startswith("Erledigt.")
+
+
+@pytest.mark.parametrize("wrong", ["remove", "add"])
+@pytest.mark.parametrize("ticks", [
+    pytest.param([["Hafermilch", "Äpfel", "Toilettenpapier"]], id="one call"),
+    pytest.param([["Hafermilch", "Äpfel"], ["Toilettenpapier"]], id="two calls"),
+])
+async def test_a_tick_by_the_lists_own_name_makes_up_for_the_wrong_action(
+        stacky, memory, model_server, homeserver, wrong, ticks):  # noqa: F811
+    """The refused call has the person's word, "Klopapier". The tick has the list's name for it."""
+    turn = await _asks(stacky, model_server, _call(wrong, "Hafermilch", "Äpfel", "Klopapier", list="pantry"),
+                       *(_call("tick", *items, list="pantry") for items in ticks),
+                       text="Im Wagen sind schon die Hafermilch, die Äpfel und das Klopapier.")
+
+    assert sorted(_ticked(memory, PANTRY)) == ["Hafermilch", "Toilettenpapier", "Äpfel"]
+    assert _told_failures(turn) == [] and NOT_CHANGED not in homeserver.sent[-1]["body"]
+
+
+async def test_the_only_item_ticked_by_the_lists_own_name_makes_up_for_the_remove(
+        stacky, model_server, homeserver):  # noqa: F811
+    await _asks(stacky, model_server, _call("remove", "Klopapier", list="pantry"),
+                _call("tick", "Toilettenpapier", list="pantry"), text="Klopapier hab ich.")
+
+    assert homeserver.sent[-1]["body"] == "Erledigt.\n\n✓ Toilettenpapier ist abgehakt."
+
+
+@pytest.mark.parametrize("later", [
+    pytest.param([], id="no later call"),
+    pytest.param([_call("tick", "Hafermilch", list="pantry")], id="a tick that leaves one out"),
+    pytest.param([_call("add", "Seife", "Brot", list="pantry")], id="an add of other items"),
+])
+async def test_a_refused_change_that_no_later_call_makes_up_for_is_told(
+        stacky, model_server, homeserver, later):  # noqa: F811
+    await _asks(stacky, model_server, _call("remove", "Hafermilch", "Klopapier", list="pantry"), *later,
+                text="Hafermilch und Klopapier hab ich.")
+
+    assert homeserver.sent[-1]["body"].endswith(NOT_CHANGED)
+
+
+async def test_a_tick_does_not_make_up_for_an_add_that_named_no_list(
+        stacky, model_server, homeserver):  # noqa: F811
+    """The add can be for another item than the bought one."""
+    await _asks(stacky, model_server, ("change_list", {"action": "add", "items": ["Eier"]}),
+                _call("tick", "Milch"), text="Milch gekauft. Und Eier bitte.")
+
+    assert homeserver.sent[-1]["body"].endswith(NOT_CHANGED)
 
 
 async def test_the_refusal_names_the_action_that_was_asked_for(

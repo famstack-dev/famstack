@@ -129,6 +129,8 @@ class Result:
     loose: bool = False
     # The items such a call named.
     items: tuple[str, ...] = ()
+    # The command that such a call should have been ("memory list tick"), "" when it is not known.
+    meant: str = ""
 
 
 @dataclass(frozen=True)
