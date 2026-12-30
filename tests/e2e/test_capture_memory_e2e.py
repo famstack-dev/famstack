@@ -17,9 +17,11 @@ Run with `-s` to stream the BDD narration live:
 
 from __future__ import annotations
 
+from stack.vault import slug
 from tests.e2e.matrix import mxid
 
 import asyncio
+import time
 
 import pytest
 
@@ -66,13 +68,20 @@ async def _wait_for_bot_membership(client, room_id: str, bot_mxid: str,
 
 async def _wait_for_capture_by_title(code, title: str,
                                      timeout: int = 60) -> str | None:
-    """Find a mirror file whose frontmatter title matches `title`.
+    """Find a mirror file whose frontmatter title matches `title`, within
+    `timeout` seconds.
+
+    Only a file whose name holds the title's slug is read, because each
+    read is one request to Forgejo and the mirror can hold hundreds of
+    cards. The archivist names a capture's file by that slug (`stack.vault.slug`).
 
     Captures don't carry a Paperless id, so we can't use
     `find_by_paperless_id`. We walk the tree and match by frontmatter
-    title — slow but bounded and only runs in tests.
+    title.
     """
-    for _ in range(timeout):
+    name = slug(title)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
         try:
             tree = code.list_tree(MEMORY_OWNER, MEMORY_REPO)
         except ForgejoError:
@@ -82,7 +91,7 @@ async def _wait_for_capture_by_title(code, title: str,
             path = entry.get("path", "")
             if entry.get("type") != "blob" or not path.endswith(".md"):
                 continue
-            if path == "README.md":
+            if path == "README.md" or name not in path.rsplit("/", 1)[-1]:
                 continue
             try:
                 fm, _ = code.load_frontmatter(MEMORY_OWNER, MEMORY_REPO, path)
