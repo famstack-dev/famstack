@@ -115,8 +115,11 @@ class StackAPI:
         audience = f"{AUDIENCE_WORD} {shlex.quote(signed)} " if signed else ""
         line = f"token {token} {audience}{shlex.join(argv)}\n"
         with socket.create_connection((self.host, self.port), timeout=self.timeout) as sock:
+            # The sending side stays open until the reply ends. The API reads up
+            # to the newline, and it closes the connection after its reply. A
+            # client that closes its sending side first loses a long reply: the
+            # Mac's container proxy resets it after about 14 KB.
             sock.sendall(line.encode())
-            sock.shutdown(socket.SHUT_WR)
             chunks = []
             while chunk := sock.recv(65536):
                 chunks.append(chunk)
