@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING
 
 from ..kernel import LANGUAGES
 from ..toolbox import Result, TypedTool, links_in, with_printed_links
+from .turn_notes import TurnNotes
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -92,7 +93,9 @@ def send_tool(api: CommandRunner, family: FindPeople) -> TypedTool:
         # the model calls send with {"to": "Marge", "text": "Dinner is ready"}
         # the result: 'Sent to Marge: "From Homer: Dinner is ready". ...'
     """
-    sent, refused = _SentInTurn(), _SentInTurn()
+    # As `(account, text)`: the messages the turn sent, and with an empty text
+    # the people it refused a link for.
+    sent, refused = TurnNotes[tuple[str, str]](), TurnNotes[tuple[str, str]]()
 
     async def run(fields: dict, turn: Turn) -> Result:
         to, text = _field(fields, "to"), _field(fields, "text")
@@ -138,29 +141,6 @@ def send_line(fields: dict) -> str:
     to, text = _field(fields, "to"), _field(fields, "text")
     return " ".join(["messages send", *([shlex.quote(to)] if to else []),
                      *(["--text", shlex.quote(text)] if text else [])])
-
-
-# ── What one turn sent ────────────────────────────────────────────────────
-
-class _SentInTurn:
-    """What each conversation's current turn did, as `(account, text)` pairs: the
-    messages it sent, or with an empty text the people it refused a link for.
-
-    A conversation answers one turn at a time, so its next turn replaces the
-    entry of the last one.
-    """
-
-    def __init__(self):
-        self._turns: dict[tuple[str, str | None], tuple[float, set[tuple[str, str]]]] = {}
-
-    def of(self, turn: Turn) -> set[tuple[str, str]]:
-        """What `turn` sent so far, to add to."""
-        conversation = (turn.room, turn.thread)
-        started, done = self._turns.get(conversation, (None, set()))
-        if started != turn.started:
-            done = set()
-            self._turns[conversation] = (turn.started, done)
-        return done
 
 
 # ── Why nothing is sent ───────────────────────────────────────────────────
@@ -218,7 +198,7 @@ def _made_up(name: str, links: list[str], turn: Turn) -> Result:
                   True, ((send_line({"to": name}), told),))
 
 
-def _still_refused(name: str, account: str, text: str, refused: _SentInTurn, turn: Turn) -> tuple:
+def _still_refused(name: str, account: str, text: str, refused: TurnNotes[tuple[str, str]], turn: Turn) -> tuple:
     """The refused link to `account` once more, when this sent text carries no link.
 
     A sent message repairs a refused one to the same person (`exact_with` in the

@@ -57,6 +57,9 @@ removes = ['\b(?:remove|delete|drop)\b', '\btake\b.*\boff\b', '\bcross\b']
 negated = ['\b(?:not|no|none|never|without|forgot|instead)\b', '''n[’']t\b''']
 # "Everything but milk" names what stays.
 everything = ['\b(?:everything|all|rest|except|but|only)\b']
+# "The shopping" names the list "Groceries" (`names_list`).
+shopping = ['\bshopping\b', '\bgrocer(?:y|ies)\b', '\bsupermarket\b']
+every_list = ['\b(?:all|both|every)\b (?:\w+ )?lists?\b']
 # Words that name no item, also when an item holds them ("Present for Grandma").
 glue = ['the', 'and', 'for', 'with', 'from', 'some', 'our']
 
@@ -81,6 +84,8 @@ unmade = "I have not changed anything just now. If you want me to, please tell m
 unmade_reminder = "I have not set a reminder just now. If you need one, please tell me once more."
 # The question when the stack says several items fit a name (`familiar/toolbox/changes.py`).
 ambiguous = "Which one do you mean by {name}: {choices}?"
+# The question when a tick of everything reaches several lists (`familiar/household/lists.py`).
+ambiguous_list = "Which lists do you mean? Please name them, or say: all lists."
 ambiguous_person = "{name} can be {choices}. Who should I send it to?"
 # What `!forget` says: the room's conversation is set aside (`familiar/answering/direct_commands.py`).
 forgot = "I have forgotten what was said in this room. We start afresh."

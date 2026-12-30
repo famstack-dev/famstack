@@ -33,9 +33,19 @@ These calls contradict it:
   item that is open already. Both stand for a tick.
 - a tick or a remove of an item the person did not name, which misses the
   items they did name.
-- a tick or a remove of one item, when the person's word fits several.
 
 Such a call runs nothing, and the model reads what was asked for.
+
+Two calls end the turn with a question to the person, because only they know
+the answer (`Changes.asking`):
+
+- a tick or a remove of one item, when the person's word fits several. A tick
+  still changes the call's clear items. A remove changes nothing, as in the
+  command, because a removed item is gone.
+- a tick of everything on several lists, when the message does not name them.
+  "Alles gekauft" is meant for one list. The calls of one reply are weighed
+  together (`Turn.calls`), because the first of them can be on the wrong
+  list. Of a later reply, no other list is ticked.
 
 A call makes one dated entry, because it has one day (`due`). Several
 entries would all get the first day.
@@ -63,7 +73,16 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from ..toolbox import Result, TypedTool, run_command, whole_texts
-from .asked import already_open, also_fits, left_out, said_in_full, says_bought
+from .asked import (
+    already_open,
+    left_out,
+    means_everything,
+    names_list,
+    said_in_full,
+    says_bought,
+    unclear,
+)
+from .turn_notes import TurnNotes
 
 if TYPE_CHECKING:
     from ..kernel import CommandRunner, Turn
@@ -145,18 +164,31 @@ def list_tool(api: CommandRunner, tool: str) -> TypedTool:
         # the model calls change_list with {"action": "tick", "list": "groceries", "items": ["Pizza Teig"]}
         # the result: "ticked off Pizza Teig on Groceries (by homer)"
     """
+    # The lists the turn ticked everything on.
+    ticked = TurnNotes[str]()
+
     async def run(fields: dict, turn: Turn) -> Result:
         try:
             commands = _commands(fields)
         except ValueError as e:
             return _refused(str(e), _readable_items(fields))
         unknown = await _unknown_list(api, _text(fields, "list"), turn)
-        if not unknown and (refused := await _contradiction(api, fields, turn)):
-            return refused
+        asked = ()
+        if not unknown:
+            if several := _several_lists(fields, turn, ticked.of(turn)):
+                return _asking(commands[0], several)
+            refused, doubts = await _contradiction(api, fields, turn)
+            if refused:
+                return refused
+            if doubts:
+                commands, asked = _clear_and_asked(fields, doubts)
         parts = []
         for argv in commands:
             ran = unknown or await run_command(api, argv, turn)
             parts.append((shlex.join(argv), Result(_with_fields(ran.text), ran.error)))
+            if _TICKED in ran.text and _ticks_everything(fields, turn):
+                ticked.of(turn).add(_known_as(fields, turn))
+        parts += asked
         return Result("\n".join(ran.text for _, ran in parts),
                       any(ran.error for _, ran in parts), tuple(parts))
     return TypedTool(schema(tool), list_line, run,
@@ -203,26 +235,31 @@ _ADD_WHERE = ("nothing ran. The message says that something is bought. Bought it
               "added. To add another item, call again and name its `list`.")
 _OTHER_ITEMS = ("nothing ran. The message does not name every item of this call, and it names others "
                 "that are open: {open}. Call again with all the items the message names, in one call.")
-_WHICH_ONE = ("nothing ran. The person's word also fits other items that are open: {open}. Call again "
-              "with all of them. To ask which one is meant, call again with the person's own word.")
 
 
-async def _contradiction(api: CommandRunner, fields: dict, turn: Turn) -> Result | None:
-    """The refusal of a call that contradicts the turn's message, None when it can be right.
+async def _contradiction(api: CommandRunner, fields: dict,
+                         turn: Turn) -> tuple[Result | None, dict[str, list[str]]]:
+    """The refusal of a call that contradicts the turn's message, None when it can be
+    right, and the person's words that leave open which item they mean (`unclear`).
 
     A date is left alone, because "tickets bought" can well add the show."""
     action, name = _text(fields, "action").lower(), _text(fields, "list")
     if name.casefold() == _CALENDAR or _text(fields, "due"):
-        return None
+        return None, {}
     items = _texts(fields, "items")
     if action in ("add", "remove") and says_bought(turn.message):
         why = _TICK_INSTEAD if action == "remove" else await _added_again(api, name, items, turn)
-        return _refused(why, tuple(items)) if why else None
+        return _refused(why, tuple(items)) if why else None, {}
     if action in ("tick", "remove"):
-        why = await _wrong_items(api, name, items, turn)
-        # Any later change makes up for the call, because its items are the wrong ones.
-        return _refused(why, ()) if why else None
-    return None
+        # The list is read only when the message does not say each item in full.
+        if said_in_full(items, turn.message):
+            return None, {}
+        open_items = await _open_items(api, name, turn)
+        if missed := left_out(items, turn.message, open_items):
+            # Any later change makes up for the call, because its items are the wrong ones.
+            return _refused(_OTHER_ITEMS.format(open="; ".join(missed)), ()), {}
+        return None, unclear(items, turn.message, open_items)
+    return None, {}
 
 
 async def _added_again(api: CommandRunner, name: str, items: list[str], turn: Turn) -> str:
@@ -234,20 +271,6 @@ async def _added_again(api: CommandRunner, name: str, items: list[str], turn: Tu
         return _ADD_WHERE
     again = already_open(items, await _open_items(api, name, turn))
     return _ADDED_AGAIN.format(open="; ".join(again)) if again else ""
-
-
-async def _wrong_items(api: CommandRunner, name: str, items: list[str], turn: Turn) -> str:
-    """Why a tick or a remove does not fit the items the message names, "" when it can.
-
-    The list is read only when the message does not say each item in full."""
-    if said_in_full(items, turn.message):
-        return ""
-    open_items = await _open_items(api, name, turn)
-    if missed := left_out(items, turn.message, open_items):
-        return _OTHER_ITEMS.format(open="; ".join(missed))
-    if others := also_fits(items, turn.message, open_items):
-        return _WHICH_ONE.format(open="; ".join(others))
-    return ""
 
 
 async def _open_items(api: CommandRunner, name: str, turn: Turn) -> list[str]:
@@ -280,6 +303,65 @@ def _with_fields(answer: str) -> str:
     """
     answer = _COMMAND_HINT.sub("", answer).replace("meant, add --all to", "meant, set all to")
     return _OPTION.sub(r"\1", answer)
+
+
+# ── Asking the person ───────────────────────────────────────────────────────
+
+# How the command starts its answer when a tick changed an item (`stack.cards.list_pick`).
+_TICKED = "ticked off "
+
+
+def _asking(argv: list[str], *questions: str) -> Result:
+    """The result of a line that ran nothing, because the person is asked first."""
+    failed = Result("\n".join(questions), error=True)
+    return Result(failed.text, True, ((shlex.join(argv), failed),))
+
+
+def _clear_and_asked(fields: dict, doubts: dict[str, list[str]]) -> tuple[list[list[str]], tuple]:
+    """The commands for the call's clear items, and the part that asks about the rest.
+
+    The question has the form of the command's own answer, which
+    `familiar.toolbox.changes` reads. A remove has no command, only the question."""
+    choices = {choice.casefold() for fits in doubts.values() for choice in fits}
+    clear = [item for item in _texts(fields, "items") if item.casefold() not in choices]
+    runs = bool(clear) and _text(fields, "action").lower() == "tick"
+    # SAFETY: never a command without items, because with `all` it means the whole list.
+    commands = _commands({**fields, "items": clear}) if runs else []
+    line, = _commands({**fields, "items": [*([] if runs else clear), *doubts]})
+    questions = (f"'{word}' matches several items: " + "; ".join(f'"{choice}"' for choice in fits)
+                 + ". Name the item more exactly." for word, fits in doubts.items())
+    return commands, _asking(line, *questions).parts
+
+
+def _several_lists(fields: dict, turn: Turn, ticked: set[str]) -> str:
+    """The question which lists are meant, "" when the call may run.
+
+    It may run when it is the turn's only tick of everything, also counting the
+    other calls of the same reply, or when the message names its list."""
+    if not _ticks_everything(fields, turn):
+        return ""
+    this = _known_as(fields, turn)
+    reply = [call.arguments or {} for call in turn.calls if call.name == "change_list"]
+    lists = ticked | {this} | {_known_as(call, turn) for call in reply if _ticks_everything(call, turn)}
+    if len(lists) == 1 or names_list(turn.message, this, turn.list_titles.get(this, "")):
+        return ""
+    titles = "; ".join(sorted(turn.list_titles.get(name, name) for name in lists))
+    return f"Error: nothing ran. 'everything' matches several lists: {titles}. Name the list more exactly."
+
+
+def _ticks_everything(fields: dict, turn: Turn) -> bool:
+    """Whether a call ticks a whole list, or items that the message only calls "everything"."""
+    if list_line(fields) is None or _text(fields, "action").lower() != "tick":
+        return False
+    items = _texts(fields, "items")
+    return not items or means_everything(items, turn.message)
+
+
+def _known_as(fields: dict, turn: Turn) -> str:
+    """The name of a call's list, also when the call has its title."""
+    said = _text(fields, "list").casefold()
+    return next((name for name, title in turn.list_titles.items()
+                 if said in (name.casefold(), title.casefold())), said)
 
 
 # ── Reading a call's fields ─────────────────────────────────────────────────

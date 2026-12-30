@@ -68,6 +68,7 @@ class Calls:
         """The result of each call of the reply, in call order."""
         if reply.cut_off:
             return [Result(TRUNCATED, error=True) for _ in reply.tool_calls]
+        turn.calls[:] = reply.tool_calls
         if any(self._tools.changes(c.name, c.arguments) for c in reply.tool_calls):
             return [await self._call(c.name, c.arguments, turn) for c in reply.tool_calls]
         return list(await asyncio.gather(*(self._call(c.name, c.arguments, turn)
