@@ -452,7 +452,7 @@ vault. Deleting the memory's data folder deletes the texts, and the curator then
 
 Forgejo tells the curator of each push to `family/memory` through a webhook. The webhook goes to
 `http://stack-memory-curator:8090/push` (the cards API). `stack up memory` adds the webhook once. The code stacklet
-allows webhooks to `stack-*` hosts (`FORGEJO__webhook__ALLOWED_HOST_LIST`). The poll stays as the fallback.
+allows webhooks to this one host (`FORGEJO__webhook__ALLOWED_HOST_LIST`). The poll stays as the fallback.
 
 ---
 

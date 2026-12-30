@@ -5,7 +5,8 @@
 # fork of Gitea, fast, low-resource, and runs on SQLite (no extra DB).
 #
 # SSH access on port 222 (macOS uses 22 for its own SSH).
-# First user to register becomes admin.
+# The install makes the admin accounts (hooks/on_install_success.py). Nobody
+# can sign up: an admin adds each further account in Forgejo.
 
 id          = "code"
 name        = "Code"
@@ -45,11 +46,14 @@ FORGEJO__server__SSH_DOMAIN            = "{url_host}"
 FORGEJO__server__SSH_PORT              = "222"
 FORGEJO__database__DB_TYPE             = "sqlite3"
 FORGEJO__security__INSTALL_LOCK        = "true"
-FORGEJO__service__DISABLE_REGISTRATION = "false"
-# Webhooks may reach the stack's own containers (`stack-*` on the stack
-# network), such as the memory curator, which a push to the memory repo
-# wakes. Forgejo's default allows public addresses only.
-FORGEJO__webhook__ALLOWED_HOST_LIST    = "stack-*"
+# Port mode publishes the web UI to the whole home network, so no device may
+# make its own account there. Forgejo's admin CLI and a first login through
+# single sign-on (below) still make accounts.
+FORGEJO__service__DISABLE_REGISTRATION = "true"
+# Webhooks may reach the memory curator, which a push to the memory repo
+# wakes, and no other host. This is the host of `CURATOR_PUSH_URL` in
+# stacklets/memory/lib.py; a unit test compares the two.
+FORGEJO__webhook__ALLOWED_HOST_LIST    = "stack-memory-curator"
 # Single sign-on through the stack's OIDC provider, if one is installed.
 # Empty until the provider has registered this stacklet; then
 # hooks/on_start_ready.py creates the "family account" login source.
@@ -57,10 +61,10 @@ OIDC_ISSUER        = "{oidc_issuer}"
 OIDC_CLIENT_ID     = "{oidc_client_id}"
 OIDC_CLIENT_SECRET = "{oidc_client_secret}"
 # How Forgejo treats a login through that source. They take effect only
-# once the source exists. Family members already have accounts from
-# users.toml under the usernames the provider sends as
-# preferred_username, so an existing account is linked, not duplicated,
-# and someone without one gets it on first login.
+# once the source exists. The admins of users.toml already have accounts
+# under the usernames the provider sends as preferred_username, so an
+# existing account is linked, not duplicated, and someone without one gets
+# it on first login.
 FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION = "true"
 FORGEJO__oauth2_client__ACCOUNT_LINKING          = "auto"
 FORGEJO__oauth2_client__USERNAME                 = "preferred_username"

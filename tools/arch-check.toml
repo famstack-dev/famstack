@@ -117,6 +117,7 @@ paths = [
     "stacklets/*/migrations/**",
     "stacklets/ai/*.py",
     "stacklets/backup/**",
+    "stacklets/chatai/signup.py",
     "stacklets/code/oauth.py",
     "stacklets/core/famstack-api.py",
     "stacklets/core/json_commands.py",
