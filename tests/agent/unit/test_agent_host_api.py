@@ -24,9 +24,12 @@ real one.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import shlex
+import socket
 import socketserver
+import struct
 import threading
 import time
 
@@ -276,3 +279,59 @@ async def test_the_bot_runs_no_command_without_a_token(bot, host_api, monkeypatc
 
     assert refused == (NO_TOKEN, 126)
     assert host_api.lines == []
+
+
+# What the proxy in front of the host API passes before it resets the
+# connection, when the client closed its sending side first. The test Mac's
+# Docker (OrbStack, `host.docker.internal`) did so after 14,480 bytes.
+PROXY_CUT = 14_480
+
+
+class ProxyLikeHostAPI:
+    """A stand-in that answers a long reply in full only to a client that
+    keeps its sending side open, as the Mac's container proxy does."""
+
+    def __init__(self, reply: bytes):
+        self.half_closed: list[bool] = []
+        outer = self
+
+        class Handler(socketserver.StreamRequestHandler):
+            def handle(self):
+                self.rfile.readline()
+                sock = self.connection
+                sock.settimeout(0.2)
+                try:
+                    closed = sock.recv(1, socket.MSG_PEEK) == b""
+                except (TimeoutError, socket.timeout):
+                    closed = False
+                outer.half_closed.append(closed)
+                if closed:
+                    sock.sendall(reply[:PROXY_CUT])
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                else:
+                    sock.sendall(reply)
+
+        self._server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        self.port = self._server.server_address[1]
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self._server.shutdown()
+        self._server.server_close()
+
+
+async def test_a_reply_longer_than_the_proxy_passes_arrives_whole():
+    entries = "".join(f"- 2026-12-{day:02d} homer changed the groceries list, entry {n}\n"
+                      for n in range(400) for day in [1 + n % 28])
+    reply = entries.encode()
+    assert len(reply) > PROXY_CUT
+    server = ProxyLikeHostAPI(reply)
+    try:
+        api = StackAPI(host="127.0.0.1", port=server.port, table=TABLE, token=TOKEN)
+        text, code = await asyncio.to_thread(api._run, ["memory", "history", "--limit", "400"], TOKEN, "")
+    finally:
+        server.close()
+
+    assert server.half_closed == [False]
+    assert code == 0
+    assert text == entries
