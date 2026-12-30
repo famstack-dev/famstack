@@ -436,7 +436,7 @@ wheels = [
 
 [[package]]
 name = "famstack"
-version = "0.5.1"
+version = "0.6.0a1"
 source = { virtual = "." }
 
 [package.optional-dependencies]
