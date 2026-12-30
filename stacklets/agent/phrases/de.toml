@@ -32,6 +32,23 @@ calendar = ['\b(?:kalender|termin\w*)\b']
 document = ['\b(?:dokument\w*|unterlagen|brief|rechnung\w*|vertrag|versicherung\w*|police)\b']
 # A list named by its word in a message: "Einkaufsliste" (the first group).
 list = ['\b(\w*liste)\b']
+# What an answer sounds like when it can claim a change (`familiar/loop/claims.py`). Wide on
+# purpose: a word too many costs one short question to the model, a missing one lets a claim pass.
+claim = ['\w*(?:gehakt|hake|häkchen)\b',
+         '\w*(?:gestrichen|streich\w{0,2}|gelöscht|lösche?|entfern(?:t|e)|geworfen|genommen|nehme?|raus|runter|weg)\b',
+         '\w*(?:gesetzt|setz(?:e|t)?|getragen|trag(?:e|t)?|notier(?:t|e)|geschrieben|schreibe?|gefügt|füge?|ergänz(?:t|e))\b',
+         '\w*(?:gestellt|stelle?|gelegt|lege?|gerichtet|gespeichert|speichere?|gemerkt|merke?|verschoben|verschiebe?|umgezogen|geändert)\b',
+         '\b(?:drauf|drin|gesorgt|fertig[.!])(?!\w)', '\b(?:einkauf|zettel|kalender|\w*liste)\b',
+         '\b(?:kommt|kommen|steht|stehen)\s+(?:\w+\s+){0,2}(?:unter|auf (?:d\w+|eure|unsere))\b',
+         '\b(?:erinner\w*|timer|wecker|melde mich|bescheid|klingelt)\b',
+         '\b(?:alles klar|erledigt|gekauft|besorgt|mache? ich|wird gemacht|geht klar|jetzt|sofort)\b']
+# How a question starts that only asks what is or was, once a name with a comma is off.
+# Not here: a question that proposes something ("Wie wäre es mit ...", "Ist es möglich ...").
+asks = ['^\W*(?:(?:stacky|und|also)\W+)?(?:wann|was(?! hältst| wäre)|wer|wo|wie(?! wär)|warum|wieso|weshalb|welche\w*|hast du|habt ihr|hat|ist(?! es möglich)|sind|steht|stehen|gibt es)\b']
+# A word that turns to Stacky or to the person: after "und", it can start a request ("und weck mich").
+addressed = ['\b(?:du|dir|dich|mich|mir|uns|bitte)\b']
+# A message or an answer about a reminder, for the sentence that none was set.
+reminder = ['\berinner\w*', '\b(?:timer|wecker|weck)\b']
 
 # ── How the runtime puts names into sentences ─────────────────────────────
 [format]
@@ -49,6 +66,9 @@ background = "Das dauert etwas länger. Ich schreibe dir, sobald ich es habe."
 still_busy = "Ich bin noch bei deiner letzten Frage. Danach antworte ich hierauf."
 # ... and after a restart that cut a slow turn.
 restarted = "Ich konnte deine Frage nicht fertig beantworten, weil ich neu gestartet bin. Frag mich bitte noch einmal."
+# When the model claimed a change that no command made (`familiar/loop/claims.py`).
+unmade = "Ich habe gerade nichts geändert. Wenn ich etwas ändern soll, sag es mir bitte noch einmal."
+unmade_reminder = "Ich habe gerade keine Erinnerung eingetragen. Wenn du eine brauchst, sag es mir bitte noch einmal."
 # The question when the stack says several items fit a name (`familiar/toolbox/changes.py`).
 ambiguous = "Was genau meinst du mit {name}: {choices}?"
 ambiguous_person = "Mit {name} kann ich {choices} meinen. Wem soll ich es schicken?"

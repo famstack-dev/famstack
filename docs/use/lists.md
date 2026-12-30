@@ -26,7 +26,7 @@ That is what **lists** are for. A **list** is a checklist that **Stacky** keeps 
 
    You can also type the command yourself: `!memory list tick supermarket "oat milk" eggs`. Put a name of several words in quotes, because each word without quotes is an item of its own.
 
-   Under its answer, Stacky shows what it really changed: "✓ Milk and Bread are ticked off." If this line is missing, check the list. Stacky's text alone can be wrong. The line also stands under other changes, such as a new reminder. A command from an extension has no such line.
+   Under its answer, Stacky shows what it really changed: "✓ Milk and Bread are ticked off." If this line is missing, check the list. Stacky's text alone can be wrong. When Stacky notices that it changed nothing, it says "I have not changed anything just now." Then ask again. The line also stands under other changes, such as a new reminder. A command from an extension has no such line.
 4. Tick items on the list's page. Tap the box to tick an item or to open it again. The page shows "ticked by" and your name. Tap the words of an item to change them.
 
    Type in the field under a section and press Enter to add an item. An item that is on the list already is not added again. When someone else changed the list meanwhile, the page loads the list again.
