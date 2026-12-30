@@ -23,7 +23,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(REPO / "lib"))
 
-from stack import Stack  # noqa: E402
+from stack import Stack, render  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
     "code_oauth", REPO / "stacklets" / "code" / "oauth.py")
@@ -57,7 +57,7 @@ def test_the_callback_names_the_source_forgejo_sends(instance):
 def test_forgejo_links_existing_accounts_and_creates_new_ones(instance):
     """Family members already have Forgejo accounts from users.toml, with
     the same usernames the provider sends as `preferred_username`."""
-    env = instance.env("code")
+    env = render.env(instance, "code")
     assert env["FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION"] == "true"
     assert env["FORGEJO__oauth2_client__ACCOUNT_LINKING"] == "auto"
     assert env["FORGEJO__oauth2_client__USERNAME"] == "preferred_username"

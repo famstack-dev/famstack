@@ -17,7 +17,7 @@ What it is:
   a person gets, and no command's code loads into the test's process.
 - The bot runner (`tests/bot_runner.py`): an entry point a command starts
   there runs on this Mac as a process of its own, with the environment
-  core renders for the runner (`Stack.env("core")`), plus a stacklet's own
+  core renders for the runner (`stack.render.env`), plus a stacklet's own
   when its command passes it. Only the runner's code mounts are answered:
   an entry point that writes to `/data` finds nothing there.
 - A container address resolves to the test's stand-in for it (`serves`),
@@ -40,7 +40,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from tests import bot_runner
-from tests.springfield import REPO, make_stack, write_instance
+from tests.springfield import REPO, rendered_env, write_instance
 
 # What the installer writes into `stack.toml` for the AI: a default model,
 # without which the AI client refuses every request. `uses_model` points
@@ -98,7 +98,7 @@ class Running:
 
     def uses_model(self, model) -> None:
         """The model the bot runner's commands ask is `model` (`tests/model.py`)."""
-        environ = make_stack(self.instance).env("core")
+        environ = rendered_env(self.instance, "core")
         self._runner.serve(urlsplit(environ["OPENAI_URL"]).netloc, urlsplit(model.url).netloc)
 
 
@@ -107,7 +107,7 @@ def _runner_environ(root: Path, instance: Path) -> dict[str, str]:
     renders it, and what the image sets (`stacklets/core/bot-runner/`)."""
     home = root / "bot-runner" / "home"
     home.mkdir(parents=True)
-    return {**make_stack(instance).env("core"), "PATH": os.environ.get("PATH", os.defpath),
+    return {**rendered_env(instance, "core"), "PATH": os.environ.get("PATH", os.defpath),
             "HOME": str(home), "LANG": "C.UTF-8", "PYTHONPATH": str(REPO / "lib")}
 
 

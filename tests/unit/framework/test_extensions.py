@@ -13,6 +13,7 @@ runtime repeats that to whoever runs it.
 import shutil
 import sys
 from pathlib import Path
+from stack import manifests, render
 
 from stack.bot_declarations import bot_dir
 
@@ -71,12 +72,12 @@ class TestExtensionDiscovery:
         """Hooks, compose files and CLI plugins all resolve from `path`."""
         stck = make_stack(extensions=["with_hooks"])
         found = stck.discover()[0]
-        assert Path(found["path"]) == stck.mounted_extension_dir / "with_hooks"
+        assert Path(found["path"]) == manifests.mounted_extension_dir(stck) / "with_hooks"
 
     def test_repo_wins_a_name_clash(self, make_stack):
         """An extension must never shadow a stacklet the release ships."""
         stck = make_stack(stacklets=["basic"])
-        clash = stck.mounted_extension_dir / "basic"
+        clash = manifests.mounted_extension_dir(stck) / "basic"
         clash.mkdir(parents=True)
         (clash / "stacklet.toml").write_text(
             'id = "basic"\nname = "Impostor"\n')
@@ -90,7 +91,7 @@ class TestExtensionDiscovery:
         """Most instances never grow one. Its absence is not a failure."""
         stck = make_stack(stacklets=["basic"])
 
-        assert not stck.mounted_extension_dir.exists()
+        assert not manifests.mounted_extension_dir(stck).exists()
         assert [s["id"] for s in stck.discover()] == ["basic"]
 
     def test_the_default_is_a_product_named_dir_in_the_admins_home(self, make_stack):
@@ -99,19 +100,19 @@ class TestExtensionDiscovery:
         stck = make_stack()
         _unconfigure(stck, "extension_dirs")
 
-        assert stck.extension_dirs == [Path.home() / "stack-extensions"]
-        assert stck.root not in stck.mounted_extension_dir.parents
-        assert stck.data not in stck.mounted_extension_dir.parents
+        assert manifests.extension_dirs(stck) == [Path.home() / "stack-extensions"]
+        assert stck.root not in manifests.mounted_extension_dir(stck).parents
+        assert stck.data not in manifests.mounted_extension_dir(stck).parents
 
     def test_nothing_creates_the_default(self, make_stack):
         """An instance with no extensions has no such directory."""
         stck = make_stack(stacklets=["basic"])
         _unconfigure(stck, "extension_dirs")
-        before = stck.mounted_extension_dir.exists()
+        before = manifests.mounted_extension_dir(stck).exists()
 
         stck.up("basic")
 
-        assert stck.mounted_extension_dir.exists() == before
+        assert manifests.mounted_extension_dir(stck).exists() == before
 
     def test_a_single_dir_can_be_written_as_a_string(self, make_stack, tmp_path):
         """TOML invites `extension_dirs = "~/dev"`. Read it as one entry
@@ -121,7 +122,7 @@ class TestExtensionDiscovery:
         stck = make_stack()
         _configure(stck, f'extension_dirs = "{elsewhere}"')
 
-        assert stck.extension_dirs == [elsewhere]
+        assert manifests.extension_dirs(stck) == [elsewhere]
         assert [s["name"] for s in stck.discover()] == ["From Dev"]
 
     def test_several_dirs_are_searched_in_order(self, make_stack, tmp_path):
@@ -133,7 +134,7 @@ class TestExtensionDiscovery:
         stck = make_stack()
         _configure(stck, f'extension_dirs = ["{first}", "{second}"]')
 
-        assert stck.extension_dirs == [first, second]
+        assert manifests.extension_dirs(stck) == [first, second]
         by_id = {s["id"]: s for s in stck.discover()}
         assert by_id["basic"]["name"] == "From Dev", "earlier dir wins the id"
         assert by_id["extra"]["name"] == "Only In Vendor"
@@ -149,8 +150,8 @@ class TestExtensionDiscovery:
         stck = make_stack()
         _configure(stck, f'extension_dirs = ["{first}", "{second}"]')
 
-        assert stck.mounted_extension_dir == first
-        assert stck.env("incubating")["EXT_DIR"] == str(first)
+        assert manifests.mounted_extension_dir(stck) == first
+        assert render.env(stck, "incubating")["EXT_DIR"] == str(first)
 
     def test_a_bot_outside_the_mounted_dir_is_flagged(self, make_stack, tmp_path):
         """The one thing a second dir silently costs: the bot runner
@@ -170,8 +171,8 @@ class TestExtensionDiscovery:
     def test_the_mount_source_is_a_template_var(self, make_stack):
         """core renders EXTENSIONS_DIR from it to mount the tree for bots."""
         stck = make_stack(extensions=["incubating"])
-        env = stck.env("incubating")
-        assert env["EXT_DIR"] == str(stck.mounted_extension_dir)
+        env = render.env(stck, "incubating")
+        assert env["EXT_DIR"] == str(manifests.mounted_extension_dir(stck))
 
     def test_the_mount_falls_back_while_there_is_nothing_to_mount(self, make_stack):
         """A bind mount needs a source that exists. An instance with no
@@ -181,13 +182,13 @@ class TestExtensionDiscovery:
 
         mount = stck.extension_mount_source
         assert mount == stck.instance_dir / ".stack" / "no-extensions"
-        assert stck.env("incubating")["EXT_DIR"] == str(mount)
+        assert render.env(stck, "incubating")["EXT_DIR"] == str(mount)
 
     def test_the_real_dir_takes_over_as_soon_as_it_exists(self, make_stack):
         stck = make_stack(stacklets=["incubating"])
-        stck.mounted_extension_dir.mkdir(parents=True)
+        manifests.mounted_extension_dir(stck).mkdir(parents=True)
 
-        assert stck.extension_mount_source == stck.mounted_extension_dir
+        assert stck.extension_mount_source == manifests.mounted_extension_dir(stck)
 
 
 class TestStage:
@@ -222,7 +223,7 @@ class TestStage:
         """Anything but 'stable' is a claim the runtime repeats, even a
         stage it has no wording for."""
         stck = make_stack()
-        ext = stck.mounted_extension_dir / "alpha_thing"
+        ext = manifests.mounted_extension_dir(stck) / "alpha_thing"
         ext.mkdir(parents=True)
         (ext / "stacklet.toml").write_text(
             'id = "alpha_thing"\nname = "Alpha Thing"\nstage = "alpha"\n')
@@ -237,7 +238,7 @@ class TestStage:
         be told it is unfinished, which would send them waiting for a
         version that never comes."""
         stck = make_stack()
-        ext = stck.mounted_extension_dir / "old_thing"
+        ext = manifests.mounted_extension_dir(stck) / "old_thing"
         ext.mkdir(parents=True)
         (ext / "stacklet.toml").write_text(
             'id = "old_thing"\nname = "Old Thing"\nstage = "deprecated"\n')

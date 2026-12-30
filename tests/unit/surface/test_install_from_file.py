@@ -168,7 +168,7 @@ def brew(tmp_path_factory, monkeypatch, docker):
 
 
 @pytest.fixture
-def checkout(tmp_path, monkeypatch, docker, brew):
+def checkout(tmp_path, monkeypatch, docker, brew, notify):
     """A checkout nobody has installed yet, with a stand-in core."""
     core = tmp_path / "stacklets" / "core"
     core.mkdir(parents=True)
@@ -178,8 +178,7 @@ def checkout(tmp_path, monkeypatch, docker, brew):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("STACK_DIR", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    # Core's start would tell the server room, which this checkout has not got.
-    monkeypatch.setattr(cli, "_notify", lambda _stck, _msg: None)
+    notify(tmp_path)
     # The Mac's address: the stand-in core serves nothing there.
     monkeypatch.setattr("stack.devices.pairing.MAC_PORT", a_closed_port())
     return tmp_path
@@ -187,15 +186,8 @@ def checkout(tmp_path, monkeypatch, docker, brew):
 
 def install(capfd, monkeypatch, *argv: str) -> tuple[int, str]:
     """Run `stack install <argv>` without a terminal: (exit code, everything printed)."""
-    monkeypatch.setattr(sys, "argv", ["stack", "install", *argv])
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
-    try:
-        cli.main()
-        code = 0
-    except SystemExit as exit_:
-        code = exit_.code or 0
-    out, err = capfd.readouterr()
-    return code, out + err
+    return typed(capfd, monkeypatch, "install", *argv)
 
 
 def read_toml(path):
@@ -204,8 +196,10 @@ def read_toml(path):
 
 
 def written(root) -> list[str]:
+    """The files under `root` that an install wrote: not the stacklets, the
+    checkout's `./stack` and the family file, which were there before."""
     return sorted(str(p.relative_to(root)) for p in root.rglob("*")
-                  if p.is_file() and not p.is_relative_to(root / "stacklets") and p.name != "simpsons.toml")
+                  if p.is_file() and not p.is_relative_to(root / "stacklets") and p.name not in ("simpsons.toml", "stack"))
 
 
 # ── The install ──────────────────────────────────────────────────────────
@@ -430,17 +424,22 @@ def test_an_install_whose_tools_server_does_not_answer_still_succeeds(checkout, 
 # ── Typed in a terminal ──────────────────────────────────────────────────
 
 class Terminal(io.StringIO):
-    """A terminal where the admin types `lines`, one per question; a
-    question past them fails the test."""
+    """A terminal where the admin types `lines`, one per question. A
+    question past them fails the test, or gets Ctrl-C with `interrupts`."""
 
     def __init__(self, lines=("",)):
         super().__init__()
-        self.lines = list(lines)
+        self.types(*lines)
+
+    def types(self, *lines: str, interrupts: bool = False) -> None:
+        self.lines, self.interrupts = list(lines), interrupts
 
     def isatty(self) -> bool:
         return True
 
     def readline(self, *args):
+        if not self.lines and self.interrupts:
+            raise KeyboardInterrupt
         if not self.lines:
             raise AssertionError("the install asked a question nobody answers")
         return self.lines.pop(0) + "\n"
@@ -468,12 +467,12 @@ class Opened:
 @pytest.fixture
 def terminal(checkout, monkeypatch, brew):
     """`./stack` in a terminal: what the browser was asked to open, and the
-    folder the `famstack` command goes to."""
-    bin_dir = checkout / "brew-bin"
-    bin_dir.mkdir()
+    Homebrew folder the `famstack` command goes to."""
+    prefix = checkout / "homebrew"
+    (prefix / "bin").mkdir(parents=True)
+    _executable(brew.folder, "brew", f'[ "$1" = --prefix ] && echo "{prefix}"')
     log = brew.folder / "opened.log"
     _executable(brew.folder, "open", f'echo "$1" >> "{log}"')
-    monkeypatch.setattr("stack.global_command.bin_dir", lambda: bin_dir)
     monkeypatch.setattr("stack.installer.REPO_ROOT", checkout)
     # Enter to start, then "No AI for now" and yes: these tests are about
     # core and the browser; the AI's routes are in test_installer_ai_route.py.
@@ -516,7 +515,7 @@ def test_in_a_terminal_it_says_what_it_does_and_asks_before_it_starts(checkout, 
                                                                      monkeypatch):
     """The question holds the welcome on screen. No starts nothing and
     writes nothing."""
-    monkeypatch.setattr(sys, "stdin", Terminal(["n"]))
+    sys.stdin.types("n")
 
     code, printed = typed(capfd, monkeypatch)
 
@@ -544,7 +543,7 @@ def test_run_again_before_the_first_run_it_opens_the_dashboard_again(checkout, t
     typed(capfd, monkeypatch, "install")
     secrets = (checkout / ".stack" / "secrets.toml").read_bytes()
 
-    monkeypatch.setattr(sys, "stdin", Terminal())
+    sys.stdin.types("")
     code, _ = typed(capfd, monkeypatch, "install")
 
     assert code == 0

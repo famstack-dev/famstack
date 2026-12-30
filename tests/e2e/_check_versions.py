@@ -4,7 +4,7 @@ v0.3.0-beta.1 shipped with a stale `uv.lock` and a `VERSION` that disagreed
 with the tag, because the pre-tag checklist was manual and a human skipped a
 line. This is that line, made mechanical.
 
-Two sources must agree: `lib/stack/cli.py`'s VERSION constant and
+Two sources must agree: `lib/stack/version.py`'s VERSION constant and
 `pyproject.toml`'s `project.version`. When run inside a tag build,
 `GITHUB_REF_NAME` is a third: the tag itself, minus its leading `v`.
 
@@ -53,11 +53,11 @@ def _normalise(version: str) -> str:
     return f"{version[: match.start()]}{marker}{int(number)}"
 
 
-def _cli_version() -> str:
-    text = (REPO_ROOT / "lib" / "stack" / "cli.py").read_text(encoding="utf-8")
+def _source_version() -> str:
+    text = (REPO_ROOT / "lib" / "stack" / "version.py").read_text(encoding="utf-8")
     match = _VERSION_RE.search(text)
     if not match:
-        raise SystemExit("no VERSION = '...' assignment found in lib/stack/cli.py")
+        raise SystemExit("no VERSION = '...' assignment found in lib/stack/version.py")
     return match.group(1)
 
 
@@ -68,7 +68,7 @@ def _pyproject_version() -> str:
 
 def main() -> int:
     sources = {
-        "lib/stack/cli.py": _cli_version(),
+        "lib/stack/version.py": _source_version(),
         "pyproject.toml": _pyproject_version(),
     }
 

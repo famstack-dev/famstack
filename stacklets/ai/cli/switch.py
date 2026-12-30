@@ -76,8 +76,8 @@ import tomllib
 from pathlib import Path
 
 from stack import runs
+from stack.ai.routes import AI_EXTERNAL, AI_MANAGED
 from stack.profile import speech_is_off
-from stack.stack import AI_EXTERNAL, AI_MANAGED
 
 from .. import host_services, omlx_app
 from ..local_mode import MANAGED_ENGINE, bring_up, engine_model, managed_engine, replaced
@@ -262,7 +262,7 @@ def _refused_start(config: dict) -> str | None:
     first, because a refused start would leave `[ai]` written for an
     engine that does not run, and the run's own answer goes to stderr."""
     from stack.snapshot import guard
-    from stack.stack import Stack
+    from stack import Stack
 
     stck = Stack(Path(config["repo_root"]), Path(config["data_dir"]),
                  instance_dir=Path(config["instance_dir"]))

@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from stack import Stack
+from stack import Stack, listing
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -192,7 +192,7 @@ def test_with_speech_off_the_intro_prints_the_words_and_speaks_nothing(
 def test_with_speech_off_the_ais_summary_names_no_speech(speech_off, docker_with_no_containers):
     """The line under "AI is running" after `stack up ai`, and in `stack
     list`, names only what runs."""
-    ai = next(s for s in speech_off.list()["stacklets"] if s["id"] == "ai")
+    ai = next(s for s in listing.list_stacklets(speech_off)["stacklets"] if s["id"] == "ai")
 
     assert ai["description"]
     assert not any(word in ai["description"].lower() for word in SPEECH_WORDS), ai

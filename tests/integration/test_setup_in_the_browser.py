@@ -1,27 +1,30 @@
 """After the first run, in the browser: a start on /setup shows on the dashboard.
 
-The family is set up; the setup goes on on `/setup`, and the family's
+The family is set up. The setup goes on on `/setup`, and the family's
 dashboard shows the stack as status pills. This test opens both in
-headless Chrome against core's tools server served by uvicorn: Start on
-the chat's service card on `/setup` starts the chat, and the dashboard,
-open in another tab, follows the run live: the chat gets a pill that says
-Starting, then Running, and the intro says the chat runs. Its pill opens
-the chat's service card in a pane at the side; Close brings the focus back
-to the pill.
+headless Chrome against core's tools server served by uvicorn.
 
-The host API is a stand-in on a loopback port, speaking its protocol: one
-JSON request a line, one reply, or for `up` with `stream` the run's events
-a line each. Its `list` is the real `Stack.list()` over this checkout's
-stacklets, with Docker's answers stood in for; `up messages` plays the
-steps `stack up messages` reports and then its result, after which the chat
-runs. Not real Docker: any stand-in with the id `messages` on this Mac
-would share the test rig's compose project (`stack-messages`), so its `up`
-would add a container to the rig's chat, a teardown's `down
---remove-orphans` could remove it, and `stack list` would read the rig's
-Synapse as its own.
+The button Start on the chat's service card on `/setup` starts the chat.
+The dashboard is open in another tab and follows the run live. The chat
+gets a pill that says Starting, then Running. The intro says the chat runs.
+Its pill opens the chat's service card in a pane at the side. Close brings
+the focus back to the pill.
 
-A second test leaves step 3, "Chat on this Mac", open while it waits for
-the admin's sign-in: once the stand-in's chat lists the sign-in, the open
+The host API is a stand-in on a loopback port that speaks its protocol. A
+request is one JSON line. The reply is one line too, or for `up` with
+`stream` a line for each of the run's events. Its `list` is the real
+`stack.listing` over this checkout's stacklets, with Docker's answers
+stood in for. `up messages` plays the steps that `stack up messages`
+reports and then its result. After that the chat runs.
+
+The test uses no real Docker, because a stand-in with the id `messages`
+would share the test rig's compose project (`stack-messages`) on this Mac.
+Its `up` would add a container to the rig's chat. A teardown's `down
+--remove-orphans` could remove that chat. `stack list` would read the
+rig's Synapse as its own.
+
+A second test leaves the step "Chat on this Mac" open, because it waits for
+the admin's sign-in. Once the stand-in's chat lists the sign-in, the open
 page goes on to the phone's step without a reload.
 
 uvicorn serves the app as the Mac's address serves it (127.0.0.1:42002

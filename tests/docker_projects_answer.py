@@ -219,6 +219,19 @@ def _follow(folder: Path, state: dict, step: str, argv: list[str]) -> None:
         (folder / "state.json").write_text(json.dumps(state))
 
 
+def _compose_step(folder: Path, state: dict, step: str, argv: list[str]) -> int:
+    """`docker compose <step>`: exit 1 with the message `fail` set for it, or
+    exit 0 after the state took what the step does."""
+    stacklet = stacklet_of(argv)
+    message = state.get("fail_of", {}).get(stacklet, {}).get(step) or state["fail"].get(step)
+    print(message or "", file=sys.stderr, end="")
+    if step == "up" and not message:
+        _create(folder, state, argv)
+    if state.get("follows_compose") and not message:
+        _follow(folder, state, step, argv)
+    return 1 if message else 0
+
+
 # ── Containers and images: what `runs_image` set ────────────────────────
 
 _PROJECT = "com.docker.compose.project"
@@ -245,6 +258,29 @@ def _inspected(state: dict, names: list[str]) -> list[dict]:
              "Config": {"Image": c["image"], "Labels": {"com.docker.compose.service": c["service"]}}}
             for containers in state.get("containers_of", {}).values()
             for c in containers if c["name"] in names]
+
+
+def _compose_logs(state: dict, argv: list[str]) -> str:
+    """`docker compose logs --tail <n>`: the last lines of each container of
+    the stacklet, without their times, behind the container's name."""
+    tail = int(argv[argv.index("--tail") + 1])
+    return "\n".join(f"{name}  | {line.partition(' ')[2]}"
+                     for name, lines in state.get("logs", {}).items()
+                     if name.startswith(f"stack-{stacklet_of(argv)}-") for line in lines[-tail:])
+
+
+def _logs_or_stats(state: dict, argv: list[str]) -> str | None:
+    """What `docker compose logs`, `docker logs` and `docker stats` print
+    from what `logged` and `uses` set. None for any other command, and for
+    the log of a container that has none."""
+    if argv[:1] == ["compose"] and "logs" in argv:
+        return _compose_logs(state, argv)
+    if argv[:1] == ["logs"] and argv[-1] in state.get("logs", {}):
+        return "\n".join(state["logs"][argv[-1]])
+    if argv[:1] == ["stats"]:
+        return "\n".join(f"{name}\t{memory} / 32GiB\t{cpu}"
+                         for name, (memory, cpu) in state.get("stats", {}).items())
+    return None
 
 
 def _tag(folder: Path, state: dict, source: str, name: str) -> int:
@@ -310,16 +346,12 @@ def _answer(folder: Path, argv: list[str]) -> int:
     if argv[:1] == ["compose"] and "config" in argv:
         print(_compose_config(argv))
         return 0
+    if (said := _logs_or_stats(state, argv)) is not None:
+        print(said)
+        return 0
     step = next((a for a in argv if a in COMPOSE_STEPS), None) if argv[:1] == ["compose"] else None
     if step:
-        stacklet = stacklet_of(argv)
-        message = state.get("fail_of", {}).get(stacklet, {}).get(step) or state["fail"].get(step)
-        print(message or "", file=sys.stderr, end="")
-        if step == "up" and not message:
-            _create(folder, state, argv)
-        if state.get("follows_compose") and not message:
-            _follow(folder, state, step, argv)
-        return 1 if message else 0
+        return _compose_step(folder, state, step, argv)
     if (argv[:1] == ["inspect"] and any("{{range .Config.Env}}" in a for a in argv)
             and argv[1] in state.get("containers", {})):
         for key, value in state["containers"][argv[1]].items():

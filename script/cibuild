@@ -43,11 +43,11 @@ def normalize(v: str) -> str:
 
 cli = re.search(
     r'^VERSION = "([^"]+)"',
-    open("lib/stack/cli.py").read(), re.M,
+    open("lib/stack/version.py").read(), re.M,
 ).group(1)
 pyproject = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
 
-versions = {"lib/stack/cli.py": cli, "pyproject.toml": pyproject}
+versions = {"lib/stack/version.py": cli, "pyproject.toml": pyproject}
 ref = os.environ.get("GITHUB_REF", "")
 if ref.startswith("refs/tags/v"):
     versions["tag"] = ref.removeprefix("refs/tags/")

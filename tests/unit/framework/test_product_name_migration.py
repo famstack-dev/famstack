@@ -19,6 +19,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(REPO / "lib"))
 
+from stack import manifests  # noqa: E402
 from stack.cli import create_stack  # noqa: E402
 
 OLD_INSTALL = """\
@@ -47,7 +48,7 @@ def test_an_installed_instance_gets_the_name_its_data_dir_carries(tmp_path):
     stck = create_stack(REPO, instance)
 
     assert stck.product_name() == "famstack"
-    assert stck.extension_dirs == [Path.home() / "famstack-extensions"]
+    assert manifests.extension_dirs(stck) == [Path.home() / "famstack-extensions"]
 
 
 def test_the_rest_of_the_file_is_left_as_the_admin_wrote_it(tmp_path):

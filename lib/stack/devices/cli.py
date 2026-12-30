@@ -9,7 +9,7 @@ prints.
     stack devices admin-link [--page dashboard]    open the Mac's address with the admin key
     stack devices notice --kind waits ...          tell the Server room of a new device
 
-    add_parser(sub)       # in lib/stack/cli.py, next to the other commands
+    add_parser(sub)       # in stack.cli, next to the other commands
     run(stck, args)       # what `stack devices ...` runs
     send_notice(stck, notice)   # also the restart's word on where to pair
 
@@ -18,7 +18,7 @@ Each verb's logic lives in its own module of this package: the list in
 `.joining`, the admin key in `.admin_key`, the Server room's text in
 `.notice`. This module only reads the command line, calls one of them and
 prints the answer: JSON with `--json`, a line for a person otherwise, and
-exit 1 when the verb changed nothing. It is apart from `lib/stack/cli.py`
+exit 1 when the verb changed nothing. It is apart from `stack.cli`
 because the paired devices are one topic of their own.
 """
 
@@ -29,7 +29,7 @@ import subprocess
 import sys
 from datetime import datetime
 
-from .. import devices
+from .. import devices, render
 from ..prompt import GREEN, RED, RESET
 from . import admin_key, joining, pairing
 from . import notice as devices_notice
@@ -179,7 +179,7 @@ def _notice(stck, args) -> None:
         notice = devices_notice.waits(
             stck.instance_dir, {"browser": args.browser, "system": args.system,
                                 "code": args.code, "since": args.since},
-            home=stck._home_url(), language=language)
+            home=render.home_url(stck), language=language)
     result = notice if "error" in notice else {"ok": True, **send_notice(stck, notice)}
     if args.json or "error" in result:
         return _print(result, args.json)

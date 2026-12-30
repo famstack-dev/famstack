@@ -1,20 +1,22 @@
 """The dashboard's "Your stack": a status pill per set-up service, live.
 
 The dashboard reads the stack's state from the host API (`stack list
---json`) and shows one status pill per set-up service, each with its
-status, and behind it the service's service card. A start of a service
-(`POST /dashboard/api/jobs`, or any run the tools server follows) shows on
-its pill and service card while it goes on, and how it ended once it did.
-The rules of a tile, which the setup page's service cards are built on,
-are pinned through `stack_widget.tile`, where the routes cannot move the
-clock.
+--json`). It shows one status pill for each set-up service, with its
+status. Behind the pill is the service's service card. Both show a start
+of the service while it goes on, and how it ended once it did. That is a
+`POST /dashboard/api/jobs`, or any run the tools server follows.
+
+The setup page's service cards are built on the rules of a tile. These are
+pinned through `stack_widget.tile`, where the routes cannot move the clock.
 
 Driven through the tools server's FastAPI app as a phone on the home
 network opens it (the Browser DSL). The host API is the stand-in, at its
-edge: `stack.live.client.call` answers `list` with what the real
-`Stack.list()` reports over the repo's own stacklets, with Docker stood
-in for (which containers run, which health checks pass). The page is
-read as served, without JavaScript. `test_dashboard_status_pills.py`
+edge: `stack.live.client.call` answers `list`. The answer is what the real
+`stack.listing` reports over the repo's own stacklets. Docker is stood in
+for (which containers run, which health checks pass). The page is read as
+served, without JavaScript.
+
+`test_dashboard_status_pills.py`
 covers the pills' states and the link to what is left.
 """
 
@@ -56,6 +58,7 @@ def listing(tmp_path, monkeypatch, running=RUNNING, not_answering=NOT_ANSWERING)
     were set up and run, as the host API would hand it over."""
     import stack.docker
     from stack import Stack
+    from stack.listing import list_stacklets
 
     (tmp_path / "stack.toml").write_text(
         f'[core]\ndata_dir = "{tmp_path / "data"}"\nhost = "server.lan"\n'
@@ -69,7 +72,7 @@ def listing(tmp_path, monkeypatch, running=RUNNING, not_answering=NOT_ANSWERING)
     with monkeypatch.context() as scope:
         docker_on_path(scope, tmp_path / "docker-bin")(**{sid: "running" for sid in running})
         scope.setattr(stack.docker, "check_health", lambda url, headers=None: url not in failing_checks)
-        answer = stck.list()
+        answer = list_stacklets(stck)
     return json.loads(json.dumps(answer, default=str))
 
 

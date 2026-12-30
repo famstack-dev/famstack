@@ -27,6 +27,7 @@ for _path in (LIB, TOOLS):
         sys.path.insert(0, str(_path))
 
 from access import PUBLIC_PORT  # noqa: E402
+from stack import render  # noqa: E402
 from stack.live import client  # noqa: E402
 
 
@@ -54,7 +55,7 @@ def test_core_is_up_only_when_its_dashboard_answers(tmp_path, monkeypatch):
     (tmp_path / "stack.toml").write_text(f'[core]\ndata_dir = "{tmp_path / "data"}"\n')
     stck = Stack(REPO, tmp_path / "data", instance_dir=tmp_path)
     core = stck._find_stacklet("core")
-    checks = stck._resolve_health_checks(core["manifest"], stck._build_template_vars())
+    checks = render.health_checks(stck, core["manifest"], render.template_vars(stck))
 
     compose = (STACKLETS / "core" / "docker-compose.yml").read_text()
     published = {int(host) for host, inside in re.findall(r":(\d+):(\d+)\"", compose)

@@ -1,7 +1,7 @@
 """No AI for now: what the ai stacklet does while `[ai] provider = "none"`.
 
 A family can run the stack without an AI and add it later
-(`stack.stack.AI_OFF`). Then nothing of the ai stacklet runs: its
+(`stack.ai.routes.AI_OFF`). Then nothing of the ai stacklet runs: its
 install builds nothing, its start starts nothing and `stack ai check`
 asks no server, even one `[ai]` still names from before. Each says the
 same thing: the stack runs without an AI, and the two routes turn it on.
@@ -16,7 +16,7 @@ stacklet runs as on a first install.
 
 from __future__ import annotations
 
-from stack.stack import ai_off
+from stack.ai.routes import ai_off
 
 __all__ = ["TURN_ON", "said", "refuse"]
 

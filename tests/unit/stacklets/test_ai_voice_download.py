@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pytest
 
-from stack import Stack
+from stack import Stack, render
 from stack.hooks import HookResolver, build_hook_ctx
 from stack.output import CollectorOutput
 
@@ -76,7 +76,7 @@ def _instance(tmp_path, server, *, language="en", provider="managed", extra=""):
 
 def _run(stack, hook: str) -> bool:
     """One hook of `stack up ai`, the way the CLI runs it."""
-    ctx = build_hook_ctx("ai", env=stack.env("ai"), step_fn=stack.output.step, stack=stack)
+    ctx = build_hook_ctx("ai", env=render.env(stack, "ai"), step_fn=stack.output.step, stack=stack)
     return HookResolver(AI).run(hook, ctx)
 
 
@@ -89,7 +89,7 @@ def _start(stack) -> bool:
 
 def _ctx(stack):
     """The context a hook of `stack up ai` gets."""
-    return build_hook_ctx("ai", env=stack.env("ai"), step_fn=stack.output.step, stack=stack)
+    return build_hook_ctx("ai", env=render.env(stack, "ai"), step_fn=stack.output.step, stack=stack)
 
 
 def _answer(terminal, monkeypatch, answer: str) -> None:

@@ -4,7 +4,7 @@
     stack snapshot list                        the snapshots, newest first, and what else is there
     stack snapshot remove <name> [--yes]       `stack.snapshot.remove_cli`
 
-    add_parser(sub)                # in lib/stack/cli.py, next to the other commands
+    add_parser(sub)                # in stack.cli, next to the other commands
     run(stck, args, lifecycle)     # what `stack snapshot ...` runs
 
 `create` takes a snapshot of the named stacklets in four steps. It holds
@@ -48,7 +48,7 @@ import sys
 from pathlib import Path
 
 from .. import manifest as manifests
-from .. import runs
+from .. import runs, updater
 from ..images import DockerImages
 from ..manifest import Manifest, ManifestError
 from ..prompt import DIM, GREEN, ORANGE, RED, RESET
@@ -136,7 +136,7 @@ def _record(stck, stacklets: dict[str, Path], up, version: str) -> Manifest:
                                               started_from=commits.get(sid), docker=images)
                for sid, path in stacklets.items()}
     return Manifest(kind="snapshot", name="", version=version,
-                    commit=stck._git_commit(), stacklets=records)
+                    commit=updater.Checkout(stck.root).short_commit(), stacklets=records)
 
 
 def _stop_and_take(stck, stacklets: dict[str, Path], record: Manifest, was_up: list[str],

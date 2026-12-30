@@ -2,7 +2,7 @@
 
     stack rollback [<snapshot>] [--yes]        back to the snapshot before the last update
 
-    rollback_cli.add_parser(sub)    # in lib/stack/cli.py, next to the other commands
+    rollback_cli.add_parser(sub)    # in stack.cli, next to the other commands
     rollback_cli.run(stck, args, lifecycle)    # what `stack rollback ...` runs
 
 `stack rollback` shows its plan (`stack.snapshot.rollback`): the

@@ -22,7 +22,7 @@ connection to anything but this machine, or a name lookup of any host but
 localhost, fails the test on the spot and says how to stand the service in.
 Localhost stays open because the stand-ins listen there. Unix sockets stay
 open because they never leave the machine. Connecting a UDP socket stays
-open too: it sends nothing, and `Stack._lan_ip` uses it to ask the kernel
+open too: it sends nothing, and `stack.render` uses it to ask the kernel
 which interface it would route through.
 A name under `.invalid` gets the answer every resolver must give it
 (RFC 6761): it does not exist. That needs no network, and lets a test

@@ -3,7 +3,7 @@
 import shutil
 from pathlib import Path
 
-from stack import Stack
+from stack import Stack, render
 
 
 REPO = Path(__file__).resolve().parents[3]
@@ -22,7 +22,7 @@ timezone = "UTC"
 language = "en"
 {memory_section}
 """)
-    return Stack(root=tmp_path, data=tmp_path / "data").env("memory")
+    return render.env(Stack(root=tmp_path, data=tmp_path / "data"), "memory")
 
 
 def test_unset_settings_render_their_defaults(tmp_path):

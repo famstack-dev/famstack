@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from stack import Stack
-from stack.host_address import for_containers, on_this_mac, usable
+from stack import Stack, render
+from stack.host_address import for_containers, on_this_mac, upstream, usable
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -67,6 +67,19 @@ def test_an_unusable_address_reaches_the_containers_unchanged(url):
     assert for_containers(url) == url
 
 
+@pytest.mark.parametrize("url, expected", [
+    ("http://localhost:8888/v1", "http://host.docker.internal:8888"),
+    ("https://ai.example.lan/v1", "https://ai.example.lan"),
+    ("http://user:pw@ai.lan:8000/v1?a=b", "http://ai.lan:8000"),
+    ("", ""),
+    (" http://ai.lan:abc/v1 ", "http://ai.lan:abc/v1"),
+])
+def test_the_proxy_forwards_to_the_server_without_path_or_credentials(url, expected):
+    """Caddy refuses an upstream with a path. An unusable address keeps its
+    text, because the proxy names it when it leaves the route out."""
+    assert upstream(url) == expected
+
+
 @pytest.mark.parametrize("stacklet, variable", [
     ("chatai", "OPENAI_API_URL"), ("agent", "AGENT_OPENAI_URL")])
 def test_a_client_is_never_given_an_empty_ai_address(tmp_path, stacklet, variable):
@@ -78,4 +91,4 @@ def test_a_client_is_never_given_an_empty_ai_address(tmp_path, stacklet, variabl
     (tmp_path / ".stack").mkdir()
     stck = Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path)
 
-    assert stck.env(stacklet)[variable] == "localhost:8000/v1"
+    assert render.env(stck, stacklet)[variable] == "localhost:8000/v1"

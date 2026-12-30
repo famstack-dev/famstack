@@ -51,7 +51,7 @@ def no_docker(docker_with_projects):
 
 
 @pytest.fixture
-def checkout(tmp_path, monkeypatch):
+def checkout(tmp_path, monkeypatch, notify):
     """A checkout with one stacklet, `app`, that has never been up.
 
     It has a compose file, so the run reaches the Docker phase and its
@@ -77,9 +77,7 @@ def checkout(tmp_path, monkeypatch):
     (app / "docker-compose.yml").write_text("services:\n  app:\n    image: busybox\n")
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("STACK_DIR", raising=False)
-    # A notification goes to the server room through `./stack messages`,
-    # which this checkout does not have.
-    monkeypatch.setattr(cli, "_notify", lambda _stck, _msg: None)
+    notify(tmp_path)
 
     def hook(name: str, code: str) -> None:
         (app / "hooks" / f"{name}.py").write_text(code)

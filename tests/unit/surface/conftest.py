@@ -254,6 +254,16 @@ def stack_cli(tmp_path, monkeypatch, as_stack_runs_it, server_name) -> StackCLI:
     return StackCLI(write_instance(tmp_path, server_name=server_name), monkeypatch)
 
 
+@pytest.fixture
+def house(tmp_path, monkeypatch, as_stack_runs_it, docker_with_projects, notify):
+    """`./stack` in a small checkout of the test's own, whose `kettle` and
+    `toaster` run (`small_checkout.py`)."""
+    from .small_checkout import STACKLETS, House
+    docker = docker_with_projects(**{sid: "running" for sid in STACKLETS})
+    docker.follows_compose()
+    return House(tmp_path, docker, monkeypatch, notify)
+
+
 # ── The tools server's backends ──────────────────────────────────────────
 # Core's tools server reads the host API (the stack's state, jobs) and the
 # memory's cards API (the activity). Neither runs in the unit lane, and

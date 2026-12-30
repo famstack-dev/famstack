@@ -52,6 +52,7 @@ units = [
     "live",
     "logscan",
     "manifest",
+    "manifests",
     "matrix",
     "memory",
     "message_groups",
@@ -65,6 +66,7 @@ units = [
     "profile",
     "prompt",
     "removal",
+    "render",
     "retired",
     "run_log",
     "runs",
@@ -78,6 +80,7 @@ units = [
     "update_restart",
     "updater",
     "users",
+    "version",
     "web",
 ]
 

@@ -75,7 +75,7 @@ def core_refuses(docker, monkeypatch):
 
 
 @pytest.fixture
-def checkout(tmp_path, monkeypatch):
+def checkout(tmp_path, monkeypatch, notify):
     """A checkout with `core` already up and `app` never started.
 
     Core's env reads the token app writes in its first run, as the real
@@ -113,9 +113,7 @@ def checkout(tmp_path, monkeypatch):
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("STACK_DIR", raising=False)
-    # A notification goes to the server room through `./stack messages`,
-    # which this checkout does not have.
-    monkeypatch.setattr(cli, "_notify", lambda _stck, _msg: None)
+    notify(tmp_path)
     return tmp_path
 
 

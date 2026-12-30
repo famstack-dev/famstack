@@ -19,6 +19,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.server_room import checkout_of_the_repo
 from tests.springfield import make_stack, write_instance
 from tests.synapse import Synapse
 
@@ -160,13 +161,11 @@ def test_setup_stores_the_bots_password_in_the_instance(setup_run, tmp_path):
 # ── The Server room's notices from `./stack` ─────────────────────────────
 
 @pytest.fixture
-def stack_cli(tmp_path, monkeypatch, docker_with_no_containers):
+def stack_cli(tmp_path, monkeypatch, docker_with_no_containers, notify):
     """`./stack` on a Simpsons instance in `language` with one extension,
-    `kite`, that has no containers and fails to start while its
-    `on_start` finds `<tmp>/broken`. Returns `(run, told)`: `run(*args)`
-    runs a command, `told` collects what it hands to the Server room."""
-    from stack import cli
-
+    `kite`. The kite has no containers. It fails to start while its
+    `on_start` finds `<tmp>/broken`. Returns `(run, heard)`: `run(*args)`
+    runs a command, `heard()` is what the Server room heard."""
     from .conftest import StackCLI
 
     def build(language: str):
@@ -180,13 +179,11 @@ def stack_cli(tmp_path, monkeypatch, docker_with_no_containers):
             f"    if Path({str(tmp_path / 'broken')!r}).exists():\n"
             "        raise RuntimeError('the kite is tangled')\n")
         instance = write_instance(tmp_path, language=language, extension_dirs=[extensions])
-        told: list[str] = []
-        # Where a text leaves for the chat: `stack messages send famstack`.
-        monkeypatch.setattr(cli, "_notify", lambda _stck, text: told.append(text))
-        monkeypatch.setattr(cli.devices_cli, "send_notice",
-                            lambda _stck, notice: told.append(notice["text"]) or {"sent": True})
-        monkeypatch.setattr(cli, "_refresh_core", lambda *a, **k: None)
-        return StackCLI(instance, monkeypatch), told
+        checkout = checkout_of_the_repo(tmp_path)
+        room = notify(checkout)
+        run = StackCLI(instance, monkeypatch)
+        monkeypatch.chdir(checkout)
+        return run, lambda: room.heard
     return build
 
 
@@ -197,12 +194,13 @@ def test_the_server_room_hears_of_a_failed_start_and_a_stop_in_the_stacks_langua
     stopped, then each line the Server room hears is in that language
     (English for any language but German). The lines of a start that
     worked are pinned by `test_install_pass_de.py`."""
-    run, told = stack_cli(language)
+    run, heard = stack_cli(language)
 
     (tmp_path / "broken").touch()
     run("up", "kite")
     run("down", "kite")
 
+    told = heard()
     assert len(told) == 2, told
     assert [language_of(text) for text in told] == [expected] * 2, told
 
@@ -213,11 +211,12 @@ def test_a_waiting_browser_is_announced_in_the_stacks_language(stack_cli, langua
     Server room's notice is in it, still carries the code, and one of its
     lines names the reply that allows it from the room: `allow as <id>`,
     the same words in each language, because the bot reads them."""
-    run, told = stack_cli(language)
+    run, heard = stack_cli(language)
 
     ran = run("devices", "notice", "--kind", "waits", "--browser", "Chrome",
               "--system", "Mac", "--code", "K7MP4XQD", "--since", "21:14")
 
+    told = heard()
     assert ran.code == 0, ran
     assert len(told) == 1 and "K7MP-4XQD" in told[0], told
     assert language_of(told[0]) == expected, told

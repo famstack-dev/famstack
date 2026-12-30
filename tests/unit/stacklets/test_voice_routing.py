@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from stack import Stack
+from stack import Stack, caddy, render
 from stack.ai.voice import speech_request, voice_for, voices
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -41,7 +41,7 @@ class TestWhatTheStackletsGet:
         instance._set_cfg("ai", "openai_url", "https://ai.example.test/v1")
         instance._set_cfg("ai", "openai_key", "sk-test")
 
-        env = instance.env(stacklet)
+        env = render.env(instance, stacklet)
         whisper = {k: v for k, v in env.items() if "STT" in k or "WHISPER" in k}
 
         assert any(v.startswith("https://ai.example.test/v1") for v in whisper.values())
@@ -54,7 +54,7 @@ class TestWhatTheStackletsGet:
         instance._set_cfg("ai", "whisper_url", "https://stt.example.test/v1")
         instance._set_cfg("ai", "whisper_key", "stt-key")
 
-        env = instance.env(stacklet)
+        env = render.env(instance, stacklet)
         whisper = {k: v for k, v in env.items() if "STT" in k or "WHISPER" in k}
 
         assert "stt-key" in whisper.values()
@@ -65,7 +65,7 @@ class TestWhatTheStackletsGet:
             self, instance, stacklet):
         instance._set_cfg("ai", "whisper_model", "whisper-large-v3-turbo")
 
-        env = instance.env(stacklet)
+        env = render.env(instance, stacklet)
 
         assert "whisper-large-v3-turbo" in env.values()
 
@@ -75,7 +75,7 @@ class TestWhatTheStackletsGet:
         instance._set_cfg("ai", "whisper_url", "http://localhost:42062/v1")
         instance._set_cfg("ai", "whisper_key", "")
 
-        assert instance.env("core")["WHISPER_KEY"] == "local"
+        assert render.env(instance, "core")["WHISPER_KEY"] == "local"
 
 
 # Each place that hands a transcription address to a container, as
@@ -97,7 +97,7 @@ class TestWithSpeechOff:
         instance._set_cfg("ai", "speech", False)
         instance._set_cfg("ai", "whisper_url", "http://localhost:42062/v1")
 
-        said = instance.env(stacklet)[key]
+        said = render.env(instance, stacklet)[key]
 
         assert said.removesuffix("/audio/transcriptions") == ""
 
@@ -107,7 +107,7 @@ class TestWithSpeechOff:
         instance._set_cfg("ai", "speech", True)
         instance._set_cfg("ai", "whisper_url", "http://localhost:42062/v1")
 
-        assert ":42062/v1" in instance.env(stacklet)[key]
+        assert ":42062/v1" in render.env(instance, stacklet)[key]
 
     def test_the_proxy_still_serves_the_ai_by_name(
             self, tmp_path, docker_with_projects):
@@ -122,7 +122,7 @@ class TestWithSpeechOff:
         docker_with_projects(infra="running", ai="running", core="running")
         stck = Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path)
 
-        stck.write_caddyfile()
+        caddy.write_caddyfile(stck)
 
         caddyfile = (tmp_path / "data" / "infra" / "Caddyfile").read_text()
         assert "openai.{$STACK_DOMAIN}" in caddyfile
@@ -138,7 +138,7 @@ class TestWhereSpeakingGoes:
         instance._set_cfg("ai", "openai_url", "http://localhost:42060/v1")
         instance._set_cfg("ai", "openai_key", "omlx-key")
 
-        env = instance.env("core")
+        env = render.env(instance, "core")
 
         assert env["SPEECH_URL"] == "http://host.docker.internal:42060"
         assert env["SPEECH_KEY"] == "omlx-key"
@@ -148,7 +148,7 @@ class TestWhereSpeakingGoes:
         instance._set_cfg("ai", "speech_url", "https://tts.example.test")
         instance._set_cfg("ai", "speech_key", "tts-key")
 
-        env = instance.env("core")
+        env = render.env(instance, "core")
 
         assert env["SPEECH_URL"] == "https://tts.example.test"
         assert env["SPEECH_KEY"] == "tts-key"
@@ -157,7 +157,7 @@ class TestWhereSpeakingGoes:
         instance._set_cfg("ai", "openai_key", "omlx-key")
         instance._set_cfg("ai", "speech_url", "https://tts.example.test/v1")
 
-        env = instance.env("core")
+        env = render.env(instance, "core")
 
         assert env["SPEECH_URL"] == "https://tts.example.test"
         assert env["SPEECH_KEY"] == ""
@@ -169,7 +169,7 @@ class TestWhichVoicesTheBotsSpeakWith:
     it asks for exactly what `stack ai say` asks for."""
 
     def test_by_default_the_bots_get_the_stacks_own_voices(self, instance):
-        table = voices(json.loads(instance.env("core")["SPEECH_VOICES_JSON"]))
+        table = voices(json.loads(render.env(instance, "core")["SPEECH_VOICES_JSON"]))
 
         assert (table["en"].model, table["en"].speaker) == ("Kokoro-82M-bf16", "af_heart")
         assert speech_request("Hallo.", voice_for(table, "de"))["ref_text"].startswith("Stell")
@@ -178,7 +178,7 @@ class TestWhichVoicesTheBotsSpeakWith:
         with open(instance.instance_dir / "stack.toml", "a") as f:
             f.write('\n[ai.voices.de]\nmodel = "tts-1"\nvoice = "onyx"\n')
 
-        table = voices(json.loads(instance.env("core")["SPEECH_VOICES_JSON"]))
+        table = voices(json.loads(render.env(instance, "core")["SPEECH_VOICES_JSON"]))
 
         assert speech_request("Hallo.", voice_for(table, "de"), response_format="opus") == {
             "model": "tts-1", "voice": "onyx", "input": "Hallo.", "speed": 0.8,

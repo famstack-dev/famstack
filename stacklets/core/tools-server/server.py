@@ -56,7 +56,7 @@ from resolver import build_redirect
 from stack.cards.audience import audience_of, readable
 from stack.cards.lookup import card_id_at, find_card, find_document, find_list, renamed_topic
 from stack.live import client
-from stack.stack import AI_MANAGED
+from stack.ai.routes import AI_MANAGED
 
 
 # ── Config from environment ──────────────────────────────────────────────
@@ -69,8 +69,8 @@ from stack.stack import AI_MANAGED
 
 # ── Link resolver — public bases for the /<prefix>/ persistent links ──────
 # These are the URLs a *browser* uses, not the container-internal ones above.
-# `_public_url` already makes them mode-correct (domain → host.domain, port →
-# ip:port).
+# `stack.render.public_url` already makes them mode-correct (domain →
+# host.domain, port → ip:port).
 DOCS_PUBLIC_URL = os.environ.get("PAPERLESS_PUBLIC_URL", "")
 LINK_SHARED_BUCKET = os.environ.get("SHARED_BUCKET", "family")
 # The one knob: the path namespace persistent links live under (home.tld/go/…).

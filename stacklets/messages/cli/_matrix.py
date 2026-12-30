@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from stack import bot_runner
-from stack.stack import agent_handle, agent_name
+from stack.render.variables import agent_handle, agent_name
 
 # ── TLS ──────────────────────────────────────────────────────────────────────
 # Synapse is on the LAN — skip certificate verification.

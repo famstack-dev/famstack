@@ -30,7 +30,7 @@ iconutil -c icns -o "$app/Contents/Resources/AppIcon.icns" build/AppIcon.iconset
 # only here, so a release candidate's label is left off: 0.4.0-rc.1 -> 0.4.0.
 # The build number tells a release candidate from the release: the commit
 # count, which only grows. The Setup tab shows the stack's full version.
-version="$(sed -n 's/^VERSION = "\([0-9.]*\).*"/\1/p' ../../lib/stack/cli.py)"
+version="$(sed -n 's/^VERSION = "\([0-9.]*\).*"/\1/p' ../../lib/stack/version.py)"
 build="$(git rev-list --count HEAD 2>/dev/null || echo 0)"
 
 cat > "$app/Contents/Info.plist" <<PLIST

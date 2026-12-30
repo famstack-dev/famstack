@@ -15,7 +15,7 @@ import json
 import pytest
 
 from stack import docker as docker_client
-from stack import env_file
+from stack import env_file, render
 from stack.secrets import TomlSecretStore
 from stack.stack import Stack
 from tests.host_api_tokens import AGENT_TOKEN, CORE_TOKEN, RUNNER_TOKEN, TOKEN_NAME
@@ -174,7 +174,7 @@ def containers(instance, tmp_path, docker_with_projects):
 
 
 def rendered(instance, tmp_path) -> dict:
-    return Stack(REPO, tmp_path / "data", instance_dir=instance).env("core")
+    return render.env(Stack(REPO, tmp_path / "data", instance_dir=instance), "core")
 
 
 def test_each_container_holds_only_its_own_token(instance, tmp_path, containers):

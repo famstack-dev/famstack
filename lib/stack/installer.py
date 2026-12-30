@@ -18,11 +18,14 @@ import sys
 import subprocess
 from pathlib import Path
 
+from . import docker, render, runs
 from .prompt import (
     ORANGE, TEAL, GREEN, RED, DIM, BOLD, RESET,
     clear, nl, out, dim, bold, done, warn,
     heading, banner, rule, Spinner, confirm, kv, status_list,
 )
+from .cli.common import create_stack
+from .cli.orchestrate import CLI
 from .family import LANGUAGES
 from .install_release import offer_a_release
 from .profile import CHAT_MODELS, Profile, memory_gb, profile_for
@@ -96,7 +99,6 @@ def detect_language(timezone: str) -> str:
 
 def _create_stack():
     """Create a Stack instance from the repo root."""
-    from .cli import create_stack
     return create_stack(REPO_ROOT)
 
 
@@ -142,10 +144,9 @@ def _ensure_brew():
 
 
 def _ensure_docker():
-    from .docker import check_docker, init_runtime
 
-    _, runtime_warn = init_runtime()
-    ok, err = check_docker()
+    _, runtime_warn = docker.init_runtime()
+    ok, err = docker.check_docker()
 
     if ok:
         done("Docker is running")
@@ -185,12 +186,11 @@ def _ensure_docker():
 
 def _wait_for_docker():
     import time
-    from .docker import check_docker, init_runtime
 
     for _ in range(5):
         time.sleep(2)
-        init_runtime()
-        ok, _ = check_docker()
+        docker.init_runtime()
+        ok, _ = docker.check_docker()
         if ok:
             done("Docker is running")
             return
@@ -198,8 +198,8 @@ def _wait_for_docker():
     while True:
         if not confirm("Check again?"):
             raise KeyboardInterrupt
-        init_runtime()
-        ok, _ = check_docker()
+        docker.init_runtime()
+        ok, _ = docker.check_docker()
         if ok:
             done("Docker is running")
             return
@@ -450,7 +450,7 @@ def install_from_file(stck, path: Path, yes: bool, pair: bool = True) -> int:
     nl()
     done(f"{name} are set up, and core is running.")
     out(f"The dashboard on this Mac: {TEAL}{_dashboard_here(stck)}{RESET}")
-    dim(f"From another computer: {stck._home_url()}/dashboard")
+    dim(f"From another computer: {render.home_url(stck)}/dashboard")
     nl()
     if pair:
         _pair_the_admins_phone(stck)
@@ -480,7 +480,6 @@ def _write_config(stck):
     if not (stck.instance_dir / "stack.toml").exists():
         timezone = detect_timezone()
         write_stack_toml("", "", timezone, detect_language(timezone), root=stck.instance_dir)
-    from .cli import create_stack
     stck = create_stack(stck.root, stck.instance_dir)
     if not stck.secrets.get("global", "ADMIN_PASSWORD"):
         stck.secrets.set("global", "ADMIN_PASSWORD", new_admin_password())
@@ -490,9 +489,7 @@ def _write_config(stck):
 def _start_core(stck) -> tuple[str, list[str]] | None:
     """The Docker network, the data dir and core. None when core runs, else
     what went wrong and what to do, for `_stop`."""
-    from .cli import CLI
-    from .docker import ensure_network
-    _, err = ensure_network()
+    _, err = docker.ensure_network()
     if err:
         return "Could not create the Docker network.", [err]
     stck.data.mkdir(parents=True, exist_ok=True)
@@ -526,9 +523,8 @@ def _missing_dependency() -> str | None:
     if not _has_brew():
         return ("Homebrew is not installed. Install it as https://brew.sh says, "
                 "then run this again in a new terminal.")
-    from .docker import check_docker, init_runtime
-    init_runtime()
-    ok, err = check_docker()
+    docker.init_runtime()
+    ok, err = docker.check_docker()
     if ok:
         return None
     if "not installed" in (err or "").lower():
@@ -662,7 +658,7 @@ def install():
     nl()
     bold("Your dashboard, on this Mac")
     out(f"   {BOLD}{TEAL}{here}{RESET}")
-    dim(f"   From another computer: {stck._home_url()}/dashboard")
+    dim(f"   From another computer: {render.home_url(stck)}/dashboard")
     nl()
     out("   It asks your name, then who else is at home.")
     nl()
@@ -729,8 +725,7 @@ def _ai_waits_to_start(stck) -> bool:
     the AI was never set up (no setup marker) and no run of it goes on.
     True right after route 1, and on the next `./stack` when that run
     never started."""
-    from . import runs
-    from .stack import AI_MANAGED
+    from .ai.routes import AI_MANAGED
     return (stck._cfg("ai", "provider") == AI_MANAGED and stck._is_first_run("ai")
             and not runs.is_held(stck.instance_dir, "ai"))
 

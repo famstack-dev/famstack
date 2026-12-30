@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from stack import Stack
+from stack import Stack, render
 from stack.hooks import HookResolver, build_hook_ctx
 from stack.output import CollectorOutput
 from stacklets.ai.speech_on_omlx import speech_on_omlx
@@ -75,7 +75,7 @@ def _instance(tmp_path, server, *, provider="external", extra="") -> Stack:
 
 
 def _ctx(stack):
-    return build_hook_ctx("ai", env=stack.env("ai"), step_fn=stack.output.step, stack=stack)
+    return build_hook_ctx("ai", env=render.env(stack, "ai"), step_fn=stack.output.step, stack=stack)
 
 
 def _first_install(stack) -> None:
@@ -117,8 +117,8 @@ def test_voice_messages_go_to_the_omlx(tmp_path, httpserver, terminal):
 
     _first_install(stack)
 
-    core = Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path,
-                 output=CollectorOutput()).env("core")
+    core = render.env(Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path,
+                            output=CollectorOutput()), "core")
     assert core["WHISPER_URL"] == f"{core['OPENAI_URL']}/audio/transcriptions"
     assert core["WHISPER_KEY"] == KEY
     assert core["WHISPER_MODEL"] == SPEECH_ID

@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 import stack.docker
-from stack import Stack
+from stack import Stack, listing
 from stack.prompt import status_list
 
 pytestmark = pytest.mark.usefixtures("docker_with_no_containers")
@@ -39,7 +39,7 @@ def instance(tmp_path, monkeypatch):
 
 
 def _ai_row(instance):
-    return next(s for s in instance.list()["stacklets"] if s["id"] == "ai")
+    return next(s for s in listing.list_stacklets(instance)["stacklets"] if s["id"] == "ai")
 
 
 def _remote(instance, url):

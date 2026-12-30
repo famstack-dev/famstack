@@ -21,7 +21,7 @@ import json
 
 import pytest
 
-from stack import Stack
+from stack import Stack, render
 from stacklets.photos import oauth
 from tests.springfield import REPO
 
@@ -55,7 +55,7 @@ def test_the_provider_registers_the_web_and_the_mobile_callbacks(instance):
 
 def test_registered_credentials_reach_the_hook(instance):
     instance.store_oidc_client("photos", client_id="c-1", client_secret="s-1")
-    env = instance.env("photos")
+    env = render.env(instance, "photos")
     assert (env["OIDC_ISSUER"], env["OIDC_CLIENT_ID"], env["OIDC_CLIENT_SECRET"]) == (
         "http://idp.home.example.family", "c-1", "s-1")
 

@@ -14,73 +14,22 @@ from __future__ import annotations
 import collections
 import functools
 import json
-import os
-import platform
 import shutil
-import subprocess
-import tomllib
-import urllib.parse
 from pathlib import Path
 
-from . import bot_declarations, caddy, env_file, listing
-from .ai.voice import speech_server, transcription_server, voice_table
-from .ai.server import openai_key
+from . import caddy, env_file, listing, manifests, render
+from .ai.routes import ai_off
 from .config_file import read_stack_toml
-from .configure import FORMS, NOTHING, NOTHING_TO_ASK, asking, run_on_configure
+from .configure import NOTHING, NOTHING_TO_ASK, asking, run_on_configure
 from .docker import find_compose_file
 from .hooks import HookResolver, build_hook_ctx
-from .host_address import for_containers
-from .live import follow
 from .migrations import ForgejoHistory, MigrationContext, MigrationError, Migrations, unmigrated
 from .output import SilentOutput
-from .profile import speech_is_off
 from .said import Said, fields
 from .secrets import TomlSecretStore
 
 
-def _oidc_secret_names(stacklet_id: str) -> tuple[str, str]:
-    """Secret names, in the provider's namespace, for one client stacklet."""
-    sid = stacklet_id.upper()
-    return f"CLIENT_{sid}_ID", f"CLIENT_{sid}_SECRET"
-
-
-def _mail_accounts_env(mail_cfg: dict, secret_lookup) -> str:
-    """Build MAIL_ACCOUNTS_JSON from stack.toml [mail] + a secret lookup.
-
-    `mail_cfg` is the parsed `[mail]` table; `[[mail.accounts]]` is its
-    `accounts` list. `secret_lookup(name)` returns an account's IMAP password
-    from the secret store, so passwords stay out of stack.toml and ride in the
-    rendered env JSON the same way other container secrets reach .env.
-    Accounts without a `name` are skipped; an empty result ("") means the mail
-    bot has nothing to poll and idles.
-    """
-    accounts = []
-    for acc in mail_cfg.get("accounts", []) or []:
-        name = str(acc.get("name", "")).strip()
-        if not name:
-            continue
-        entry = {
-            "name": name,
-            "imap_host": acc.get("imap_host", ""),
-            "imap_port": int(acc.get("imap_port", 993)),
-            "imap_user": acc.get("imap_user", ""),
-            "imap_password": secret_lookup(name) or "",
-            "folder": acc.get("folder", "INBOX"),
-            "room": acc.get("room", ""),
-            "ssl": bool(acc.get("ssl", True)),
-        }
-        # Optional backfill floor: ingest existing mail from this date on
-        # (ISO YYYY-MM-DD). Omitted -> the first poll backfills the whole folder.
-        since = str(acc.get("since", "")).strip()
-        if since:
-            entry["since"] = since
-        accounts.append(entry)
-    return json.dumps(accounts) if accounts else ""
-
-
 # ── Stages ────────────────────────────────────────────────────────────────
-
-STABLE = "stable"
 
 _STAGE_WARNINGS = {
     "incubating": (
@@ -115,54 +64,10 @@ def stage_warning(stage: str, name: str) -> str:
     runtime repeats what the manifest says instead of policing a list
     of allowed words.
     """
-    if not stage or stage == STABLE:
+    if not stage or stage == manifests.STABLE:
         return ""
     template = _STAGE_WARNINGS.get(stage, _UNKNOWN_STAGE_WARNING)
     return template.format(name=name, stage=stage)
-
-
-# ── The AI's routes ───────────────────────────────────────────────────────
-
-# `[ai] provider` names how the AI runs, one of three routes. The ai
-# stacklet's setup form asks it (`stacklets/ai/hooks/on_configure.py`);
-# the installer, the setup page and `stack ai switch` write it.
-#
-#   AI_MANAGED    famstack's oMLX: the stack installs and runs it on this Mac
-#   AI_EXTERNAL   your own AI server: an address the stack does not manage
-#   AI_OFF        no AI for now: a choice, not a gap. An empty `[ai]` means
-#                 no route was chosen yet and keeps the address it always had.
-AI_MANAGED, AI_EXTERNAL, AI_OFF = "managed", "external", "none"
-
-# The address your own AI server's form proposes: the oMLX app's own, the
-# most common AI server of one's own on a Mac.
-OWN_SERVER_ADDRESS = "http://localhost:8000/v1"
-
-
-def ai_off(config: dict) -> bool:
-    """Whether `[ai]` says the stack runs without an AI (`AI_OFF`).
-
-        ai_off({"ai": {"provider": "none"}})    # True
-        ai_off({})                              # False: no route chosen yet
-    """
-    return config.get("ai", {}).get("provider") == AI_OFF
-
-
-AGENT_DEFAULT_NAME = "Stacky"
-
-
-def agent_name(config: dict) -> str:
-    """The agent's display name, `[agent] name` in stack.toml."""
-    name = config.get("agent", {}).get("name")
-    return AGENT_DEFAULT_NAME if name is None else str(name)
-
-
-def agent_handle(config: dict) -> str:
-    """The agent's Matrix login, derived from its name: "Stacky" is `stacky-bot`.
-
-    The bot runner provisions the account under this handle and the agent
-    logs in with it, so everything that addresses the account derives it here.
-    """
-    return agent_name(config).strip().lower().replace(" ", "-") + "-bot"
 
 
 class StackletNotHealthyError(RuntimeError):
@@ -274,1120 +179,36 @@ class Stack:
 
         rewrite(toml_path, with_values)
 
-    # ── Discovery ─────────────────────────────────────────────────────
+    # ── What the hooks ask ────────────────────────────────────────────
+    #
+    # Hooks get this object as `ctx.stack`. These names stay here because
+    # sign-in providers and other extensions live outside this repo. The code
+    # is in `stack.manifests`, `stack.render` and `stack.listing`.
 
-    @property
-    def extension_dirs(self) -> list[Path]:
-        """Every directory searched for stacklets the repo does not ship.
+    def discover(self) -> list[dict]:
+        """Every stacklet, in the repo and in the extension dirs."""
+        return manifests.discover(self)
 
-        The repo carries the stacklets a release supports. Anything else
-        lives here: a stacklet written for one household, a community
-        one, one still being designed. Keeping them out of the repo means
-        no ignore rules and no long-lived branch to rebase.
-
-        `[core] extension_dirs` takes a list, searched in the order given
-        (a bare string is read as a one-entry list). The default is a
-        single directory in the admin's home named after the product,
-        `~/<[core] name>-extensions`. It is deliberately outside both the
-        repo and the data dir. The repo is replaced on upgrade and would
-        take the admin's code with it; the data dir is what running
-        services write, not where source belongs.
-
-        Nothing creates it. An instance with no extensions simply has no
-        such directory, and discovery skips what is not there.
-        """
-        configured = self.config.get("core", {}).get("extension_dirs")
-        if isinstance(configured, str):
-            configured = [configured]
-        if not configured:
-            return [Path.home() / f"{self.product_name()}-extensions"]
-        return [Path(d).expanduser() for d in configured]
-
-    @property
-    def mounted_extension_dir(self) -> Path:
-        """The extension dir containers see, which is the first one.
-
-        A compose file cannot iterate a list, so exactly one directory is
-        bind-mounted into the bot runner. It is also where a new
-        extension belongs unless the admin says otherwise.
-        """
-        return self.extension_dirs[0]
+    def _find_stacklet(self, stacklet_id: str) -> dict | None:
+        """The stacklet with this id, or None."""
+        return next((s for s in self.discover() if s["id"] == stacklet_id), None)
 
     @property
     def extension_mount_source(self) -> Path:
-        """The host path the bot runner bind-mounts at /extensions.
-
-        The mounted extension dir, once it exists. A bind mount needs its
-        source to exist, and an instance with no extensions should not
-        grow a directory in someone's home it never asked for, so until
-        then the mount gets an empty stand-in in the runtime state dir.
-
-        Rendering is pure; core's on_start creates whichever path this
-        returns. The switch costs nothing to miss: any `stack up` re-
-        renders core's env, so the real directory takes over as soon as
-        there is one.
-        """
-        mounted = self.mounted_extension_dir
-        if mounted.is_dir():
-            return mounted
-        return self.instance_dir / ".stack" / "no-extensions"
-
-    def discover(self) -> list[dict]:
-        """Find every stacklet, in the repo and in the extensions dir.
-
-        Walks the filesystem — no registry needed. A directory with a
-        stacklet.toml is a stacklet, wherever it sits.
-
-        The repo is searched first, then each extension dir in the order
-        configured. The first tree to claim an id keeps it: an extension
-        can add a stacklet, never replace one the release ships, and two
-        extension dirs resolve the way a PATH does. The loser is reported
-        at debug level, because discovery runs on every command and a
-        permanent warning would be noise.
-        """
-        roots = [(self.root / "stacklets", "repo"), *((d, "extension") for d in self.extension_dirs)]
-
-        result = []
-        seen = set()
-        for root, source in roots:
-            if not root.is_dir():
-                continue
-            for manifest_path in sorted(root.glob("*/stacklet.toml")):
-                entry = self._read_manifest(manifest_path, source)
-                if entry is None:
-                    continue
-                if entry["id"] in seen:
-                    self.output.debug(
-                        f"Ignoring {source} stacklet {manifest_path.parent}: "
-                        f"id '{entry['id']}' is already taken")
-                    continue
-                seen.add(entry["id"])
-                result.append(entry)
-        return result
-
-    def _read_manifest(self, manifest_path: Path, source: str) -> dict | None:
-        """One stacklet.toml as the dict the rest of the runtime speaks.
-
-        Returns None for a manifest that cannot be read or parsed: a
-        broken stacklet drops out of the list instead of breaking every
-        command that lists stacklets.
-        """
-        try:
-            with open(manifest_path, "rb") as f:
-                raw = tomllib.load(f)
-        except (tomllib.TOMLDecodeError, OSError):
-            return None
-
-        sid = raw.get("id", manifest_path.parent.name)
-        return {
-            "id":          sid,
-            "name":        raw.get("name", sid),
-            "description": raw.get("description", ""),
-            "version":     raw.get("version", ""),
-            "port":        raw.get("port"),
-            # Its name under the domain in domain mode (`_public_url`).
-            "subdomain":   raw.get("subdomain", sid),
-            "category":    raw.get("category", ""),
-            "always_on":   raw.get("always_on", False),
-            "stage":       raw.get("stage", STABLE),
-            "source":      source,
-            "enabled":     self._is_set_up(sid),
-            "path":        str(manifest_path.parent),
-            "env_file":    str(env_file.located(self.instance_dir, manifest_path.parent)),
-            "runner_path": self._runner_path(manifest_path.parent, source),
-            "manifest":    raw,
-        }
-
-    def _runner_path(self, stacklet_dir: Path, source: str) -> str | None:
-        """The stacklet's directory as the bot runner sees it, or None.
-
-        Core mounts the repo's `stacklets/` at `/stacklets` and the first
-        extension dir at `/extensions` (`stacklets/core/docker-compose.yml`).
-        An extension in any later dir is not in the runner at all, so its
-        work cannot run there until that dir comes first.
-        """
-        if source == "repo":
-            return f"/stacklets/{stacklet_dir.name}"
-        if stacklet_dir.parent.resolve() == self.mounted_extension_dir.expanduser().resolve():
-            return f"/extensions/{stacklet_dir.name}"
-        return None
-
-    def _find_stacklet(self, stacklet_id: str) -> dict | None:
-        """Find a stacklet by ID. Returns the stacklet dict or None."""
-        for s in self.discover():
-            if s["id"] == stacklet_id:
-                return s
-        return None
-
-    # ── Env rendering ─────────────────────────────────────────────────
-
-    def _build_template_vars(self) -> dict:
-        """Build the full set of template variables from all sources.
-
-        This is the central registry of what's available in {curly braces}
-        inside stacklet.toml [env.defaults]. Sources:
-          - stack.toml config values
-          - AI service URLs (host + docker variants)
-          - All secrets (cross-stacklet references like {docs__API_TOKEN})
-          - Public URLs for all stacklets (e.g. {photos_url})
-          - Admin user from users.toml
-        """
-        # Without an AI (`AI_OFF`) nothing the stack starts gets an AI,
-        # speech or transcription address, so nothing asks a server where
-        # nothing answers. What the bots do about it they read from the
-        # one flag `{ai_off}`, never from an empty address.
-        off = ai_off(self.config)
-        ai_openai_url = "" if off else self._cfg("ai", "openai_url", "http://localhost:8000/v1")
-        # One rule for the AI's key, which the ai stacklet's own questions
-        # to the AI follow too (`stack.ai.server`).
-        ai_openai_key = openai_key(self.config.get("ai", {}), self.secrets.get("", "AI_API_KEY"))
-        # Where voice messages go, and where not: one rule (stack.ai.voice).
-        heard = transcription_server(self.config.get("ai", {}), ai_openai_url, ai_openai_key,
-                                     ai_off=off, speech_off=speech_is_off(self.config))
-
-        # What the stack speaks with: the AI server, which on oMLX speaks
-        # too, unless [ai] speech_url names a server of its own. The key
-        # follows the server, as for transcription (stack.ai.voice).
-        ai_speech_url, ai_speech_key = (("", "") if off else speech_server(
-            self.config.get("ai", {}), self._cfg("ai", "openai_url"), ai_openai_key))
-
-        template_vars = {
-            # Core config
-            "data_dir":              str(self.data),
-            "extension_mount":       str(self.extension_mount_source),
-            "domain":                self._cfg("core", "domain"),
-            "language":              self._cfg("core", "language", self._cfg("ai", "language", "en")),
-            "timezone":              self._cfg("core", "timezone", "UTC"),
-            # Name of the shared bucket inside the memory vault. Personal
-            # entities live at <vault>/<slug>/, the shared bucket at
-            # <vault>/<shared_bucket>/. Defaults to "family"; deployments
-            # override to "office", "household", a surname, etc.
-            "shared_bucket":         self._cfg("core", "shared_bucket", "family"),
-            # "true" while the stack runs without an AI (`AI_OFF`), else "".
-            "ai_off":                "true" if off else "",
-            # AI service URLs: host-side for the CLI, docker-side for containers.
-            # An unusable URL reaches containers unchanged, never empty
-            # (stack.host_address). A hand-edited [ai] then stops no command,
-            # because no client falls back to another server. Without an AI
-            # every one of them is empty, and so are the upstreams.
-            "ai_openai_url":         ai_openai_url,
-            "ai_openai_url_docker":  for_containers(ai_openai_url),
-            "ai_openai_key":         ai_openai_key,
-            "ai_whisper_url":        heard.url,
-            "ai_whisper_url_docker": for_containers(heard.url),
-            "ai_whisper_key":        heard.key,
-            "ai_speech_url":         ai_speech_url,
-            "ai_speech_url_docker":  for_containers(ai_speech_url),
-            "ai_speech_key":         ai_speech_key,
-            # Where the proxy sends `openai.<domain>` and `stt.<domain>`
-            # (the ai stacklet's caddy.snippet): the servers above.
-            "ai_openai_upstream":    caddy.upstream(ai_openai_url),
-            "ai_whisper_upstream":   caddy.upstream(heard.upstream),
-            # The voices in force, `[ai.voices]` over the stack's own, as
-            # `stack.ai.voice.voices` reads them back in a container.
-            "ai_speech_voices_json": json.dumps(voice_table(self.config.get("ai", {}).get("voices"))),
-            # The AI address when it is served elsewhere, empty when the
-            # local engine serves it. Drives the ai stacklet's `remote`.
-            "ai_remote_url":         (ai_openai_url if self._cfg("ai", "provider") == AI_EXTERNAL
-                                      else ""),
-            # OpenAI's name. Other servers name their speech models and
-            # refuse any other; whisper.cpp ignores it.
-            "ai_whisper_model":      self._cfg("ai", "whisper_model") or "whisper-1",
-            "ai_language":           self._cfg("ai", "language", "en"),
-            "ai_default_model":      self._cfg("ai", "default"),
-            "ai_default_model_short": self._cfg("ai", "default").rsplit("/", 1)[-1],
-            # `[ai.models]`: a model per bot or task, as `stack.ai.models` reads it.
-            "ai_models_json":        (json.dumps(self.config["ai"]["models"])
-                                      if self.config.get("ai", {}).get("models") else ""),
-            "messages_server_name":  self._cfg("messages", "server_name"),
-        }
-
-        # All secrets available as template vars — stacklets can reference
-        # each other's secrets (e.g. bots needs {docs__API_TOKEN})
-        for k, v in self.secrets.all().items():
-            template_vars[k] = v
-
-        # Public URLs for all stacklets and their named ports
-        for s in self.discover():
-            port = s.get("port")
-            if port:
-                template_vars[f"{s['id']}_url"] = self._public_url(s["id"], port, s["subdomain"])
-            for port_name, port_num in s.get("manifest", {}).get("ports", {}).items():
-                template_vars[f"{s['id']}_{port_name}_url"] = self._public_url(
-                    s["id"], port_num, s["subdomain"])
-
-        # Tech admin — internal service account for all stacklets
-        from .users import (
-            TECH_ADMIN_USERNAME, TECH_ADMIN_EMAIL,
-            family_display_name, get_admin_password, load_users, parent_user_ids, user_ids_with_role,
-        )
-
-        # What the household calls itself ("The Simpsons"), for surfaces
-        # the family actually reads. Empty on instances installed before
-        # stack_owner existed, so anything using it needs a fallback.
-        template_vars["family_display_name"] = family_display_name(
-            self._cfg("core", "stack_owner", "")
-        )
-
-        template_vars["admin_username"] = TECH_ADMIN_USERNAME
-        template_vars["admin_email"] = TECH_ADMIN_EMAIL
-        template_vars["admin_password"] = get_admin_password(self.secrets) or ""
-
-        # Core's home base for persistent-link emitters (e.g. the archivist's
-        # "added to the todo list" reply). See _home_url.
-        template_vars["home_url"] = self._home_url()
-
-        # Comma-separated user IDs from users.toml: the admins, and the
-        # parents with a chat account (the bot runner joins them to a room
-        # for the parents).
-        all_users = load_users(self.instance_dir)
-        template_vars["admin_user_ids"] = user_ids_with_role(all_users, "admin")
-        template_vars["parent_user_ids"] = parent_user_ids(all_users)
-
-        # Every family member's first name, account or not, for the bots
-        # that have to recognise people before any filing has named them.
-        template_vars["family_names"] = ",".join(
-            u["name"] for u in all_users if u.get("name")
-        )
-
-        # Mail accounts — stack.toml [mail] rendered into one JSON env var
-        # for the mail bot. IMAP passwords come from the secret store
-        # (mail__<NAME>_IMAP_PASSWORD), embedded in the JSON the same way
-        # other container secrets reach .env; never written to stack.toml.
-        mail_cfg = self.config.get("mail", {})
-        template_vars["mail_accounts_json"] = _mail_accounts_env(
-            mail_cfg,
-            lambda name: self.secrets.get("mail", f"{name.upper()}_IMAP_PASSWORD"),
-        )
-        template_vars["mail_poll_interval"] = str(mail_cfg.get("poll_interval", 120))
-
-        # The agent's identity and what the bot runner needs of the instance.
-        template_vars.update(bot_declarations.runner_env.template_vars(
-            self.instance_dir, [self.root / "stacklets", self.mounted_extension_dir],
-            agent_name(self.config), agent_handle(self.config), self.secrets.all()))
-        # Drop automated/marketing mail before it reaches the brain (default on).
-        template_vars["mail_filter_noise"] = str(
-            mail_cfg.get("filter_noise", True)
-        ).lower()
-
-        return template_vars
-
-    def _lan_ip(self) -> str:
-        """Resolve the host used for port-mode URLs and the `{ip}` template.
-
-        Lookup order:
-          1. `[core].host` from stack.toml — explicit override. Useful
-             when the auto-detected LAN IP isn't reachable (mobile network,
-             VPN, "localhost-only" test setup) or when a custom hostname
-             like `my-laptop.local` is preferred.
-          2. Socket-based LAN IP auto-detection — opens a UDP socket to
-             a public IP to discover which local interface the kernel
-             would route through. No packets are sent.
-          3. `"localhost"` fallback when the socket call fails (offline).
-
-        Domain mode (`[core].domain` set) doesn't reach here — see
-        `_public_url`.
-        """
-        configured = self._cfg("core", "host")
-        if configured:
-            return configured
-
-        import socket
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.connect(("8.8.8.8", 80))
-            ip = s.getsockname()[0]
-            s.close()
-            return ip
-        except OSError:
-            return "localhost"
-
-    def _public_url(self, stacklet_id: str, port: int, subdomain: str | None = None) -> str:
-        """Build the URL a user would click to reach a service.
-
-        In domain mode: http(s)://{subdomain}.{domain}, see `_domain_scheme`
-        In port mode: http://{ip}:{port} (LAN-reachable)
-
-        `subdomain` is the manifest's `subdomain`, the stacklet's id unless it names
-        another: the memory stacklet's name is `wiki`, which older links use.
-        A caller that has the stacklet's entry passes it; without it, the
-        manifest is looked up.
-        """
-        domain = self._cfg("core", "domain")
-        if domain:
-            if subdomain is None:
-                found = self._find_stacklet(stacklet_id)
-                subdomain = found["subdomain"] if found else stacklet_id
-            return f"{self._domain_scheme()}://{subdomain}.{domain}"
-        return f"http://{self._lan_ip()}:{port}"
-
-    def _own_template_vars(self, stacklet_id: str, port: int) -> dict:
-        """The template variables whose value depends on the stacklet.
-
-        `{url_host}` is the host of `{url}`: `<subdomain>.<domain>` in domain
-        mode, the address `{ip}` names in port mode. It is for a stacklet
-        that serves another protocol under the same name, such as SSH.
-
-        `{browser_url}` is the address to open in a browser on this Mac.
-        A browser runs a web app that needs WebCrypto, such as Element,
-        only in a secure context: HTTPS, or localhost. The LAN address in
-        port mode is neither, so it is localhost there; other devices use
-        an app and `{url}`.
-        """
-        from urllib.parse import urlsplit
-        url = self._public_url(stacklet_id, port)
-        return {"url": url, "url_host": urlsplit(url).hostname or "", "ip": self._lan_ip(),
-                "browser_url": self._browser_url(stacklet_id, port)}
-
-    def _remote_pages(self, remote: str, page: str) -> tuple[str, str]:
-        """`browser_url` and `url` of a stacklet served at `remote`: that
-        server's root with `page`, for a browser on this Mac and for
-        another device. A server on this Mac's loopback is reached from
-        another device at the Mac's address on the home network.
-
-            self._remote_pages("http://localhost:8000/v1", "/admin")
-            # ("http://localhost:8000/admin", "http://192.168.1.20:8000/admin")
-        """
-        parts = urllib.parse.urlsplit(remote)
-        here = f"{parts.scheme}://{parts.netloc}{page}"
-        host = parts.hostname or ""
-        if host != "localhost" and not host.startswith("127."):
-            return here, here
-        port = f":{parts.port}" if parts.port else ""
-        return here, f"{parts.scheme}://{self._lan_ip()}{port}{page}"
-
-    def _browser_url(self, stacklet_id: str, port: int, subdomain: str | None = None) -> str:
-        """`{browser_url}`: the public URL in domain mode, localhost in port mode."""
-        if self._cfg("core", "domain"):
-            return self._public_url(stacklet_id, port, subdomain)
-        return f"http://localhost:{port}"
-
-    def _domain_scheme(self) -> str:
-        """https once the proxy serves certificates, http until then.
-
-        The proxy has certificates when `[core] dns_provider` is set. Set
-        `[core] https = true` instead when some other reverse proxy in
-        front of the stack terminates TLS. `_cfg` returns the TOML boolean
-        as the string "True" or "False", and "False" is truthy, so the
-        value is compared rather than tested.
-        """
-        if self._cfg("core", "dns_provider") or self._cfg("core", "https").lower() == "true":
-            return "https"
-        return "http"
-
-    def _home_url(self) -> str:
-        """Browser-facing base of core's home — where `/go` links live.
-
-        Unlike `_public_url`, home has no per-stacklet subdomain: the `/go/*`
-        links (and the future dashboard) sit at the bare domain, and Caddy
-        routes `{domain}/go/*` to the tools server (see core/caddy.snippet).
-        In port mode there's no Caddy, so home is the tools server's own
-        published port — the `42000:8000` mapping in core/docker-compose.yml,
-        hit directly on the LAN. Emitters join `{home_url}/go/...` to build a
-        link that survives renames and a hosting-mode switch, since it
-        re-resolves at click time.
-        """
-        domain = self._cfg("core", "domain")
-        if domain:
-            return f"{self._domain_scheme()}://{domain}"
-        return f"http://{self._lan_ip()}:42000"
-
-    def env(self, stacklet_id: str) -> dict:
-        """Render the complete environment for a stacklet.
-
-        The templates of the manifest take their values from the config, the
-        secrets and other stacklets. The result is a flat dict. Then
-        `_write_env_file` writes it for docker compose.
-
-        Also generates the declared secrets ([env].generate) that do not
-        exist yet. Every `stack up` renders the env before the container
-        starts, and the container needs the secrets.
-        """
-        stacklets = {s["id"]: s for s in self.discover()}
-        if stacklet_id not in stacklets:
-            raise ValueError(f"Stacklet '{stacklet_id}' not found")
-
-        s = stacklets[stacklet_id]
-        manifest = s.get("manifest", {})
-        env_defaults = manifest.get("env", {}).get("defaults", {})
-
-        # Generate declared secrets before rendering — templates may
-        # reference them (e.g. DB_PASSWORD = "{with_secrets__DB_PASSWORD}")
-        for key in manifest.get("env", {}).get("generate", []):
-            self.secrets.ensure(stacklet_id, key)
-
-        template_vars = self._build_template_vars()
-        template_vars["stacklet_id"] = stacklet_id
-        template_vars.update(self._own_template_vars(stacklet_id, s.get("port", 0)))
-        template_vars.update(self._oidc_template_vars(s))
-
-        # Render templates — warn on missing vars (typos cause silent failures)
-        import re
-        rendered = {}
-        for k, v in env_defaults.items():
-            if not isinstance(v, str):
-                continue
-            # Find all {var} references in the template
-            refs = re.findall(r'\{(\w+)\}', v)
-            missing = [r for r in refs if r not in template_vars]
-            if missing:
-                self.output.debug(f"{stacklet_id}: unresolved template var(s) in {k}: {{{', '.join(missing)}}}")
-            safe_vars = collections.defaultdict(str, template_vars)
-            rendered[k] = v.format_map(safe_vars)
-
-        # Generated secrets also go into the env — docker compose needs them
-        # as env vars (e.g. ${DB_PASSWORD} in volume paths, healthchecks)
-        for key in manifest.get("env", {}).get("generate", []):
-            val = self.secrets.get(stacklet_id, key)
-            if val:
-                rendered[key] = val
-
-        # Watchtower auto-update label — derived from upstream.channel
-        channel = manifest.get("upstream", {}).get("channel", "patch")
-        rendered["WATCHTOWER_ENABLE"] = "true" if channel == "patch" else "false"
-
-        # Stamped onto every container as the `stack.commit` label, so what a
-        # container was started from can be compared with the code on
-        # disk. Containers keep their labels from creation time, which is
-        # what makes the comparison mean anything.
-        rendered["STACK_COMMIT"] = self._git_commit()
-
-        # Port bind IP — 0.0.0.0 in port mode (LAN-reachable),
-        # 127.0.0.1 in domain mode (only Caddy reaches containers)
-        rendered["PORT_BIND_IP"] = "127.0.0.1" if self._cfg("core", "domain") else "0.0.0.0"
-
-        # A stacklet's env.py derives variables that a template cannot,
-        # such as several service settings from one stack.toml list.
-        env_module = Path(s["path"]) / "env.py"
-        if env_module.exists():
-            from .stacklet_code import render_env
-            rendered = render_env(Path(s["path"]), env_module, self.config, rendered)
-
-        return rendered
-
-    # ── Single sign-on (OpenID Connect) ───────────────────────────────
-    #
-    # A client stacklet declares `[oidc]`; a provider stacklet declares
-    # `[oidc_provider]`. Neither names the other. The provider's hooks
-    # read `oidc_clients()`, register each client with the identity
-    # service and hand the credentials to `store_oidc_client()`. The
-    # client reads them as `{oidc_issuer}`, `{oidc_client_id}` and
-    # `{oidc_client_secret}`.
-    #
-    # Credentials are stored in the provider's secret namespace, so
-    # `stack destroy <provider>` deletes them and every client falls back
-    # to its own login on its next `stack up`.
-
-    def oidc_provider(self) -> dict | None:
-        """The stacklet that declares `[oidc_provider]`, first found wins."""
-        for s in self.discover():
-            if "oidc_provider" in s.get("manifest", {}):
-                return s
-        return None
+        """The host path that the bot runner mounts at /extensions."""
+        return manifests.extension_mount_source(self)
 
     def oidc_clients(self) -> list[dict]:
-        """Every stacklet with an `[oidc]` table, as a provider needs it.
+        """Every stacklet that a sign-in provider registers."""
+        return render.oidc_clients(self)
 
-        `callbacks` are rendered against the client's own template vars,
-        so `{url}` is the client's public URL. `client_id` and
-        `client_secret` are what is stored now, None before the first
-        registration.
-        """
-        provider = self.oidc_provider()
-        template_vars = self._build_template_vars()
-        clients = []
-        for s in self.discover():
-            oidc = s.get("manifest", {}).get("oidc")
-            if oidc is None:
-                continue
-            own = collections.defaultdict(str, template_vars)
-            own.update(self._own_template_vars(s["id"], s.get("port", 0)))
-            client_id, client_secret = self._oidc_credentials(provider, s["id"])
-            clients.append({
-                "stacklet":      s["id"],
-                "name":          oidc.get("name") or s["name"],
-                "callbacks":     [c.format_map(own) for c in oidc.get("callbacks", [])],
-                "client_id":     client_id,
-                "client_secret": client_secret,
-            })
-        return clients
-
-    def store_oidc_client(self, stacklet_id: str, client_id: str,
-                          client_secret: str) -> None:
+    def store_oidc_client(self, stacklet_id: str, client_id: str, client_secret: str) -> None:
         """Store the credentials the provider issued for a client stacklet."""
-        provider = self.oidc_provider()
-        if provider is None:
-            raise ValueError("No stacklet declares [oidc_provider]")
-        id_key, secret_key = _oidc_secret_names(stacklet_id)
-        self.secrets.set(provider["id"], id_key, client_id)
-        self.secrets.set(provider["id"], secret_key, client_secret)
+        render.store_oidc_client(self, stacklet_id, client_id, client_secret)
 
-    def _oidc_credentials(self, provider: dict | None,
-                          stacklet_id: str) -> tuple[str | None, str | None]:
-        if provider is None:
-            return None, None
-        id_key, secret_key = _oidc_secret_names(stacklet_id)
-        return (self.secrets.get(provider["id"], id_key),
-                self.secrets.get(provider["id"], secret_key))
-
-    def _oidc_template_vars(self, stacklet: dict) -> dict:
-        """`{oidc_*}` for one stacklet: all three set, or all three empty.
-
-        A client without both credentials gets nothing, so a compose file
-        can switch the login on by testing one variable.
-        """
-        empty = {"oidc_issuer": "", "oidc_client_id": "", "oidc_client_secret": ""}
-        if "oidc" not in stacklet.get("manifest", {}):
-            return empty
-        provider = self.oidc_provider()
-        client_id, client_secret = self._oidc_credentials(provider, stacklet["id"])
-        if provider is None or not (client_id and client_secret):
-            return empty
-        return {
-            "oidc_issuer":        self._public_url(provider["id"], provider.get("port", 0)),
-            "oidc_client_id":     client_id,
-            "oidc_client_secret": client_secret,
-        }
-
-    # ── List ──────────────────────────────────────────────────────────
-
-    def list(self) -> dict:
-        """Return all stacklets with their current state.
-
-        Six states:
-          online    — set up and all health checks pass
-          starting  — containers coming up, not yet healthy
-          degraded  — set up but some health checks fail (with hints)
-          stopped   — set up, no containers running (without containers: down)
-          failing   — containers in a crash/restart loop
-          available — never set up
-        """
-        from .docker import check_health
-
-        stacklets = self.discover()
-        # Single Docker query, plus the stacklets without containers that
-        # are up: maps stacklet ID to state string
-        states = self.states()
-        template_vars = self._build_template_vars()
-
-        for s in stacklets:
-            sid = s["id"]
-            state = states.get(sid, "")
-            is_set_up = self._is_set_up(sid)
-            s["enabled"] = is_set_up
-            s["failing"] = state == "failing"
-            s["starting"] = state == "starting"
-            s["online"] = state == "running"
-            s["degraded"] = False
-            s["health_issues"] = []
-            # Its first `up` asks the admin questions, so it needs a
-            # terminal: a screen offers the command for it instead of a
-            # button, since it cannot read the hooks itself. Its forms say
-            # whether anything is left (`stack.configure.asks`); messages
-            # has nothing left once `stack family set` named the chat
-            # server. Only for what is not set up: `on_configure` runs on
-            # a first `up` only. The hook's context has no env, because
-            # rendering it generates the stacklet's secrets and listing
-            # writes nothing; its questions read `ctx.cfg`.
-            how = NOTHING if is_set_up else asking(Path(s["path"]), build_hook_ctx(sid, stack=self))
-            s["asks_on_first_up"] = how != NOTHING
-            # Whether those questions are forms a screen can show and answer
-            # (`stack configure --json`), rather than the terminal's alone.
-            s["asks_in_forms"] = how == FORMS
-            # What it needs set up first. `stack up` starts what asks
-            # nothing first (`starts_first`) and refuses it until the rest
-            # is set up (`waits_for`), which a screen names instead of Add.
-            s["requires"] = list(s.get("manifest", {}).get("requires", []))
-            s["waits_for"] = [] if is_set_up else self.waits_for(sid)
-            # Whether screens show it at all (`dashboard = false` in the
-            # manifest): a stacklet another one sets up by itself, such as
-            # Code for the memory, is listed here and nowhere on a page.
-            s["dashboard"] = s.get("manifest", {}).get("dashboard", True) is not False
-            # The address a person opens from another device; a browser on
-            # this Mac opens it at `browser_url`. One whose web app needs a
-            # secure context opens nowhere else over plain HTTP.
-            # `open_path` names the page to open below that address, for a
-            # service with nothing at its root (oMLX's admin page).
-            if s.get("port"):
-                page = s.get("manifest", {}).get("open_path", "")
-                s["url"] = self._public_url(sid, s["port"], s["subdomain"]) + page
-                s["browser_url"] = self._browser_url(sid, s["port"], s["subdomain"]) + page
-            s["secure_context"] = bool(s.get("manifest", {}).get("secure_context"))
-            # Its setup needs a person at this Mac (macOS asks for permission
-            # along the way): screens offer its terminal command, never Add.
-            s["attended_setup"] = bool(s.get("manifest", {}).get("attended_setup"))
-            # It prepares before its start (`on_prepare`: a Homebrew install,
-            # a model download), which on a first start can take half an
-            # hour: a screen follows it as a run, a one-line answer cannot.
-            s["prepares"] = HookResolver(Path(s["path"])).resolve("on_prepare") is not None
-            # Without an AI for now (`AI_OFF`) the AI's row says so, and a
-            # stacklet whose manifest says `needs_ai` waits for it: screens
-            # name the AI instead of offering a start with nothing to ask.
-            if ai_off(self.config):
-                s["ai_off"] = bool(s.get("manifest", {}).get("is_the_ai"))
-                s["waits_for_ai"] = bool(s.get("manifest", {}).get("needs_ai")) and not is_set_up
-                # Runs, but parts of it wait for the AI (`ai_waits`).
-                s["ai_waits"] = bool(s.get("manifest", {}).get("ai_waits"))
-            # And one for each named port: the chat's server, which a
-            # phone's app connects to, is not the chat's web page.
-            if ports := s.get("manifest", {}).get("ports"):
-                s["urls"] = {name: self._public_url(sid, num, s["subdomain"]) for name, num in ports.items()}
-
-            # A stacklet whose manifest renders a `remote` address is
-            # served by another machine. Its row reports that server,
-            # whether or not anything of it runs here. Only the checks
-            # marked `remote` apply, unless its containers run here as
-            # well: then the rest probe what they serve on this Mac.
-            remote = self._render_template(
-                s.get("manifest", {}).get("remote", ""), template_vars)
-            served_elsewhere = bool(remote) and not remote.startswith("{")
-            # A first start that failed (a preparation that found too little
-            # disk) leaves the stacklet not set up: its last run says why,
-            # for a screen that keeps no job of it (`follow.failed`). Only
-            # while the stacklet is to run on this Mac: after a switch to
-            # another machine or to none, its row shows that route.
-            if not s["enabled"] and not served_elsewhere and not s.get("ai_off"):
-                s["failed_run"] = follow.failed(self.instance_dir, s["id"])
-            if served_elsewhere:
-                s["remote"] = remote
-                if s.get("port"):
-                    # Its page is that server's, at the same `open_path`: the
-                    # stack's own port serves nothing of it then.
-                    s["browser_url"], s["url"] = self._remote_pages(
-                        remote, s.get("manifest", {}).get("open_path", ""))
-                runs_here = is_set_up and s["online"]
-                checks = [c for c in self._resolve_health_checks(
-                    s.get("manifest", {}), template_vars)
-                    if runs_here or c.get("remote")]
-            elif not is_set_up or not s["online"]:
-                # Only check health for fully running stacklets — stopped or
-                # starting services will obviously fail their health checks
-                continue
-            else:
-                checks = self._resolve_health_checks(
-                    s.get("manifest", {}), template_vars)
-
-            for check in checks:
-                if not check.get("url"):
-                    continue
-                if not check_health(check["url"], headers=check.get("headers", {})):
-                    s["degraded"] = True
-                    s["health_issues"].append(check.get("hint") or f"{check['url']} not reachable")
-            # A server that lists its models can still refuse every
-            # answer, which the model list does not show: the AI's kept
-            # answer to its one question (`stack ai check`, the AI's run)
-            # says so, while it holds for the current `[ai]`.
-            if (s.get("manifest", {}).get("is_the_ai") and not s["degraded"]
-                    and not s.get("ai_off")):
-                from .ai.kept_answer import refused
-                if why := refused(self.instance_dir, self.config.get("ai", {})):
-                    s["degraded"] = True
-                    s["health_issues"].append(why)
-
-        self._mark_stale(stacklets)
-
-        online = [s for s in stacklets if s["online"] and not s["degraded"]]
-        set_up = [s for s in stacklets if s["enabled"]]
-
-        return {
-            "stacklets": stacklets,
-            "total": len(stacklets),
-            "enabled": len(set_up),
-            "online": len(online),
-            "stale": sorted(s["id"] for s in stacklets if s.get("stale")),
-            # Core is stale too when only its host API runs older code;
-            # this says which of the two a report should name.
-            "host_api_stale": any(s.get("host_api_stale") for s in stacklets),
-            # Every entry carries its own `source` and `path`; these are
-            # the directories the extension ones were loaded from, for a
-            # caller that wants to name them without deriving them.
-            **listing.extension_facts(self.extension_dirs),
-        }
-
-    def _mark_stale(self, stacklets: list[dict]) -> None:
-        """Flag the running stacklets whose code the checkout has moved past.
-
-        The comparison is between the commit a stacklet was started from
-        (its containers' label, or the stamp of one without containers) and
-        the commits since, using the same rule a release uses to decide
-        what it staled. A container with no stamp, or a checkout that is
-        not a git tree, simply answers nothing.
-        """
-        from .updater import Checkout, stale_stacklets
-
-        for s in stacklets:
-            s["stale"] = False
-
-        running = {s["id"] for s in stacklets if s["online"] or s["starting"]}
-        if not running:
-            return
-
-        checkout = Checkout(self.root)
-        if not checkout.is_git():
-            return
-
-        seen: dict[str, list[str]] = {}
-
-        def changes_since(commit: str) -> list[str]:
-            """One git call per distinct commit, not per stacklet."""
-            if commit not in seen:
-                seen[commit] = checkout.changed_paths(commit, "HEAD")
-            return seen[commit]
-
-        stale = set(stale_stacklets(self.started_commits(), running, changes_since))
-        host_api_stale = "core" in running and self.host_api_stale(changes_since)
-        for s in stacklets:
-            s["host_api_stale"] = s["id"] == "core" and host_api_stale
-            s["stale"] = s["id"] in stale or s["host_api_stale"]
-
-    def host_api_stale(self, changes_since=None) -> bool:
-        """Whether the running host API started from code the checkout has
-        moved past.
-
-        Core's process on the Mac (`stacklets/core/famstack-api.py`) notes
-        the commit it started from (`stack.host_api`). It is old by the
-        rule for core's containers: commits since then changed core or
-        `lib/`. False when the host API left no stamp, or the checkout is
-        not a git tree: an unknown answer is not a finding. Says nothing
-        about whether the host API runs; the caller knows that.
-
-        `changes_since` maps a commit to the paths changed since, for a
-        caller that already asks git; by default this asks git itself.
-
-            stck.host_api_stale()   # True after an update changed lib/
-        """
-        from . import host_api
-        from .updater import Checkout, stale_stacklets
-
-        commit = host_api.started_commit(self.instance_dir)
-        if not commit:
-            return False
-        if changes_since is None:
-            checkout = Checkout(self.root)
-            if not checkout.is_git():
-                return False
-            def changes_since(since: str) -> list[str]:
-                return checkout.changed_paths(since, "HEAD")
-        return bool(stale_stacklets({"core": commit}, {"core"}, changes_since))
-
-    def status(self) -> dict:
-        """Full system status: version, runtime, host, stacklets."""
-        from .cli import VERSION
-        from .updater import Checkout, running_version
-
-        checkout = Checkout(self.root)
-        info = {
-            "name": self.product_name(),
-            # What is running, not the constant in the source: the tag,
-            # plus how far past it this checkout sits.
-            "version": running_version(
-                checkout.describe() if checkout.is_git() else "", VERSION),
-            "release": VERSION,
-            "commit": self._git_commit(),
-            "python": platform.python_version(),
-            "os": platform.system(),
-            "arch": platform.machine(),
-            "runtime": self._docker_runtime(),
-            "docker_version": self._docker_version(),
-            "host": self._host_stats(),
-            "data_dir": str(self.data),
-            # Where the other devices of the house open the stack: the
-            # domain, or this Mac's LAN address with the home port.
-            "home_url": self._home_url(),
-            "config": {
-                "domain": self._cfg("core", "domain", ""),
-                "timezone": self._cfg("core", "timezone", ""),
-            },
-        }
-        info.update(self.list())
-        return info
-
-    def _git_commit(self) -> str:
-        try:
-            r = subprocess.run(
-                ["git", "-C", str(self.root), "rev-parse", "--short", "HEAD"],
-                capture_output=True, text=True, timeout=5,
-            )
-            return r.stdout.strip() if r.returncode == 0 else "unknown"
-        except Exception:
-            return "unknown"
-
-    def _docker_runtime(self) -> str:
-        from . import docker
-        return docker.active_context() or "default"
-
-    def _docker_version(self) -> str:
-        from . import docker
-        try:
-            r = docker._docker(
-                "version", "--format", "{{.Server.Version}}",
-                capture_output=True, text=True, timeout=5,
-            )
-            return r.stdout.strip() if r.returncode == 0 else "unknown"
-        except Exception:
-            return "unknown"
-
-    def _host_stats(self) -> dict:
-        stats = {}
-        try:
-            # Total memory (macOS)
-            r = subprocess.run(
-                ["sysctl", "-n", "hw.memsize"],
-                capture_output=True, text=True, timeout=5,
-            )
-            if r.returncode == 0:
-                total = int(r.stdout.strip())
-                stats["memory_total_gb"] = round(total / (1024 ** 3))
-            # Used memory (macOS vm_stat)
-            r = subprocess.run(
-                ["vm_stat"], capture_output=True, text=True, timeout=5,
-            )
-            if r.returncode == 0:
-                pages = {}
-                for line in r.stdout.splitlines():
-                    if ":" in line:
-                        key, val = line.split(":", 1)
-                        val = val.strip().rstrip(".")
-                        if val.isdigit():
-                            pages[key.strip()] = int(val)
-                page_size = 16384  # Apple Silicon
-                active = pages.get("Pages active", 0)
-                wired = pages.get("Pages wired down", 0)
-                compressed = pages.get("Pages occupied by compressor", 0)
-                used_bytes = (active + wired + compressed) * page_size
-                stats["memory_used_gb"] = round(used_bytes / (1024 ** 3), 1)
-        except Exception:
-            pass
-        try:
-            # Disk usage for data dir
-            usage = shutil.disk_usage(self.data if self.data.exists() else self.root)
-            stats["disk_total_gb"] = round(usage.total / (1024 ** 3))
-            stats["disk_free_gb"] = round(usage.free / (1024 ** 3))
-            stats["disk_used_pct"] = round((usage.used / usage.total) * 100)
-        except Exception:
-            pass
-        return stats
-
-    def _resolve_health_checks(self, manifest, template_vars):
-        """Parse health config into list of check dicts.
-
-        Each dict has: url, name, hint, headers.
-
-        Supports three formats:
-          [health]
-          url = "..."                          # single, no hint
-
-          [health]
-          urls = ["...", "..."]                # multiple, no hints
-
-          [[health.checks]]                   # multiple with hints + headers
-          url = "..."
-          name = "..."
-          hint = "..."
-          skip_when_env = "STACK_AI_NO_VOICE"  # drop when that var is "1"
-          skip_when_off = "speech"             # drop when [<id>] speech = false
-          skip_when_set = "whisper_model"      # drop when [<id>] whisper_model is set
-          remote = true                        # also runs when served remotely
-          [health.checks.headers]
-          Authorization = "Bearer {api_key}"
-
-        `skip_when_env` exists because a stacklet can be told to start only
-        part of itself, and a check for the part that was deliberately left
-        out is not a failure, it is a question nobody asked. Waiting on it
-        costs the full per-check timeout and then reports a container that
-        was never meant to be running as broken. The manifest names the
-        condition; the framework only reads it. `skip_when_off` is the
-        same for a part turned off in `stack.toml`: it names a key of the
-        stacklet's own section, and only the boolean `false` drops the
-        check, so a missing key keeps it. `skip_when_set` drops the check
-        while such a key holds a value: the part is served elsewhere.
-        """
-        health = manifest.get("health", {})
-        checks_list = health.get("checks", [])
-
-        if checks_list:
-            result = []
-            for c in checks_list:
-                skip_env = c.get("skip_when_env", "")
-                if skip_env and os.environ.get(skip_env) == "1":
-                    continue
-                if self._turned_off(manifest.get("id", ""), c.get("skip_when_off", "")):
-                    continue
-                if self._set(manifest.get("id", ""), c.get("skip_when_set", "")):
-                    continue
-                url_tpl = c.get("url", "")
-                name = c.get("name", "")
-                hint = self._render_template(c.get("hint", ""), template_vars)
-                raw_headers = c.get("headers", {})
-                url = self._render_template(url_tpl, template_vars)
-                headers = {
-                    k: self._render_template(v, template_vars)
-                    for k, v in raw_headers.items()
-                }
-                # Drop headers with unresolved templates
-                headers = {k: v for k, v in headers.items()
-                           if v and not v.startswith("Bearer {")}
-                remote = bool(c.get("remote"))
-                if url and not url.startswith("{"):
-                    result.append({"url": url, "name": name, "hint": hint,
-                                   "headers": headers, "remote": remote})
-                elif hint:
-                    result.append({"url": "", "name": name, "hint": hint,
-                                   "headers": {}, "remote": remote})
-            return result
-
-        # Fallback: urls[] or url
-        urls = health.get("urls", [])
-        if not urls and health.get("url"):
-            urls = [health["url"]]
-
-        timeout = health.get("timeout")
-        return [
-            {"url": self._render_template(u, template_vars), "name": "", "hint": "", "headers": {},
-             **({"timeout": timeout} if timeout else {})}
-            for u in urls
-            if self._render_template(u, template_vars)
-            and not self._render_template(u, template_vars).startswith("{")
-        ]
-
-    def _turned_off(self, stacklet_id: str, key: str) -> bool:
-        """Whether `[<stacklet_id>] <key>` is the boolean `false` in
-        stack.toml. No key named, or a missing one, is not off."""
-        if not key or not stacklet_id:
-            return False
-        return self.config.get(stacklet_id, {}).get(key, True) is False
-
-    def _set(self, stacklet_id: str, key: str) -> bool:
-        """Whether `[<stacklet_id>] <key>` holds a value in stack.toml.
-        No key named, a missing key or an empty value is not set."""
-        if not key or not stacklet_id:
-            return False
-        return bool(self.config.get(stacklet_id, {}).get(key))
-
-    def _render_template(self, template: str, template_vars: dict) -> str:
-        try:
-            return template.format_map(
-                collections.defaultdict(str, template_vars))
-        except Exception:
-            return template
-
-    # ── Reverse proxy (domain mode) ───────────────────────────────────
-
-    def serving_ids(self) -> set[str]:
-        """Stacklets that are up, crash-looping ones included.
-
-        This is what the proxy routes to. A stacklet with one container
-        restarting usually has others still serving, so it keeps its routes.
-        """
-        return {sid for sid, state in self.states().items()
-                if state in ("running", "starting", "failing")}
-
-    def write_caddyfile(self, starting: str = "", stopping: str = "") -> Path | None:
-        """Write the proxy's Caddyfile from the snippets of the stacklets up.
-
-        `starting` and `stopping` name a stacklet that is changing state as
-        this runs, so its routes follow where it is going rather than where
-        its containers are right now. The file is written before a starting
-        stacklet's containers exist: the proxy's own container reads it the
-        moment it starts.
-
-        Returns the path written, or None when there is nothing to write:
-        port mode has no proxy, and with the proxy not up there is nobody to
-        read it. An unsupported `[core] dns_provider` also writes nothing:
-        the proxy keeps the config it has, which still works, and the
-        warning names the value. Infra's on_start refuses it outright.
-        """
-        if not self._cfg("core", "domain"):
-            return None
-        up = (self.serving_ids() | {starting}) - {stopping, ""}
-        if caddy.STACKLET not in up:
-            return None
-
-        # A snippet may name template variables (the ai routes follow
-        # `[ai]`). One that cannot be filled is left out, because Caddy
-        # refuses the whole file for one bad site. One whose setting is
-        # not made (no `[ai] openai_url`) has nothing to route to, which
-        # is no fault and gets no warning.
-        variables = self._build_template_vars()
-        snippets = []
-        for s in self.discover():
-            snippet = Path(s["path"]) / "caddy.snippet"
-            if s["id"] in up and snippet.is_file():
-                try:
-                    snippets.append((s["id"], caddy.fill(snippet.read_text(), variables)))
-                except caddy.NotSet:
-                    continue
-                except caddy.UnfillableSnippet as e:
-                    self.output.warn(f"{s['id']} is not served by name: {e}")
-
-        # Sites for services that are not stacklets. Only one proxy can own
-        # ports 80 and 443, so they go in this Caddyfile too. The file is
-        # the admin's, read and never written.
-        path = self.data / caddy.STACKLET / "Caddyfile"
-        local = path.with_name(caddy.LOCAL_FILE)
-        if local.is_file():
-            try:
-                snippets.append((caddy.LOCAL_FILE, local.read_text()))
-            except (OSError, UnicodeDecodeError) as e:
-                # The admin's file, perhaps saved in another encoding. The
-                # proxy keeps the config it has rather than lose these sites.
-                self.output.warn(f"Caddyfile not updated: {local} cannot be read ({e})")
-                return None
-
-        try:
-            caddyfile = caddy.assemble(snippets, self._cfg("core", "dns_provider"))
-        except ValueError as e:
-            self.output.warn(f"Caddyfile not updated: {e}")
-            return None
-
-        path.parent.mkdir(parents=True, exist_ok=True)
-        # Written in place. The file is bind-mounted into the proxy
-        # container, and a single-file bind mount follows the inode, so a
-        # file replaced by rename would leave Caddy reading the old one.
-        path.write_text(caddyfile)
-        return path
-
-    def reload_proxy(self) -> None:
-        """Write the Caddyfile from the settings as they are now, and have
-        the running proxy load it.
-
-        For a command that changed a setting a snippet reads (`stack ai
-        switch`). Port mode has no proxy, and a proxy that is not up reads
-        the file when it starts: nothing is written then. Never raises: a
-        file that cannot be read or written, or a docker that does not
-        answer, is a warning, because the caller has written its setting
-        already and still has work to finish.
-        """
-        try:
-            if self.write_caddyfile():
-                self.load_caddyfile()
-        except (OSError, ValueError, subprocess.SubprocessError) as e:
-            # Called after the setting is written: the setting stays, the
-            # proxy keeps its routes, and the command goes on.
-            self.output.warn(f"Caddy kept its previous routes: {e}")
-
-    def load_caddyfile(self) -> None:
-        """Have the running proxy load the Caddyfile written last.
-
-        Nothing in port mode or with the proxy down. A rejected reload
-        leaves Caddy serving its previous config, so the step that asked
-        for it still succeeded; the admin is told the routes did not
-        change. A `docker exec` that times out or cannot run is told the
-        same way, never raised.
-        """
-        if not self._cfg("core", "domain"):
-            return
-        if caddy.STACKLET not in self.serving_ids():
-            return
-        from . import docker
-        try:
-            code, err = docker.exec_in(caddy.CONTAINER, *caddy.RELOAD_COMMAND)
-        except (subprocess.SubprocessError, OSError) as e:
-            # A `docker exec` that timed out, or no docker command at all.
-            code, err = 1, str(e) or type(e).__name__
-        if code != 0:
-            reason = err.strip().splitlines()[-1] if err.strip() else f"exit {code}"
-            self.output.warn(f"Caddy kept its previous routes: {reason}")
+    def host_api_stale(self) -> bool:
+        """Whether core's process on the Mac runs older code than the checkout."""
+        return listing.host_api_stale(self)
 
     # ── Secrets (delegated to SecretStore) ────────────────────────────
 
@@ -1544,8 +365,8 @@ class Stack:
         if not s:
             return False
         manifest = s.get("manifest", {})
-        template_vars = self._build_template_vars()
-        checks = self._resolve_health_checks(manifest, template_vars)
+        template_vars = render.template_vars(self)
+        checks = render.health_checks(self, manifest, template_vars)
         if not checks:
             return self.is_running(stacklet_id)
 
@@ -1580,7 +401,7 @@ class Stack:
 
     def _write_env_file(self, stacklet_dir: Path, env_dict: dict) -> None:
         """Write the rendered settings for docker compose (`stack.env_file`)."""
-        trees = [self.root / "stacklets", *self.extension_dirs]
+        trees = [self.root / "stacklets", *manifests.extension_dirs(self)]
         env_file.save(self.instance_dir, stacklet_dir, env_dict, trees)
 
     def refresh_env(self, stacklet_id: str) -> dict:
@@ -1593,7 +414,7 @@ class Stack:
         s = self._find_stacklet(stacklet_id)
         if not s:
             raise ValueError(f"Stacklet '{stacklet_id}' not found")
-        env_dict = self.env(stacklet_id)
+        env_dict = render.env(self, stacklet_id)
         self._write_env_file(Path(s["path"]), env_dict)
         return env_dict
 
@@ -1618,7 +439,7 @@ class Stack:
         s = self._find_stacklet(stacklet_id)
         if not s:
             return {"error": f"Stacklet '{stacklet_id}' not found"}
-        ctx = build_hook_ctx(stacklet_id, env=self.env(stacklet_id),
+        ctx = build_hook_ctx(stacklet_id, env=render.env(self, stacklet_id),
                              step_fn=self.output.step, stack=self, language=language)
         try:
             result = run_on_configure(Path(s["path"]), ctx, answers, ask, forms_only)
@@ -1657,7 +478,7 @@ class Stack:
         if not s:
             return {"error": f"Stacklet '{stacklet_id}' not found"}
         done = {"stacklet": stacklet_id, "name": s.get("name", stacklet_id)}
-        ctx = build_hook_ctx(stacklet_id, env=self.env(stacklet_id),
+        ctx = build_hook_ctx(stacklet_id, env=render.env(self, stacklet_id),
                              step_fn=self.output.step, stack=self)
         try:
             hooks = HookResolver(Path(s["path"]))
@@ -1671,6 +492,35 @@ class Stack:
                 return {"error": str(failure), **said, **done}
             return {"error": f"{done['name']} could not be prepared", **done}
         return {"ok": True, **done}
+
+    def _start_warnings(self, s: dict) -> list[str]:
+        """What to say about a stacklet before anything of it starts."""
+        name, folder = s["name"], Path(s["path"])
+        warnings = []
+        if warning := stage_warning(s["stage"], name):
+            warnings.append(warning)
+        if s["source"] != "extension":
+            return warnings
+
+        # Only one extension dir is mounted into the bot runner, because a
+        # compose file cannot iterate a list. A bot in any other one is
+        # never discovered, and nothing else would ever say so.
+        mounted = manifests.mounted_extension_dir(self)
+        if (folder / "bot").is_dir() and folder.parent != mounted:
+            warnings.append(
+                f"{name} ships a bot, but the bot runner only mounts "
+                f"{mounted}. Move the stacklet there, or "
+                f"put that directory first in [core] extension_dirs.")
+
+        # Code copied from a repo other than the catalog was reviewed by
+        # nobody here. `stack extensions add` warned once in full. Every
+        # start says where it came from, in one line.
+        from .extensions.repo import catalog_url, same_repo
+        from .extensions.source import read_source
+        origin = read_source(folder)
+        if origin and not same_repo(origin.url, catalog_url(self.config)):
+            warnings.append(f"{s['id']} comes from {origin.url}, not the {self.product_name()} catalog")
+        return warnings
 
     def _up(self, stacklet_id: str, answers: dict | None = None, ask=None) -> dict:
         """Bring a stacklet up: render env, run hooks, write .env.
@@ -1695,42 +545,13 @@ class Stack:
         first_run = self._is_first_run(stacklet_id)
         stacklet_dir = Path(s["path"])
 
-        # ── What to say before anything starts ────────────────────
+        name = s.get("name", stacklet_id)
+        stage = s.get("stage", manifests.STABLE)
         # Whoever runs this should know what they are getting before the
         # containers are up, not after.
-        name = s.get("name", stacklet_id)
-        stage = s.get("stage", STABLE)
-        warnings = []
-        warning = stage_warning(stage, name)
-        if warning:
+        warnings = self._start_warnings(s)
+        for warning in warnings:
             self.output.warn(warning)
-            warnings.append(warning)
-
-        # Only one extension dir is mounted into the bot runner, because a
-        # compose file cannot iterate a list. A bot in any other one is
-        # never discovered, and nothing else would ever say so.
-        if (s.get("source") == "extension"
-                and (stacklet_dir / "bot").is_dir()
-                and stacklet_dir.parent != self.mounted_extension_dir):
-            unmounted = (
-                f"{name} ships a bot, but the bot runner only mounts "
-                f"{self.mounted_extension_dir}. Move the stacklet there, or "
-                f"put that directory first in [core] extension_dirs."
-            )
-            self.output.warn(unmounted)
-            warnings.append(unmounted)
-
-        # Code copied from a repo other than the catalog was reviewed by
-        # nobody here. `stack extensions add` warned once in full; every
-        # start says where it came from, in one line.
-        if s.get("source") == "extension":
-            from .extensions.repo import catalog_url, same_repo
-            from .extensions.source import read_source
-            origin = read_source(stacklet_dir)
-            if origin and not same_repo(origin.url, catalog_url(self.config)):
-                foreign = f"{stacklet_id} comes from {origin.url}, not the {self.product_name()} catalog"
-                self.output.warn(foreign)
-                warnings.append(foreign)
 
         # ── Check dependencies ────────────────────────────────────
         # Without an AI for now (`AI_OFF`) a stacklet that needs it
@@ -1754,7 +575,7 @@ class Stack:
 
         # ── Render env + generate secrets ─────────────────────────
         self.output.step(Said("Rendering environment", "up.render"))
-        env_dict = self.env(stacklet_id)
+        env_dict = render.env(self, stacklet_id)
 
         generate_keys = manifest.get("env", {}).get("generate", [])
         if generate_keys:
@@ -1777,7 +598,7 @@ class Stack:
 
             self.output.step(Said("Configuring", "up.configure"))
             # Asked already in this command, before the run took its turn
-            # in the queue of runs (`stack.cli._ask_first`).
+            # in the queue of runs (`stack.cli.turns`).
             configured = (dict(NOTHING_TO_ASK) if stacklet_id in self._configured
                           else run_on_configure(stacklet_dir, ctx, answers, ask))
             if "error" in configured:
@@ -1786,7 +607,7 @@ class Stack:
                 return {**configured, "stacklet": stacklet_id, "name": name, "steps": steps}
 
             # Re-render env — on_configure may have written to stack.toml
-            env_dict = self.env(stacklet_id)
+            env_dict = render.env(self, stacklet_id)
             ctx = build_hook_ctx(stacklet_id, env=env_dict, step_fn=_step, stack=self)
 
             self.output.step(Said("Installing", "up.install"))
@@ -1795,7 +616,7 @@ class Stack:
                 return {"error": "on_install hook failed", "steps": steps}
             # Re-render env: on_install may have written a secret the env
             # reads, such as the agent's chat password.
-            env_dict = self.env(stacklet_id)
+            env_dict = render.env(self, stacklet_id)
             # The setup-done marker is promoted by run_on_install_success,
             # not here. If health or post-install work fails, a retry must
             # re-enter the full first-run chain. on_install is idempotent
@@ -1819,12 +640,12 @@ class Stack:
             stamp.parent.mkdir(parents=True, exist_ok=True)
             stamp.write_text(env_dict["STACK_COMMIT"] + "\n")
 
-        if self.write_caddyfile(starting=stacklet_id):
+        if caddy.write_caddyfile(self, starting=stacklet_id):
             self.output.step(Said("Writing Caddyfile", "up.caddy"))
 
         # Render manifest hints with template vars so credentials are visible
-        template_vars = self._build_template_vars()
-        template_vars.update(self._own_template_vars(stacklet_id, s.get("port", 0)))
+        template_vars = render.template_vars(self)
+        template_vars.update(render.own_template_vars(self, stacklet_id, s.get("port", 0)))
         raw_hints = manifest.get("hints", [])
         hints = []
         for h in raw_hints:
@@ -1874,7 +695,7 @@ class Stack:
             self._mark_setup_done(stacklet_id)
             return True
 
-        env_dict = self.env(stacklet_id)
+        env_dict = render.env(self, stacklet_id)
         step_fn = step_fn or (lambda msg: None)
         ctx = build_hook_ctx(stacklet_id, env=env_dict, step_fn=step_fn, stack=self)
         success = resolver.run("on_install_success", ctx)
@@ -1941,7 +762,7 @@ class Stack:
 
         def context_for(migration):
             return MigrationContext(migration, stack=self, stacklet_id=stacklet_id,
-                                    env=self.env(stacklet_id), step_fn=self.output.step)
+                                    env=render.env(self, stacklet_id), step_fn=self.output.step)
 
         try:
             outcome = migrations.run(context_for, self.output.step)
@@ -1988,8 +809,8 @@ class Stack:
                         # Same base the containers get as LINK_BASE_URL, for
                         # plugins that print a `/go` link. Derived here rather
                         # than from `domain` above, because port mode has no
-                        # domain and the LAN fallback lives in _home_url.
-                        "home_url": self._home_url(),
+                        # domain and the LAN fallback lives in render.home_url.
+                        "home_url": render.home_url(self),
                         "data_dir": str(self.data),
                         "repo_root": str(self.root),
                         "instance_dir": str(self.instance_dir),
@@ -2013,7 +834,7 @@ class Stack:
                         # are now and have it load them, for a command that
                         # changed a setting a snippet reads. Nothing in
                         # port mode or with the proxy down.
-                        "reload_proxy": self.reload_proxy,
+                        "reload_proxy": functools.partial(caddy.reload_proxy, self),
                     }
                     return mod.run(args or [], stacklet, config)
         except Exception as e:
@@ -2040,7 +861,7 @@ class Stack:
             return {"error": f"{stacklet_id} did not stop: {_hook_failure(resolver)}"}
         self._up_stamp(stacklet_id).unlink(missing_ok=True)
 
-        self.write_caddyfile(stopping=stacklet_id)
+        caddy.write_caddyfile(self, stopping=stacklet_id)
 
         return {"ok": True, "stacklet": stacklet_id, "path": s["path"]}
 
@@ -2089,7 +910,7 @@ class Stack:
         self._up_stamp(stacklet_id).unlink(missing_ok=True)
         env_file.remove(self.instance_dir, stacklet_dir)
 
-        self.write_caddyfile(stopping=stacklet_id)
+        caddy.write_caddyfile(self, stopping=stacklet_id)
 
         return {"ok": True, "stacklet": stacklet_id}
 

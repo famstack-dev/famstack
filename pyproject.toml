@@ -116,7 +116,7 @@ select = ["E4", "E7", "E9", "F"]
 "tests/**/*.py" = ["E402"]
 # The top-level CLI wires up ~30 argparse subcommands with deliberate one-line
 # `p = sub.add_parser(...); p.add_argument(...)` pairs — compact by design.
-"lib/stack/cli.py" = ["E702"]
+"lib/stack/cli/__init__.py" = ["E702"]
 
 # ---------------------------------------------------------------------------
 # Type checking (basedpyright)

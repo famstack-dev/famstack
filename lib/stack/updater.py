@@ -106,7 +106,7 @@ def offered_tag(tags, describe: str) -> str | None:
 def running_version(describe: str, constant: str) -> str:
     """What this checkout is, rather than what the source says it is.
 
-    `VERSION` in `lib/stack/cli.py` is the last number a human typed, and
+    `VERSION` in `lib/stack/version.py` is the last number a human typed, and
     between tags it names every tree since: a checkout 102 commits past
     beta.3 still calls itself beta.3. `git describe --tags --dirty`
     answers exactly the right question, comparing the working tree
@@ -265,6 +265,15 @@ class Checkout:
         """
         code, out, _ = self._run("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
         return out if code == 0 else ""
+
+    def short_commit(self) -> str:
+        """The short commit HEAD is at, or "unknown" without git or outside
+        a git tree. Every container keeps it as its `stack.commit` label."""
+        try:
+            code, out, _ = self._run("rev-parse", "--short", "HEAD")
+        except (OSError, subprocess.SubprocessError):
+            return "unknown"
+        return out if code == 0 else "unknown"
 
     def commits_ahead_of(self, ref: str) -> int:
         """How many commits HEAD carries that `ref` does not."""

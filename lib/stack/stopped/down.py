@@ -3,9 +3,7 @@
 `handle_down` is the command. Before it stops anything it adds the ids it
 finds running to the list in `stack.stopped`, which a bare `stack up`
 starts again. A bare `stack down` is `down all`. It lives beside the list
-because both are one action of the admin, and `cli.py` dispatches to it.
-The shared helpers of `cli.py` are imported inside the functions, because
-`cli.py` imports this module.
+because both are one action of the admin. `stack.cli` dispatches to it.
 """
 
 from __future__ import annotations
@@ -13,6 +11,8 @@ from __future__ import annotations
 import sys
 
 from .. import runs
+from ..cli.common import _many_ids, _notify, _server_room_lines, print_error
+from ..cli.orchestrate import CLI, refresh_core
 from ..prompt import DIM, GREEN, RESET
 from ..snapshot import restart_cli
 from . import add
@@ -20,11 +20,10 @@ from . import add
 
 def handle_down(stck, args):
     """`stack down [<id>...|all]`: record the running ids, then stop them."""
-    from .. import cli as c
-    cli = c.CLI(stck)
+    cli = CLI(stck)
     if not args.stacklet:
         args.stacklet = ["all"]
-    ids = c._many_ids(args)
+    ids = _many_ids(args)
     # One run at a time, the core refresh at the end included (`stack.runs`).
     # `all` also holds the stacklets it does not stop, without a run of
     # them (`runs.reserve`). A run outside the queue (a preparation)
@@ -45,24 +44,23 @@ def handle_down(stck, args):
 
 def _down_in_its_run(stck, cli, args, ids) -> None:
     """`handle_down` once its run holds its locks."""
-    from .. import cli as c
     if ids:
         result = cli.down_many(ids)
         if not result.get("ok"):
-            c.print_error({"error": result.get("error") or "Some stacklets failed to stop",
+            print_error({"error": result.get("error") or "Some stacklets failed to stop",
                          "problems": [e["stacklet"] for e in result.get("errors", [])]})
             sys.exit(1)
         for sid in result["stopped"]:
             print(f"  {GREEN}✓{RESET} {sid}: stopped")
         if "core" not in ids:
-            c._refresh_core(stck, ids[0])
+            refresh_core(stck, ids[0])
         return
 
     if args.stacklet == "all":
         result = cli.down("all")
         stopped = result.get("stopped", [])
         if not result.get("ok"):
-            c.print_error({"error": "Some stacklets failed to stop",
+            print_error({"error": "Some stacklets failed to stop",
                          "problems": [f"{e['stacklet']}" for e in result.get("errors", [])]})
             sys.exit(1)
         if not stopped:
@@ -79,8 +77,8 @@ def _down_in_its_run(stck, cli, args, ids) -> None:
     if result.get("ok"):
         print(f"  {GREEN}✓{RESET} {args.stacklet}: stopped")
         if args.stacklet != "messages":
-            c._notify(stck, c._server_room_lines(stck)["stopped"].format(name=name))
-        c._refresh_core(stck, args.stacklet)
+            _notify(stck, _server_room_lines(stck)["stopped"].format(name=name))
+        refresh_core(stck, args.stacklet)
     else:
-        c.print_error(result)
+        print_error(result)
         sys.exit(1)

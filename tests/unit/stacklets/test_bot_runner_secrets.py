@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from stack import render
 from stack.secrets import TomlSecretStore
 from stack.snapshot.store import SNAPSHOTS_FOLDER
 from stack.stack import Stack
@@ -80,7 +81,7 @@ class Instance:
         (bot / "bot.toml").write_text(declaration)
 
     def env(self, stacklet_id: str = "core") -> dict[str, str]:
-        return Stack(REPO, self.root / "data", instance_dir=self.root).env(stacklet_id)
+        return render.env(Stack(REPO, self.root / "data", instance_dir=self.root), stacklet_id)
 
     def discover(self, env: dict[str, str]) -> subprocess.CompletedProcess:
         """The runner's discovery with `env` as core's env."""

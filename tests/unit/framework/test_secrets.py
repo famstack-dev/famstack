@@ -1,24 +1,26 @@
 """Secrets: auto-generated, scoped to stacklets, cleaned on destroy."""
 
+from stack import render
+
 
 class TestSecretGeneration:
 
     def test_declared_secrets_are_generated(self, make_stack):
         stck = make_stack(stacklets=["with_secrets"])
-        stck.env("with_secrets")  # triggers generation
+        render.env(stck, "with_secrets")  # triggers generation
         assert stck.secrets.get("with_secrets", "DB_PASSWORD") is not None
 
     def test_secrets_are_stable(self, make_stack):
         stck = make_stack(stacklets=["with_secrets"])
-        stck.env("with_secrets")
+        render.env(stck, "with_secrets")
         first = stck.secrets.get("with_secrets", "DB_PASSWORD")
-        stck.env("with_secrets")
+        render.env(stck, "with_secrets")
         second = stck.secrets.get("with_secrets", "DB_PASSWORD")
         assert first == second
 
     def test_secrets_are_random(self, make_stack):
         stck = make_stack(stacklets=["with_secrets"])
-        stck.env("with_secrets")
+        render.env(stck, "with_secrets")
         a = stck.secrets.get("with_secrets", "DB_PASSWORD")
         b = stck.secrets.get("with_secrets", "API_KEY")
         assert a != b

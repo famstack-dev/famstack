@@ -1,8 +1,8 @@
 """A stacklet listing and a family for the dashboard's surface tests.
 
 `listing` is what `stack list --json` answers for a throwaway instance in
-which some stacklets were set up and run, as the real `Stack.list()`
-reports it over the repo's own stacklets, with Docker stood in for.
+which some stacklets were set up and run. The real `stack.listing` reports
+it over the repo's own stacklets. Docker is stood in for.
 `FAMILY` is what `stack family --json` answers for the Simpsons.
 
     answer = listing(tmp_path, monkeypatch, running=("core", "messages"))
@@ -40,6 +40,7 @@ def listing(tmp_path, monkeypatch, running: tuple[str, ...], server_name: str = 
     server the stack uses and does not manage (`stack ai switch <url>`)."""
     import stack.docker
     from stack import Stack
+    from stack.listing import list_stacklets
 
     (tmp_path / "stack.toml").write_text(
         f'[core]\ndata_dir = "{tmp_path / "data"}"\nhost = "server.lan"\n'
@@ -54,5 +55,5 @@ def listing(tmp_path, monkeypatch, running: tuple[str, ...], server_name: str = 
     with monkeypatch.context() as scope:
         docker_on_path(scope, tmp_path / "docker-bin")(**{sid: "running" for sid in (*running, *others)})
         scope.setattr(stack.docker, "check_health", lambda url, headers=None: True)
-        answer = stck.list()
+        answer = list_stacklets(stck)
     return json.loads(json.dumps(answer, default=str))

@@ -16,7 +16,7 @@ Three keys are read by modules the server imports, in code it never runs
 (`NOT_USED`). A read by a name that is not a constant
 (`os.environ.get(name)`) is not seen; the server has none today.
 
-Core's env is rendered by the real `Stack.env("core")` over a fabricated
+Core's env is rendered by the real `stack.render.env` over a fabricated
 instance, so a key added to core's manifest counts at once.
 """
 
@@ -27,6 +27,7 @@ from pathlib import Path
 
 import yaml
 
+from stack import render
 from stack.stack import Stack
 
 REPO = Path(__file__).resolve().parents[3]
@@ -147,7 +148,7 @@ def core_env_keys(tmp_path: Path) -> set[str]:
     (tmp_path / ".stack").mkdir()
     (tmp_path / ".stack" / "secrets.toml").write_text('global__ADMIN_PASSWORD = "test"\n')
     (tmp_path / "stack.toml").write_text(f'[core]\ndata_dir = "{tmp_path / "data"}"\n')
-    return set(Stack(REPO, tmp_path / "data", instance_dir=tmp_path).env("core"))
+    return set(render.env(Stack(REPO, tmp_path / "data", instance_dir=tmp_path), "core"))
 
 
 # ── The tests ────────────────────────────────────────────────────────────

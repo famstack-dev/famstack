@@ -6,10 +6,10 @@
     openai_key({"openai_key": "7fk2-pq9w-m3xd-h8ra"}, secret="sk-1")  # "sk-1"
 
 The stack's `AI_API_KEY` secret, when one is set, wins over `[ai]
-openai_key`. The containers get the key this rule gives (the template
-variable `{ai_openai_key}`, `Stack._build_template_vars`), and the AI
-stacklet asks the AI with the same key (`stacklets/ai/answer.py`), so a
-question the stack asks goes out as the bots' questions go out.
+openai_key`. The containers get the key this rule gives, as the template
+variable `{ai_openai_key}` (`stack.render`). The AI stacklet asks the AI
+with the same key (`stacklets/ai/answer.py`). A question the stack asks
+therefore goes out as the bots' questions go out.
 
 Stdlib only, so the host's command line can import it.
 """

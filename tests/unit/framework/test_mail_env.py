@@ -20,7 +20,7 @@ from stack.mail_fetcher import (  # noqa: E402
     _since_widened,
     account_from_entry,
 )
-from stack.stack import _mail_accounts_env  # noqa: E402
+from stack.render.variables import _mail_accounts_env  # noqa: E402
 
 
 def test_no_accounts_is_empty():
@@ -34,7 +34,7 @@ def test_account_embeds_secret_password():
         "folder": "INBOX", "room": "!post:hs",
     }]}
     # The lookup receives the raw account name; uppercasing happens in the
-    # real secret-store call wired by _build_template_vars.
+    # real secret-store call wired by stack.render.
     out = json.loads(_mail_accounts_env(cfg, lambda n: "secret" if n == "family" else ""))
     assert len(out) == 1
     a = out[0]

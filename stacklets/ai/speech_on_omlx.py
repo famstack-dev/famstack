@@ -26,7 +26,7 @@ setup promises that nothing changes there. The admin may download the
 model there with `stack ai download`; `stack ai switch` then finds it.
 
 `[ai] whisper_url` stays unset, so the framework sends voice messages to
-the AI server with that model (`Stack._build_template_vars`). A later
+the AI server with that model (`stack.render`). A later
 `stack ai switch` keeps the model, because it lists as a speech model.
 
 A missing model, a failed login or a failed transcription returns False

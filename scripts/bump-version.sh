@@ -14,7 +14,7 @@ fi
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 # Product version
-sed -i '' "s/^VERSION = \".*\"/VERSION = \"$NEW_VERSION\"/" "$REPO_ROOT/lib/stack/cli.py"
+sed -i '' "s/^VERSION = \".*\"/VERSION = \"$NEW_VERSION\"/" "$REPO_ROOT/lib/stack/version.py"
 
 # All stacklet versions
 for f in "$REPO_ROOT"/stacklets/*/stacklet.toml; do
@@ -29,7 +29,7 @@ sed -i '' "s/version-[0-9]*\.[0-9]*\.[0-9]*/version-$NEW_VERSION/" "$REPO_ROOT/R
 
 echo "Bumped to $NEW_VERSION"
 grep -rn "$NEW_VERSION" \
-    "$REPO_ROOT/lib/stack/cli.py" \
+    "$REPO_ROOT/lib/stack/version.py" \
     "$REPO_ROOT"/stacklets/*/stacklet.toml \
     "$REPO_ROOT/stacklets/core/tools-server/server.py" \
     "$REPO_ROOT/README.md" \

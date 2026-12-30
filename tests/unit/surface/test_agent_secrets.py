@@ -50,7 +50,7 @@ def docker_that_starts_anything(docker_with_projects):
 
 
 @pytest.fixture
-def checkout(tmp_path, monkeypatch, docker_that_starts_anything):
+def checkout(tmp_path, monkeypatch, docker_that_starts_anything, notify):
     """A checkout on a large Mac, with messages set up and the agent
     stacklet the repo ships. Its AI server address answers nothing, and
     it names a default model."""
@@ -70,9 +70,7 @@ def checkout(tmp_path, monkeypatch, docker_that_starts_anything):
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("STACK_DIR", raising=False)
-    # A notification goes to the server room through `./stack messages`,
-    # which this checkout does not have.
-    monkeypatch.setattr(cli, "_notify", lambda _stck, _msg: None)
+    notify(tmp_path)
     return tmp_path
 
 

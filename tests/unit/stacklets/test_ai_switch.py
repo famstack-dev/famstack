@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from stack import Stack, runs
+from stack import Stack, caddy, listing, runs
 import stack.docker
 
 from tests.unit.stacklets.launchd_stand_in import launchd
@@ -747,7 +747,7 @@ class TestTheProxyFollows:
         local_mode = importlib.import_module("stacklets.ai.local_mode")
 
         def fails_after_the_routes(config) -> int:
-            Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path).write_caddyfile()
+            caddy.write_caddyfile(Stack(REPO_ROOT, tmp_path / "data", instance_dir=tmp_path))
             return 1
 
         monkeypatch.setattr(local_mode, "bring_up", fails_after_the_routes)
@@ -976,7 +976,7 @@ def test_a_switch_to_famstacks_omlx_writes_its_route_at_once(instance, ai_server
 def _listed_ai(instance, monkeypatch) -> dict:
     """The ai stacklet's row of `stack list`, with no container stamped."""
     monkeypatch.setattr(stack.docker, "container_commits", lambda: {})
-    return next(s for s in instance.list()["stacklets"] if s["id"] == "ai")
+    return next(s for s in listing.list_stacklets(instance)["stacklets"] if s["id"] == "ai")
 
 
 def test_after_a_switch_elsewhere_a_failed_run_of_omlx_is_not_shown(instance, ai_server, monkeypatch):

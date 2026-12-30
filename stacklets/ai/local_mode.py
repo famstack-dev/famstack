@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 from stack.profile import profile_of
-from stack.stack import AI_MANAGED
+from stack.ai.routes import AI_MANAGED
 
 from .omlx import own_key
 from .omlx_service import holds

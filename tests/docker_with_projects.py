@@ -3,8 +3,8 @@
 `docker_with_no_containers` answers for a Mac where nothing runs. A test for
 `stack up`, `stack down` or `stack list` needs `docker` to say which
 stacklets run, and to take `compose up`, `pull` and `down`. This stand-in
-answers from what the test sets, and writes down every command it gets, so
-a test asserts on what reached Docker instead of replacing the code that
+answers from what the test sets. It writes down every command it gets. A
+test asserts on what reached Docker and does not replace the code that
 sends it:
 
     def test_a_second_up_pulls_before_it_starts(docker_with_projects):
@@ -42,11 +42,14 @@ The states are the ones `stack list` shows: `running`, `starting`,
                                       id or by a tag `tags` or `image tag` set
     docker image tag <id> <name>      `name` names that image from now on;
                                       exit 1 after `fail("tag", ...)`
+    docker logs <container>           the lines set with `logged`
+    docker compose logs --tail <n>    the same, without their times
+    docker stats --no-stream ...      what `uses` set
     docker inspect | exec | logs ...  "No such container", exit 1
 
 Anything else exits non-zero and says so, as `docker_with_no_containers`
-does. `docker` runs `tests/docker_projects_answer.py`, which reads its
-states on every call, so a test can change them between two commands.
+does. `docker` runs `tests/docker_projects_answer.py`. That script reads its
+states on every call. A test can therefore change them between two commands.
 """
 
 from __future__ import annotations
@@ -146,6 +149,16 @@ class Docker:
         For example `{"stack-docs": True, "stack-docs-db": False}`.
         """
         return self._read().get("members", {}).get(project, {})
+
+    def logged(self, container: str, *lines: str) -> None:
+        """Set the log of `container`. Each line starts with its time, as
+        `docker logs --timestamps` prints it:
+        `logged("stack-docs-db", "2026-11-02T09:00:00.000000000Z FATAL: no space")`."""
+        self._write(logs={**self._read().get("logs", {}), container: list(lines)})
+
+    def uses(self, container: str, memory: str, cpu: str) -> None:
+        """Set what `docker stats` shows for `container`: `uses("stack-docs-db", "512MiB", "1.50%")`."""
+        self._write(stats={**self._read().get("stats", {}), container: [memory, cpu]})
 
     def daemon_down(self) -> None:
         """Make `docker info` fail, as with the runtime installed and not started."""

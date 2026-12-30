@@ -27,6 +27,7 @@ from pathlib import Path
 import pytest
 from loguru import logger
 
+from stack import render
 from stack.stacklet_code import load
 from tests.springfield import make_stack, write_instance
 from tests.synapse import ADMIN_PASSWORD, Synapse
@@ -196,7 +197,7 @@ def test_core_renders_the_parents_with_a_chat_account_for_the_runner(tmp_path):
         '[[users]]\nid = "abe"\nname = "Abe"\nrole = "member"\nrelation = "grandparent"\nstacklets = ["messages"]\n'
         '[[users]]\nid = "ned"\nname = "Ned"\nrole = "member"\nstacklets = ["messages"]\n')
 
-    env = make_stack(instance).env("core")
+    env = render.env(make_stack(instance), "core")
 
     assert env["STACK_PARENT_USER_IDS"] == "homer,marge"
     assert env["STACK_ADMIN_USER_IDS"] == "homer"

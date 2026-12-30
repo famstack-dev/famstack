@@ -5,8 +5,8 @@
     ./stack uninstall                  the whole stack; asks about the data last
     ./stack uninstall --yes --not ai   without the first question, keeping ai
 
-What it does: `destroy` stops a stacklet and removes its containers,
-secrets, setup markers and data folder (`CLI.destroy`, `Stack.destroy`).
+What it does: `destroy` (`CLI.destroy`, `Stack.destroy`) stops a stacklet.
+It removes its containers, secrets, setup markers and data folder.
 A destroyed stacklet also drops the record of a failed snapshot
 (`stack.snapshot.pending`), because it starts again as a new install.
 `uninstall` tears every stacklet down (`Stack.tear_down`: no secrets, no
@@ -16,29 +16,28 @@ question: "Type 'delete' to remove all data".
 Why it exists as its own module: both commands decide what of the
 family's data goes, and both follow one rule. The stack deletes nothing
 of the family's without a confirmation that names it (AGENTS.md,
-non-negotiable 13). So:
+non-negotiable 13):
 
 - **The uninstall's data waits for its answer.** The data folders and
   the secrets that open them (the databases' passwords in
   `.stack/secrets.toml`) stay until the admin types `delete`. Any other
-  answer, a closed terminal and Ctrl+C keep both, and a new install over
-  the kept data opens it with the old passwords.
+  answer, a closed terminal and Ctrl+C keep both. A new install over the
+  kept data opens it with the old passwords.
   The secrets go only with the data this run deleted, or when nothing
-  was ever set up (`_secrets_may_go`). A data folder that is not known
-  (no stack.toml, one that does not parse or names no `data_dir`) or not
-  there (a disk that is not mounted, a moved folder) gets no question,
-  and its secrets stay.
+  was ever set up (`_secrets_may_go`). Two kinds of data folder get no question, and their secrets stay:
+  - one that is not known: no stack.toml, or one that does not parse or
+    names no `data_dir`;
+  - one that is not there: a disk that is not mounted, or a moved folder.
 - **`destroy` asks before it deletes leftover data with files in it.** A
-  stacklet that is not set up can still have a data folder: a failed
-  setup leaves one, and so does a declined uninstall, whose folder holds
-  the family's photos. The two look the same, so a folder with files
-  is deleted only after `destroy` is typed or with `--yes`; without a
-  terminal it refuses.
+  stacklet that is not set up can still have a data folder. A failed setup
+  leaves one. A declined uninstall leaves one too, and that one holds the
+  family's photos. A folder with files is deleted only after `destroy` is
+  typed or with `--yes`, because the two look the same. Without a terminal
+  it refuses.
 
-`cli.py` dispatches to `handle_destroy` and `handle_uninstall`. The
-helpers this module shares with the other commands (`CLI`, `print_error`,
-the Server room's notices) stay in `cli.py` and are imported inside the
-functions, because `cli.py` imports this module.
+`stack.cli` dispatches to `handle_destroy` and `handle_uninstall`. What
+the commands share is in `stack.cli.common`, and `CLI` is in
+`stack.cli.orchestrate`.
 """
 
 from __future__ import annotations
@@ -48,8 +47,11 @@ import sys
 import tomllib
 from pathlib import Path
 
-from . import docker, env_file, global_command, run_log, runs, stopped
-from .secrets import SecretsUnreadable
+from . import docker, env_file, global_command, manifests, run_log, runs, secrets, stopped
+from .cli.common import (
+    _many_ids, _notify, _reverse_dependency_order, _server_room_lines, _waiting, print_error,
+)
+from .cli.orchestrate import CLI, refresh_core
 from .prompt import DIM, GREEN, ORANGE, RED, RESET, TEAL, short_path
 from .snapshot import pending
 
@@ -64,8 +66,6 @@ SECRETS_FILE = "secrets.toml"
 
 def handle_destroy(stck, args):
     """`stack destroy <id>...`: each stacklet named, dependents first."""
-    from .cli import _many_ids, _reverse_dependency_order, print_error
-
     ids = _many_ids(args)
     if not ids:
         _destroy_one(stck, args)
@@ -83,8 +83,6 @@ def handle_destroy(stck, args):
 
 def _destroy_one(stck, args):
     """Destroy `args.stacklet` after its confirmation; exit 1 on a failure."""
-    from .cli import CLI, _notify, _refresh_core, _server_room_lines, print_error
-
     stacklet = stck._find_stacklet(args.stacklet)
     if not stacklet:
         print_error({"error": f"Stacklet '{args.stacklet}' not found"})
@@ -123,7 +121,7 @@ def _destroy_one(stck, args):
             # Core's env still lists the stacklet, and the record of its
             # migrations is gone. At its next start the bot runner would
             # hold every bot until they have run.
-            _refresh_core(stck, args.stacklet)
+            refresh_core(stck, args.stacklet)
     if result.get("ok"):
         # A destroyed stacklet starts again as a new install, so it waits
         # for no snapshot of what it ran before.
@@ -144,8 +142,6 @@ def _delete_leftover(stck, args, name: str, data_path: Path) -> None:
     it (`_leftover_confirmed`), because it can be the family's data that
     a declined uninstall kept. A folder with no file in it goes at once.
     """
-    from .cli import _waiting, print_error
-
     if not data_path.exists():
         print(f"  {DIM}{name} is not set up, nothing to destroy.{RESET}")
         return
@@ -173,8 +169,6 @@ def _leftover_confirmed(args, name: str, data_path: Path) -> bool:
     was given, or the admin typed `destroy` at the question, which names
     the folder and its file count. Without a terminal and without `--yes`
     it refuses: exit 1, nothing deleted."""
-    from .cli import print_error
-
     files = sum(1 for path in data_path.rglob("*") if path.is_file())
     if not files or getattr(args, "yes", False):
         return True
@@ -195,8 +189,6 @@ def _leftover_confirmed(args, name: str, data_path: Path) -> bool:
 def handle_uninstall(stck, args):
     """`stack uninstall [--yes] [--not <id>...]`: the whole stack, after
     the confirmation; the data after a second one."""
-    from .cli import print_error
-
     # `--not X [Y ...]` excludes one or more stacklets from the uninstall.
     # The state of excluded stacklets (container, setup marker, data dir)
     # is preserved across this call so expensive state, most notably the
@@ -257,8 +249,6 @@ def _uninstall(stck, exclude: list[str], name: str) -> None:
     Whether the secrets go is `_secrets_may_go`'s decision, made from
     what this run saw before it removed anything.
     """
-    from .cli import CLI, print_error
-
     # Read before the teardown and `_remove_config` remove what they read:
     # stack.toml, the setup markers.
     data = _named_data_dir(stck)
@@ -412,7 +402,7 @@ def _ever_set_up(stck) -> bool:
     try:
         if any(key.startswith(f"{sid}__") for key in stck.secrets.all() for sid in ids):
             return True
-    except SecretsUnreadable:
+    except secrets.SecretsUnreadable:
         return True
     if docker.all_project_ids():
         return True
@@ -435,10 +425,10 @@ def _secrets_may_go(stck, data: Path | None, set_up: bool, exclude: list[str]) -
 def _keep_secrets(stck, data: Path | None) -> None:
     """Say that the secrets stay, why, where they are, and how to delete
     them with the data later."""
-    secrets = stck.instance_dir / ".stack" / SECRETS_FILE
-    if not secrets.exists():
+    kept = stck.instance_dir / ".stack" / SECRETS_FILE
+    if not kept.exists():
         return
-    print(f"\n  {ORANGE}Kept the secrets in {short_path(secrets)}{RESET}")
+    print(f"\n  {ORANGE}Kept the secrets in {short_path(kept)}{RESET}")
     if data is None:
         print("  No stack.toml names the data folder ([core] data_dir), so no data was deleted.")
     else:
@@ -467,7 +457,7 @@ def _data_deleted(stck, data: Path, exclude: list[str]) -> bool:
     print(f"  {RED}This contains all your photos, messages, documents, etc.{RESET}")
     # Extension stacklets are source code, not data, and they live in
     # the data dir by default. Say so before the wipe, not after.
-    for d in stck.extension_dirs:
+    for d in manifests.extension_dirs(stck):
         if d.exists() and d.is_relative_to(data):
             print(f"  {RED}It also contains your extension stacklets ({short_path(d)}).{RESET}")
     print(f"  {RED}This action is irreversible.{RESET}\n")
