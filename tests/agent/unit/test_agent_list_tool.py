@@ -19,7 +19,7 @@ from datetime import date, timedelta
 import pytest
 
 from stack.memory import MemoryAPI
-from tests.memory.unit.instance import LISTS_TOKEN
+from tests.memory.unit.instance import AGENT_TOKEN
 
 from .home import running_home
 from .home_seed import list_page, person_page
@@ -162,7 +162,7 @@ async def test_the_model_reads_the_sections_of_the_choices_and_no_id(stacky, mem
     [read] = [m["content"] for m in model_server.requests[-1]["messages"] if m["role"] == "tool"]
     assert '"Pizza Käse" in "Kühlregal"; "Pizza Teig" in "Backen"' in read
     pizza = {"action": "tick", "items": ["Pizza"]}
-    [choices] = MemoryAPI(memory.curator, token=LISTS_TOKEN, where="the curator").change_list(
+    [choices] = MemoryAPI(memory.curator, token=AGENT_TOKEN, where="the curator").change_list(
         pizza, by="homer", audience=["homer"])["ambiguous"].values()
     assert len(choices) == 2 and not any(choice["id"] in read for choice in choices)
 
@@ -336,7 +336,7 @@ async def test_a_model_never_says_who_ticks(stacky, memory, model_server, field)
 
 async def test_a_tick_that_the_memory_refuses_is_told_and_the_claim_is_not(tmp_path, model_server):
     """The person reads one sentence, without an error text. The model claims the tick all the same."""
-    async with running_home(tmp_path, SEED, model_url=model_server.url, lists_token="outdated") as home:
+    async with running_home(tmp_path, SEED, model_url=model_server.url, agent_token="outdated") as home:
         await _asks(home.bot, model_server, (
             "change_list", {"action": "tick", "list": "groceries", "items": ["Milch"]}), text="Milch gekauft")
 

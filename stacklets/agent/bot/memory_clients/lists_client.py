@@ -6,7 +6,7 @@
     answer["changes"]        # [{"item": "Milk", "was": "open", "now": "ticked", ...}]
 
 `ListsClient` implements `familiar.Lists` over the curator's `POST /lists/changes`
-(`stacklets/memory/lists/routes.py`). The agent's own token opens only the lists routes.
+(`stacklets/memory/lists/routes.py`). The agent's own token never opens a card write.
 The person and the audience go into the request's headers, from the turn. The model's fields
 never name either of them.
 
@@ -29,15 +29,15 @@ _FOR_THE_MODEL = ("no_list", "bad_request", "changed")
 
 
 class ListsClient:
-    """The lists API at `url`, asked with the agent's lists `token`."""
+    """The lists API at `url`, asked with the agent's `token`."""
 
     def __init__(self, url: str, *, token: str):
         self._api = MemoryAPI(url, token=token, where="the memory's curator (`stack up memory`)")
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] = os.environ) -> ListsClient:
-        """The API at `MEMORY_API_URL`, else on the stack network, with `LISTS_AGENT_TOKEN`."""
-        return cls(environ.get("MEMORY_API_URL") or CURATOR_URL, token=environ.get("LISTS_AGENT_TOKEN", ""))
+        """The API at `MEMORY_API_URL`, else on the stack network, with `MEMORY_AGENT_TOKEN`."""
+        return cls(environ.get("MEMORY_API_URL") or CURATOR_URL, token=environ.get("MEMORY_AGENT_TOKEN", ""))
 
     async def change(self, request: Mapping[str, object], *, person: str, audience: Sequence[str]) -> dict:
         """The API's answer, or `{"refused": <its sentence>}` when another call can work.

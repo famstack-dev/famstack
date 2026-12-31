@@ -9,7 +9,7 @@ store, which pushes it to Forgejo.
 
 What is real, from memory's test instance (`running_memory`): the command
 and its loader, the memory stacklet's endpoint (`card_edit.CardEditor`
-served by `cards_api.serve`, as the curator serves it), its schemas, the
+served by `http_server.serve`, as the curator serves it), its schemas, the
 card store and its clone, and core's routing of the door (`cards_page`:
 which paths go through and which headers go with them). What stands in:
 Forgejo, a bare git repository the store pushes to, and the door's

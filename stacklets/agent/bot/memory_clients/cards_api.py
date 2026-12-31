@@ -4,10 +4,10 @@
     CardsAPI.from_env().for_room(("homer", "marge"))     # `RoomCards`: what these two may read
     match_person("Marge", CardsAPI.from_env().family())  # everyone the name "Marge" fits
 
-Each read for a room says who will see the answer (`audience=homer,marge`).
-The API leaves out what they may not all read. Without an audience it answers as
-for the admin, who reads everything. Only the shared context asks so, and
-it keeps the family's own folder alone.
+Each read says who will see the answer (`audience=homer,marge`), and the API
+leaves out what they may not all read. The agent's token gets no answer
+without an audience. A read for the whole family names the shared folder
+(`audience=family`). The API then answers with that folder's cards alone.
 
 Calibration fills the static part of the prompt with the shared context.
 These are stable facts the whole family shares: who is who, the family's lists, its topics. The model
@@ -68,26 +68,30 @@ EVERY = 200
 class CardsAPI:
     """The reads familiar makes of famstack memory's cards API.
 
-        api = CardsAPI("http://stack-memory-curator:8090")
+        api = CardsAPI("http://stack-memory-curator:8090", token=token)
         api.people()        # [{"id": "person-homer", "title": "Homer Simpson", ...}]
 
-    `shared` is the family's shared folder in the memory (`[core] shared_bucket`).
-    A request the API does not answer raises `OSError` (`urllib.error.URLError`).
+    `token` is the agent's token of the memory. `shared` is the family's shared
+    folder in the memory (`[core] shared_bucket`), and the audience of every
+    read that names no other. A request the API does not answer, or refuses,
+    raises `OSError` (`urllib.error.URLError`).
     """
 
-    def __init__(self, url: str, *, shared: str = vault.DEFAULT_SHARED_BUCKET, timeout: float = TIMEOUT):
+    def __init__(self, url: str, *, token: str, shared: str = vault.DEFAULT_SHARED_BUCKET, timeout: float = TIMEOUT):
         self.url, self.shared, self.timeout = url.rstrip("/"), shared, timeout
+        self._token = token
 
     @classmethod
     def from_env(cls, environ=os.environ) -> CardsAPI:
         """The API at `MEMORY_API_URL`, else at `CURATOR_URL` on the stack network.
 
-        `SHARED_BUCKET` names the shared folder."""
+        `MEMORY_AGENT_TOKEN` is the token, and `SHARED_BUCKET` names the shared folder."""
         return cls(environ.get("MEMORY_API_URL") or memory.CURATOR_URL,
+                   token=environ.get("MEMORY_AGENT_TOKEN", ""),
                    shared=environ.get("SHARED_BUCKET") or vault.DEFAULT_SHARED_BUCKET)
 
     def people(self) -> list[dict]:
-        """`GET /people`: every person card, as `{"id", "title", "path", ...}`."""
+        """`GET /people`: every person card in the shared folder, as `{"id", "title", "path", ...}`."""
         return self.get("people")["people"]
 
     def family(self) -> list[dict]:
@@ -119,9 +123,12 @@ class CardsAPI:
 
     # ── Requests ──
 
-    def get(self, route: str, **query) -> dict:
-        url = f"{self.url}/{route}" + (f"?{urllib.parse.urlencode(query)}" if query else "")
-        with urllib.request.urlopen(url, timeout=self.timeout) as answer:
+    def get(self, route: str, *, audience: str = "", **query) -> dict:
+        """`GET /<route>` for `audience` (`homer,marge`), the shared folder's name when it is empty."""
+        asked = urllib.parse.urlencode({**query, "audience": audience or self.shared})
+        request = urllib.request.Request(f"{self.url}/{route}?{asked}",
+                                         headers={"Authorization": f"Bearer {self._token}"})
+        with urllib.request.urlopen(request, timeout=self.timeout) as answer:
             return json.loads(answer.read())
 
 
@@ -137,8 +144,7 @@ class RoomCards:
     """
 
     def __init__(self, api: CardsAPI, audience: str):
-        # SAFETY: without an audience the API answers as for the admin, with
-        # every person's own cards.
+        # SAFETY: a room that names nobody must not read as the whole family.
         if not audience:
             raise ValueError("a room's cards are read for the people in it, and nobody is named")
         self._api, self._audience = api, audience
@@ -197,7 +203,7 @@ def shared_context(api: CardsAPI) -> list[str]:
     Only cards under `api.shared` count, and none under an `archive/` folder.
     A request the API does not answer raises `OSError`.
 
-        shared_context(CardsAPI("http://stack-memory-curator:8090"))
+        shared_context(CardsAPI("http://stack-memory-curator:8090", token=token))
         # ["- person-bart: Bart Simpson",
         #  "- person-homer: Homer Simpson, also Homie, Dad", ...,
         #  "- list groceries: Groceries", "- topic-school: School"]

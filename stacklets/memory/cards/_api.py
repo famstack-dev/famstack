@@ -1,10 +1,11 @@
 """The card store over HTTP: a request's JSON in, the store's answer out.
 
-The curator's HTTP server (`cards_api.serve`) hands this the requests for
-its routes. Everything else here is translation, with no I/O of its own:
+The curator's HTTP server (`http_server.serve`) hands this the requests for
+its routes. Every route needs the write token, because none of them knows an
+audience. Everything else here is translation, with no I/O of its own:
 
-    POST /commits              `CardStore.commit`, with the write token
-    POST /sync                 the curator's sync now (`sync`), with the write token;
+    POST /commits              `CardStore.commit`
+    POST /sync                 the curator's sync now (`sync`);
                                answers the commit the clone stands at after it
     GET  /files/<path>         `CardStore.read`: a file and the version to write it on
     GET  /tree/<dir>           `CardStore.files`: every file under a directory, likewise
@@ -90,12 +91,13 @@ class StoreAPI:
     def answer(self, method: str, path: str, headers: Mapping[str, str], body: bytes) -> Reply:
         """(status, headers, body) for `method` on one of the routes above.
         `headers` are looked up by lower-case name."""
+        # SAFETY: before the method and the path are looked at, because a refusal must say nothing about the memory.
+        if not self._authorised(headers.get("authorization", "")):
+            return _problem(401, "unauthorised", "the memory's files and commits need the write token",
+                            {"WWW-Authenticate": "Bearer"})
         if path in (_COMMITS, _SYNC):
             if method != "POST":
                 return _problem(405, "method", f"{path} is a POST", {"Allow": "POST"})
-            if not self._authorised(headers.get("authorization", "")):
-                return _problem(401, "unauthorised", "a write to the memory needs the write token",
-                                {"WWW-Authenticate": "Bearer"})
             return self._commit(body) if path == _COMMITS else self._sync()
         if method != "GET":
             return _problem(405, "method", f"{path} is read with GET", {"Allow": "GET"})

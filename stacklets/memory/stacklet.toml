@@ -44,19 +44,21 @@ hints = [
 # (`127.0.0.1:42002`, stacklets/core/docker-compose.yml). Every write to
 # the memory goes through it: the install's request to clone and seed a
 # new memory, the hooks, the migrations. It answers before it has a clone.
+# The check reads a font, because every read of the memory itself needs a token.
 [health]
-url    = "http://127.0.0.1:42002/cards/api/pending"
+url    = "http://127.0.0.1:42002/cards/api/fonts/inter-latin-wght-normal.woff2"
 expect = "200"
 
-# The write token of the curator's API, the memory's one way in for a
-# change (ADR-019): the curator checks it; the host CLI and the memory's
-# code in the bot runner, through core's env, send it.
+# The write token of the curator's API opens every read and is the memory's
+# one way in for a change (ADR-019): the curator checks it. The host CLI,
+# and core's pages and the memory's code in the bot runner, through core's
+# env, send it.
 #
-# The lists token opens only the curator's lists routes, for the people in a
-# room (`lists/routes.py`). The agent's container holds it, and never the
-# write token.
+# The agent's token opens the curator's lists routes and its reads of cards,
+# for the people in a room (`bearer.py`). The agent's container holds it, and
+# never the write token.
 [env]
-generate = ["CARDS_WRITE_TOKEN", "LISTS_AGENT_TOKEN"]
+generate = ["CARDS_WRITE_TOKEN", "MEMORY_AGENT_TOKEN"]
 
 # Host-side env vars are read by the install / start hooks (they run on
 # the host and talk to Forgejo over HTTP). docker-compose.yml passes the

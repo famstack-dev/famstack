@@ -6,7 +6,7 @@ The engine needs six ports and a model (`familiar.Ports`, ADR-025).
 | Port | Adapter |
 |---|---|
 | `CommandRunner` | `StackAPI`, the host API, with the agent's token and signed audience |
-| `Lists` | `ListsClient`, the memory's lists API, with the agent's lists token |
+| `Lists` | `ListsClient`, the memory's lists API, with the agent's token |
 | `ContextSource` | `MemoryContext`, the memory's cards API |
 | `Channel` | the bot's `MatrixChannel` |
 | `FindPeople` | `MemoryContext`, the memory's person cards |

@@ -48,7 +48,7 @@ def _set_up(cli: StackCLI) -> bool:
 # second is the key that signs a room's audience. The third is its token for the
 # lists API. Memory declares that one and uses the same value when it starts.
 AGENT_TOKEN_SECRET = "agent__STACK_API_TOKEN"
-AGENT_GENERATED_SECRETS = {AGENT_TOKEN_SECRET, "agent__STACK_AUDIENCE_KEY", "memory__LISTS_AGENT_TOKEN"}
+AGENT_GENERATED_SECRETS = {AGENT_TOKEN_SECRET, "agent__STACK_AUDIENCE_KEY", "memory__MEMORY_AGENT_TOKEN"}
 
 
 def _secrets(cli: StackCLI) -> dict:

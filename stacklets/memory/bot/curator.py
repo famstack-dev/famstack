@@ -433,15 +433,15 @@ def _version(store: CardStore, path: str) -> str:
 def _serve_cards(vault: Vault, state_dir: Path) -> None:
     """Start the memory's HTTP API on the stack network (`memory/serving.py`).
 
-    Without `CARDS_WRITE_TOKEN` a write is refused. The lists also take the
-    agent's own token. Forgejo's notice of a push wakes the loop below. A
+    Without `CARDS_WRITE_TOKEN` a write is refused. The lists and the reads of
+    cards also take the agent's own token. Forgejo's notice of a push wakes the loop below. A
     failure to start is logged and never fatal, because the loop still syncs
     the memory.
     """
     try:
         server = serve_memory(
             vault.store, write_token=os.environ.get("CARDS_WRITE_TOKEN", ""),
-            lists_token=os.environ.get("LISTS_AGENT_TOKEN", ""),
+            agent_token=os.environ.get("MEMORY_AGENT_TOKEN", ""),
             shared_bucket=vault.shared_bucket, language=os.environ.get("LANGUAGE", "en"),
             media=Path(os.environ.get("MEDIA_ARCHIVE_DIR", "/data/memory/media")),
             fonts=MEMORY_STACKLET / "fonts", sync=vault.sync_now,

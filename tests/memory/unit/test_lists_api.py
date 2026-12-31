@@ -17,7 +17,8 @@ import pytest
 from stack.lists import read_list
 from stacklets.memory.cards import CardStore
 from tests.memory.unit.dsl import commit
-from tests.memory.unit.instance import LISTS_TOKEN, TOKEN, curator_serving, running_memory
+from tests.memory.unit.instance import AGENT_TOKEN, TOKEN, curator_serving, running_memory
+from tests.memory.unit.tokens import TOKENS
 
 GROCERIES, PHARMACY, GIFTS = ("family/lists/groceries.md", "family/lists/pharmacy.md", "marge/lists/gifts.md")
 
@@ -41,7 +42,7 @@ def memory(tmp_path):
         yield running
 
 
-def _ask(url: str, path: str, *, token: str = LISTS_TOKEN, actor: str = "homer", audience: str | None = "homer",
+def _ask(url: str, path: str, *, token: str = AGENT_TOKEN, actor: str = "homer", audience: str | None = "homer",
          body: object = None) -> tuple[int, dict]:
     """The status and the JSON answer. A `body` makes it a POST."""
     headers = {"Authorization": f"Bearer {token}", "Famstack-Actor": actor,
@@ -253,9 +254,10 @@ def test_the_agents_token_opens_no_other_write(memory):
 
 
 def test_a_curator_without_tokens_lets_nobody_in(memory):
+    from stacklets.memory.bearer import Tokens
     from stacklets.memory.lists import Lists
     from stacklets.memory.lists.routes import ListsAPI
-    api = ListsAPI(Lists(memory.store), write_token="", agent_token="")
+    api = ListsAPI(Lists(memory.store), tokens=Tokens(write="", agent=""))
 
     status, _, _ = api.answer("GET", "/lists/groceries",
                               {"authorization": "Bearer ", "famstack-audience": "homer"}, b"")
@@ -277,12 +279,12 @@ def test_the_admins_empty_audience_is_not_the_admins_view(memory):
 def test_the_agent_waits_while_the_memory_has_a_migration_to_run(memory):
     from stacklets.memory.lists import Lists
     from stacklets.memory.lists.routes import ListsAPI
-    api = ListsAPI(Lists(memory.store), write_token=TOKEN, agent_token=LISTS_TOKEN,
+    api = ListsAPI(Lists(memory.store), tokens=TOKENS,
                    unmigrated=lambda: ["memory/0012"])
     asked = {"famstack-actor": "homer", "famstack-audience": "homer"}
     tick = json.dumps({"action": "tick", "items": ["Reis"]}).encode()
 
-    status, _, _ = api.answer("POST", "/lists/changes", {**asked, "authorization": f"Bearer {LISTS_TOKEN}"}, tick)
+    status, _, _ = api.answer("POST", "/lists/changes", {**asked, "authorization": f"Bearer {AGENT_TOKEN}"}, tick)
 
     assert status == 503 and memory.new_commits() == []
 

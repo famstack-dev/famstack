@@ -33,12 +33,11 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import urllib.request
 from datetime import date, timedelta
 
 import pytest
 
-from tests.memory.unit.instance import running_memory
+from tests.memory.unit.instance import fetch, running_memory
 from tests.unit.stacklets.stacky_in_a_room import Room
 
 # Dates ahead of today, inside "Up next"'s window, so every page shows them.
@@ -111,7 +110,7 @@ def calendar_answer(memory, person: str) -> dict:
 def up_next(memory, person: str, view: str = "me") -> list[str]:
     """The titles in Up next of the page `view`, as `person`'s paired device asks for it."""
     url = f"{memory.curator}/overview/{view}?audience={person}"
-    with urllib.request.urlopen(url) as answer:
+    with fetch(url) as answer:
         return [item["title"] for item in json.loads(answer.read())["up_next"]["items"]]
 
 

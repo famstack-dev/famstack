@@ -29,7 +29,7 @@ services:
     # The names the adapter and the framework read, filled from the
     # agent's rendered `.env`. The stack's secret store is never mounted:
     # the container gets its own two secrets, its chat password and the
-    # memory's lists token here.
+    # memory's token for the agent here.
     environment:
       AGENT_NAME: ${AGENT_NAME:-Stacky}
       AGENT_BOT_ID: ${AGENT_BOT_ID}
@@ -58,8 +58,8 @@ services:
       STACK_API_TOKEN: ${STACK_API_TOKEN}
       # The key the agent signs a room's people with for each memory read.
       STACK_AUDIENCE_KEY: ${STACK_AUDIENCE_KEY}
-      # The token for the lists routes of the memory's API, and for no other route.
-      LISTS_AGENT_TOKEN: ${LISTS_AGENT_TOKEN}
+      # The token for the lists and the reads of cards of the memory's API.
+      MEMORY_AGENT_TOKEN: ${MEMORY_AGENT_TOKEN}
     volumes:
       # The agent's data: the account's login state in bot/, the records in
       # stacky/. Files of earlier releases stay here, unread.

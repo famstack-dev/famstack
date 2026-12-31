@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 from pytest_httpserver import HTTPServer
 
-from tests.memory.unit.instance import LISTS_TOKEN, RunningMemory, running_memory
+from tests.memory.unit.instance import AGENT_TOKEN, RunningMemory, running_memory
 
 from .home_commands import commands_on
 from .home_state import Design, TurnSeen, record_of, state_of
@@ -84,7 +84,7 @@ class Home:
 @contextlib.asynccontextmanager
 async def running_home(root: Path, files: dict[str, str], *, model_url: str,
                        model_key: str = "", design: Design | None = None,
-                       lists_token: str = LISTS_TOKEN) -> AsyncIterator[Home]:
+                       agent_token: str = AGENT_TOKEN) -> AsyncIterator[Home]:
     """The home whose memory holds `files` (path to text), under the empty folder `root`.
 
     Everyone with a card in `family/people/` lives in it. Each of them has a
@@ -93,7 +93,7 @@ async def running_home(root: Path, files: dict[str, str], *, model_url: str,
     `/v1`. The messages carry the time of now, because the prompt says which
     day it is. The household's zone is UTC, as in memory's test instance.
 
-    `lists_token` is the agent's token for the memory's lists API.
+    `agent_token` is the token the agent sends to the memory.
 
     With a `design`, Stacky also gets its typed tools. The lists it holds are
     then read from the design. The memory holds them too, because the prompt
@@ -105,7 +105,7 @@ async def running_home(root: Path, files: dict[str, str], *, model_url: str,
           HTTPServer(host="127.0.0.1") as httpserver,
           pytest.MonkeyPatch.context() as env):
         homeserver = Homeserver(httpserver)
-        env.setenv("LISTS_AGENT_TOKEN", lists_token)
+        env.setenv("MEMORY_AGENT_TOKEN", agent_token)
         async with running_bot(root, env, homeserver, SpeechServer(httpserver),
                                model_url=model_url, model_key=model_key,
                                memory_url=memory.curator, sent_at=time_of_now(), rooms=rooms,

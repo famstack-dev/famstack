@@ -14,11 +14,10 @@ from __future__ import annotations
 
 import json
 import urllib.error
-import urllib.request
 
 import pytest
 
-from tests.memory.unit.instance import running_memory
+from tests.memory.unit.instance import fetch, running_memory
 
 WIKI = "Only the wiki says so"
 
@@ -213,7 +212,7 @@ def test_the_prompts_vocabulary_is_the_cards(told):
 
 def _asked(memory, path: str) -> tuple[int, dict]:
     try:
-        with urllib.request.urlopen(f"{memory.curator}{path}") as r:
+        with fetch(f"{memory.curator}{path}") as r:
             return r.status, json.load(r)
     except urllib.error.HTTPError as e:
         return e.code, json.load(e)

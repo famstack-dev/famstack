@@ -136,6 +136,7 @@ def tools(memory):
     """Core's tools server, reading the memory."""
     with pytest.MonkeyPatch.context() as env:
         env.setenv("MEMORY_CARDS_URL", memory.curator)
+        env.setenv("CARDS_WRITE_TOKEN", memory.environ["CARDS_WRITE_TOKEN"])
         env.setenv("TIMEZONE", "UTC")
         yield tools_server("server").app
 

@@ -239,7 +239,7 @@ secrets are never overwritten. Destroying a stacklet does not remove its
 secrets, so re-enabling reuses the same credentials.
 
 A template can name a secret that another stacklet declares in `generate`,
-such as `{memory__LISTS_AGENT_TOKEN}`. The stack makes the secret when it is
+such as `{memory__MEMORY_AGENT_TOKEN}`. The stack makes the secret when it is
 missing. The two stacklets can therefore start in any order.
 
 **`defaults`**: key-value pairs with `{template}` variables. Rendered

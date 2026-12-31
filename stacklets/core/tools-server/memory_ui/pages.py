@@ -18,8 +18,8 @@ What each entry answers:
 
     open_card     200 the card; 302 to its id; 410 who removed it, when;
                   404 no such card; 200 "does not answer"; 404 "not set up"
-    open_history  200 the card's history; 404 "no history"
-    open_text     200 a note's full text; 404 "no text"
+    open_history  200 the card's history; 404 "no history"; 503 "does not answer"
+    open_text     200 a note's full text; 404 "no text"; 503 "does not answer"
     no_card       404 "not set up", or 404 "no card has this address"
 
 Every page that stands for a card (the card, its notices) is drawn in
@@ -155,13 +155,16 @@ def _name_of(editor: str, names: Mapping[str, str]) -> str:
 
 async def open_history(card_id: str, reads: Reads, *, now: datetime, language: str) -> Answer:
     """A card's history as the fragment "History" loads
-    (`/card/<card id>/history`); 404 with a line that says there is none.
+    (`/card/<card id>/history`). A card without one answers 404, with a line
+    that says so. A memory that does not answer is 503.
 
         await open_history("note-0b6e2d91aa", reads, now=now, language="en")
         Answer(200, '<ol class="timeline">...')
     """
-    versions, names, (_, card) = await asyncio.gather(reads.versions(card_id), reads.names(),
-                                                      reads.card(card_id))
+    versions, names, (status, card) = await asyncio.gather(reads.versions(card_id), reads.names(),
+                                                           reads.card(card_id))
+    if versions is None and status is None:
+        return Answer(503, _empty(words(language)["unreachable"]))
     if versions is None:
         return Answer(404, _empty(words(language)["no_history"]))
     # SAFETY: the card as the memory answers it for this device's audience
@@ -172,12 +175,15 @@ async def open_history(card_id: str, reads: Reads, *, now: datetime, language: s
 
 async def open_text(card_id: str, reads: Reads, *, language: str) -> Answer:
     """A note's full text as the fragment "Full text" loads
-    (`/card/<card id>/text`); 404 with a line that says there is none.
+    (`/card/<card id>/text`). A card without one answers 404, with a line
+    that says so. A memory that does not answer is 503.
 
         await open_text("note-4e1a9b7c2d", reads, language="en")
         Answer(200, '<p>UNO. Rules of the game...')
     """
-    _, card = await reads.card(card_id)
+    status, card = await reads.card(card_id)
+    if status is None:
+        return Answer(503, _empty(words(language)["unreachable"]))
     text = card_page.full_text(card, language=language) if card else None
     if text is None:
         return Answer(404, _empty(words(language)["no_text"]))

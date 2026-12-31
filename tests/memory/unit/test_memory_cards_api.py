@@ -19,7 +19,10 @@ import pytest
 
 _REPO = Path(__file__).resolve().parents[3]
 
-from stacklets.memory.cards_api import CardsAPI, serve  # noqa: E402
+from stacklets.memory.cards_api import CardsAPI  # noqa: E402
+from stacklets.memory.http_server import serve  # noqa: E402
+from tests.memory.unit.instance import fetch  # noqa: E402
+from tests.memory.unit.tokens import TOKENS  # noqa: E402
 from .test_memory_graph_cli import RECENT, Memory, _note  # noqa: E402
 
 
@@ -57,7 +60,7 @@ def api(memory, tmp_path):
     (media / "2026" / "10" / "Marge000000001.png").write_bytes(PHOTO)
     (media / "2026" / "10" / "Abc123Def456XYZ.m4a").write_bytes(RECORDING)
     (tmp_path / "memory" / "secrets.toml").write_text("password = 'not for the page'\n")
-    server = serve(CardsAPI(vault=memory.vault, fonts=fonts, media=media),
+    server = serve(CardsAPI(vault=memory.vault, fonts=fonts, media=media), tokens=TOKENS,
                    host="127.0.0.1", port=0)
     yield f"http://127.0.0.1:{server.server_address[1]}"
     server.shutdown()
@@ -65,7 +68,7 @@ def api(memory, tmp_path):
 
 def _get(base: str, path: str) -> tuple[int, dict | bytes]:
     try:
-        with urllib.request.urlopen(base + path) as r:
+        with fetch(base + path) as r:
             body = r.read()
             return r.status, json.loads(body) if "json" in r.headers["Content-Type"] else body
     except urllib.error.HTTPError as e:
@@ -357,7 +360,7 @@ class TestTheMediaACardEmbeds:
 
     def _file(self, base: str, path: str) -> tuple[int, str, bytes]:
         try:
-            with urllib.request.urlopen(base + path) as r:
+            with urllib.request.urlopen(base + path) as r:   # a browser's request: no token
                 return r.status, r.headers["Content-Type"], r.read()
         except urllib.error.HTTPError as e:
             return e.code, e.headers["Content-Type"], e.read()

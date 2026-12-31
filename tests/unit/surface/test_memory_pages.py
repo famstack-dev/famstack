@@ -194,12 +194,13 @@ def test_this_macs_write_path_still_reaches_the_memory(tools, memory):
     listener published on this Mac only. A card edit there is passed on,
     with its token, and lands as a commit."""
     mac = this_mac(tools)
-    read = mac.client.get(f"/cards/api/cards/{GRILL}", headers={"host": mac.host})
+    token = {"authorization": f"Bearer {memory.environ['CARDS_WRITE_TOKEN']}"}
+    read = mac.client.get(f"/cards/api/cards/{GRILL}", headers={"host": mac.host, **token})
     assert read.status_code == 200
     before = memory.new_commits()
 
     r = mac.client.patch(f"/cards/api/cards/{GRILL}", json={"fields": {"tags": ["grill"]}}, headers={
-        "host": mac.host, "authorization": f"Bearer {memory.environ['CARDS_WRITE_TOKEN']}",
+        "host": mac.host, **token,
         "if-match": read.headers["etag"], "famstack-actor": "homer",
         "content-type": "application/merge-patch+json"})
 

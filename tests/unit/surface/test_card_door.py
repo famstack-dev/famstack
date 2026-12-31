@@ -13,10 +13,11 @@ memory's test instance: a real curator over a bare repository.
 
 from __future__ import annotations
 
-import httpx
+import json
+
 import pytest
 
-from tests.memory.unit.instance import running_memory
+from tests.memory.unit.instance import fetch, running_memory
 from tests.memory.unit.simpsons_cards import VAULT
 
 from .conftest import tools_server
@@ -57,7 +58,7 @@ def this_mac(app) -> Browser:
 
 
 def etag_of(memory, card_id: str) -> str:
-    return httpx.get(f"{memory.curator}/card/{card_id}").json()["etag"]
+    return json.load(fetch(f"{memory.curator}/card/{card_id}"))["etag"]
 
 
 def edits(memory, browser: Browser, ref: str, change: dict, *, site: str | None = "same-origin",

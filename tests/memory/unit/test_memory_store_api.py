@@ -1,6 +1,6 @@
 """The card store over HTTP: how every process but the curator writes to the memory.
 
-The curator serves the store on its HTTP server (`cards_api.serve`), and the
+The curator serves the store on its HTTP server (`http_server.serve`), and the
 host, the bot runner and the curator's own child processes write and read
 through it:
 
@@ -22,12 +22,13 @@ import urllib.request
 import pytest
 
 from stacklets.memory.cards import CardStore, Put, StoreAPI
-from stacklets.memory.cards_api import CardsAPI, serve
-from tests.memory.unit.instance import Forgejo, clone_of, commit_as, curator_serving, git, version_of
+from stacklets.memory.cards_api import CardsAPI
+from stacklets.memory.http_server import serve
+from tests.memory.unit.instance import TOKEN, Forgejo, clone_of, commit_as, curator_serving, git, version_of
+from tests.memory.unit.tokens import TOKENS
 from stack.cards.history import Version
 from stack.http_json import JsonClient
 
-TOKEN = "donuts"
 LIST = "family/lists/camping.md"
 NOTE = "family/notes/2026/10/tent.md"
 
@@ -212,7 +213,7 @@ def test_a_write_before_the_clone_exists_says_how_to_make_it(tmp_path):
     """Given a curator whose clone is not there yet, when a write arrives,
     then it is answered as unavailable, naming the command that makes it."""
     store = CardStore(tmp_path / "nowhere", remote="origin", server_name="simpson")
-    server = serve(CardsAPI(vault=tmp_path / "nowhere"), host="127.0.0.1", port=0,
+    server = serve(CardsAPI(vault=tmp_path / "nowhere"), tokens=TOKENS, host="127.0.0.1", port=0,
                    store_api=StoreAPI(store, token=TOKEN))
     try:
         answer = JsonClient(f"http://127.0.0.1:{server.server_address[1]}", token=TOKEN).post(
@@ -230,10 +231,10 @@ def test_before_the_clone_exists_the_curator_answers_and_says_it_is_missing(tmp_
     is asked what waits, then it answers: the curator is up, its clone is
     missing. `stack up memory` waits for this answer before it goes on."""
     store = CardStore(tmp_path / "nowhere", remote="origin", server_name="simpson")
-    server = serve(CardsAPI(vault=tmp_path / "nowhere"), host="127.0.0.1", port=0,
+    server = serve(CardsAPI(vault=tmp_path / "nowhere"), tokens=TOKENS, host="127.0.0.1", port=0,
                    store_api=StoreAPI(store, token=TOKEN))
     try:
-        answer = JsonClient(f"http://127.0.0.1:{server.server_address[1]}").get("/pending")
+        answer = JsonClient(f"http://127.0.0.1:{server.server_address[1]}", token=TOKEN).get("/pending")
     finally:
         server.shutdown()
         server.server_close()
@@ -260,14 +261,14 @@ def test_a_sync_runs_what_the_curator_gives_the_api_for_it(store):
 def test_a_file_comes_with_the_version_a_write_names(writer):
     """Given Homer's camping list, when it is read by its path, then the
     answer has its text and the version a write made from it names."""
-    answer = JsonClient(writer.base_url).get(f"/files/{LIST}")
+    answer = JsonClient(writer.base_url, token=TOKEN).get(f"/files/{LIST}")
 
     assert answer.status == 200
     assert answer.body == {"path": LIST, "text": CAMPING, "version": version_of(CAMPING)}
 
 
 def test_a_file_that_is_not_there_is_not_found(writer):
-    answer = JsonClient(writer.base_url).get("/files/family/lists/groceries.md")
+    answer = JsonClient(writer.base_url, token=TOKEN).get("/files/family/lists/groceries.md")
 
     assert answer.status == 404
     assert "family/lists/groceries.md" in answer.detail
@@ -275,7 +276,7 @@ def test_a_file_that_is_not_there_is_not_found(writer):
 
 def test_a_path_outside_the_memory_is_refused_on_reading_too(writer):
     """`..` never reaches past the memory, whichever route names it."""
-    answer = JsonClient(writer.base_url).get("/files/family/../../etc/passwd")
+    answer = JsonClient(writer.base_url, token=TOKEN).get("/files/family/../../etc/passwd")
 
     assert answer.status in (404, 422)
     assert "root:" not in str(answer.body)
@@ -284,18 +285,18 @@ def test_a_path_outside_the_memory_is_refused_on_reading_too(writer):
 def test_a_directory_comes_as_every_file_under_it_with_its_version(writer):
     """Given Homer's camping list, when the bucket's lists are read, then
     the answer has each file under the directory with its text and version."""
-    answer = JsonClient(writer.base_url).get("/tree/family/lists")
+    answer = JsonClient(writer.base_url, token=TOKEN).get("/tree/family/lists")
 
     assert answer.status == 200
     assert answer.body == {"files": [{"path": LIST, "text": CAMPING, "version": version_of(CAMPING)}]}
 
 
 def test_a_directory_that_is_not_there_has_no_files(writer):
-    assert JsonClient(writer.base_url).get("/tree/bart/lists").body == {"files": []}
+    assert JsonClient(writer.base_url, token=TOKEN).get("/tree/bart/lists").body == {"files": []}
 
 
 def test_the_paths_of_a_directory_or_of_the_whole_memory_come_without_their_text(writer):
-    reader = JsonClient(writer.base_url)
+    reader = JsonClient(writer.base_url, token=TOKEN)
 
     assert reader.get("/paths/family").body == {"paths": [LIST]}
     assert reader.get("/paths").body == {"paths": [LIST]}
@@ -303,7 +304,7 @@ def test_the_paths_of_a_directory_or_of_the_whole_memory_come_without_their_text
 
 
 def test_a_directory_outside_the_memory_is_refused(writer):
-    answer = JsonClient(writer.base_url).get("/tree/family/../..")
+    answer = JsonClient(writer.base_url, token=TOKEN).get("/tree/family/../..")
 
     assert answer.status == 422
     assert "not a directory of the memory" in answer.detail
@@ -373,7 +374,7 @@ def test_pending_lists_what_waits_and_how_the_last_cycle_went(writer, store, for
 
     written = writer.post("/commits", change_to_camping())
     store.sync()
-    pending = JsonClient(writer.base_url).get("/pending")
+    pending = JsonClient(writer.base_url, token=TOKEN).get("/pending")
 
     assert written.status == 201 and written.body["pending"] is True
     assert pending.status == 200
@@ -384,7 +385,7 @@ def test_pending_lists_what_waits_and_how_the_last_cycle_went(writer, store, for
 def test_nothing_pending_before_the_first_cycle(writer):
     """Given a curator that has not synced yet and nothing waiting, then
     `/pending` lists nothing and says no cycle has run yet."""
-    pending = JsonClient(writer.base_url).get("/pending")
+    pending = JsonClient(writer.base_url, token=TOKEN).get("/pending")
 
     assert pending.body == {"state": "unknown", "detail": "", "commits": []}
 
@@ -401,7 +402,7 @@ def test_a_cards_versions_come_back_oldest_first(writer, store):
     store.commit([Put(NOTE, corrected, version_of(TENT_NOTE))], by="marge", kind="edit",
                  title="Tent")
 
-    answer = JsonClient(writer.base_url).get("/cards/note-3f2a1b9c0d/versions")
+    answer = JsonClient(writer.base_url, token=TOKEN).get("/cards/note-3f2a1b9c0d/versions")
 
     assert answer.status == 200
     versions = [Version.from_json(v) for v in answer.body["versions"]]
@@ -414,7 +415,7 @@ def test_a_cards_versions_come_back_oldest_first(writer, store):
 def test_the_versions_of_a_card_nobody_has_are_not_found(writer):
     """Given no card with the id, when its versions are asked for, then the
     answer is that there is no such card."""
-    answer = JsonClient(writer.base_url).get("/cards/note-0000000000/versions")
+    answer = JsonClient(writer.base_url, token=TOKEN).get("/cards/note-0000000000/versions")
 
     assert answer.status == 404
     assert "note-0000000000" in answer.detail

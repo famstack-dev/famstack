@@ -1,4 +1,4 @@
-"""The agent's token for the family's lists, as `stack up` renders it.
+"""The agent's token for the memory, as `stack up` renders it.
 
 The memory declares the secret and checks it. The agent sends it. Either
 one can start first, on a fresh install and after an update.
@@ -25,10 +25,10 @@ def stack(tmp_path) -> Stack:
 
 @pytest.mark.parametrize("first, second", [("agent", "memory"), ("memory", "agent")])
 def test_the_agent_and_the_memory_hold_one_token_in_any_order_of_start(stack, first, second):
-    token = stack.env(first)["LISTS_AGENT_TOKEN"]
+    token = stack.env(first)["MEMORY_AGENT_TOKEN"]
 
-    assert token and stack.env(second)["LISTS_AGENT_TOKEN"] == token
-    assert stack.env(first)["LISTS_AGENT_TOKEN"] == token
+    assert token and stack.env(second)["MEMORY_AGENT_TOKEN"] == token
+    assert stack.env(first)["MEMORY_AGENT_TOKEN"] == token
 
 
 def test_the_agent_never_gets_the_write_token(stack):
@@ -41,7 +41,7 @@ def test_the_agent_never_gets_the_write_token(stack):
 def test_an_agent_that_may_not_run_the_list_command_gets_no_token():
     """Its commands are then `memory find` alone, and nothing else in its settings changes."""
     render = load(AGENT, AGENT / "env.py").render
-    env = {"LISTS_AGENT_TOKEN": "t", "AGENT_NAME": "Stacky"}
+    env = {"MEMORY_AGENT_TOKEN": "t", "AGENT_NAME": "Stacky"}
 
-    assert render({}, env, granted=[("memory", "find")]) == {"LISTS_AGENT_TOKEN": "", "AGENT_NAME": "Stacky"}
+    assert render({}, env, granted=[("memory", "find")]) == {"MEMORY_AGENT_TOKEN": "", "AGENT_NAME": "Stacky"}
     assert render({}, env, granted=[("memory", "list")]) == env

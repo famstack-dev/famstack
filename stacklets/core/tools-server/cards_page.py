@@ -19,13 +19,16 @@ reads only the pages' media and fonts (`BROWSER_ROUTES`), because the
 pages render on the server. `/cards/api` is for the host's commands and is
 published on this Mac only. It reads the whole store (`MAC_ROUTES`). The
 pages' own reads on the stack network keep their list in
-`memory_ui/reads.py`.
+`memory_ui/memory_api/read.py`.
 
 A change to a card (`PATCH /cards/api/cards/<card id>`) is passed on the
 same way. It keeps the headers the memory stacklet decides it by: the
-write token, the version it was read at, and who it is by. This server
-adds no token and checks none. Core's `.env` carries a token for the bot
-runner. A write from this Mac is the client's and carries the client's token.
+write token, the version it was read at, and who it is by. A read keeps its
+token too, because the memory answers none without one but a font and a
+media file.
+
+This server adds no token here and checks none. Core's `.env`
+carries a token for the bot runner and the pages. A write from this Mac is the client's and carries the client's token.
 The memory stacklet refuses a write without it (`stack memory card edit`,
 docs/memory-reference.md).
 

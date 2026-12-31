@@ -30,7 +30,7 @@ import httpx
 import pytest
 
 from tests.integration.test_memory_in_the_browser import phone, serving, through
-from tests.memory.unit.instance import running_memory
+from tests.memory.unit.instance import fetch, running_memory
 from tests.memory.unit.simpsons_cards import VAULT
 from tests.unit.surface.conftest import tools_server
 
@@ -191,7 +191,7 @@ def test_a_hidden_person_tag_never_shows_as_a_chip(chrome, pages, memory):
 
 def homer_changes_the_title(memory, card_id: str, title: str) -> None:
     """Homer changes the card from his own device, after Marge's page loaded."""
-    etag = httpx.get(f"{memory.curator}/card/{card_id}").json()["etag"]
+    etag = json.load(fetch(f"{memory.curator}/card/{card_id}"))["etag"]
     r = httpx.request("PATCH", f"{memory.curator}/cards/{card_id}", content=json.dumps({"fields": {"title": title}}),
                     headers={"authorization": f"Bearer {memory.environ['CARDS_WRITE_TOKEN']}",
                              "famstack-actor": "homer", "famstack-via": "page", "if-match": etag,

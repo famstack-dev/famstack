@@ -43,8 +43,8 @@ from tests.memory.unit.dsl import Commit, Memory, Person
 _REPO = Path(__file__).resolve().parents[3]
 # The card write token the curator and the host share in these tests.
 TOKEN = "cards-write-token"
-# The agent's token for the lists routes, which the curator and the agent share.
-LISTS_TOKEN = "lists-agent-token"
+# The agent's token for the lists and the reads of cards, which the curator and the agent share.
+AGENT_TOKEN = "memory-agent-token"
 
 # How many curator cycles `wait_until_pushed` runs before it leaves a write
 # waiting. One cycle pushes what waits; the others leave room for a push
@@ -55,6 +55,15 @@ PUSH_CYCLES = 5
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True,
                           text=True).stdout.strip()
+
+
+def fetch(url: str, *, token: str = TOKEN):
+    """A GET of the curator's API at `url` with `token`, the write token by default: the open answer.
+
+        with fetch(f"{memory.curator}/people") as answer:
+            json.load(answer)
+    """
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"}))
 
 
 def version_of(text: str) -> str:
@@ -195,7 +204,7 @@ def curator_serving(store, token: str, *,
     the labels of tags."""
     from stacklets.memory.serving import serve_memory
 
-    server = serve_memory(store, write_token=token, lists_token=LISTS_TOKEN, sync=sync,
+    server = serve_memory(store, write_token=token, agent_token=AGENT_TOKEN, sync=sync,
                           media=media, language=language, host="127.0.0.1", port=0)
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}"

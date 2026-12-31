@@ -464,7 +464,7 @@ validates or commits on its own.
 
 The memory stacklet serves the endpoint on the cards API. Core passes it on at `/cards/api/cards/<card_id>` on
 `127.0.0.1:42002`. Core forwards the request's `Authorization`, `Content-Type`, `If-Match`, `Famstack-Actor`,
-`Famstack-Audience` and `Accept` headers. Core holds no token of its own (the bot runner gets core's settings).
+`Famstack-Audience` and `Accept` headers. Core adds no token to these requests.
 
 | Request | What it does |
 |---|---|
@@ -524,7 +524,7 @@ writes the card and the sidecar in one commit. It writes through the curator's A
 | Status | Meaning |
 |---|---|
 | `200` | The card and its new `ETag` |
-| `401` | No write token |
+| `401` | No write token. A read needs it too, and a card that does not exist gets the same answer. |
 | `404` | No such card |
 | `409` | The card is a bookmark, a document or an email. Its record keeps no changes yet: "This card cannot be edited yet." Nothing is written. |
 | `412` | The card changed since `If-Match`. Nothing is written. |
@@ -623,10 +623,10 @@ Every request needs a token. The headers say who asks, because a model can write
 | Caller | Token | `Famstack-Actor` | `Famstack-Audience` |
 |---|---|---|---|
 | `stack memory list tick` | `memory__CARDS_WRITE_TOKEN` | `--as` | `--audience`. Without the option there is no header, and the admin sees every list. |
-| the agent | `memory__LISTS_AGENT_TOKEN` | the person who wrote the message | the people in the room, always |
+| the agent | `memory__MEMORY_AGENT_TOKEN` | the person who wrote the message | the people in the room, always |
 
-The agent's token opens only these two routes. The agent gets it only while its command table has `memory list`
-(`stacklets/agent/env.py`). A list that the audience may not read does not exist for the caller, and no answer names it.
+The agent's token also reads cards ([the tokens](#which-token-does-a-request-need)). The agent gets it only while its
+command table has `memory list` (`stacklets/agent/env.py`). A list that the audience may not read does not exist for the caller, and no answer names it.
 
 A refusal is a problem document (RFC 9457) with a `code`:
 
@@ -913,8 +913,8 @@ The API is on the curator, and through core's door at `http://127.0.0.1:42002/ca
 
 | Request | What it does |
 |---|---|
-| `POST /commits` | one commit of the changes, with the write token |
-| `POST /sync` | Pulls Forgejo's latest and pushes what waits, now, with the write token. It answers the commit that the clone stands at afterwards (`head`). |
+| `POST /commits` | one commit of the changes |
+| `POST /sync` | Pulls Forgejo's latest and pushes what waits, now. It answers the commit that the clone stands at afterwards (`head`). |
 | `GET /files/<path>` | a file and the version to write it on |
 | `GET /tree/<dir>` | every file under a directory, likewise |
 | `GET /paths[/<dir>]` | the paths alone, of a directory or of the whole memory |
@@ -922,6 +922,23 @@ The API is on the curator, and through core's door at `http://127.0.0.1:42002/ca
 | `GET /pending` | the commits Forgejo does not have yet, and how the last cycle went |
 | `GET /cards/<card_id>/versions` | the card's history, followed across its moves |
 | `POST /lists/changes` | a tick on the family's lists ([the lists API](#how-does-a-list-change-through-the-lists-api)) |
+
+### Which token does a request need?
+
+The memory makes two tokens (`stacklets/memory/stacklet.toml`). A request sends one as `Authorization: Bearer <token>`.
+
+| Token | Who sends it | What it opens |
+|---|---|---|
+| `memory__CARDS_WRITE_TOKEN` | the host's commands, core's pages, the bot runner | Every route. Without an audience, a read is the admin's view. |
+| `memory__MEMORY_AGENT_TOKEN` | the agent | The lists API, and `/find`, `/card`, `/links`, `/history`, `/overview` and `/people`. Each request has to name an audience. |
+| none | anyone on the stack network | `POST /push`, `/fonts/<file>` and `/media/<path>` |
+
+- A request without its token gets 401 before the curator reads the memory. A card that does not exist gets 401 too.
+- The agent's token gets 401 when the audience is missing, empty or only commas.
+- The agent reads what the whole family shares with the shared folder's name as its audience (`audience=family`). A
+  person card in someone's own folder is not in that answer.
+- An extension that reads the curator itself has to send a token. Use `MemoryAPI` in the bot runner, because it sends
+  the write token.
 
 ### How is a capture found again?
 
@@ -1000,7 +1017,7 @@ The curator pushes before it answers.
 | `reason` | Status | Meaning |
 |---|---|---|
 | `malformed` | 400 | The request is malformed. |
-| `unauthorised` | 401 | No valid write token |
+| `unauthorised` | 401 | No valid write token. The reads of files and commits need it too. |
 | `changed` | 409 | A file changed since it was read. The answer names the `paths`. |
 | `refused` | 422 | The write is refused. |
 | `invalid` | 422 | A check failed. `errors` holds one `{"path", "field", "message"}` per field. |
@@ -1021,5 +1038,5 @@ The archivist uses the client too, with its own account as `via`. The reason: th
 memory's code.
 
 **The first start.** The curator clones the memory itself. It gives a memory with no commit its seed as the first
-commit. Its API answers from its first moment, before there is a clone. `stack up memory` waits for `GET /pending`
-through core's door. The install asks the curator to sync once Forgejo has the repository.
+commit. Its API answers from its first moment, before there is a clone. `stack up memory` waits for a font
+(`GET /fonts/<file>`) through core's door, because a font needs no token. The install asks the curator to sync once Forgejo has the repository.

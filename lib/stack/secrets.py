@@ -64,7 +64,7 @@ def hide_secrets(env: Mapping[str, str], stored: Iterable[str]) -> dict[str, str
             for name, value in env.items()}
 
 
-# A secret of a stacklet in a template: `{memory__LISTS_AGENT_TOKEN}`.
+# A secret of a stacklet in a template: `{memory__MEMORY_AGENT_TOKEN}`.
 _OF_A_STACKLET = re.compile(r"\{([a-z0-9]+)__(\w+)\}")
 
 # A key of `stack.toml` or `users.toml` named like a credential. Matched on
@@ -200,7 +200,7 @@ class TomlSecretStore:
         name and another stacklet declares there:
 
             store.ensure_declared("agent", manifests)
-            # agent__STACK_API_TOKEN, and memory__LISTS_AGENT_TOKEN for "{memory__LISTS_AGENT_TOKEN}"
+            # agent__STACK_API_TOKEN, and memory__MEMORY_AGENT_TOKEN for "{memory__MEMORY_AGENT_TOKEN}"
 
         The two stacklets can start in any order. A container that starts
         before the secret exists would keep an empty value until its own next

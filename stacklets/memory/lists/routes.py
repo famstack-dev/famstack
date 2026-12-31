@@ -11,12 +11,12 @@ The headers say who asks. The body never does, because a model can write it:
 
 | Header | Value |
 |---|---|
-| `Authorization` | `Bearer <token>`, the write token or the agent's lists token |
+| `Authorization` | `Bearer <token>`, the write token or the agent's token |
 | `Famstack-Actor` | the person the change is by |
 | `Famstack-Audience` | the people who will see the answer, `homer,marge` |
 
 The write token works without an audience. That is the admin on the Mac, who sees every
-list. The agent's token always needs one, and it opens no other route of the curator.
+list. The agent's token always needs one (`bearer.Tokens`).
 
 A refusal is a problem document (RFC 9457) with a `code`:
 
@@ -40,9 +40,7 @@ import json
 from collections.abc import Callable, Mapping
 from urllib.parse import unquote
 
-from stack.cards.audience import audience_of
-
-from ..bearer import carries
+from ..bearer import Tokens, Unauthorised
 from ..cards import CloneMissing, Refused, StoreError
 from . import Lists
 from .access import Who
@@ -57,9 +55,9 @@ ACTOR, AUDIENCE = "famstack-actor", "famstack-audience"
 
 
 class ListsAPI:
-    """Answers the routes above for the curator's HTTP server (`cards_api.serve`).
+    """Answers the routes above for the curator's HTTP server (`http_server.serve`).
 
-        api = ListsAPI(Lists(store), write_token=write_token, agent_token=lists_token)
+        api = ListsAPI(Lists(store), tokens=Tokens(write=write_token, agent=agent_token))
         if api.serves(path):
             status, headers, body = api.answer("POST", path, headers, body)
 
@@ -67,10 +65,9 @@ class ListsAPI:
     requests are refused meanwhile, as the host API holds the agent's commands.
     """
 
-    def __init__(self, lists: Lists, *, write_token: str, agent_token: str,
-                 unmigrated: Callable[[], list[str]] = list):
+    def __init__(self, lists: Lists, *, tokens: Tokens, unmigrated: Callable[[], list[str]] = list):
         self._lists = lists
-        self._write_token, self._agent_token = write_token, agent_token
+        self._tokens = tokens
         self._unmigrated = unmigrated
 
     def serves(self, path: str) -> bool:
@@ -103,15 +100,11 @@ class ListsAPI:
     def _who_of(self, headers: Mapping[str, str]) -> Who:
         """Who asks, from the headers alone. Raises `Problem` for a caller who may not ask."""
         sent = headers.get("authorization", "")
-        agent = carries(sent, self._agent_token)
-        if not agent and not carries(sent, self._write_token):
-            raise Problem(401, "unauthorised", "the lists need a token")
-        # SAFETY: a header that names nobody is an empty audience, never the admin's view.
-        audience = audience_of(headers[AUDIENCE]) or frozenset() if AUDIENCE in headers else None
-        if agent and not audience:
-            raise Problem(401, "unauthorised", "this token needs the people who will see the answer "
-                                               "(`Famstack-Audience`)")
-        if agent and (waiting := self._unmigrated()):
+        try:
+            audience = self._tokens.audience_for(sent, headers.get(AUDIENCE))
+        except Unauthorised as e:
+            raise Problem(401, "unauthorised", str(e)) from None
+        if self._tokens.is_agent(sent) and (waiting := self._unmigrated()):
             raise Problem(503, "migrating", f"the memory waits for its migrations: {', '.join(waiting)}")
         actor = headers.get(ACTOR, "").strip()
         if actor and audience is not None and actor.lower() not in audience:

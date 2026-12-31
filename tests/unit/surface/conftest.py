@@ -44,7 +44,7 @@ from stacklets.memory.bot.diary.entries import Entry
 from stacklets.memory.bot.diary.sources import sources_of_parts
 from tests.dashboard_host import DashboardHost
 from tests.memory.unit.diary_cards import with_parts
-from tests.memory.unit.instance import running_memory
+from tests.memory.unit.instance import TOKEN, running_memory
 from tests.memory.unit.simpsons_cards import PEOPLE
 
 from .dsl import Browser, Page
@@ -283,6 +283,12 @@ def no_backends_behind_the_tools_server(monkeypatch):
     monkeypatch.setenv("STACK_API_HOST", "127.0.0.1")
     monkeypatch.setenv("STACK_API_PORT", str(closed))
     monkeypatch.setenv("MEMORY_CARDS_URL", f"http://127.0.0.1:{closed}")
+
+
+@pytest.fixture(autouse=True)
+def core_holds_the_memorys_write_token(monkeypatch):
+    """Core's environment as `stack up core` renders it. The pages read the memory with this token."""
+    monkeypatch.setenv("CARDS_WRITE_TOKEN", TOKEN)
 
 
 # ── The diary month's shared world: a filled memory, an empty one, the host, a phone ──

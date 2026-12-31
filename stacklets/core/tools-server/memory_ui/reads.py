@@ -4,7 +4,7 @@ and its repository's history for a removed card.
 The memory stacklet owns the cards and serves them through its cards API
 (`stacklets/memory/cards_api.py`). Core's pages only read. Every read here
 goes through the route check of `cards_page.upstream`. The pages have their own
-list of routes for it (`PAGE_ROUTES`), on the stack network. A browser's list
+list of routes for it (`memory_api/read.py`), on the stack network. A browser's list
 (`cards_page.BROWSER_ROUTES`) is narrower, because the pages render here and a
 browser reads only their media and fonts.
 
@@ -30,8 +30,14 @@ The memory answers a card outside the audience as missing
 another person. The page says only whose card it is (`owner`), from the
 folder's name. Reads are made per request for that reason.
 
+Every read carries the memory's write token (`memory_api`), because the
+memory answers no read without a token. The audience of
+the request goes with each read of a card, because the token alone reads as the admin.
+
 A memory that does not answer is not an error here. Each read then gives None,
-and the page says that the memory does not answer.
+and the page says that the memory does not answer. A memory that refuses the
+token is the same to a page, which then never says that a card is missing. It
+refuses when core started before the memory was set up, or set up again.
 
 Two reads do not go through the cards API, because only the memory's git history
 knows the answer. Core reads it from its read-only mount of the memory's repository:
@@ -50,24 +56,16 @@ pages themselves are pure (`card_page.py`, `home.py`, `history.py`), and
 from __future__ import annotations
 
 import asyncio
-import re
 import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-import httpx
-
-import cards_page
+from memory_ui.memory_api import read
 from stack.cards.audience import audience_of, readable
 from stack.cards.lookup import Removal, document_of, find_by_card_id, removal_of
 
 __all__ = ["Reads"]
 
-# The cards API's routes the pages read, one per method of `Reads` below.
-# A route no method uses stays off it, so a page never asks for more than
-# it shows.
-PAGE_ROUTES = re.compile(r"^(card/.+|people|history|find|cards/[^/]+/versions"
-                         r"|media/[\w./-]+\.json|overview/.+)$")
 # A read of one card or a list waits this long; the history, git, longer.
 TIMEOUT_SECS = 10
 HISTORY_TIMEOUT_SECS = 30
@@ -273,15 +271,4 @@ class Reads:
 
     async def _get(self, path: str, params: dict | None = None, *,
                    timeout: float = TIMEOUT_SECS) -> tuple[int | None, dict | None]:
-        url = cards_page.upstream(path, params or {}, self.base, routes=PAGE_ROUTES)
-        if url is None:
-            return 404, None
-        try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                r = await client.get(url)
-        except httpx.HTTPError:
-            return None, None
-        try:
-            return r.status_code, r.json()
-        except ValueError:
-            return r.status_code, None
+        return await read(self.base, path, params or {}, timeout=timeout)

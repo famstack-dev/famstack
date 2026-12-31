@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from tests.memory.unit.dsl import Memory
+from tests.memory.unit.tokens import TOKENS
 
 from .conftest import LIB, STACKLETS
 from .dsl import Browser
@@ -37,7 +38,8 @@ for _path in (LIB, TOOLS):
         sys.path.insert(0, str(_path))
 
 from access import CARDS_PORT, PUBLIC_PORT  # noqa: E402
-from stacklets.memory.cards_api import CardsAPI, serve  # noqa: E402
+from stacklets.memory.cards_api import CardsAPI  # noqa: E402
+from stacklets.memory.http_server import serve  # noqa: E402
 
 # A fixed afternoon, and the page told so through `app.state.clock`: the
 # data and the page read one clock, so a run that crosses midnight changes
@@ -89,7 +91,7 @@ def springfield(tmp_path_factory) -> Memory:
 def cards_api(memory: Memory, tmp_path_factory) -> str:
     fonts = tmp_path_factory.mktemp("fonts")
     (fonts / "inter-latin-wght-normal.woff2").write_bytes(b"wOF2 not really")
-    server = serve(CardsAPI(vault=memory.repo, fonts=fonts), host="127.0.0.1", port=0)
+    server = serve(CardsAPI(vault=memory.repo, fonts=fonts), tokens=TOKENS, host="127.0.0.1", port=0)
     return f"http://127.0.0.1:{server.server_address[1]}"
 
 

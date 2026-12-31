@@ -23,8 +23,10 @@ from werkzeug import Response
 from stack.forgejo import ForgejoClient
 from stacklets.memory.bot import curator
 from stacklets.memory.bot.curator import Debounce, nightly_due, request_push, sleep_until_tick
-from stacklets.memory.cards_api import CardsAPI, serve
+from stacklets.memory.cards_api import CardsAPI
+from stacklets.memory.http_server import serve
 from stacklets.memory.lib import CURATOR_PUSH_URL, ensure_push_webhook
+from tests.memory.unit.tokens import TOKENS
 from tests.springfield import REPO
 
 
@@ -96,7 +98,7 @@ class TestSleepUntilTick:
         assert await _seconds(sleep_until_tick(0.2, tmp_path)) >= 0.2
 
     async def test_forgejos_notice_wakes_the_curator(self, tmp_path):
-        server = serve(CardsAPI(vault=tmp_path), host="127.0.0.1", port=0,
+        server = serve(CardsAPI(vault=tmp_path), tokens=TOKENS, host="127.0.0.1", port=0,
                        on_push=lambda: request_push(tmp_path))
         try:
             request = urllib.request.Request(

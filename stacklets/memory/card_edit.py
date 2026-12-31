@@ -54,7 +54,7 @@ of a version to keep in step.
 Answers:
 
 - `200`: the card and its new ETag.
-- `401`: no write token.
+- `401`: no write token, also for a read and for a card that does not exist.
 - `404`: no such card.
 - `405`: a method other than GET and PATCH, or POST to `/items`.
 - `409`: the card has no record to keep the change in.
@@ -134,14 +134,16 @@ class CardEditor:
             return _error(503, str(e))
 
     def _answer(self, method: str, card_id: str, headers: Mapping[str, str], body: bytes) -> Reply:
+        # SAFETY: first of all, because a caller without the token must not learn whether the card exists.
+        if not self._authorised(headers.get("authorization", "")):
+            return _error(401, "a card is read and changed here with the write token",
+                          {"WWW-Authenticate": "Bearer"})
         if method == "GET":
             return self._get(card_id, markdown=MARKDOWN in headers.get("accept", ""))
         items = method == "POST" and card_id.endswith(ITEMS)
         if method != "PATCH" and not items:
             return _error(405, "a card is read with GET, changed with PATCH, its items with POST /items",
                           {"Allow": "GET, PATCH"})
-        if not self._authorised(headers.get("authorization", "")):
-            return _error(401, "a change to a card needs the write token", {"WWW-Authenticate": "Bearer"})
         if not items and _media_type(headers.get("content-type", "")) != MERGE_PATCH:
             return _error(415, f"PATCH takes {MERGE_PATCH}", {"Accept-Patch": MERGE_PATCH})
         if_match = _etag_value(headers.get("if-match", ""))

@@ -15,10 +15,10 @@ folder reaches Marge: not as an item, not as a link, not in a count.
 from __future__ import annotations
 
 import json
-import urllib.request
 
 import pytest
 
+from tests.memory.unit.instance import fetch
 from tests.memory.unit.overview_world import HOMERS_OWN, TODAY, VIEWS, ask, ids, overview
 
 # ── My memory ─────────────────────────────────────────────────────────────
@@ -73,7 +73,7 @@ def test_a_bots_rebuild_in_a_persons_name_is_not_what_changed(simpsons):
     A page and the activity widget must not disagree about who did what.
     """
     me = overview(simpsons, "me")
-    history = json.loads(urllib.request.urlopen(f"{simpsons.curator}/history?audience=marge").read())
+    history = json.loads(fetch(f"{simpsons.curator}/history?audience=marge").read())
 
     [rebuild] = [c for c in history["changes"] if c["subject"] == "update: diary entry rebuilt"]
     assert (rebuild["who"], rebuild["machine"]) == ("marge", True)

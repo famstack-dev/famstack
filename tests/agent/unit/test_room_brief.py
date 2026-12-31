@@ -26,7 +26,7 @@ from stacklets.agent.bot.room_brief import topic_ids
 from stacklets.agent.familiar import Message
 from stacklets.docs.bot.topic_rooms import parse_topic_name
 from tests.loopback import a_closed_port
-from tests.memory.unit.instance import running_memory
+from tests.memory.unit.instance import AGENT_TOKEN, running_memory
 
 from .matrix_bot import DIRECT, FAMILY, HOMER
 
@@ -82,7 +82,7 @@ class Front:
             def do_GET(self):
                 url = urlsplit(self.path)
                 front.reads.append((url.path, parse_qs(url.query).get("audience", [None])[0]))
-                status, body = front._answer(upstream + self.path)
+                status, body = front._answer(upstream + self.path, self.headers.get("Authorization", ""))
                 self.send_response(status)
                 self.end_headers()
                 self.wfile.write(body)
@@ -94,11 +94,12 @@ class Front:
         self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
         threading.Thread(target=self._server.serve_forever, args=(0.01,), daemon=True).start()
 
-    def _answer(self, url: str) -> tuple[int, bytes]:
+    def _answer(self, url: str, authorization: str) -> tuple[int, bytes]:
         if self.fails == "error":
             return 500, b"{}"
         try:
-            with urllib.request.urlopen(url, timeout=10) as answer:
+            request = urllib.request.Request(url, headers={"Authorization": authorization})
+            with urllib.request.urlopen(request, timeout=10) as answer:
                 body = answer.read()
         except urllib.error.HTTPError as e:
             return e.code, e.read()
@@ -117,8 +118,9 @@ def simpsons(tmp_path_factory):
 
 
 @pytest.fixture
-def cards(simpsons):
-    """Takes the place of the harness's stand-in: the bot reads the real cards API."""
+def cards(simpsons, monkeypatch):
+    """Takes the place of the harness's stand-in: the bot reads the real cards API, with the agent's token."""
+    monkeypatch.setenv("MEMORY_AGENT_TOKEN", AGENT_TOKEN)
     front = Front(simpsons)
     yield front
     front.close()
@@ -244,6 +246,21 @@ async def test_every_read_for_a_message_names_exactly_the_rooms_people(bot, room
                                                        "/find"]
 
 
+async def test_the_shared_prompt_reads_for_the_shared_folder_the_same_way_each_time(bot, cards):
+    """The engine caches the shared prompt byte for byte, and no read of it is the admin's."""
+    context = bot.bot.agent.turns.context
+    cards.reads.clear()
+    first = await context.shared_context()
+    asked = list(cards.reads)
+    second = await context.shared_context()
+
+    assert first == second and cards.reads == asked * 2
+    assert {audience for _, audience in asked} == {"family"}
+    assert [line for line in first if "person-" in line] == [
+        "- person-abe: Abe Simpson, also Grampa", "- person-homer: Homer Simpson, also Homie",
+        "- person-lisa: Lisa Simpson", "- person-marge: Marge Simpson"]
+
+
 async def test_a_room_whose_people_are_not_known_reads_nothing(bot, cards, model_server):
     """Given an invitation whose members have not arrived yet, the greeting reads
     nothing. A read for nobody would be the admin's view."""
@@ -281,7 +298,7 @@ async def test_a_memory_that_fails_leaves_the_message_answered(room, cards, home
 
 
 async def test_a_stopped_memory_leaves_the_message_answered(bot, room, homeserver):
-    bot.bot.agent.turns.context.cards = CardsAPI(f"http://127.0.0.1:{a_closed_port()}")
+    bot.bot.agent.turns.context.cards = CardsAPI(f"http://127.0.0.1:{a_closed_port()}", token=AGENT_TOKEN)
 
     await room("Topic: Camping")
 
