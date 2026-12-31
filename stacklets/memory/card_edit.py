@@ -76,7 +76,6 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from urllib.parse import unquote
 
 from stack.card_render import render, split_body
 from stack.cards.fields import FieldValues, with_fields
@@ -86,7 +85,6 @@ from stack.filing.vocabulary import Vocabulary
 from stack.frontmatter import parse
 from stack.people import load_people
 
-from .bearer import Who
 from .card_fields import SCHEMA_DIR
 from .card_schema import CardSchemas, VaultValues
 from .cards import CardChanged, CardInvalid, CardStore, CloneMissing, Put, Refused, StoreError
@@ -96,7 +94,6 @@ from .list_edit import ItemsRefused, change_items
 MERGE_PATCH = "application/merge-patch+json"
 MARKDOWN = "text/markdown"
 PROBLEM = "application/problem+json"
-_CARDS = "/cards/"
 # A card without a record cannot keep a change (`stack.cards.record.KEEPS_CHANGES`).
 CANNOT_BE_EDITED = "This card cannot be edited yet."
 
@@ -112,7 +109,7 @@ class CardEditor:
     """Answers the two routes above for the memory repo.
 
         editor = CardEditor(store=vault.store)
-        status, headers, body = editor.answer("PATCH", "/cards/person-bart", who, headers, body)
+        status, headers, body = editor.answer("PATCH", "person-bart", "marge", headers, body)
 
     `store` is the curator's card store. Its clone says where a card's
     file is, who the people are and which topics there are. A change
@@ -124,18 +121,15 @@ class CardEditor:
     language: str = "en"
     schemas: CardSchemas = field(default_factory=CardSchemas.load)
 
-    def serves(self, path: str) -> bool:
-        return path.startswith(_CARDS)
-
     def unauthorised(self, detail: str) -> Reply:
         return _error(401, detail, {"WWW-Authenticate": "Bearer"})
 
-    def answer(self, method: str, path: str, who: Who, headers: Mapping[str, str], body: bytes) -> Reply:
-        """(status, headers, body) for `method` on `/cards/<card id>`, changed as `who.actor`.
+    def answer(self, method: str, card_id: str, actor: str, headers: Mapping[str, str], body: bytes) -> Reply:
+        """(status, headers, body) for `method` on the card `card_id`, changed as `actor`.
 
         `headers` are looked up by lower-case name."""
         try:
-            return self._answer(method, unquote(path.removeprefix(_CARDS)), who.actor, headers, body)
+            return self._answer(method, card_id, actor, headers, body)
         except CloneMissing as e:
             return _error(503, str(e))
 

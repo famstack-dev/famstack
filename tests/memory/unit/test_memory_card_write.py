@@ -26,7 +26,6 @@ import pytest
 
 _REPO = Path(__file__).resolve().parents[3]
 
-from stacklets.memory.bearer import Who  # noqa: E402
 from stacklets.memory.card_edit import CardEditor  # noqa: E402
 from stacklets.memory.cards_api import CardsAPI  # noqa: E402
 from stacklets.memory.http_server import serve  # noqa: E402
@@ -310,7 +309,7 @@ def test_before_the_clone_is_there_the_endpoint_says_so(tmp_path):
     store = CardStore(tmp_path / "nowhere", remote="origin", server_name="simpson")
     editor = CardEditor(store=store)
 
-    status, _, body = editor.answer("GET", "/cards/person-bart", Who("homer"), {}, b"")
+    status, _, body = editor.answer("GET", "person-bart", "homer", {}, b"")
 
     assert status == 503 and b"stack up memory" in body
 

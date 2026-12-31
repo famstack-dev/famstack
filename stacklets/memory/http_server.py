@@ -19,7 +19,7 @@ import threading
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Protocol
-from urllib.parse import ParseResult, parse_qs, urlparse
+from urllib.parse import ParseResult, parse_qs, unquote, urlparse
 
 from .bearer import AUDIENCE_BOUND, OPEN, WRITE, Tokens, Unauthorised, Who
 from .cards_api import CardsAPI, route_of
@@ -27,6 +27,7 @@ from .cards_api import CardsAPI, route_of
 __all__ = ["PORT", "CuratorServer", "serve"]
 
 PORT = 8090
+_CARDS = "/cards/"
 Reply = tuple[int, dict[str, str], bytes]
 # What a route needs, by the whole first part of its path: `card` is a read, `cards` the card editor.
 # SAFETY: a route is audience-bound only when it narrows its answer to `Who.audience`.
@@ -45,7 +46,7 @@ _ACCESS = {
 
 
 class Routes(Protocol):
-    """What answers a set of routes: `cards.StoreAPI`, `card_edit.CardEditor`, `lists.routes.ListsAPI`."""
+    """What answers a set of routes: `cards.StoreAPI`, `lists.routes.ListsAPI` and `_Editing`."""
 
     def serves(self, path: str) -> bool: ...
 
@@ -54,6 +55,28 @@ class Routes(Protocol):
     def unauthorised(self, detail: str) -> Reply:
         """The 401 in the shape that the clients of these routes read."""
         ...
+
+
+class Editor(Protocol):
+    """What changes one card: `card_edit.CardEditor`. It knows no address, only the card's id."""
+
+    def answer(self, method: str, card_id: str, actor: str, headers: dict[str, str], body: bytes) -> Reply: ...
+
+    def unauthorised(self, detail: str) -> Reply: ...
+
+
+class _Editing:
+    """The routes `/cards/<card id>` of an `Editor`."""
+
+    def __init__(self, editor: Editor):
+        self._editor = editor
+        self.unauthorised = editor.unauthorised
+
+    def serves(self, path: str) -> bool:
+        return path.startswith(_CARDS)
+
+    def answer(self, method: str, path: str, who: Who, headers: dict[str, str], body: bytes) -> Reply:
+        return self._editor.answer(method, unquote(path.removeprefix(_CARDS)), who.actor, headers, body)
 
 
 class CuratorServer(ThreadingHTTPServer):
@@ -67,7 +90,7 @@ class CuratorServer(ThreadingHTTPServer):
 
 def serve(api: CardsAPI, *, tokens: Tokens, host: str = "0.0.0.0", port: int = PORT,
           on_push: Callable[[], None] | None = None,
-          editor: Routes | None = None, store_api: Routes | None = None,
+          editor: Editor | None = None, store_api: Routes | None = None,
           lists_api: Routes | None = None) -> CuratorServer:
     """Start answering on `host:port` in a background thread, and return the server.
 
@@ -80,8 +103,9 @@ def serve(api: CardsAPI, *, tokens: Tokens, host: str = "0.0.0.0", port: int = P
     Without one of them, its routes are not there.
     """
     # The store comes before the editor, because `/cards/<id>/versions` is the store's.
+    parts = (store_api, _Editing(editor) if editor else None, lists_api)
     server = CuratorServer((host, port), api, tokens=tokens, on_push=on_push,
-                           parts=[part for part in (store_api, editor, lists_api) if part is not None])
+                           parts=[part for part in parts if part is not None])
     threading.Thread(target=server.serve_forever, daemon=True, name="cards-api").start()
     return server
 

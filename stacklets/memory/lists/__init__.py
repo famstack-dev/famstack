@@ -12,7 +12,8 @@
 |---|---|
 | `access.py` | which lists a person and their audience may read |
 | `changes.py` | which list and items a name means, and what a change makes of them |
-| this one | reading the lists from the card store, the commits and their one retry |
+| `files.py` | reading the lists that the audience may read from the card store |
+| this one | the commits and their one retry |
 | `routes.py` | HTTP: who asks, the tokens, the refusals |
 
 Nothing here runs without a request. The curator's container is the one place that
@@ -21,23 +22,18 @@ imports this package. A command and the agent send a request instead.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 
 from stack import clock
 from stack.cards.audience import SHARED_BUCKET
 from stack.cards.list_edit import KIND, change_subject
-from stack.lists import LISTS_DIR, ListError
 
 from ..bearer import Who
 from ..cards import CardChanged, CardStore, Put
-from .access import readable_lists
-from .changes import ChangeRequest, Edit, ListFile, Outcome, Problem, apply, list_named
+from .changes import ChangeRequest, Edit, Outcome, Problem, apply, list_named
+from .files import ListFiles
 
 __all__ = ["ChangeRequest", "Lists", "Problem"]
-
-# A list's file: `<bucket>/lists/<slug>.md`. An archived month lies one folder deeper.
-_LIST_PATH = re.compile(rf"^[^/]+/{LISTS_DIR}/[^/]+\.md$")
 
 
 class Lists:
@@ -49,13 +45,13 @@ class Lists:
 
     def __init__(self, store: CardStore, *, shared_bucket: str = SHARED_BUCKET,
                  sync: Callable[[], object] | None = None):
-        self._store, self._shared_bucket = store, shared_bucket
+        self._store, self._files = store, ListFiles(store, shared_bucket)
         self._sync = sync or store.sync
 
     def show(self, who: Who, name: str) -> dict:
         """The list `name` as data. Raises `Problem` for one that the audience has not."""
         self._sync()
-        return list_named(name, self._read(who)).view()
+        return list_named(name, self._files.of(who)).view()
 
     def change(self, who: Who, request: ChangeRequest) -> dict:
         """Make the change `request` as `who` and answer what it did. Each list gets its own commit.
@@ -65,7 +61,7 @@ class Lists:
         """
         self._sync()
         today = clock.today().isoformat()  # the family's day: a tick after midnight belongs to the new one
-        outcome = apply(request, self._read(who), today)
+        outcome = apply(request, self._files.of(who), today)
         pending = []
         for path in [edit.file.path for edit in outcome.edits]:
             outcome, waits = self._write(who, outcome, path, today)
@@ -81,7 +77,7 @@ class Lists:
             try:
                 return outcome, self._commit(who, edit)
             except CardChanged:
-                outcome = outcome.again(edit, self._read_again(edit.file), today)
+                outcome = outcome.again(edit, self._files.again(edit.file), today)
         raise Problem(412, "changed", f"{path} changed twice while this change was made; try again")
 
     def _commit(self, who: Who, edit: Edit) -> bool:
@@ -89,27 +85,3 @@ class Lists:
         title, body = change_subject(who.actor, edit.file.path, edit.said)
         return self._store.commit([Put(edit.file.path, edit.text, base=edit.file.version)], by=who.actor,
                                   kind=KIND, title=title, body=body).pending
-
-    # ── Reading ──
-
-    def _read(self, who: Who) -> list[ListFile]:
-        """Every list the audience may read, by path. A file that is no list is left out."""
-        # SAFETY: the audience decides on the paths, because another person's list must never be opened.
-        paths = readable_lists(who, filter(_LIST_PATH.match, self._store.paths()),
-                               shared_bucket=self._shared_bucket)
-        return [file for path in paths if (file := self._file(path))]
-
-    def _read_again(self, stale: ListFile) -> ListFile:
-        fresh = self._file(stale.path)
-        if fresh is None:
-            raise Problem(404, "no_list", f"{stale.list.title} is no longer there")
-        return fresh
-
-    def _file(self, path: str) -> ListFile | None:
-        """The list at `path` as the last commit left it, None for a file that is gone or no list."""
-        held = self._store.read(path)
-        try:
-            return held and ListFile.of(path, held.text, held.version,
-                                        shared=path.startswith(f"{self._shared_bucket}/"))
-        except ListError:
-            return None

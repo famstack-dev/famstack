@@ -20,7 +20,6 @@ import asyncio
 import contextlib
 import json
 import os
-import re
 import socket
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,7 +41,7 @@ import first_words_step
 import live_routes
 import memory_home
 import memory_ui
-from memory_ui.memory_api import browser_headers
+from memory_ui import memory_api
 import person_profile
 import phone_page
 import phone_reach
@@ -565,69 +564,20 @@ def _listen(port: int) -> socket.socket:
 
 
 # ── The card browser's old address (`/cards`, this Mac only) ─────────────
-# The page that sends a browser on to `/card` (`forwarding_page`), the
-# memory's reads passed through to the memory stacklet's cards API, and a
-# change to one card passed on the same way, with the headers it is
-# decided by (`cards_page.py`). The host's commands use `/cards/api`.
+# The page that sends a browser on to `/card` (`forwarding_page`). The doors
+# that pass a request on to the memory are `memory_ui/memory_api/doors.py`:
+# `/cards/api` for the host's commands, `/card/api` for a page's media and fonts.
 
 @app.get("/cards", include_in_schema=False)
 async def cards_page():
     return Response(cards_page_module.forwarding_page(), media_type="text/html; charset=utf-8")
 
 
-# What the cards API says about a file that core repeats: how long to keep
-# it, and that a media file is never sniffed into a page or shown inline
-# when the API sends it to download.
-# A card's version (`etag`) is what a client sends back to change it.
-_PASSED_ON = ("cache-control", "x-content-type-options", "content-disposition", "etag")
-
-
 def _memory_cards_url() -> str:
     return os.environ.get("MEMORY_CARDS_URL", cards_page_module.MEMORY_CARDS_URL)
 
 
-@app.get("/cards/api/{path:path}", include_in_schema=False)
-async def cards_api(path: str, request: Request):
-    return await _pass_read(path, dict(request.query_params), cards_page_module.MAC_ROUTES,
-                            cards_page_module.forwarded(request.headers))
-
-
-# A browser's reads on the home network: a page's media and fonts only, for
-# the device's audience. The browser's own query and headers are dropped,
-# because core asks with its own token.
-@app.get(f"{CARD_PREFIX}/api/{{path:path}}", include_in_schema=False)
-async def card_api(path: str, request: Request):
-    return await _pass_read(path, {}, cards_page_module.BROWSER_ROUTES,
-                            browser_headers(path, devices.who(request), LINK_SHARED_BUCKET))
-
-
-async def _pass_read(path: str, query: dict[str, str], routes: re.Pattern[str], headers: dict[str, str]) -> Response:
-    """Pass a read of `path` on to the memory with `headers` when `routes` holds it;
-    404, asking nothing of the memory, when not."""
-    url = cards_page_module.upstream(path, query, _memory_cards_url(), routes=routes)
-    if url is None:
-        return JSONResponse({"detail": "Not Found"}, status_code=404)
-    return await _pass_on("GET", url, headers)
-
-
-@app.api_route("/cards/api/{path:path}", methods=["PATCH", "POST"], include_in_schema=False)
-async def cards_api_write(path: str, request: Request):
-    url = cards_page_module.write_upstream(request.method, path, _memory_cards_url())
-    if url is None:
-        return JSONResponse({"detail": "Not Found"}, status_code=404)
-    return await _pass_on(request.method, url, cards_page_module.forwarded(request.headers),
-                          body=await request.body())
-
-
-async def _pass_on(method: str, url: str, headers: dict[str, str], *, body: bytes = b"") -> Response:
-    try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.request(method, url, content=body or None, headers=headers)
-    except httpx.HTTPError:
-        return _error("the family memory does not answer; is the memory stacklet running?")
-    kept = {k: r.headers[k] for k in _PASSED_ON if k in r.headers}
-    return Response(r.content, status_code=r.status_code,
-                    media_type=r.headers.get("content-type", "application/json"), headers=kept)
+memory_api.routes(app, base=_memory_cards_url, shared_bucket=LINK_SHARED_BUCKET)
 
 
 # ── The card pages (`/card`, on the network) ─────────────────────────────
