@@ -86,6 +86,27 @@ def test_a_name_inside_a_word_is_not_that_item(memory):
     assert memory.committers() == ["memory-bot <memory-bot@local>"]
 
 
+def test_word_ends_and_near_spellings_are_ticked_and_answered_with_the_spoken_name(memory):
+    """Each name reaches its item at another level of the name rule."""
+    items = "- [ ] Vollmilch\n- [ ] Eier (10er)\n- [ ] Bananen\n- [ ] Käse\n"
+    memory.edited_in_forgejo({GROCERIES: _page("groceries", "Groceries", items)})
+
+    _, answer = _tick(memory, "Milch", "Eier", "Bananne")
+
+    assert _open(memory) == ["Käse"]
+    assert [(c["named"], c["item"]) for c in answer["changes"]] == [
+        ("Milch", "Vollmilch"), ("Eier", "Eier (10er)"), ("Bananne", "Bananen")]
+
+
+@pytest.mark.parametrize("item, name", [("Käse", "Kasse"), ("Reis", "Eis")])
+def test_a_name_that_only_looks_alike_changes_nothing(memory, item, name):
+    memory.edited_in_forgejo({GROCERIES: _page("groceries", "Groceries", f"- [ ] {item}\n")})
+
+    _, answer = _tick(memory, name)
+
+    assert answer["not_found"] == [name] and _open(memory) == [item]
+
+
 def test_a_name_that_fits_two_items_changes_nothing_and_names_both(memory):
     status, answer = _tick(memory, "Pizza")
 

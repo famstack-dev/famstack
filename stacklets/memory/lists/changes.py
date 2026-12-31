@@ -6,16 +6,11 @@
     outcome.edits[0].said         # "ticked off Eis am Stiel on Groceries"
     outcome.ambiguous             # {"Pizza": (<Pizza Käse>, <Pizza Teig>)} for a name that fits two
 
-A name means the items at the first level that fits:
-
-1. the exact words;
-2. whole words of the item in the same order: "Eis" fits "Eis am Stiel", never "Reis".
-
-Case, umlaut spelling and punctuation do not count (`stack.cards.list_match.words`).
+A name means the items at the first level that fits. `name_levels.py` has the levels.
 A tick means an open item. When no item that fits is open, the first one answers that it is ticked already.
 
 A name that fits several items changes none of them. The other names of the request are still ticked.
-With `all`, the name means every one of them, by the same two levels. Those are the items that the
+With `all`, the name means every one of them, by the same levels. Those are the items that the
 question before offered. A name that fits items on several lists stays unclear.
 A name that fits nothing holds the whole request back, because the caller
 then says it again with the list's own words.
@@ -31,11 +26,12 @@ import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from stack.cards.list_match import words
 from stack.cards.list_names import slug_named
 from stack.cards.list_pick import choice_names, marked_said, with_marked, without_printed_day
 from stack.links import go_page
 from stack.lists import CALENDAR, FamilyList, Item, read_list
+
+from .name_levels import first_fits
 
 __all__ = ["ChangeRequest", "ListFile", "Outcome", "Problem", "apply", "list_named", "match",
            "match_every"]
@@ -228,9 +224,9 @@ def match(name: str, pool: Sequence[Found]) -> tuple[Found, ...]:
 
 def match_every(name: str, pool: Sequence[Found]) -> tuple[Found, ...]:
     """Every item of `pool` that `name` fits: the open ones, else those that are ticked already."""
-    fits = _best(name, pool)
+    fits = first_fits(name, pool, _text)
     if not fits and (bare := without_printed_day(name)) != name:
-        fits = _best(bare, [found for found in pool if found.file.list.kind == CALENDAR])
+        fits = first_fits(bare, [found for found in pool if found.file.list.kind == CALENDAR], _text)
     return tuple(found for found in fits if not found.item.done) or tuple(fits)
 
 
@@ -289,23 +285,12 @@ def _is_a_list(typed: list[str], lists: Sequence[ListFile]) -> bool:
         or (len(typed) > 1 and bool(slug_named(first, [(file.path, file.list) for file in lists])))
 
 
-def _best(name: str, pool: Sequence[Found]) -> list[Found]:
-    """The items of `pool` at the first level that `name` fits."""
-    wanted = words(name)
-    if not wanted:
-        return []
-    read = [(found, words(found.item.text)) for found in pool]
-    return [found for found, own in read if own == wanted] \
-        or [found for found, own in read if _holds(own, wanted)]
+def _text(found: Found) -> str:
+    return found.item.text
 
 
 def _on_one_list(found: Sequence[Found]) -> bool:
     return len({each.file.path for each in found}) == 1
-
-
-def _holds(own: list[str], wanted: list[str]) -> bool:
-    """Whether the words `wanted` stand in `own`, whole and side by side."""
-    return any(own[n:n + len(wanted)] == wanted for n in range(len(own) - len(wanted) + 1))
 
 
 def _texts(value: object) -> tuple[str, ...]:

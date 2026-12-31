@@ -587,6 +587,10 @@ A name means the items at the first level that fits:
 
 1. The exact words. "Milk" is "Milk", also when "Milk 1.5 %" is on the list.
 2. Whole words of the item, side by side. "Ice" fits "Ice cream" and never "Rice".
+3. The end of a word of the item, for a name of one word with 4 letters or more. "Melon" fits "Watermelon".
+4. A near spelling. The words stand side by side as at level 2, but a word of 4 letters or more can be misspelled.
+   "Bananna" fits "Bananas". The two words must be alike at a ratio of 0.85 or more, and the item's word also needs
+   4 letters. Only the nearest items count.
 
 Case, umlaut spelling and punctuation do not count. A tick means the open items among them.
 
