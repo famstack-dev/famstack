@@ -14,6 +14,7 @@ import urllib.request
 
 import pytest
 
+from stack.links import go_page
 from stack.lists import read_list
 from stacklets.memory.cards import CardStore
 from stacklets.memory.serving import serve_memory
@@ -179,6 +180,29 @@ def test_the_answer_shows_the_changed_list_as_it_is_now(memory):
     assert [i["name"] for i in cooled["ticked"]] == ["Pizza Teig"] and cooled["ticked"][0]["on"]
 
 
+def test_each_list_has_its_own_entry_with_its_words_and_whether_it_was_written(memory):
+    """Marge reads two lists with the same name. Their paths tell them apart."""
+    own = "marge/lists/groceries.md"
+    memory.edited_in_forgejo({own: _page("groceries", "Marges Einkauf", "- [x] Kerzen ✅ 2026-12-01\n")})
+
+    _, answer = _tick(memory, "Reis", "Kerzen", name="", actor="marge", audience="marge")
+
+    assert "lists" not in answer and "pending" not in answer
+    assert [{field: value for field, value in after.items() if field != "sections"} for after in answer["after"]] == [
+        {"list": "groceries", "title": "Groceries", "kind": "todo", "path": GROCERIES, "page": go_page(GROCERIES),
+         "said": "ticked off Reis on Groceries", "changed": True, "pending": False},
+        {"list": "groceries", "title": "Marges Einkauf", "kind": "todo", "path": own, "page": go_page(own),
+         "said": "'Kerzen' is already ticked", "changed": False, "pending": False}]
+
+
+def test_a_tick_that_forgejo_does_not_have_yet_is_pending_on_its_list(memory):
+    with memory.forgejo_down():
+        _, answer = _tick(memory, "Reis", "Brot")
+
+    [after] = answer["after"]
+    assert answer["pending"] and after["pending"] and after["changed"]
+
+
 def test_an_item_that_someone_just_wrote_in_forgejo_is_found(memory):
     """The curator has not heard of the edit yet, and pulls before it reads."""
     memory.edited_in_forgejo({GROCERIES: SEED[GROCERIES].replace("- [ ] Reis\n", "- [ ] Reis\n- [ ] Butter\n")},
@@ -309,10 +333,11 @@ def test_a_field_that_does_not_fit_is_named_and_changes_nothing(memory, body, na
 class _Overtaken:
     """The real card store, with a write by Marge right before each of the first `times` commits.
 
-    She adds an item, or she deletes the list (`deletes`)."""
+    She adds an item, and ticks the rice too (`ticks`), or she deletes the list (`deletes`)."""
 
-    def __init__(self, memory, times: int, *, deletes: bool = False):
+    def __init__(self, memory, times: int, *, deletes: bool = False, ticks: bool = False):
         self._memory, self._store, self.left, self._deletes = memory, memory.store, times, deletes
+        self._ticks = ticks
 
     def __getattr__(self, name):
         return getattr(self._store, name)
@@ -324,6 +349,8 @@ class _Overtaken:
                 self._memory.edited_in_forgejo({}, removed=(GROCERIES,))
                 return self._store.commit(changes, **how)
             text = self._memory.store.read(GROCERIES).text
+            if self._ticks:
+                text = text.replace("- [ ] Reis\n", "- [x] Reis ✅ 2026-12-30\n")
             self._memory.edited_in_forgejo({GROCERIES: text + f"- [ ] Extra {self.left}\n"})
         return self._store.commit(changes, **how)
 
@@ -338,6 +365,19 @@ def test_a_list_that_changed_in_between_is_read_again_once(memory, times, status
     assert answered == status and "Extra 0" in _open(memory)
     assert ("Reis" in _open(memory)) == (status == 412)
     assert status == 200 or answer["code"] == "changed"
+
+
+@pytest.mark.parametrize("ticks", [False, True])
+def test_after_a_change_in_between_the_answer_shows_the_newer_list(memory, ticks):
+    """Marge added an item. With `ticks`, she also ticked the rice first. Homer's tick then writes nothing."""
+    with curator_serving(_Overtaken(memory, 1, ticks=ticks), TOKEN) as url:
+        _, answer = _ask(url, "/lists/changes", body={"action": "tick", "list": "groceries", "items": ["Reis"]})
+
+    [after] = answer["after"]
+    shown = [item["name"] for section in after["sections"] for item in section["open"]]
+    assert "Extra 0" in shown and "Reis" not in shown
+    assert (after["changed"], after["pending"]) == (not ticks, False)
+    assert len(memory.new_commits()) == (1 if ticks else 2), "Marge's edit, and Homer's tick if there was one"
 
 
 def test_every_one_still_means_every_one_after_a_change_in_between(memory):

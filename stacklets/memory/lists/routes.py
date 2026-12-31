@@ -35,7 +35,8 @@ from urllib.parse import unquote
 from ..bearer import Who
 from ..cards import CloneMissing, Refused, StoreError
 from . import Lists
-from .changes import ChangeRequest, Problem
+from .changes import Problem
+from .shape import answer_of, request_from, view_of
 
 __all__ = ["ListsAPI"]
 
@@ -70,7 +71,7 @@ class ListsAPI:
             if method != allowed:
                 raise Problem(405, "method", f"{path} is a {allowed}")
             answer = self._change(who, body) if method == "POST" else \
-                self._lists.show(who, unquote(path[len(_LISTS):]))
+                view_of(self._lists.show(who, unquote(path[len(_LISTS):])))
             return 200, {"Content-Type": "application/json"}, _json(answer)
         except Problem as e:
             return _refusal(e)
@@ -87,7 +88,8 @@ class ListsAPI:
             request = json.loads(body or b"null")
         except ValueError:
             raise Problem(422, "bad_request", "a change is a JSON object, and this body is not JSON") from None
-        return self._lists.change(who, ChangeRequest.from_json(request))
+        outcome, pending = self._lists.change(who, request_from(request))
+        return answer_of(outcome, pending=pending)
 
     def _check(self, who: Who) -> None:
         """Raise `Problem` for the agent while the memory waits, and for a person outside the audience."""

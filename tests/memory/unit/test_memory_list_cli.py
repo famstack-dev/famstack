@@ -629,6 +629,18 @@ class TestTickingWithoutNamingTheList:
         assert [r["summary"] for r in result["lists"]] == [
             "ticked off Pay the trip fee on Education", "ticked off Milch on Einkaufsliste"]
 
+    def test_a_list_that_was_ticked_already_is_told_and_not_committed(self, run, school, capsys):
+        run("tick", "education", "trip fee", "--as", "marge")
+        capsys.readouterr()
+
+        result = run("tick", "trip fee", "Milch", "--as", "homer")
+
+        assert [(r["summary"], r["committed"]) for r in result["lists"]] == [
+            ("'Pay the trip fee' is already ticked", False), ("ticked off Milch on Einkaufsliste", True)]
+        said = capsys.readouterr().out
+        assert "'Pay the trip fee' is already ticked\n" in said
+        assert "ticked off Milch on Einkaufsliste (by homer)" in said
+
     def test_the_open_one_is_ticked_when_another_list_has_it_ticked(self, run, store, school):
         run("add", "education", "Milch", "--as", "marge")
         run("tick", "education", "Milch", "--as", "marge")

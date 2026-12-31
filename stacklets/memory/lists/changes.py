@@ -17,30 +17,25 @@ then says it again with the list's own words.
 
 `tick` is the one action here. The other verbs of `stack memory list` run in the command.
 
-Pure: no I/O. The shell (`lists/__init__.py`) reads the lists and commits the edits.
+Pure: no I/O. The shell (`lists/__init__.py`) reads the lists and commits the edits. `shape.py` has the JSON.
 """
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from stack.cards.list_names import slug_named
-from stack.cards.list_pick import choice_names, marked_said, with_marked, without_printed_day
-from stack.links import go_page
+from stack.list_items import item_id, marked_said, with_marked, without_printed_day
 from stack.lists import CALENDAR, FamilyList, Item, read_list
 
 from .name_levels import first_fits
 
-__all__ = ["ChangeRequest", "ListFile", "Outcome", "Problem", "apply", "list_named", "match",
-           "match_every"]
+__all__ = ["ChangeRequest", "ListFile", "Outcome", "Problem", "apply", "bad_request", "list_named",
+           "match", "match_every"]
 
 # The name of the family calendar for every caller, whatever its file is called here.
 CALENDAR_NAME = "calendar"
-# The fields of a request, and what each takes.
-_FIELDS = {"action": str, "list": str, "words": list, "items": list, "all": bool}
-_TAKES = {str: "a text", list: "a list of texts", bool: "true or false"}
 
 
 class Problem(Exception):
@@ -74,10 +69,6 @@ class ListFile:
         """Raises `stack.lists.ListError` for a file that is no list."""
         return cls(path, text, version, read_list(text, path=path), shared)
 
-    def view(self) -> dict:
-        """The list as data, the answer to `GET /lists/<name>`."""
-        return _list_view(self.list)
-
 
 @dataclass(frozen=True)
 class ChangeRequest:
@@ -93,28 +84,6 @@ class ChangeRequest:
     items: tuple[str, ...] = ()
     words: tuple[str, ...] = ()
     every: bool = False
-
-    @classmethod
-    def from_json(cls, body: object) -> ChangeRequest:
-        """The request in a JSON body. Raises `Problem` for a field that does not fit.
-
-        SAFETY: an unknown field is refused, never left out. A `private` tick
-        without that field would change the family's calendar.
-        """
-        if not isinstance(body, dict):
-            raise _bad("a change is a JSON object with `action` and `items`")
-        for name, value in body.items():
-            if name not in _FIELDS:
-                raise _bad(f"there is no field `{name}` in a change of a list")
-            if not isinstance(value, _FIELDS[name]) or \
-                    (isinstance(value, list) and not all(isinstance(text, str) for text in value)):
-                raise _bad(f"`{name}` does not fit: it takes {_TAKES[_FIELDS[name]]}")
-        if body.get("action") != "tick":
-            raise _bad(f"`action` must be tick, not {body.get('action')!r}")
-        if body.get("words") and (body.get("list") or body.get("items")):
-            raise _bad("`words` takes the place of `list` and `items`")
-        return cls("tick", " ".join(body.get("list", "").split()), _texts(body.get("items")),
-                   _texts(body.get("words")), body.get("all", False))
 
 
 @dataclass(frozen=True)
@@ -167,25 +136,6 @@ class Outcome:
         return Outcome(tuple(edits), {**self.ambiguous, **new.ambiguous}, self.not_found + new.not_found,
                        "\n".join(filter(None, [self.said, new.said])), self.every)
 
-    def answer(self, *, pending: Sequence[str] = ()) -> dict:
-        """The answer to `POST /lists/changes`. `pending` are the paths that Forgejo does not have yet.
-
-        `changes` is the record of each item. `lists` has the words for a person, list by list.
-        Its `page` is the list's page below `/go`.
-        `after` shows the changed lists as they are now. An empty field is left out.
-        """
-        fields = {
-            "changes": [_change(edit, name, item) for edit in self.edits for name, item in edit.named],
-            "ambiguous": {name: _choices(found) for name, found in self.ambiguous.items()},
-            "not_found": list(self.not_found),
-            "said": self.said or "\n".join(edit.said for edit in self.edits),
-            "pending": bool(pending),
-            "lists": [{"list": edit.file.list.slug, "path": edit.file.path, "page": go_page(edit.file.path),
-                       "said": edit.said, "changed": edit.changed, "pending": edit.file.path in pending} for edit in self.edits],
-            "after": [_after(edit) for edit in self.edits],
-        }
-        return {"action": "tick", **{name: value for name, value in fields.items() if value}}
-
 
 # ── The change ────────────────────────────────────────────────────────────
 
@@ -197,7 +147,7 @@ def apply(request: ChangeRequest, lists: Sequence[ListFile], today: str) -> Outc
     """
     named, names = _list_and_names(request, lists)
     if not names:
-        raise _bad("name at least one item")
+        raise bad_request("name at least one item")
     pool = [Found(file, item) for file in ([named] if named else lists) for item in file.list.items]
     fits = {name: (match_every if request.every else match)(name, pool) for name in names}
     ambiguous = {name: found for name, found in fits.items() if len(found) > 1
@@ -246,14 +196,8 @@ def list_named(name: str, lists: Sequence[ListFile]) -> ListFile:
         slugs = [file.list.slug for file in lists]
         raise Problem(404, "no_list", f"no list {name!r}. Lists: {', '.join(slugs) or '(none yet)'}", lists=slugs)
     if len(found) > 1:
-        raise _bad(f"{slug!r} is a list in several buckets: {', '.join(file.path for file in found)}")
+        raise bad_request(f"{slug!r} is a list in several buckets: {', '.join(file.path for file in found)}")
     return found[0]
-
-
-def item_id(item: Item) -> str:
-    """The handle of an item in one version of its list: made from its text, section, people and due day."""
-    parts = (item.text.casefold(), item.section, *item.people, item.due)
-    return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:8]
 
 
 def _tick(file: ListFile, named: list[tuple[str, Item]], today: str) -> Edit:
@@ -293,12 +237,6 @@ def _on_one_list(found: Sequence[Found]) -> bool:
     return len({each.file.path for each in found}) == 1
 
 
-def _texts(value: object) -> tuple[str, ...]:
-    """The texts of a list field, each on one line, without the empty ones."""
-    given = value if isinstance(value, list) else []
-    return tuple(text for each in given if (text := " ".join(str(each).split())))
-
-
 def _no_item(missing: tuple[str, ...], file: ListFile | None) -> str:
     """The sentence for names that fit no item, with the open items to choose from."""
     names = ", ".join(map(repr, missing))
@@ -308,49 +246,6 @@ def _no_item(missing: tuple[str, ...], file: ListFile | None) -> str:
     return f"no item matching {names} on {file.list.title}. Open items: {still_open}"
 
 
-def _bad(detail: str) -> Problem:
+def bad_request(detail: str) -> Problem:
+    """The refusal of a request that does not fit, with `detail` as its sentence."""
     return Problem(422, "bad_request", detail)
-
-
-# ── The answer ────────────────────────────────────────────────────────────
-
-def _list_view(lst: FamilyList, *, days: frozenset[str] | None = None) -> dict:
-    """A list as data: its sections in the order of the list, with their open and ticked items.
-
-    `days` keeps only the entries of a calendar on these days.
-    """
-    items = [item for item in lst.items if days is None or item.due in days]
-    sections = dict.fromkeys([*lst.sections, *(item.section for item in items)])
-    return {"list": lst.slug, "title": lst.title, "kind": lst.kind, "sections": [
-        {"section": section,
-         "open": [_shown(i) for i in items if i.section == section and not i.done],
-         "ticked": [_shown(i) for i in items if i.section == section and i.done]}
-        for section in sections]}
-
-
-def _after(edit: Edit) -> dict:
-    """The list after its edit. A calendar shows only the days that the change touched, because it can be long."""
-    days = frozenset(item.due for _, item in edit.named) if edit.file.list.kind == CALENDAR else None
-    return _list_view(read_list(edit.text, path=edit.file.path), days=days)
-
-
-def _shown(item: Item) -> dict:
-    """An item as data. A field that says nothing is left out."""
-    fields = {"name": item.text, "people": list(item.people), "due": item.due, "on": item.done_on}
-    return {name: value for name, value in fields.items() if value}
-
-
-def _change(edit: Edit, name: str, item: Item) -> dict:
-    """What happened to one item. `named` is the spoken name when the item reads otherwise."""
-    return {"item": item.text, "list": edit.file.list.slug, "section": item.section,
-            "was": "ticked" if item.done else "open", "now": "ticked",
-            **({"reason": "already"} if item.done else {}),
-            **({"named": name} if name != item.text else {})}
-
-
-def _choices(found: tuple[Found, ...]) -> list[dict]:
-    """The items an unclear name fits. `label` tells apart the choices that read the same."""
-    labels = choice_names([each.item for each in found])
-    return [{"name": each.item.text, "list": each.file.list.slug, "section": each.item.section,
-             "id": item_id(each.item), **({"label": label} if label != each.item.text else {})}
-            for each, label in zip(found, labels)]

@@ -24,27 +24,22 @@ One unclear name in a long call would otherwise hold back every other item.
 A remove with an unclear name raises and changes nothing, because a removed item is gone.
 
 The curator's lists API (`stacklets/memory/lists/`) decides a tick that names
-its items. It has its own rule for the names. It shares the edit (`with_marked`)
-and the wording (`marked_said`, `choice_names`) with this module.
+its items. It has its own rule for the names. Both take the edit, the wording and the
+rule of an item written twice from `stack.list_items`.
 
 Pure: no I/O.
 """
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, replace
 
-from ..lists import CALENDAR, FamilyList, Item, find, read_list, remove_item, set_done
+from ..list_items import choice_names, item_id, marked_said, with_marked, without_printed_day
+from ..lists import CALENDAR, FamilyList, Item, read_list
+from .list_match import best_matches
 
-__all__ = ["Marked", "NotOneItem", "SeveralItems", "already", "arriving", "choice_names", "item_for",
-           "mark", "marked_said", "section_named", "section_of", "with_marked", "without_printed_day"]
-
-# The day `stack memory list show` prints in front of a calendar entry: a
-# weekday, the date, and how far away it is in brackets.
-_PRINTED_DAY = re.compile(r"^\S+ \S+(?: \S+)? \([^)]*\)\s+")
-
-_SAID = {"tick": "ticked off {} on", "untick": "reopened {} on", "remove": "removed {} from"}
+__all__ = ["Marked", "NotOneItem", "SeveralItems", "arriving", "find", "item_for", "mark", "section_named",
+           "section_of"]
 
 
 class NotOneItem(ValueError):
@@ -68,6 +63,16 @@ class SeveralItems(NotOneItem):
         every = f" If every one is meant, add --all to {verb} every one." \
             if verb in ("tick", "untick") else ""
         super().__init__(f"{name!r} matches several items: {quoted}. Name the item more exactly.{every}")
+
+
+def find(lst: FamilyList, name: str) -> list[Item]:
+    """The items `name` means, at the first level that matches anything.
+
+    The levels are in `list_match.best_matches`. Several matches at one
+    level are the caller's to resolve, by asking for more of the item's
+    words. A guess would tick the wrong thing.
+    """
+    return best_matches(lst.items, name, lambda item: item.text)
 
 
 def item_for(lst: FamilyList, name: str, verb: str) -> Item:
@@ -99,11 +104,6 @@ def items_for(lst: FamilyList, name: str, verb: str) -> list[Item]:
 def items_in_reach(lst: FamilyList, verb: str) -> list[Item]:
     """Every item `verb` can change: the ticked ones for an untick, else the open ones."""
     return [i for i in lst.items if _in_reach(i, verb)]
-
-
-def already(item: Item) -> str:
-    """The answer to a change that finds the item in its state already."""
-    return f"{item.text!r} is already {'ticked' if item.done else 'open'}"
 
 
 def section_of(lst: FamilyList, section: str) -> str:
@@ -158,42 +158,12 @@ def _matches(lst: FamilyList, name: str) -> list[Item]:
     return matches
 
 
-def without_printed_day(name: str) -> str:
-    """`name` without the day that `stack memory list show` prints before a calendar entry.
-
-        without_printed_day("Mon 19 Oct (in 2 days) 17:00 Turnen")    # "17:00 Turnen"
-        without_printed_day("Mo 19.10. (in 2 Tagen) 17:00 Turnen")    # "17:00 Turnen"
-    """
-    return _PRINTED_DAY.sub("", name, count=1)
-
-
-def _same(item: Item) -> tuple:
-    """What makes two lines one item written twice."""
-    return item.text.casefold(), item.section, item.people, item.due
-
-
 def _distinct(items: list[Item]) -> list[Item]:
     """`items` with each item written twice kept once, at its first line."""
-    seen: dict[tuple, Item] = {}
+    seen: dict[str, Item] = {}
     for item in items:
-        seen.setdefault(_same(item), item)
+        seen.setdefault(item_id(item), item)
     return list(seen.values())
-
-
-def choice_names(items: list[Item]) -> tuple[str, ...]:
-    """How the choices read, in the order of the list.
-
-    A text that only one choice has reads alone. A text that several have
-    adds where the item sits, its section, people and due day: "Milk (Dairy)".
-    """
-    texts = [i.text.casefold() for i in items]
-    return tuple(_where(i) if texts.count(i.text.casefold()) > 1 else i.text for i in items)
-
-
-def _where(item: Item) -> str:
-    """The item's text with its section, people and due day, to tell it from another of its text."""
-    where = [p for p in (item.section, *item.people, item.due) if p]
-    return f"{item.text} ({', '.join(where)})" if where else item.text
 
 
 # ── Tick, untick, remove ─────────────────────────────────────────────────
@@ -245,23 +215,3 @@ def mark(text: str, verb: str, names: list[str], *, every: bool, today: str, pat
         text = with_marked(text, items, verb, today, path)
         changed += items
     return Marked(text, marked_said(verb, changed, unchanged, lst.title), list(unclear))
-
-
-def with_marked(text: str, items: list[Item], verb: str, today: str, path: str) -> str:
-    """`text` with `verb` done on `items`, which were read from it.
-
-    The last item goes first, because a removed line moves the lines below it.
-    Each item is read again by its place, because an edit can move its line.
-    """
-    places = [n for n, item in enumerate(read_list(text, path=path).items) if item in items]
-    for place in reversed(places):
-        item = read_list(text, path=path).items[place]
-        text = remove_item(text, item) if verb == "remove" else \
-            set_done(text, item, done=verb == "tick", today=today, path=path)
-    return text
-
-
-def marked_said(verb: str, changed: list[Item], unchanged: list[Item], title: str) -> str:
-    """The answer: the items changed, then those that were in that state already."""
-    said = [f"{_SAID[verb].format('; '.join(i.text for i in changed))} {title}"] if changed else []
-    return "; ".join(said + [already(item) for item in unchanged])

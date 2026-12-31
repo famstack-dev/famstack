@@ -122,8 +122,8 @@ class Lists(Protocol):
 
     The answer is data. An empty field is left out:
 
-    - `lists`: what happened on each list, with `changed` False when nothing was written;
-    - `said`: the same in a sentence;
+    - `after`: each list that a name reached, as it is now. `changed` is False when nothing was written;
+    - `said`: what happened, in a sentence;
     - `ambiguous`: each unclear name with its choices, as `name`, `section` and a
       `label` that tells two of the same name apart. Nothing changed for that name;
     - `not_found`: the names that fit no item. Nothing changed at all then;
@@ -133,7 +133,7 @@ class Lists(Protocol):
 
         await lists.change({"action": "tick", "list": "groceries", "items": ["Milk"]},
                            person="marge", audience=("marge", "bart"))
-        # {"said": "ticked off Milk on Groceries", "lists": [{"changed": True, ...}], ...}
+        # {"said": "ticked off Milk on Groceries", "after": [{"list": "groceries", "changed": True, ...}], ...}
     """
 
     async def change(self, request: Mapping[str, object], *, person: str,

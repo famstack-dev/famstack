@@ -29,7 +29,8 @@ from dataclasses import dataclass
 
 from stack import clock
 from stack.cards.list_edit import KIND, change_subject
-from stack.cards.list_pick import NotOneItem, already, section_of
+from stack.cards.list_pick import NotOneItem, section_of
+from stack.list_items import already
 from stack.frontmatter import parse
 from stack.lists import FamilyList, Item, insert_item, read_list, rename_item, set_done
 

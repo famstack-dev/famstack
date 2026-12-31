@@ -613,8 +613,7 @@ Case, umlaut spelling and punctuation do not count. A tick means the open items 
 | `ambiguous` | Each unclear name with its choices: `name`, `list`, `section` and `id`. `label` tells two choices of the same name apart. |
 | `not_found` | The names that fit no item |
 | `said` | The result in one sentence for each list |
-| `lists` | The same for each list. `path` is its file and `page` its page below `/go`. `changed` says whether it was written. |
-| `after` | The changed lists as they are now. A calendar shows the days that the change touched. |
+| `after` | Each list that a name reached, as it is now: `list`, `title`, `kind` and `sections`. A calendar shows the days that the change touched. `said` is the list's sentence and `path` its file. `page` is its page below `/go`. `changed` says whether it was written, and `pending` whether Forgejo still lacks the commit. |
 | `pending` | `true` while Forgejo does not have the commit yet |
 
 An empty field is left out. Each list gets its own commit, by the person, with the subject from

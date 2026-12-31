@@ -1,10 +1,10 @@
 """The family's lists, read and changed for the people who ask: the one service behind `/lists`.
 
     lists = Lists(store, shared_bucket="family", sync=vault.sync_now)
-    lists.show(homer, "groceries")
-    # {"list": "groceries", "title": "Groceries", "sections": [{"section": "Dairy", "open": [...], ...}]}
-    lists.change(homer, ChangeRequest("tick", list="groceries", items=("Milk",)))
-    # {"action": "tick", "changes": [{"item": "Milk", "was": "open", "now": "ticked", ...}], ...}
+    lists.show(homer, "groceries").open_items               # [<Milk>, <Bread>]
+    outcome, pending = lists.change(homer, ChangeRequest("tick", list="groceries", items=("Milk",)))
+    outcome.edits[0].said                                   # "ticked off Milk on Groceries"
+    pending                                                 # [], the lists that Forgejo does not have yet
 
 `homer` is a `Who`. The parts:
 
@@ -13,6 +13,7 @@
 | `access.py` | which lists a person and their audience may read |
 | `changes.py` | which list and items a name means, and what a change makes of them |
 | `files.py` | reading the lists that the audience may read from the card store |
+| `shape.py` | the JSON of a request, a list and an answer |
 | this one | the commits and their one retry |
 | `routes.py` | HTTP: who asks, the tokens, the refusals |
 
@@ -27,6 +28,7 @@ from collections.abc import Callable
 from stack import clock
 from stack.cards.audience import SHARED_BUCKET
 from stack.cards.list_edit import KIND, change_subject
+from stack.lists import FamilyList
 
 from ..bearer import Who
 from ..cards import CardChanged, CardStore, Put
@@ -48,14 +50,15 @@ class Lists:
         self._store, self._files = store, ListFiles(store, shared_bucket)
         self._sync = sync or store.sync
 
-    def show(self, who: Who, name: str) -> dict:
-        """The list `name` as data. Raises `Problem` for one that the audience has not."""
+    def show(self, who: Who, name: str) -> FamilyList:
+        """The list `name`. Raises `Problem` for one that the audience has not."""
         self._sync()
-        return list_named(name, self._files.of(who)).view()
+        return list_named(name, self._files.of(who)).list
 
-    def change(self, who: Who, request: ChangeRequest) -> dict:
-        """Make the change `request` as `who` and answer what it did. Each list gets its own commit.
+    def change(self, who: Who, request: ChangeRequest) -> tuple[Outcome, list[str]]:
+        """Make the change `request` as `who`: what it did, and the paths that Forgejo does not have yet.
 
+        Each list gets its own commit.
         A list that changed since it was read is read again once. Raises `Problem`
         when it changed a second time, and for a request that cannot be made.
         """
@@ -66,7 +69,7 @@ class Lists:
         for path in [edit.file.path for edit in outcome.edits]:
             outcome, waits = self._write(who, outcome, path, today)
             pending += [path] if waits else []
-        return outcome.answer(pending=pending)
+        return outcome, pending
 
     def _write(self, who: Who, outcome: Outcome, path: str, today: str) -> tuple[Outcome, bool]:
         """Commit the edit of the list at `path`: the outcome as it was written, and whether Forgejo lacks it."""

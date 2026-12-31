@@ -62,7 +62,7 @@ async def tick(lists: Lists, name: str, items: Sequence[str], turn: Turn, *,
         return refused, Result(refused, error=True)
     if answer.get("not_found"):
         return answer["said"], Result(answer["said"], error=True)
-    return _worded(answer, turn, _with_section), Result(_worded(answer, turn, _label), error="lists" not in answer)
+    return _worded(answer, turn, _with_section), Result(_worded(answer, turn, _label), error="after" not in answer)
 
 
 def which_one(name: str, choices: Sequence[str]) -> str:
@@ -78,7 +78,7 @@ def which_one(name: str, choices: Sequence[str]) -> str:
 
 def _worded(answer: dict, turn: Turn, choice: Callable[[dict], str]) -> str:
     """The answer's lines: what was ticked, then one line for each unclear name."""
-    by = f" (by {turn.person})" if any(one.get("changed") for one in answer.get("lists", ())) else ""
+    by = f" (by {turn.person})" if any(one.get("changed") for one in answer.get("after", ())) else ""
     lines = [f"{answer['said']}{by}"] if answer.get("said") else []
     return "\n".join(lines + [which_one(name, [choice(each) for each in fits]) + _EVERY_ONE
                               for name, fits in answer.get("ambiguous", {}).items()])
@@ -97,7 +97,7 @@ def _with_section(choice: dict) -> str:
 
 # ── Everything on a list ────────────────────────────────────────────────────
 
-# How the answer to a tick that changed an item starts (`stack.cards.list_pick`).
+# How the answer to a tick that changed an item starts (`stack.list_items`).
 _TICKED = "ticked off "
 
 

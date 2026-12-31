@@ -39,7 +39,7 @@ def tick(config: Mapping, named: Mapping, actor: str, audience: frozenset[str] |
     if answer.get("not_found"):
         return {"error": answer["said"]}
     unclear = [_which(name, choices, several) for name, choices in answer.get("ambiguous", {}).items()]
-    results = [_told_of(config, each, actor) for each in answer.get("lists", [])]
+    results = [_told_of(config, each, actor) for each in answer.get("after", [])]
     if not results:
         return {"error": "\n".join(unclear), "unclear": unclear}
     for message in unclear:

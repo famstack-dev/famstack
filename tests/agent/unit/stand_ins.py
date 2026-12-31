@@ -160,7 +160,7 @@ class MemoryCards:
         change = request.get_json()
         self.ticked.append(change["items"])
         return Response(json.dumps({"action": "tick", "said": f"ticked off {'; '.join(change['items'])} on a list",
-                                    "lists": [{"list": change["list"], "changed": True}]}),
+                                    "after": [{"list": change["list"], "changed": True}]}),
                         content_type="application/json")
 
     def _find(self, request):

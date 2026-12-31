@@ -14,7 +14,7 @@ The first level that fits any item decides, and the later levels are not asked:
 A long word has four letters or more. Shorter words must be exact, because "Eis" and "Reis"
 are as near to each other as a word and its typo. Digits do not count as letters, because
 "100g" is not a typo of "1000g".
-Case, umlaut spelling and punctuation do not count (`stack.cards.list_match.words`).
+Case, umlaut spelling and punctuation do not count (`stack.list_items.words`).
 
 Pure: it knows texts, not lists. `changes.py` decides what a tick makes of the items that fit.
 """
@@ -25,7 +25,7 @@ from collections.abc import Callable, Sequence
 from difflib import SequenceMatcher
 from typing import TypeVar
 
-from stack.cards.list_match import words
+from stack.list_items import words
 
 __all__ = ["first_fits"]
 

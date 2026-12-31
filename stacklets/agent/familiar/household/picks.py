@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 __all__ = ["Picks"]
 
-# The items a tick changed, as the command answers (`stack.cards.list_pick`).
+# The items a tick changed, as the command answers (`stack.list_items`).
 _TICKED = re.compile(r"^ticked off (.+) on ", re.MULTILINE)
 # A ticked item as `memory list show --all` prints it, without the people and the day after it.
 _SHOWN_TICKED = re.compile(r"^- \[x\] (.+?)(?:  \(.*\))?$", re.MULTILINE)

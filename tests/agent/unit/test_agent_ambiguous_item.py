@@ -62,7 +62,7 @@ class Lists:
         ambiguous = {item: unclear[item] for item in items if item in unclear}
         return {"action": "tick",
                 **({"said": f"ticked off {'; '.join(ticked)} on Groceries",
-                    "lists": [{"list": "groceries", "changed": True}]} if ticked else {}),
+                    "after": [{"list": "groceries", "changed": True}]} if ticked else {}),
                 **({"ambiguous": ambiguous} if ambiguous else {})}
 
 

@@ -136,6 +136,19 @@ async def test_a_name_ticks_the_item_with_that_word_and_never_one_that_holds_it(
     assert _ticked(memory) == ["Eis am Stiel"] and _open(memory) == ["Reis"]
 
 
+async def test_an_item_that_is_ticked_already_is_no_failure_and_nobodys_change(stacky, memory, model_server):
+    """The model reads who ticked only for a tick that was written."""
+    tick = ("change_list", {"action": "tick", "list": "groceries", "items": ["Pizza Teig"]})
+    await _asks(stacky, model_server, tick)
+    assert "ticked off Pizza Teig on Groceries (by homer)" in _read_back(model_server)
+
+    turn = await _asks(stacky, model_server, tick)
+
+    assert "'Pizza Teig' is already ticked" in _read_back(model_server)
+    assert "already ticked (by" not in _read_back(model_server)
+    assert [c["ok"] for c in turn["changes"]] == [True] and len(memory.new_commits()) == 1
+
+
 async def test_both_ticks_what_the_question_offered_and_no_more(stacky, memory, model_server):
     """The question offers the two ice creams. "Beide" never means the rice."""
     memory.edited_in_forgejo({GROCERIES: list_page("groceries", "Groceries", "Reis", "Eis am Stiel", "Eis Vanille")})

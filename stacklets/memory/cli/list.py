@@ -55,7 +55,7 @@ from ._curator.update import update_memory
 from stack import clock
 from stack.cards.list_edit import KEPT_OWN, KIND, change_subject, count as _count
 from stack.cards.list_names import list_name, name_by_title
-from stack.cards.list_pick import NotOneItem, SeveralItems, arriving, item_for, mark, section_named, section_of
+from stack.cards.list_pick import NotOneItem, SeveralItems, arriving, find, item_for, mark, section_named, section_of
 from stack.links import go_page
 from stack.lists import (
     ARCHIVE_DIR,
@@ -69,7 +69,6 @@ from stack.lists import (
     FamilyList,
     Item,
     ListError,
-    find,
     insert_item,
     known_items,
     left_out,
