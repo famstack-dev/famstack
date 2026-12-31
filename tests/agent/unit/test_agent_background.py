@@ -206,6 +206,8 @@ async def test_a_background_turn_asks_the_model_only_when_nobody_waits(tmp_path)
 
     class SlowFind(Runner):
         async def run(self, argv, **who):
+            if argv[:2] != ["memory", "find"]:
+                return await super().run(argv, **who)
             await found.wait()
             return "insurance-1", 0
 
@@ -235,6 +237,8 @@ async def test_a_background_turn_that_never_gets_its_turn_ends_and_says_so(tmp_p
 
     class SlowFind(Runner):
         async def run(self, argv, **who):
+            if argv[:2] != ["memory", "find"]:
+                return await super().run(argv, **who)
             await found.wait()
             return "insurance-1", 0
 

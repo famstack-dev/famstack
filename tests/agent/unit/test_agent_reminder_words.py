@@ -1,14 +1,13 @@
-"""A message about reminders reads the reminders before the family's memory.
+"""A message about a reminder or a timer brings the reminders to the model.
 
 German has one word for a reminder and a memory: "Erinnerung". The model
-searched the memory for a reminder and then said that there was none. The
-runtime therefore keeps memory searches back in such a message until the model
-has used the `remind` tool. Afterwards they run, because the word can also
-mean a memory.
+searched the memory for a reminder, or called no tool. It then said that
+there was none. The runtime therefore reads the reminders before the model
+runs, and the list is in the message that the model reads.
 
 Each test talks to Stacky in a home (`home`). The model server is scripted
-with the wrong call first, as the model on the test machine made it. The
-memory holds a note about the bin. A search that runs shows it.
+with the wrong call first, a search of the memory. The memory holds a note
+about the bin.
 """
 
 from __future__ import annotations
@@ -31,8 +30,6 @@ FILES = {"family/people/homer.md": person_page("homer"),
          "family/notes/bin.md": (f"---\ntype: note\ncard_id: {CARD}\ntitle: Mülltonne Urlaub\n"
                                  f"date: 2026-06-01\nsummary: {NOTE}\n---\n\n{NOTE}\n")}
 FIND = ("stack", {"args": ["memory", "find", "Mülltonne"]})
-HISTORY = ("stack", {"args": ["memory", "history"]})
-LIST = ("remind", {"action": "list"})
 
 
 @contextlib.asynccontextmanager
@@ -44,6 +41,11 @@ async def _home(tmp_path, model_server) -> AsyncIterator[Home]:
         yield home
 
 
+def _message_read(model_server, request: int = 0) -> str:
+    """The person's message with its context, as the model read it in a request."""
+    return [m["content"] for m in model_server.requests[request]["messages"] if m["role"] == "user"][-1]
+
+
 def _results(model_server) -> list[str]:
     """What the model read back from its calls, in order."""
     return [m["content"] for m in model_server.requests[-1]["messages"] if m["role"] == "tool"]
@@ -53,22 +55,58 @@ def _name_of(home: Home, text: str) -> str:
     return next(name for name, entry in reminders_in(home.memory).items() if entry["text"] == text)
 
 
-async def test_a_question_about_the_reminders_reads_them_and_not_the_memory(tmp_path, model_server):
-    model_server.calls(HISTORY).calls(LIST).answers("Mülltonne um 7:30, Tabletten um 18:15.")
+def _has_the_list(message: str) -> bool:
+    """Whether Homer's two reminders are in a message, each with its time."""
+    return all(told in message for told in ("07:30", "Mülltonne rausstellen", "18:15", "Tabletten nehmen"))
+
+
+@pytest.mark.parametrize("message", ["welche Erinnerungen hab ich gerade?", "Which reminders do I have?"])
+async def test_a_question_about_the_reminders_reads_them_before_the_memory(tmp_path, model_server, message):
+    model_server.calls(FIND).answers("Mülltonne um 7:30, Tabletten um 18:15.")
 
     async with _home(tmp_path, model_server) as home:
-        _, _, record = await home.turn("homer", HOMER, "welche Erinnerungen hab ich gerade?")
+        _, _, record = await home.turn("homer", HOMER, message)
 
-    refused, listed = _results(model_server)
-    assert refused.startswith("Error: nothing ran.") and "`remind`" in refused
-    assert "07:30" in listed and "18:15" in listed
+    assert _has_the_list(_message_read(model_server))
     assert record["answer"] == "Mülltonne um 7:30, Tabletten um 18:15."
+
+
+@pytest.mark.parametrize("message", ["Lösch alle Erinnerungen", "Delete all my reminders"])
+async def test_all_reminders_are_removed_by_the_names_in_the_message(tmp_path, model_server, message):
+    async with _home(tmp_path, model_server) as home:
+        names = list(reminders_in(home.memory))
+        model_server.calls(FIND)
+        model_server.calls(*(("remind", {"action": "remove", "name": name}) for name in names))
+        model_server.answers("Beide sind weg.")
+
+        await home.turn("homer", HOMER, message)
+
+        assert not Schedule(home.memory.root / "core" / "schedule").entries()
+    assert all(name in _message_read(model_server) for name in names)
+
+
+@pytest.mark.parametrize("message", ["Verschieb den Timer auf 20 Minuten", "Move the timer to 20 minutes"])
+async def test_a_timer_is_moved_by_the_name_in_the_message(tmp_path, model_server, message):
+    async with running_home(tmp_path, FILES, model_url=model_server.url) as home:
+        set_reminder(home.memory, "in 10m Nudeln", person="homer", room=HOMER)
+        [timer] = reminders_in(home.memory)
+        model_server.calls(FIND)
+        model_server.calls(("remind", {"action": "remove", "name": timer}),
+                           ("remind", {"action": "add", "text": "Nudeln", "in_minutes": 20}))
+        model_server.answers("Der Timer steht auf 20 Minuten.")
+
+        await home.turn("homer", HOMER, message)
+
+        [moved] = reminders_in(home.memory).values()
+        # 20 minutes from now can read as 19, because the scheduler keeps whole minutes.
+        assert moved["text"] == "Nudeln" and moved["minutes"] in (19, 20)
+    assert timer in _message_read(model_server)
 
 
 async def test_a_reminder_no_longer_needed_is_removed_and_no_card_changes(tmp_path, model_server):
     async with _home(tmp_path, model_server) as home:
         bin_, pills = _name_of(home, "Mülltonne rausstellen"), _name_of(home, "Tabletten nehmen")
-        model_server.calls(FIND).calls(LIST).calls(("remind", {"action": "remove", "name": bin_}))
+        model_server.calls(FIND).calls(("remind", {"action": "remove", "name": bin_}))
         model_server.answers("Die Erinnerung ist weg.")
         home.memory.new_commits()
 
@@ -77,75 +115,75 @@ async def test_a_reminder_no_longer_needed_is_removed_and_no_card_changes(tmp_pa
         left = set(Schedule(home.memory.root / "core" / "schedule").entries())
         assert left == {pills, f"{pills}-say"}
         assert not home.memory.new_commits()
-    assert CARD not in _results(model_server)[0]
+
+
+@pytest.mark.parametrize("message", ["Lösch die Erinnerung an die Mülltonne", "Wann erinnerst du mich an die Mülltonne?",
+                                     "Lösch die Müllerinnerung", "Die Tablettenerinnerungen brauch ich nicht mehr",
+                                     "Läuft noch ein Timer?", "Stopp den Nudeltimer",
+                                     "when do you remind me of the bin?", "Woran erinnerst du mich demnächst?",
+                                     "Erinnere mich morgen um 8 an die Mülltonne", "erinner Marge am Montag an den Müll",
+                                     "Kannst du mich morgen an die Mülltonne erinnern?",
+                                     "Remind me of the bin at 8", "can you remind Marge about the bin?",
+                                     "Cancel the pasta timer"])
+async def test_each_way_to_speak_of_a_reminder_brings_the_list(tmp_path, model_server, message):
+    model_server.answers("Moment.")
+
+    async with _home(tmp_path, model_server) as home:
+        await home.turn("homer", HOMER, message)
+
+    assert _has_the_list(_message_read(model_server))
 
 
 @pytest.mark.parametrize("message", ["was weißt du über die Mülltonne?",
                                      "erinnerst du dich an den Urlaub?",
-                                     "do you remember the bin?"])
-async def test_a_question_about_the_memory_still_searches_it(tmp_path, model_server, message):
+                                     "kannst du dich an den Urlaub erinnern?", "das erinnert mich an den Urlaub",
+                                     "ich erinnere mich an den Urlaub", "erinnerst du dich, was Marge sagte?",
+                                     "do you remember the bin?", "that reminds me of the bin",
+                                     "what does the bin remind you of?",
+                                     "was steht im Brief von der Müllabfuhr?", "what does the letter say?"])
+async def test_a_message_without_a_reminder_in_it_is_unchanged(tmp_path, model_server, message):
     model_server.calls(FIND).answers("Ein Rad ist kaputt.")
 
     async with _home(tmp_path, model_server) as home:
         await home.turn("homer", HOMER, message)
 
+    assert "remind" not in _message_read(model_server).replace(message, "")
     assert CARD in _results(model_server)[0]
 
 
-@pytest.mark.parametrize("message", ["Lösch die Erinnerung an die Mülltonne", "Wann erinnerst du mich an die Mülltonne?",
-                                     "Lösch die Müllerinnerung", "Die Tablettenerinnerungen brauch ich nicht mehr",
-                                     "Läuft noch ein Timer?", "Stopp den Nudeltimer", "which reminders do I have?",
-                                     "when do you remind me of the bin?"])
-async def test_each_way_to_speak_of_a_reminder_keeps_the_memory_back(tmp_path, model_server, message):
-    model_server.calls(FIND).answers("Moment.")
-
-    async with _home(tmp_path, model_server) as home:
-        await home.turn("homer", HOMER, message)
-
-    assert _results(model_server)[0].startswith("Error: nothing ran.")
-
-
-@pytest.mark.parametrize("message, read", [
-    ("Stell mir eine Erinnerung eine Stunde vor Barts Training", ["calendar", "--days", "7"]),
-    ("Welche Termine und Erinnerungen hab ich morgen?", ["calendar", "--days", "2"]),
-    ("Zeig mir die Einkaufsliste und meine Erinnerungen", ["groceries"]),
-])
-async def test_the_calendar_and_the_lists_are_read_at_once(tmp_path, model_server, message, read):
-    """An appointment or a list is no memory that the word can be mistaken for."""
-    model_server.calls(("stack", {"args": ["memory", "list", "show", *read]})).answers("Moment.")
-
-    async with _home(tmp_path, model_server) as home:
-        await home.turn("homer", HOMER, message)
-
-    result = _results(model_server)[0]
-    assert not result.startswith("Error:") and "(exit " not in result
-
-
-async def test_the_memory_is_read_once_the_reminders_were(tmp_path, model_server):
-    """"Erinnerungen an den Urlaub" can mean memories: the reminders do not hold them."""
-    model_server.calls(LIST).calls(FIND).answers("Ein Rad ist kaputt.")
+async def test_the_memory_can_be_searched_at_once_in_a_message_with_the_list(tmp_path, model_server):
+    """"Erinnerungen an den Urlaub" can mean memories: the word rule refuses no call."""
+    model_server.calls(FIND).answers("Ein Rad ist kaputt.")
 
     async with _home(tmp_path, model_server) as home:
         await home.turn("homer", HOMER, "welche Erinnerungen haben wir an den Urlaub?")
 
-    assert CARD in _results(model_server)[1]
+    assert _has_the_list(_message_read(model_server))
+    assert CARD in _results(model_server)[0]
 
 
-async def test_reminders_that_could_not_be_read_do_not_open_the_memory(tmp_path, model_server):
-    refused_list = ("remind", {"action": "list", "for": "homer and marge"})
-    model_server.calls(refused_list).calls(FIND).answers("Das ging nicht.")
-
-    async with _home(tmp_path, model_server) as home:
-        await home.turn("homer", HOMER, "welche Erinnerungen haben Marge und ich?")
-
-    assert _results(model_server)[1].startswith("Error: nothing ran.")
-
-
-async def test_a_change_in_the_same_message_is_not_kept_back(tmp_path, model_server):
-    create = ("stack", {"args": ["memory", "list", "create", "camping", "--title", "Camping"]})
-    model_server.calls(create).answers("Die Liste ist da.")
+async def test_the_list_changes_nothing_that_the_engine_has_cached(tmp_path, model_server):
+    """The list is in its own message only. What stands before that message stays the same."""
+    model_server.answers("Hallo Homer.").answers("Zwei.").answers("Gern.")
 
     async with _home(tmp_path, model_server) as home:
-        _, after, _ = await home.turn("homer", HOMER, "Neue Liste Camping, und lösch alle Erinnerungen")
+        for message in ("hallo", "welche Erinnerungen hab ich?", "danke dir"):
+            await home.turn("homer", HOMER, message)
 
-    assert "camping" in after["lists"]
+    hello, asked, thanks = model_server.requests
+    assert hello["tools"] == asked["tools"] == thanks["tools"]
+    assert asked["messages"][:len(hello["messages"])] == hello["messages"]
+    assert thanks["messages"][:len(asked["messages"])] == asked["messages"]
+    assert _has_the_list(_message_read(model_server, 1))
+    assert not _has_the_list(_message_read(model_server, 2))
+
+
+async def test_the_remind_command_brings_no_list(tmp_path, model_server):
+    """`!remind` runs without the model. The list would only stay in the history."""
+    model_server.answers("Hallo.")
+
+    async with _home(tmp_path, model_server) as home:
+        await home.turn("homer", HOMER, "!remind in 10m Nudeln")
+        await home.turn("homer", HOMER, "hallo")
+
+    assert "Tabletten nehmen" not in str(model_server.requests[-1]["messages"])

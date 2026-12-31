@@ -23,6 +23,7 @@ history moves (`familiar.sessions.conversation`):
 | "This room is a voice room" | every answer there is heard. The shared prompt holds its rules | `Message.voice_room` |
 | "This room is a text room" | a list asked for is shown whole. It keeps the list's form, not the form of the voice examples | `Message.voice_room` false |
 | facts about the sender | who they are | `ContextSource.message_context` |
+| the reminders that are set | their word can also mean a memory, and the model then searches the wrong store. Only in a message about a reminder or a timer | `reminders` (`familiar.household.reminders_asked`) |
 | what the runtime already told | a thank-you's courtesy is said once | the courtesy (`familiar.presence.courtesy`) |
 
     turns = Turns(context, timezone="Europe/Berlin", language="en", detect_language=written_in)
@@ -59,7 +60,7 @@ mode name a list by its title (`Turn.list_titles`).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import TYPE_CHECKING
 
 from ..kernel import LANGUAGE_NAMES, Turn, days_ahead, sent_at, when_sent, without_receipt
@@ -100,7 +101,8 @@ class Turns:
     `language` is the bot's default language, for a message too short to
     tell its own. `detect_language` tells a text's language ("" when it
     cannot). `courtesy` prefaces a thank-you with more in it, in a voice
-    room.
+    room. `reminders` gives the context lines of a message about a
+    reminder, [] for any other message.
 
         Turns(context, timezone="Europe/Berlin", language="de", detect_language=written_in,
               courtesy=Courtesy())
@@ -108,10 +110,12 @@ class Turns:
 
     def __init__(self, context: ContextSource, *, timezone: str = "", language: str = "",
                  detect_language: Callable[[str], str] | None = None,
-                 courtesy: Courtesy | None = None):
+                 courtesy: Courtesy | None = None,
+                 reminders: Callable[[Message], Awaitable[Sequence[str]]] | None = None):
         self.context, self.timezone, self.language = context, timezone, language
         self.detect = detect_language or (lambda text: "")
         self.courtesy = courtesy
+        self.reminders = reminders
 
     async def begin(self, message: Message, conversation: Conversation,
                     readiness: Readiness) -> Turn:
@@ -172,9 +176,11 @@ class Turns:
         name = LANGUAGE_NAMES.get(detected, detected)
         language = f"This message is written in {name}. Answer in {name}." if detected \
             else ANSWER_LANGUAGE
+        # The reminders come last. Further up, the model overlooked their lines more often.
+        reminders = await self.reminders(message) if self.reminders else []
         return [when_sent(sent), days_ahead(sent), language,
                 VOICE_ROOM if message.voice_room else TEXT_ROOM,
-                *await self.context.message_context(message)]
+                *await self.context.message_context(message), *reminders]
 
 
 def _begin_thread(conversation: Conversation, message: Message) -> None:

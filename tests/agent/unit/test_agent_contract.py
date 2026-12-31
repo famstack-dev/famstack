@@ -760,9 +760,14 @@ async def test_e15_a_short_message_gets_the_default_language(tmp_path):
 TOMORROW_8 = {"action": "add", "text": "trash", "at": "2026-11-03T08:00"}
 
 
+def _changes(runner: Runner) -> list[str]:
+    """The lines that set or remove something. The runtime reads the list before the model runs."""
+    return [line for line in runner.lines if not line.startswith("core schedule list")]
+
+
 def _reminded(runner: Runner) -> tuple[str, str]:
     """A speaking bot's reminder: its message entry and its spoken entry, named `<name>`."""
-    message, spoken = runner.lines
+    message, spoken = _changes(runner)
     name = message.split()[3]
     assert name.startswith("remind-") and spoken.split()[3] == f"{name}-say"
     return message.replace(name, "<name>"), spoken.replace(f"{name}-say", "<name>-say")
@@ -816,18 +821,6 @@ async def test_a_reminder_for_someone_else_mentions_them(tmp_path):
     assert "--by ann --for bob" in message and message.endswith("--mention bob")
 
 
-@pytest.mark.parametrize("language, word", [("de", "Erinnerung"), ("en", "reminder"), ("fr", "reminder")])
-async def test_the_rules_name_the_households_word_for_a_reminder(tmp_path, language, word):
-    """Given a word that also means a memory (German), then the rules say which of the two it is."""
-    model = ScriptedModel("Hello Ann.")
-    agent = _agent(tmp_path, model, language=language)
-
-    await agent.answer(_from_ann("hello"))
-
-    rules = model.requests[0][0]["content"]
-    assert f'"{word}": a reminder I set, not the memory' in rules and "__REMINDER__" not in rules
-
-
 # What `core schedule list --for ann` prints: two reminders with their spoken
 # entries, and an entry the admin made for Ann.
 ANNS_SCHEDULE = """The scheduler last checked 12 s ago.
@@ -850,7 +843,7 @@ async def test_a_person_reads_their_reminders_each_once(tmp_path):
 
     result = await agent.answer(_from_ann("which reminders do I have?"))
 
-    assert runner.lines == ["core schedule list --for ann", "core schedule list --by ann"]
+    assert runner.lines[-2:] == ["core schedule list --for ann", "core schedule list --by ann"]
     read = model.requests[-1][-1]["content"]
     assert [line.split()[0] for line in read.splitlines() if line.startswith(("remind-", "dates"))] == [
         "remind-ann-3f9a1c", "remind-ann-a41c07"]
@@ -899,7 +892,7 @@ async def test_the_reminders_of_someone_else_are_read_by_their_name(tmp_path):
 
     await agent.answer(_from_ann("which reminders does Bob have?"))
 
-    assert runner.lines == ["core schedule list --for bob"]
+    assert runner.lines[-1] == "core schedule list --for bob"
     assert "No reminders for bob." in model.requests[-1][-1]["content"]
 
 
@@ -914,6 +907,20 @@ async def test_reminders_that_cannot_be_read_are_not_reported_as_none(tmp_path):
     assert "Error: core is not running (exit 1)" in read and "No reminders" not in read
 
 
+@pytest.mark.parametrize("failure, told", [(("core is not running", 1), "Error: core is not running (exit 1)"),
+                                           (ConnectionRefusedError("no core API"), "Error: no core API")])
+async def test_a_message_about_a_reminder_is_answered_when_the_scheduler_is_down(tmp_path, failure, told):
+    """The model reads the error before its first call, not a list without reminders."""
+    model = ScriptedModel("I could not read them.")
+    agent = _agent(tmp_path, model, runner=Runner(core_schedule_list=failure))
+
+    result = await agent.answer(_from_ann("which reminders do I have?"))
+
+    read = model.requests[0][-1]["content"]
+    assert told in read and "No reminders" not in read
+    assert result.text == "I could not read them."
+
+
 async def test_removing_a_reminder_by_its_name_removes_both_entries(tmp_path):
     runner = Runner()
     agent = _agent(tmp_path, ScriptedModel(
@@ -921,8 +928,8 @@ async def test_removing_a_reminder_by_its_name_removes_both_entries(tmp_path):
 
     result = await agent.answer(_from_ann("forget Bob's reminder"))
 
-    assert runner.lines == ["core schedule remove remind-bob-3f9a1c",
-                            "core schedule remove remind-bob-3f9a1c-say"]
+    assert _changes(runner) == ["core schedule remove remind-bob-3f9a1c",
+                                "core schedule remove remind-bob-3f9a1c-say"]
     assert result.told == ["The reminder is removed."]
 
 
@@ -956,7 +963,7 @@ async def test_a_field_that_cannot_be_read_names_itself_and_the_model_repairs_it
     error = model.requests[1][-1]["content"].split("\n\n")[0]
     assert error.startswith(f"Error: {field}") or f"give {field}" in error
     assert "e.g." in error and "\n" not in error
-    assert len(runner.lines) == 2  # the repaired call's two entries, nothing before them
+    assert len(_changes(runner)) == 2  # the repaired call's two entries, nothing before them
     assert result.told == ["The reminder is set."] and result.failed == []
 
 
@@ -1088,7 +1095,7 @@ async def test_a_reminder_for_two_words_asks_for_one_person(tmp_path):
 
     await agent.answer(_from_ann("remind Bob Builder of the trash"))
 
-    assert runner.lines == []
+    assert _changes(runner) == []
     assert model.requests[1][-1]["content"].startswith('Error: `for` takes one person')
 
 

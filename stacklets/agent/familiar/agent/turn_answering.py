@@ -28,7 +28,7 @@ from ..answering import (
     help_for,
     tools_runner,
 )
-from ..household import LIST_HELP, LIST_USAGE, REMIND_HELP, REMIND_USAGE
+from ..household import LIST_HELP, LIST_USAGE, REMIND_HELP, REMIND_USAGE, reminders_asked
 from ..kernel import Plugins, Ports
 from ..loop import Turns
 from ..presence import Courtesy
@@ -40,13 +40,16 @@ __all__ = ["answerers_for", "turns_for"]
 
 
 def turns_for(settings: Settings, ports: Ports) -> Turns:
-    """The turns, with the settings' timezone and language and a courtesy for voice rooms.
+    """The turns, with the settings' timezone and language.
+
+    They also get a courtesy for voice rooms, and the reminders for a message about one.
 
         turns_for(Settings(..., timezone="Europe/Berlin", language="de"), ports).courtesy
         # a Courtesy: voice rooms need no setting
     """
     return Turns(ports.context, timezone=settings.timezone, language=settings.language,
-                 detect_language=ports.detect_language, courtesy=Courtesy())
+                 detect_language=ports.detect_language, courtesy=Courtesy(),
+                 reminders=reminders_asked(ports.commands))
 
 
 def answerers_for(settings: Settings, ports: Ports, offer: Capabilities, plugins: Plugins,
