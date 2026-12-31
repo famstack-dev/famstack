@@ -1,12 +1,13 @@
 """The card pages as answers: one entry per page, from the address to
 a status and HTML, or a redirect.
 
-Each entry reads what its page needs from the memory (`reads.Reads`),
-decides where the address lands and which page answers (the card, a
-notice, the "not set up" page), and renders it. The web server only
-routes: it passes the language, the time, the memory's reads and the one
-question only the host can answer, whether the memory was ever set up,
-and turns the answer into a response.
+Each entry reads what its page needs from the memory (`reads.Reads`). It
+decides where the address lands and which page answers. That is the card, a
+notice or the "not set up" page. Then it renders the page.
+
+The web server only routes. It passes the language, the time and the
+memory's reads. It also passes the one question only the host can answer:
+whether the memory was ever set up. It turns the answer into a response.
 
     reads = Reads("http://stack-memory-curator:8090", audience="homer")
     answer = await open_card("note-0b6e2d91aa", reads, now=now, language="en",
@@ -23,15 +24,15 @@ What each entry answers:
     no_card       404 "not set up", or 404 "no card has this address"
 
 Every page that stands for a card (the card, its notices) is drawn in
-the frame `framing` gives (`frame.Framing`): the memory's header and menu
-for the device, which `memory_home.card_pages` reads. It is asked only
-when a page is drawn, so a redirect reads nothing for it. The
+the frame `framing` gives (`frame.Framing`). The frame is the memory's
+header and menu for the device, which `memory_home.card_pages` reads. It is
+asked only when a page is drawn. A redirect reads nothing for it. The
 fragments "History" and "Full text" load into the card's page and have
 no frame.
 
-Why the pages answer here and not in the server: what a page reads,
-which notice it shows and which files it fetches first are the page's
-own decisions. The next card type that shows a stored file changes its
+The pages answer here and not in the server, because each page decides for
+itself. It decides what it reads, which notice it shows and which files it
+fetches first. The next card type that shows a stored file changes its
 module in this package, not the web server.
 
 Where an address lands, from the memory's answer to `card/<ref>`
@@ -43,10 +44,10 @@ Where an address lands, from the memory's answer to `card/<ref>`
     /card/note-ffffffffff         no card has it              404, the page
     /card/note-0b6e2d91aa         the memory does not answer  200, a page that says so
 
-Why the server asks the memory before it sends the page: a status is what
-a browser, a link checker and a test read, and only the server can give
-one. A former id or a file path is sent on to the card's current id, so a
-card has one address and a bookmark made today still opens next year.
+The server asks the memory before it sends the page, because only the
+server can give a status. A browser, a link checker and a test read it. A
+former id or a file path is sent on to the card's current id. A card then has
+one address, and a bookmark made today still opens next year.
 
 `never_set_up` is asked only when the memory did not answer, because it
 runs every health check of the stack (`stack list`) and takes seconds.

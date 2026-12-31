@@ -1,16 +1,15 @@
 """The card store over HTTP: how every process but the curator writes to the memory.
 
-The curator serves the store on its HTTP server (`http_server.serve`), and the
-host, the bot runner and the curator's own child processes write and read
-through it:
+The curator serves the store on its HTTP server (`http_server.serve`). The
+host, the bot runner and the curator's own child processes use it:
 
     POST /commits              a write, with the write token
     GET  /pending              what waits for Forgejo, and how the last cycle went
     GET  /cards/<id>/versions  a card's history
 
-These tests start that server on a free port, in this process, over the
-store of a real clone with a bare repository as Forgejo, and ask it with
-the stack's JSON client. What they assert is what a caller is answered and
+These tests start that server on a free port, in this process. Its store has a
+real clone, with a bare repository as Forgejo. The stack's JSON client asks
+it. What they assert is what a caller is answered and
 what Forgejo has afterwards.
 """
 

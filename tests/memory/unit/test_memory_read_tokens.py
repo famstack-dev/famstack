@@ -87,7 +87,7 @@ def test_an_audience_is_no_token(memory):
 
 @pytest.mark.parametrize("path", FOR_AN_AUDIENCE + FOR_THE_WRITE_TOKEN)
 def test_the_token_is_checked_before_the_memory_is_read(tmp_path, path):
-    """Before the first clone every read of the memory fails, so a 401 proves that none was made."""
+    """A 401 proves that no read was made, because every read fails before the first clone."""
     with _served(tmp_path, write_token=TOKEN, agent_token=AGENT_TOKEN) as base:
         assert _asks(base, path)[0] == 401
 
@@ -161,7 +161,7 @@ def test_the_write_token_with_an_audience_reads_for_it(memory):
 
 
 def test_a_host_command_reads_the_file_the_curator_has(memory):
-    """The framework's client sends the token, so the hosts, the diary and the archivist read as before."""
+    """The framework's client sends the token. Every host command and the archivist read with it."""
     for api in (MemoryAPI.from_host(memory.config), MemoryAPI.from_container(memory.environ)):
         assert "Surprise party" in api.file("marge/notes/2026/10/surprise.md").text
         assert api.paths("bart") == ["bart/notes/2026/10/skate.md"]

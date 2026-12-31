@@ -66,7 +66,8 @@ from stack.cards.lookup import Removal, document_of, find_by_card_id, removal_of
 
 __all__ = ["Reads"]
 
-# A read of one card or a list waits this long; the history, git, longer.
+# A read of one card or a list waits this long. The history waits longer,
+# because it runs git.
 TIMEOUT_SECS = 10
 HISTORY_TIMEOUT_SECS = 30
 # How many cards a search or a filter lists, and how many changes the home shows.

@@ -81,7 +81,7 @@ from stack.links import go_page
 from stack.lists import FamilyList, ListError, read_list
 from stack.tags import tag_label
 
-# What a result page lists at most; a page asks for more by narrowing.
+# What a result page lists at most. A reader narrows the search to see more.
 FIND_LIMIT = 60
 HISTORY_LIMIT = 40
 # How many commits a history page reads per change it answers: commits that

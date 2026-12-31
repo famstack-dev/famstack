@@ -20,8 +20,8 @@ __all__ = ["read"]
 _log = logging.getLogger(__name__)
 
 # The cards API's routes the pages read, one per method of `Reads`.
-# A route no method uses stays off it, so a page never asks for more than
-# it shows.
+# A route no method uses stays off it, because a page must not ask for more
+# than it shows.
 PAGE_ROUTES = re.compile(r"^(card/.+|people|history|find|cards/[^/]+/versions"
                          r"|media/[\w./-]+\.json|overview/.+)$")
 
