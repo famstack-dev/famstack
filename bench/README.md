@@ -29,6 +29,23 @@ Without a suite's name, all suites run too. The bench prints one line for each t
 for each suite and case. It writes the details of the run to one JSON file in `bench/results/`. Git ignores that
 folder.
 
+## On which day do the cases run?
+
+Every case runs on the same fixed day, Wednesday 2035-01-03, at 09:00 UTC. The home, the messages and the agent see
+this day. A run on a Monday therefore gives the same dates as a run on a Wednesday. The bench prints the day and
+writes it into the result as `today`.
+
+To use another day, name it:
+
+```bash
+bench/run calendar --url ... --model ... --today 2027-01-06
+```
+
+`stack core schedule` reads the real clock, also in the bench. This has two effects:
+
+- For cases with reminders, do not use a day in the past. The command refuses a time that has passed.
+- In the list of the reminders, the next time of a `daily` or `weekly` reminder is a real date.
+
 ## Which suites are there?
 
 | Suite | What the cases ask for |
@@ -168,11 +185,11 @@ A call is matched as one line:
 | Another tool | The name with the fields: `change_list action=tick list=groceries`. |
 | A stack call that makes no command | The name with the fields too: `stack args=...`. |
 
-The bench replaces `{tomorrow}`, `{in3}`, `{in7}`, `{monday}` and `{wednesday}` with a date. A weekday is the next one after
-today.
+The bench replaces `{tomorrow}`, `{in3}`, `{in7}`, `{monday}` and `{wednesday}` with a date, counted from the
+fixed day. A weekday is the next one after it.
 
 A message can name a day too. Write `{in3_weekday}` there, which becomes the German name of the day `{in3}`. A fixed
-weekday is unclear when the bench runs on that same weekday.
+weekday is unclear when `--today` is that same weekday.
 
 Use made-up people and items only in `bench/suites/`, because these cases are public.
 

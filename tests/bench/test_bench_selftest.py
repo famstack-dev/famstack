@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -21,6 +21,8 @@ from tests.agent.unit.paths import MODEL
 from tests.agent.unit.test_agent_own_runtime import ModelServer
 from tests.springfield import REPO
 
+# The day on which the bench runs every case.
+TODAY = date(2035, 1, 3)
 # Tokens per block of the prefix cache of the engine that the model stands for.
 BLOCK = 4096
 
@@ -102,13 +104,13 @@ def _cases(folder: Path, text: str) -> str:
 
 
 def _in_days(days: int) -> str:
-    return (datetime.now(timezone.utc).date() + timedelta(days=days)).isoformat()
+    return (TODAY + timedelta(days=days)).isoformat()
 
 
 def test_a_model_that_does_what_was_asked_scores_right(model, tmp_path):
     """Given a model that ticks and adds the named item, then both cases are right.
 
-    The prompt it got holds the list's title, today's date and the speaker's
+    The prompt it got holds the list's title, the bench's day and the speaker's
     card. A brief that the agent could not read is only in its log.
     """
     model.calls(TICK).answers("Pizza Teig ist abgehakt.")
@@ -119,11 +121,10 @@ def test_a_model_that_does_what_was_asked_scores_right(model, tmp_path):
     assert {case: turn["score"] for case, turn in turns.items()} == {
         "tick-pizza-dough": ["right"], "add-coffee": ["right"]}
     assert not [w for turn in turns.values() for w in turn["warnings"] if "brief failed" in w]
-    today = datetime.now(timezone.utc).date().isoformat()
     for request in model.requests:
         prompt = json.dumps(request["messages"], ensure_ascii=False)
         assert "- list groceries: Groceries" in prompt
-        assert f"{today} (today)" in prompt
+        assert f"{TODAY} (today)" in prompt
         assert "Homer Simpson (@homer)" in prompt
 
 
@@ -334,7 +335,7 @@ def test_a_turn_is_the_persons_who_wrote_it(model, tmp_path):
 
 
 def test_a_case_starts_with_its_dates_people_and_ticks(model, tmp_path):
-    """The home holds what the case says, and the dates count from today.
+    """The home holds what the case says, and the dates count from the bench's day.
 
     The second turn answers a question. Stacky asked none, and the case ends before it.
     """

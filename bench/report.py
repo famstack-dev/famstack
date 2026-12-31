@@ -1,5 +1,6 @@
 """The table of a run: how many turns were right, for each suite and each case.
 
+    day(result)                 # "every case ran on Wednesday, 2035-01-03"
     table(result)               # one column
     table(result, earlier)      # two columns, the earlier run first
 
@@ -15,9 +16,11 @@ move the rate without any change of the agent.
 
 from __future__ import annotations
 
+from datetime import date
+
 import judge
 
-__all__ = ["skipped", "table"]
+__all__ = ["day", "skipped", "table"]
 
 
 def table(now: dict, before: dict | None = None) -> str:
@@ -33,6 +36,11 @@ def table(now: dict, before: dict | None = None) -> str:
         lines += [_line(f"  {case}", [_rate(cases.get(case, []), {}) for cases in played])
                   for case in dict.fromkeys(case for cases in reversed(played) for case in cases)]
     return "\n".join(lines)
+
+
+def day(result: dict) -> str:
+    """The line with the fixed day of the run."""
+    return f"every case ran on {date.fromisoformat(result['today']):%A, %Y-%m-%d}"
 
 
 def skipped(result: dict) -> str:

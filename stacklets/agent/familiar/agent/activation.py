@@ -59,6 +59,8 @@ from typing_extensions import override
 from ..kernel import Message
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from ..kernel import Channel
     from ..sessions import Conversations
 
@@ -314,15 +316,18 @@ class Activation:
         # Verdict(respond=True, by="named", confidence=1.0)
     """
 
-    def __init__(self, triggers: list[Trigger], channel: Channel, *, threshold: float = 0.9):
+    def __init__(self, triggers: list[Trigger], channel: Channel, *, threshold: float = 0.9,
+                 now: Callable[[], float] = time.time):
         self.triggers, self.channel, self.threshold = list(triggers), channel, threshold
+        self._now = now
 
     @classmethod
-    def default(cls, channel: Channel, conversations: Conversations) -> Activation:
+    def default(cls, channel: Channel, conversations: Conversations, *,
+                now: Callable[[], float] = time.time) -> Activation:
         """The triggers a family agent uses, in their order: command, direct chat,
         voice room, named, own thread, reply to the agent, open question."""
         return cls([Command(), DirectChat(), VoiceRoom(), Named(), OwnThread(conversations),
-                    ReplyToAgent(), OpenQuestion()], channel)
+                    ReplyToAgent(), OpenQuestion()], channel, now=now)
 
     async def answers(self, message: Message) -> bool:
         """Whether the agent answers `message`.
@@ -347,7 +352,7 @@ class Activation:
         """What the agent said in `room`, in answer to `to`: triggers that learn read it.
 
         `at` is when it said it, now unless given."""
-        at = time.time() if at is None else at
+        at = self._now() if at is None else at
         for trigger in self.triggers:
             said = getattr(trigger, "agent_said", None)
             if said:

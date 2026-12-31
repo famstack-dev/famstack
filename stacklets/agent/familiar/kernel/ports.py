@@ -29,6 +29,8 @@ skill that needs a speaker. `Ports.detect_language` is optional too: it tells a
 text's language ("" when it is too short to tell). A bot without
 `Ports.find_people` has no `send` tool.
 
+`Ports.now` is the clock that the messages' times (`Message.at`) come from.
+
 Each protocol says what it promises and what it does when the outside
 world fails, because a port is a contract. A `ContextSource` that is down
 raises `OSError` for the shared facts and gives `{}` for the list titles.
@@ -39,6 +41,7 @@ agent loop reports this as a failed command.
 
 from __future__ import annotations
 
+import time
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
@@ -261,6 +264,9 @@ class Ports:
     `find_people` tells the `send` tool who a name or a text means. None
     leaves the tool out.
 
+    `now` gives the time in epoch seconds. It must be
+    the clock of `Message.at`, because the agent compares the two.
+
         Ports(model=model, commands=StackAPI(token=token), context=cards, channel=matrix,
               detect_language=written_in)
     """
@@ -272,3 +278,4 @@ class Ports:
     speaker: Speaker | None = None
     detect_language: Callable[[str], str] | None = None
     find_people: FindPeople | None = None
+    now: Callable[[], float] = time.time

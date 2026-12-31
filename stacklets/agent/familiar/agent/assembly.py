@@ -18,9 +18,9 @@ What it makes, from the settings and the ports, and where:
 
 | Part | Made from | Made in |
 |---|---|---|
-| activation | the triggers (direct chat, a voice room, the bot's name, "!", its threads, replies) with the `Channel` and the conversations | here |
+| activation | the triggers (direct chat, a voice room, the bot's name, "!", its threads, replies) with the `Channel`, `Ports.now` and the conversations | here |
 | conversations | `Settings.records / "conversations"` | here |
-| tools | the command lines, the bot's own commands, the skills, `remind`, `change_list`, `send` with `Ports.find_people`, and `typed_tools=` | `familiar.agent.capabilities` |
+| tools | the command lines and the bot's own commands. The skills. `remind`, `change_list` and `send` (with `Ports.find_people`). `typed_tools=` | `familiar.agent.capabilities` |
 | plugins | `Settings.plugins` (personality, aloud with the `Speaker`) and voice mode with the `Speaker`, then the bot's own (`plugins=`) | `familiar.agent.capabilities` |
 | prompt cache | the `Model` and the budgets, the rules (the profile's, its skills, the command docs, the typed tools' lines, the plugins' sections) and the `ContextSource` | `familiar.agent.shared_prompt` |
 | turns | the `ContextSource` (a message's context, the list titles), `Settings.timezone`, `Ports.detect_language` | `familiar.agent.turn_answering` |
@@ -83,7 +83,7 @@ def build_agent(settings: Settings, ports: Ports, *, plugins: Sequence[Plugin] =
 
 def _activation(settings: Settings, ports: Ports, conversations: Conversations) -> Activation:
     """Build message activation triggers, dropping "!" when direct commands are off."""
-    activation = Activation.default(ports.channel, conversations)
+    activation = Activation.default(ports.channel, conversations, now=ports.now)
     if not settings.direct_commands:  # a "!" message is then no command
         activation.triggers = [t for t in activation.triggers if not isinstance(t, Command)]
     return activation
