@@ -1,4 +1,6 @@
-"""A tick of named items: one request to the lists service, told in words.
+"""The ticks of the `change_list` tool: named items, and everything on a list.
+
+A tick of named items is one request to the lists service, told in words:
 
     read, told = await tick(lists, "groceries", ["Milch", "Pizza"], turn)
     read         # for the model: 'ticked off Milch on Groceries (by homer)
@@ -7,6 +9,9 @@
 
 The service answers with data (`familiar.kernel.ports.Lists`). It decides which
 items the names mean. This module only words the answer.
+
+A tick of everything is a command. `TicksOfEverything` asks which list is meant when a
+turn would tick everything on more than one.
 
 The runtime reads two forms in the text: "ticked off ... on ..."
 (`household/picks.py`) and "... matches several items: ..." (`toolbox/changes.py`).
@@ -20,11 +25,14 @@ from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 from ..toolbox import Result
+from .asked import means_everything, names_list
+from .list_fields import known_as, list_line, text_of, texts_of
+from .turn_notes import TurnNotes
 
 if TYPE_CHECKING:
     from ..kernel import Lists, Turn
 
-__all__ = ["tick", "which_one"]
+__all__ = ["TicksOfEverything", "tick", "which_one"]
 
 _log = logging.getLogger("agent.tools")
 
@@ -81,3 +89,50 @@ def _with_section(choice: dict) -> str:
     """The choice as the model reads it: `"Pizza Käse" in "Kühlregal"`."""
     section = "" if choice.get("label") else choice.get("section")
     return _label(choice) + (f' in "{section}"' if section else "")
+
+
+# ── Everything on a list ────────────────────────────────────────────────────
+
+# How the answer to a tick that changed an item starts (`stack.cards.list_pick`).
+_TICKED = "ticked off "
+
+
+class TicksOfEverything:
+    """The lists that a turn ticked everything on, and the question when it is more than one.
+
+        everything = TicksOfEverything()             # one for the tool, for all turns
+        everything.question(fields, turn)            # "" for the turn's first list
+        everything.note(fields, answer, turn)        # after the call ran
+    """
+
+    def __init__(self):
+        self._ticked = TurnNotes[str]()
+
+    def question(self, fields: dict, turn: Turn) -> str:
+        """The question which lists are meant, "" when the call may run.
+
+        It may run when it is the turn's only tick of everything. The other calls of
+        the same reply count too. It may also run when the message names its list."""
+        if not _ticks_everything(fields, turn):
+            return ""
+        this = known_as(fields, turn)
+        reply = [call.arguments or {} for call in turn.calls if call.name == "change_list"]
+        lists = self._ticked.of(turn) | {this} | {known_as(call, turn) for call in reply
+                                                  if _ticks_everything(call, turn)}
+        if len(lists) == 1 or names_list(turn.message, this, turn.list_titles.get(this, "")):
+            return ""
+        titles = "; ".join(sorted(turn.list_titles.get(name, name) for name in lists))
+        return f"Error: nothing ran. 'everything' matches several lists: {titles}. Name the list more exactly."
+
+    def note(self, fields: dict, answer: str, turn: Turn) -> None:
+        """Keep the call's list when its `answer` says that it ticked everything there."""
+        if _TICKED in answer and _ticks_everything(fields, turn):
+            self._ticked.of(turn).add(known_as(fields, turn))
+
+
+def _ticks_everything(fields: dict, turn: Turn) -> bool:
+    """Whether a call ticks a whole list, or items that the message only calls "everything"."""
+    if list_line(fields) is None or text_of(fields, "action").lower() != "tick":
+        return False
+    items = texts_of(fields, "items")
+    return not items or means_everything(items, turn.message)

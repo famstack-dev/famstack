@@ -21,7 +21,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from stacklets.agent.bot.cards_api import CardsAPI
+from stacklets.agent.bot.memory_clients.cards_api import CardsAPI
 from stacklets.agent.bot.room_brief import topic_ids
 from stacklets.agent.familiar import Message
 from stacklets.docs.bot.topic_rooms import parse_topic_name

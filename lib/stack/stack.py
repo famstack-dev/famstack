@@ -714,9 +714,7 @@ class Stack:
 
         # Generate declared secrets before rendering — templates may
         # reference them (e.g. DB_PASSWORD = "{with_secrets__DB_PASSWORD}")
-        for key in manifest.get("env", {}).get("generate", []):
-            self.secrets.ensure(stacklet_id, key)
-        self._ensure_referenced_secrets(env_defaults, stacklets)
+        self.secrets.ensure_declared(stacklet_id, {id: s.get("manifest", {}) for id, s in stacklets.items()})
 
         template_vars = self._build_template_vars()
         template_vars["stacklet_id"] = stacklet_id
@@ -765,18 +763,6 @@ class Stack:
             rendered = render_env(Path(s["path"]), env_module, self.config, rendered)
 
         return rendered
-
-    def _ensure_referenced_secrets(self, env_defaults: dict, stacklets: dict[str, dict]) -> None:
-        """Make each secret that a template names and another stacklet declares in `[env] generate`.
-
-        The two can start in any order. A container that starts before the
-        secret exists would keep an empty value until its own next `up`. The
-        other stacklet finds the secret and keeps it.
-        """
-        for template in env_defaults.values():
-            for owner, key in re.findall(r"\{([a-z0-9]+)__(\w+)\}", str(template)):
-                if key in stacklets.get(owner, {}).get("manifest", {}).get("env", {}).get("generate", []):
-                    self.secrets.ensure(owner, key)
 
     # ── Single sign-on (OpenID Connect) ───────────────────────────────
     #

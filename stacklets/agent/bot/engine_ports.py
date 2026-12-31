@@ -26,7 +26,7 @@ from stack.ai.language import written_in
 from ..familiar import CommandTable, OpenAIModel, Ports
 from .bot_settings import TOOL
 from .layout import BotPaths
-from .lists_client import ListsClient
+from .memory_clients.lists_client import ListsClient
 from .mac_speaker import MacSpeaker
 from .memory_context import MemoryContext
 from .stack_api import StackAPI, container_token, signed_with_container_key

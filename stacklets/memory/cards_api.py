@@ -495,14 +495,7 @@ def serve(api: CardsAPI, *, host: str = "0.0.0.0", port: int = PORT,
             routes = next((routes for routes in with_routes if routes.serves(path)), None)
             if routes is None:
                 return False
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            headers = {k.lower(): v for k, v in self.headers.items()}
-            try:
-                status, sent, answer = routes.answer(method, path, headers, body)
-            except Exception as e:  # a failing write must not take the API down
-                status, sent = 500, {"Content-Type": "application/json"}
-                answer = json.dumps({"error": str(e)}).encode()
-            self._reply(status, sent, answer)
+            self._reply(*_answered(routes.answer, method, path, self))
             return True
 
         def _reply(self, status: int, sent: dict[str, str], answer: bytes) -> None:
@@ -518,14 +511,7 @@ def serve(api: CardsAPI, *, host: str = "0.0.0.0", port: int = PORT,
             path = urlparse(self.path).path
             if editor is None or not path.startswith(_CARDS):
                 return False
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            headers = {k.lower(): v for k, v in self.headers.items()}
-            try:
-                status, sent, answer = editor.answer(method, unquote(path[len(_CARDS):]), headers, body)
-            except Exception as e:  # one bad card must not take the API down
-                status, sent = 500, {"Content-Type": "application/json"}
-                answer = json.dumps({"error": str(e)}).encode()
-            self._reply(status, sent, answer)
+            self._reply(*_answered(editor.answer, method, unquote(path[len(_CARDS):]), self))
             return True
 
         def do_PATCH(self):
@@ -577,6 +563,19 @@ def serve(api: CardsAPI, *, host: str = "0.0.0.0", port: int = PORT,
     server = ThreadingHTTPServer((host, port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True, name="cards-api").start()
     return server
+
+
+def _answered(answer: Callable[..., tuple[int, dict[str, str], bytes]], method: str, what: str,
+              request: BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
+    """`answer(method, what, headers, body)` for `request`, or a 500 when it fails.
+
+    One bad card or a failing write must not take the API down."""
+    body = request.rfile.read(int(request.headers.get("Content-Length") or 0))
+    headers = {k.lower(): v for k, v in request.headers.items()}
+    try:
+        return answer(method, what, headers, body)
+    except Exception as e:
+        return 500, {"Content-Type": "application/json"}, json.dumps({"error": str(e)}).encode()
 
 
 mimetypes.add_type("font/woff2", ".woff2")

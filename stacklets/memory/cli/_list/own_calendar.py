@@ -1,4 +1,4 @@
-"""_own_calendar: a person's own calendar, for `stack memory list`.
+"""A person's own calendar, for `stack memory list`.
 
     keeper = keeper_of(vault, actor="homer", audience=frozenset({"homer"}), shared_bucket="family")
     own = OwnCalendar.of(vault, keeper, language="en")   # homer/lists/dates-homer.md
@@ -23,9 +23,6 @@ After a change of `[core] language` the old one is not found, and a new
 one is made with the next private date. Trigger: the first install that
 changes its language after private dates exist; then find it by
 `kind: calendar` in the person's bucket.
-
-The underscore keeps the CLI loader from registering this module as a
-command.
 """
 
 from __future__ import annotations

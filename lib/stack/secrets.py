@@ -64,6 +64,9 @@ def hide_secrets(env: Mapping[str, str], stored: Iterable[str]) -> dict[str, str
             for name, value in env.items()}
 
 
+# A secret of a stacklet in a template: `{memory__LISTS_AGENT_TOKEN}`.
+_OF_A_STACKLET = re.compile(r"\{([a-z0-9]+)__(\w+)\}")
+
 # A key of `stack.toml` or `users.toml` named like a credential. Matched on
 # the name, because a secret added there later is then hidden too.
 _CREDENTIAL_KEY = re.compile(r"(key|password|passwd|secret|token)$", re.IGNORECASE)
@@ -189,6 +192,29 @@ class TomlSecretStore:
         value = _secrets.token_urlsafe(24)
         self.set(stacklet_id, name, value)
         return value
+
+    def ensure_declared(self, stacklet_id: str, manifests: Mapping[str, Mapping]) -> None:
+        """Make the secrets that the settings of `stacklet_id` need, those that are missing.
+
+        They are its own (`[env] generate`), and each one that its templates
+        name and another stacklet declares there:
+
+            store.ensure_declared("agent", manifests)
+            # agent__STACK_API_TOKEN, and memory__LISTS_AGENT_TOKEN for "{memory__LISTS_AGENT_TOKEN}"
+
+        The two stacklets can start in any order. A container that starts
+        before the secret exists would keep an empty value until its own next
+        `up`. The other stacklet finds the secret and keeps it.
+        """
+        def declared(owner: str) -> list[str]:
+            return manifests.get(owner, {}).get("env", {}).get("generate", [])
+
+        for name in declared(stacklet_id):
+            self.ensure(stacklet_id, name)
+        for template in manifests[stacklet_id].get("env", {}).get("defaults", {}).values():
+            for owner, name in _OF_A_STACKLET.findall(str(template)):
+                if name in declared(owner):
+                    self.ensure(owner, name)
 
     def clear(self, stacklet_id: str) -> None:
         """Remove all secrets for a stacklet. Global secrets are preserved.

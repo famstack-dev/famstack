@@ -63,7 +63,7 @@ class SeveralItems(NotOneItem):
         # The agent reads this sentence to ask the person (`_SEVERAL` in `toolbox/changes.py`).
         # Its `change_list` tool rewrites the `--all` hint (`_with_fields` in `household/lists.py`).
         # Both files are in `stacklets/agent/familiar/`. The clients of the lists API word a tick
-        # alike: `household/list_ticks.py` there, and `stacklets/memory/cli/_list_tick.py`. Change all together.
+        # alike: `household/list_ticks.py` there, and `stacklets/memory/cli/_list/tick.py`. Change all together.
         quoted = "; ".join(f'"{choice}"' for choice in choices)
         every = f" If every one is meant, add --all to {verb} every one." \
             if verb in ("tick", "untick") else ""

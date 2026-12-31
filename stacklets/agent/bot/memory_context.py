@@ -24,7 +24,7 @@ from loguru import logger
 
 from ..familiar import Message
 
-from .cards_api import CardsAPI, RoomCards, match_person, named_people, shared_context
+from .memory_clients.cards_api import CardsAPI, RoomCards, match_person, named_people, shared_context
 from .join_greeting import greeting_for
 from .room_brief import room_brief, room_topic
 

@@ -19,9 +19,10 @@ listed in `__all__`.
 
 from __future__ import annotations
 
+from .list_fields import list_line
 from .lists import HELP as LIST_HELP
 from .lists import USAGE as LIST_USAGE
-from .lists import list_line, list_tool
+from .lists import list_tool
 from .reminders import (
     HELP as REMIND_HELP,
 )

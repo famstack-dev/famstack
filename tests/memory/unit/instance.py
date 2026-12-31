@@ -193,16 +193,10 @@ def curator_serving(store, token: str, *,
     `sync` is what `POST /sync` runs, the store's own by default. `media` is
     the media store it serves files from. `language` is the household's, for
     the labels of tags."""
-    from stacklets.memory.card_edit import CardEditor
-    from stacklets.memory.cards import StoreAPI
-    from stacklets.memory.cards_api import CardsAPI, serve
-    from stacklets.memory.lists import Lists
-    from stacklets.memory.lists.routes import ListsAPI
+    from stacklets.memory.serving import serve_memory
 
-    server = serve(CardsAPI(vault=store.repo, media=media, language=language), host="127.0.0.1", port=0,
-                   editor=CardEditor(store=store, token=token),
-                   store_api=StoreAPI(store, token=token, sync=sync),
-                   lists_api=ListsAPI(Lists(store, sync=sync), write_token=token, agent_token=LISTS_TOKEN))
+    server = serve_memory(store, write_token=token, lists_token=LISTS_TOKEN, sync=sync,
+                          media=media, language=language, host="127.0.0.1", port=0)
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}"
     finally:

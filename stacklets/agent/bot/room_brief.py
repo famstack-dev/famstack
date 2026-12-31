@@ -26,7 +26,7 @@ from typing import NamedTuple
 
 from ..familiar import Message
 
-from .cards_api import RoomCards
+from .memory_clients.cards_api import RoomCards
 
 __all__ = ["RoomTopic", "room_brief", "room_topic", "topic_ids"]
 

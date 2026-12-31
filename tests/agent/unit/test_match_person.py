@@ -15,7 +15,7 @@ import threading
 
 import pytest
 
-from stacklets.agent.bot.cards_api import CardsAPI, match_person
+from stacklets.agent.bot.memory_clients.cards_api import CardsAPI, match_person
 from stacklets.memory.cards_api import CardsAPI as MemoryCards, serve
 
 from .test_agent_shared_context import _card, _committed

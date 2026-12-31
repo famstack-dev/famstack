@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from stacklets.agent.bot.lists_client import ListsClient
+from stacklets.agent.bot.memory_clients.lists_client import ListsClient
 from tests.loopback import a_closed_port
 from tests.memory.unit.instance import LISTS_TOKEN, running_memory
 

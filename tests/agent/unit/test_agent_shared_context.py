@@ -25,7 +25,7 @@ import pytest
 from .paths import BOT, FAMILIAR, FAMSTACK as _REPO, STACKY  # noqa: E402,F401
 
 from stack.stack import Stack  # noqa: E402
-from stacklets.agent.bot.cards_api import CardsAPI, shared_context  # noqa: E402
+from stacklets.agent.bot.memory_clients.cards_api import CardsAPI, shared_context  # noqa: E402
 from stacklets.agent.bot.memory_context import MemoryContext  # noqa: E402
 from stacklets.agent.familiar import Message  # noqa: E402
 from stack.stacklet_code import import_stacklets  # noqa: E402

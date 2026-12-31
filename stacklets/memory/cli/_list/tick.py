@@ -14,7 +14,7 @@ from collections.abc import Mapping
 
 from stack.memory import CuratorDown, MemoryAPI, Refused
 
-from ._curator.update import still_to_follow
+from .._curator.update import still_to_follow
 
 __all__ = ["tick", "told"]
 

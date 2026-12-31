@@ -14,7 +14,7 @@ untick still changes the items named clearly, and names the choices for
 the rest (`stack.cards.list_pick.mark`).
 
 A tick that names its items is one request to the curator's lists API
-(`_list_tick`). The other verbs and `--all` still edit the list here.
+(`_list/tick.py`). The other verbs and `--all` still edit the list here.
 
 Reads come off the vault on disk. Writes commit to Forgejo through
 `update_memory`, against the current file there. The author is the
@@ -47,8 +47,7 @@ from typing import Callable, NamedTuple
 from ..lib import vault_path_for
 from ._curator import pull_now
 from ._graph import may_read, take_audience
-from ._list_tick import tick, told
-from ._own_calendar import NotKept, OwnCalendar, Shown, keeper_of, shown_to
+from ._list import NotKept, OwnCalendar, Shown, keeper_of, shown_to, tick, told
 from ._shared_bucket import shared_bucket
 from ._curator.update import update_memory
 
@@ -146,10 +145,6 @@ CALENDAR_NAME = "calendar"
 
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-
-
-# What a change without a person gets back.
-_WHO_CHANGES = "say who {verb}s: add --as <person>, the family member it is for"
 
 
 class Refusal(ValueError):
@@ -260,48 +255,59 @@ def run(args, stacklet, config):
     vault = _vault(config)
     if vault is None:
         return {"error": "no vault found; is the memory stacklet installed?"}
-    if ns.verb == "tick" and not (ns.all or ns.private):
-        # The curator's lists API decides this one. It pulls Forgejo's latest itself.
-        return tick(config, ns.items, _actor(ns.actor), audience) if ns.actor.strip() else \
-            {"error": _WHO_CHANGES.format(verb=ns.verb)}
-    if behind := pull_now(config):
-        print(behind, file=sys.stderr)
-    def readable(path: str) -> bool:
-        return may_read(path, audience, config)
-
     try:
         if ns.verb == "show":
-            own = shown_to(vault, audience, language=_language(config),
-                           shared_bucket=shared_bucket(config)) \
-                if ns.slug == CALENDAR_NAME else None
-            _name_the_calendar(ns, _all_lists_at(vault, readable), config)
-            name_by_title(ns, _all_lists_at(vault, readable))
-            return show(vault, ns.slug, show_all=ns.all, days=ns.days, topic=ns.topic,
-                        language=_language(config), readable=readable, own=own)
+            return _run_show(vault, config, ns, audience)
         if not ns.actor.strip():
             # Every change is a commit with a person's name on it; one
             # without a name cannot be told apart from anybody else's.
-            raise Refusal(_WHO_CHANGES.format(verb=ns.verb))
-        actor = _actor(ns.actor)
-        if getattr(ns, "private", False):
-            return private(vault, config, ns, actor, audience)
-        if ns.verb != "create":
-            _name_the_calendar(ns, _all_lists_at(vault, readable), config)
-            name_by_title(ns, _all_lists_at(vault, readable))
-        if ns.verb == "create":
-            return create(vault, config, ns, actor)
-        if ns.verb == "set":
-            return change_details(vault, config, ns, actor, readable=readable)
-        if ns.verb == "move":
-            return move(vault, config, ns.items, ns.to, actor, section=ns.section,
-                        readable=readable)
-        if ns.verb == "delete":
-            return delete(vault, config, ns.slug, actor, even_open=ns.yes, readable=readable)
-        if ns.verb == "add":
-            return add(vault, config, ns, actor, readable=readable)
-        return change(vault, config, ns, actor, readable=readable)
+            raise Refusal(f"say who {ns.verb}s: add --as <person>, the family member it is for")
+        if ns.verb == "tick" and not (ns.all or ns.private):
+            # The curator's lists API decides this one. It pulls Forgejo's latest itself.
+            return tick(config, ns.items, _actor(ns.actor), audience)
+        return _run_change(vault, config, ns, _actor(ns.actor), audience)
     except (Refusal, NotKept, NotOneItem) as e:
         return {"error": str(e)}
+
+
+def _run_show(vault: Path, config, ns, audience) -> dict:
+    """`show`, on the memory as Forgejo has it now."""
+    readable = _pulled_for(audience, config)
+    own = shown_to(vault, audience, language=_language(config), shared_bucket=shared_bucket(config)) \
+        if ns.slug == CALENDAR_NAME else None
+    _name_the_calendar(ns, _all_lists_at(vault, readable), config)
+    name_by_title(ns, _all_lists_at(vault, readable))
+    return show(vault, ns.slug, show_all=ns.all, days=ns.days, topic=ns.topic,
+                language=_language(config), readable=readable, own=own)
+
+
+def _run_change(vault: Path, config, ns, actor: str, audience) -> dict:
+    """A verb that edits a list here, as `actor`, on the memory as Forgejo has it now."""
+    readable = _pulled_for(audience, config)
+    if getattr(ns, "private", False):
+        return private(vault, config, ns, actor, audience)
+    if ns.verb == "create":
+        return create(vault, config, ns, actor)
+    _name_the_calendar(ns, _all_lists_at(vault, readable), config)
+    name_by_title(ns, _all_lists_at(vault, readable))
+    if ns.verb == "set":
+        return change_details(vault, config, ns, actor, readable=readable)
+    if ns.verb == "move":
+        return move(vault, config, ns.items, ns.to, actor, section=ns.section, readable=readable)
+    if ns.verb == "delete":
+        return delete(vault, config, ns.slug, actor, even_open=ns.yes, readable=readable)
+    if ns.verb == "add":
+        return add(vault, config, ns, actor, readable=readable)
+    return change(vault, config, ns, actor, readable=readable)
+
+
+def _pulled_for(audience, config) -> Callable[[str], bool]:
+    """Have the curator pull Forgejo's latest, and return which paths `audience` may read.
+
+    A line on stderr says when it could not pull."""
+    if behind := pull_now(config):
+        print(behind, file=sys.stderr)
+    return lambda path: may_read(path, audience, config)
 
 
 def _one_place(ns) -> None:
@@ -347,7 +353,7 @@ def show(vault: Path, slug: str | None, *, show_all: bool, days: int | None = No
     and gets some wrong. `days` keeps the entries from today on that fall
     within that many days.
 
-    `own` is the listener's own calendar (`_own_calendar.shown_to`): its
+    `own` is the listener's own calendar (`_list.shown_to`): its
     entries are shown among the family calendar's, by day, each marked
     `private`, so a person asking what is planned hears their own dates
     next to the family's and the agent knows which ones are theirs alone.
@@ -663,7 +669,7 @@ def _calendar(lists: list[tuple[str, FamilyList]], config) -> tuple[str, FamilyL
 # ── A person's own calendar ──────────────────────────────────────────────
 
 def private(vault: Path, config, ns, actor: str, audience: frozenset[str] | None) -> dict:
-    """add, tick, untick or remove dates on `actor`'s own calendar (`_own_calendar`).
+    """add, tick, untick or remove dates on `actor`'s own calendar (`_list/own_calendar.py`).
 
     `stack memory list add calendar "09:00 Dentist" --due 2026-12-02 --as homer --private`
     writes `homer/lists/dates-homer.md`, and makes it with its first date.

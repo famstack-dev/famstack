@@ -53,7 +53,7 @@ from stack.vault import DEFAULT_SHARED_BUCKET  # noqa: E402
 from stacklets.memory.bot.call_costs import CALLS_LOG  # noqa: E402
 from stacklets.memory.bot.curator_boxes import Boxes  # noqa: E402
 from stacklets.memory.card_check import CardCheck  # noqa: E402
-from stacklets.memory.cards import CardStore, Put, StoreAPI, StoreError, Sync  # noqa: E402
+from stacklets.memory.cards import CardStore, Put, StoreError, Sync  # noqa: E402
 from stacklets.memory.lib import (  # noqa: E402
     SEED_TITLE,
     authenticated_remote,
@@ -63,6 +63,7 @@ from stacklets.memory.lib import (  # noqa: E402
     seed_files,
     vault_remote_url,
 )
+from stacklets.memory.serving import serve_memory  # noqa: E402
 
 POLL_SECS = int(os.environ.get("CURATOR_POLL_SECS", "30"))
 # How often a curator held for memory's migrations looks again.
@@ -430,33 +431,22 @@ def _version(store: CardStore, path: str) -> str:
 # ── Main loop ────────────────────────────────────────────────────────────
 
 def _serve_cards(vault: Vault, state_dir: Path) -> None:
-    """Start the cards API on the stack network (`memory/cards_api.py`).
+    """Start the memory's HTTP API on the stack network (`memory/serving.py`).
 
-    It serves the vault's cards and the media files they embed, and takes
-    the memory's writes (`memory.cards.StoreAPI`, `memory/card_edit.py`)
-    with the card write token. Without the token a write is refused. The
-    lists API (`memory/lists/`) also takes the agent's own token.
-    Forgejo's notice of a push wakes the loop below. A failure to start is
-    logged and never fatal, because the loop still syncs the memory.
+    Without `CARDS_WRITE_TOKEN` a write is refused. The lists also take the
+    agent's own token. Forgejo's notice of a push wakes the loop below. A
+    failure to start is logged and never fatal, because the loop still syncs
+    the memory.
     """
-    from stacklets.memory.card_edit import CardEditor
-    from stacklets.memory.cards_api import PORT, CardsAPI, serve
-    from stacklets.memory.lists import Lists
-    from stacklets.memory.lists.routes import ListsAPI
-    language = os.environ.get("LANGUAGE", "en")
-    token = os.environ.get("CARDS_WRITE_TOKEN", "")
-    media = Path(os.environ.get("MEDIA_ARCHIVE_DIR", "/data/memory/media"))
     try:
-        serve(CardsAPI(vault=vault.path, fonts=MEMORY_STACKLET / "fonts", media=media,
-                       shared_bucket=vault.shared_bucket, language=language),
-              on_push=lambda: request_push(state_dir),
-              editor=CardEditor(store=vault.store, token=token,
-                                shared_bucket=vault.shared_bucket, language=language),
-              store_api=StoreAPI(vault.store, token=token, sync=vault.sync_now),
-              lists_api=ListsAPI(Lists(vault.store, shared_bucket=vault.shared_bucket, sync=vault.sync_now),
-                                 write_token=token, agent_token=os.environ.get("LISTS_AGENT_TOKEN", ""),
-                                 unmigrated=lambda: unmigrated([_migrations()])))
-        logger.info("[curator] cards API on :{}", PORT)
+        server = serve_memory(
+            vault.store, write_token=os.environ.get("CARDS_WRITE_TOKEN", ""),
+            lists_token=os.environ.get("LISTS_AGENT_TOKEN", ""),
+            shared_bucket=vault.shared_bucket, language=os.environ.get("LANGUAGE", "en"),
+            media=Path(os.environ.get("MEDIA_ARCHIVE_DIR", "/data/memory/media")),
+            fonts=MEMORY_STACKLET / "fonts", sync=vault.sync_now,
+            on_push=lambda: request_push(state_dir), unmigrated=lambda: unmigrated([_migrations()]))
+        logger.info("[curator] cards API on :{}", server.server_address[1])
     except OSError as e:
         logger.warning("[curator] cards API not started: {}", e)
 
