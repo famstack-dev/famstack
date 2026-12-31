@@ -67,7 +67,7 @@ def _open(memory, path: str = GROCERIES) -> list[str]:
 # ── What a name means ─────────────────────────────────────────────────────
 
 def test_a_name_inside_a_word_is_not_that_item(memory):
-    """Given "Reis" and "Eis am Stiel" open, when Homer ticks "Eis", then only the ice cream is ticked."""
+    """Given "Reis" and "Eis am Stiel" are open. When Homer ticks "Eis", only the ice cream is ticked."""
     status, answer = _tick(memory, "Eis")
 
     assert status == 200 and _open(memory) == ["Reis", "Pizza Käse", "Pizza Teig"]
@@ -152,7 +152,7 @@ def test_a_list_is_read_by_its_name_or_its_title(memory):
 
 @pytest.mark.parametrize("body", [{"action": "tick", "list": "gifts", "items": ["Bowling ball"]}, None])
 def test_another_persons_list_is_not_there_and_not_named(memory, body):
-    """Given Marge's own list, when Bart's turn asks for it, then it is a list that does not exist."""
+    """Given Marge's own list. When Bart's turn asks for it, the answer is that no such list exists."""
     path = "/lists/changes" if body else "/lists/gifts"
     status, answer = _ask(memory.curator, path, actor="bart", audience="bart", body=body)
 

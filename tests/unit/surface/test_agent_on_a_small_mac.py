@@ -44,9 +44,9 @@ def _set_up(cli: StackCLI) -> bool:
 
 
 # The secrets a declined start leaves. `stack up` makes them when it renders
-# the agent's environment: the agent's token for the host API, the key that
-# signs a room's audience, and its token for the lists API. Memory declares
-# the last one and uses the same value when it starts.
+# the agent's environment. The first is the agent's token for the host API. The
+# second is the key that signs a room's audience. The third is its token for the
+# lists API. Memory declares that one and uses the same value when it starts.
 AGENT_TOKEN_SECRET = "agent__STACK_API_TOKEN"
 AGENT_GENERATED_SECRETS = {AGENT_TOKEN_SECRET, "agent__STACK_AUDIENCE_KEY", "memory__LISTS_AGENT_TOKEN"}
 
@@ -77,14 +77,13 @@ def test_a_small_mac_is_asked_before_the_agent_starts(mac):
 
 
 def test_no_starts_nothing_and_changes_nothing(mac):
-    """Given a small Mac, when `stack up agent` is answered no, then the run
-    stops before the install: no setup marker, so nothing installed and no
-    container started, and stack.toml as it was.
+    """Given a small Mac. When `stack up agent` is answered no, the run stops
+    before the install. There is no setup marker, because nothing was
+    installed or started. stack.toml is as it was.
 
-    The secret store gains exactly the tokens in `AGENT_GENERATED_SECRETS`:
-    `stack up` renders a stacklet's environment, which makes the secrets it
-    needs, before `on_configure` asks, as it does for messages. Nothing else
-    may change there."""
+    The secret store gains exactly the tokens in `AGENT_GENERATED_SECRETS`,
+    because `stack up` renders the environment before `on_configure` asks.
+    Rendering makes the secrets. Nothing else may change there."""
     cli = mac("small")
     toml, secrets = cli.toml(), _secrets(cli)
 
@@ -110,9 +109,8 @@ def test_up_without_a_terminal_or_an_answer_names_the_form(mac):
 
 
 def test_in_a_terminal_no_is_the_default(mac):
-    """Given a terminal, when the question is answered with Enter, then it
-    is a no: nothing set up, and the secret store gains only the agent's
-    tokens (rendered before the question, as above)."""
+    """Given a terminal. When the question is answered with Enter, it is a no.
+    Nothing is set up. The secret store gains only the agent's tokens, as above."""
     cli = mac("small")
     secrets = _secrets(cli)
 

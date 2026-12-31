@@ -32,8 +32,8 @@ def lines(memory) -> list[str]:
 
 
 def test_a_tick_takes_the_item_with_the_whole_word_and_not_the_one_that_holds_it(tmp_path):
-    """Given "Reis" and "Eis am Stiel", when Marge ticks "Eis", then the ice
-    cream is ticked and the rice stays open."""
+    """Given "Reis" and "Eis am Stiel" are open. When Marge ticks "Eis", the
+    ice cream is ticked. The rice stays open."""
     with memory_with(tmp_path, "Reis", "Eis am Stiel") as memory:
         memory.person("marge").runs("memory", "list", ["tick", "einkaufsliste", "Eis", "--as", "marge"])
 
@@ -41,7 +41,7 @@ def test_a_tick_takes_the_item_with_the_whole_word_and_not_the_one_that_holds_it
 
 
 def test_a_tick_that_fits_two_items_is_refused(tmp_path):
-    """Given two pizzas, when Marge ticks "Pizza", then nothing is ticked and she is told both.
+    """Given two pizzas. When Marge ticks "Pizza", nothing is ticked. She is told both.
 
     Ticking either one could hide a thing the family still needs.
     """
@@ -53,7 +53,7 @@ def test_a_tick_that_fits_two_items_is_refused(tmp_path):
 
 
 def test_a_tick_for_bart_never_reaches_marges_own_list(tmp_path):
-    """Given Marge's own list, when a tick runs for Bart, then its items are on no list he has.
+    """Given Marge's own list. When a tick runs for Bart, its items are on no list he has.
 
     The audience has to pass core's door on this Mac. A tick without it is the admin's.
     """

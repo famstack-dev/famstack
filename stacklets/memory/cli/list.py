@@ -348,15 +348,15 @@ def show(vault: Path, slug: str | None, *, show_all: bool, days: int | None = No
     Without a `slug`, `topic` keeps only the lists whose `topics:` name it:
     the agent's brief asks which lists belong to a topic room this way.
 
-    A calendar's entries carry their weekday and how far away they are,
-    worked out here: a model asked for the week counts weekdays instead,
-    and gets some wrong. `days` keeps the entries from today on that fall
+    A calendar's entries carry their weekday and how far away they are.
+    Both are worked out here, because a model that counts weekdays itself
+    gets some wrong. `days` keeps the entries from today on that fall
     within that many days.
 
-    `own` is the listener's own calendar (`_list.shown_to`): its
-    entries are shown among the family calendar's, by day, each marked
-    `private`, so a person asking what is planned hears their own dates
-    next to the family's and the agent knows which ones are theirs alone.
+    `own` is the listener's own calendar (`_list.shown_to`). Its entries are
+    shown by day among the family calendar's. A person who asks what is
+    planned means both. Each is marked `private`. The mark tells the agent
+    which dates are theirs alone.
     The family calendar's count stays its own.
     """
     if not slug:
@@ -673,7 +673,7 @@ def private(vault: Path, config, ns, actor: str, audience: frozenset[str] | None
 
     `stack memory list add calendar "09:00 Dentist" --due 2026-12-02 --as homer --private`
     writes `homer/lists/dates-homer.md`, and makes it with its first date.
-    Refuses another list than `calendar`; the module refuses an actor who
+    Refuses another list than `calendar`. The module refuses an actor who
     keeps no calendar here. The family's calendar is never touched.
     """
     every = getattr(ns, "all", False)
