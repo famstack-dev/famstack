@@ -1,12 +1,15 @@
-"""The family's reminders, list items and messages to a person, on the command runner port.
+"""The family's reminders, its list items and its messages to a person.
 
-This package schedules or removes chat and spoken reminders (`remind`,
-`remind_tool`), changes list items (`list_tool`) and sends a note to one
-person of the family (`send_tool`), through a `CommandRunner`.
+- `remind` and `remind_tool` schedule or remove chat and spoken reminders.
+- `list_tool` changes list items.
+- `send_tool` sends a note to one person of the family.
+
+They run commands through a `CommandRunner`. A tick of list items goes
+through the `Lists` port.
 
     from familiar.household import list_tool, remind_tool
 
-    typed = [remind_tool(runner), list_tool(runner, tool)]
+    typed = [remind_tool(runner), list_tool(runner, lists, tool)]
 
 This package exists because these are household domain tools
 above the generic command layer. It depends only on

@@ -18,12 +18,16 @@ The fields exist because of the names. A model that writes a command splits
 "Pizza Teig" into two words. Each word then becomes an item. An entry of
 `items` is one item. The tool never splits or joins it.
 
-The tool runs `stack memory list`, one line for a call (`list_line`):
+A tick of named items is a request to the lists service (`household/list_ticks.py`).
+It holds the names, never who asks: the service gets the person and the
+listeners from the turn. A field `as` or `audience` of a tick is left out.
+
+The tool runs `stack memory list` for the other changes, one line for a call (`list_line`):
 
     memory list tick groceries 'Pizza Teig' Milch
     memory list add calendar 'Wandertag für Bart' --due 2027-01-08
 
-This line gives the call its status line, its sentence and its record. It
+A tick has such a line too. The line gives the call its status line, its sentence and its record. It
 runs as a `stack` line does: as the turn's person, for the people in the room.
 
 Before a call runs, it is compared with the message (`household/asked.py`).
@@ -88,11 +92,12 @@ from .asked import (
     unclear,
     without_unpicked,
 )
+from .list_ticks import tick, which_one
 from .picks import Picks
 from .turn_notes import TurnNotes
 
 if TYPE_CHECKING:
-    from ..kernel import CommandRunner, Turn
+    from ..kernel import CommandRunner, Lists, Turn
 
 __all__ = ["HELP", "USAGE", "list_line", "list_tool"]
 
@@ -108,6 +113,8 @@ _TAKES = {
     "remove": ("private",),
     "move": ("to", "section"),
 }
+# Fields that a model invents to say who asks or who listens. The turn says both.
+_THE_TURNS_OWN = ("as", "audience")
 
 
 def schema(tool: str) -> dict:
@@ -161,13 +168,13 @@ _OPTION = re.compile(r"(?<![\w-])--(section|private|due|for|to)\b")
 _SHOWN = re.compile(r"^- \[ \] (.+?)(?:  \(.*\))?$", re.MULTILINE)
 
 
-def list_tool(api: CommandRunner, tool: str) -> TypedTool:
+def list_tool(api: CommandRunner, lists: Lists, tool: str) -> TypedTool:
     """The `change_list` tool: a call's fields change the named items, as the turn's person.
 
-    The call's result is the command's answer, or "Error: ..." when the
-    fields do not fit.
+    A tick of named items goes to `lists`, any other change to `api`. The
+    call's result is the answer in words, or "Error: ..." when the fields do not fit.
 
-        tools = Tools(..., typed=[list_tool(api, tool)])
+        tools = Tools(..., typed=[list_tool(api, lists, tool)])
         # the model calls change_list with {"action": "tick", "list": "groceries", "items": ["Pizza Teig"]}
         # the result: "ticked off Pizza Teig on Groceries (by homer)"
     """
@@ -180,7 +187,9 @@ def list_tool(api: CommandRunner, tool: str) -> TypedTool:
             commands = _commands(fields)
         except ValueError as e:
             return _refused(str(e), _readable_items(fields))
-        unknown = await _unknown_list(api, _text(fields, "list"), turn)
+        by_service = _ticks_by_name(fields)
+        # The service itself refuses a list that is not there.
+        unknown = None if by_service else await _unknown_list(api, _text(fields, "list"), turn)
         asked = ()
         if not unknown:
             action, items = _text(fields, "action").lower(), _texts(fields, "items")
@@ -197,16 +206,22 @@ def list_tool(api: CommandRunner, tool: str) -> TypedTool:
                 return refused
             if doubts:
                 commands, asked = _clear_and_asked(fields, doubts)
-        parts = []
+        read, parts = [], []
         for argv in commands:
-            ran = unknown or await run_command(api, argv, turn)
-            parts.append((shlex.join(argv), Result(_with_fields(ran.text), ran.error)))
+            if by_service:
+                text, ran = await tick(lists, argv[3], argv[4:], turn)  # memory list tick <list> <items>
+            else:
+                ran = unknown or await run_command(api, argv, turn)
+                ran = Result(_with_fields(ran.text), ran.error)
+                text = ran.text
+            read.append(text)
+            parts.append((shlex.join(argv), ran))
             if _TICKED in ran.text and _ticks_everything(fields, turn):
                 ticked.of(turn).add(_known_as(fields, turn))
             picks.note(ran.text, _known_as(fields, turn), turn)
         parts += asked
-        return Result("\n".join(ran.text for _, ran in parts),
-                      any(ran.error for _, ran in parts), tuple(parts))
+        read += [question.text for _, question in asked]
+        return Result("\n".join(read), any(ran.error for _, ran in parts), tuple(parts))
     return TypedTool(schema(tool), list_line, run,
                      replaces=tuple(f"memory list {action}" for action in _TAKES))
 
@@ -348,8 +363,7 @@ def _clear_and_asked(fields: dict, doubts: dict[str, list[str]]) -> tuple[list[l
     # SAFETY: never a command without items, because with `all` it means the whole list.
     commands = _commands({**fields, "items": clear}) if runs else []
     line, = _commands({**fields, "items": [*([] if runs else clear), *doubts]})
-    questions = (f"'{word}' matches several items: " + "; ".join(f'"{choice}"' for choice in fits)
-                 + ". Name the item more exactly." for word, fits in doubts.items())
+    questions = (which_one(word, [f'"{choice}"' for choice in fits]) for word, fits in doubts.items())
     return commands, _asking(line, *questions).parts
 
 
@@ -420,9 +434,16 @@ def _check_fields(fields: dict, action: str) -> None:
     for field, value in fields.items():
         if field in ("action", "list", "items", *_TAKES[action]) or _is_unset(value):
             continue
+        if action == "tick" and field in _THE_TURNS_OWN:
+            continue
         takers = [other for other, takes in _TAKES.items() if field in takes]
         raise ValueError(f"`{field}` is for {' and '.join(takers)}, not for {action}." if takers
                          else f"there is no field `{field}`. The names go in `items`.")
+
+
+def _ticks_by_name(fields: dict) -> bool:
+    """Whether a call ticks the items it names, and no more, on a list and not on a private calendar."""
+    return _text(fields, "action").lower() == "tick" and not (_flag(fields, "all") or _flag(fields, "private"))
 
 
 def _check_call(action: str, name: str, items: list[str], options: list[str]) -> None:

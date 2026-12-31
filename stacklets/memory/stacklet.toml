@@ -51,8 +51,12 @@ expect = "200"
 # The write token of the curator's API, the memory's one way in for a
 # change (ADR-019): the curator checks it; the host CLI and the memory's
 # code in the bot runner, through core's env, send it.
+#
+# The lists token opens only the curator's lists routes, for the people in a
+# room (`lists/routes.py`). The agent's container holds it, and never the
+# write token.
 [env]
-generate = ["CARDS_WRITE_TOKEN"]
+generate = ["CARDS_WRITE_TOKEN", "LISTS_AGENT_TOKEN"]
 
 # Host-side env vars are read by the install / start hooks (they run on
 # the host and talk to Forgejo over HTTP). docker-compose.yml passes the

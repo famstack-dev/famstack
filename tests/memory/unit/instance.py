@@ -43,6 +43,8 @@ from tests.memory.unit.dsl import Commit, Memory, Person
 _REPO = Path(__file__).resolve().parents[3]
 # The card write token the curator and the host share in these tests.
 TOKEN = "cards-write-token"
+# The agent's token for the lists routes, which the curator and the agent share.
+LISTS_TOKEN = "lists-agent-token"
 
 # How many curator cycles `wait_until_pushed` runs before it leaves a write
 # waiting. One cycle pushes what waits; the others leave room for a push
@@ -185,7 +187,7 @@ def curator_serving(store, token: str, *,
                     sync: Callable | None = None,
                     media: Path | None = None, language: str = "en") -> Iterator[str]:
     """The curator's HTTP API over `store` on a free port, as the curator
-    serves it. It has the cards, the card editor and the card store's routes.
+    serves it. It has the cards, the card editor, the card store's routes and the lists.
     Yields its address.
 
     `sync` is what `POST /sync` runs, the store's own by default. `media` is
@@ -194,10 +196,13 @@ def curator_serving(store, token: str, *,
     from stacklets.memory.card_edit import CardEditor
     from stacklets.memory.cards import StoreAPI
     from stacklets.memory.cards_api import CardsAPI, serve
+    from stacklets.memory.lists import Lists
+    from stacklets.memory.lists.routes import ListsAPI
 
     server = serve(CardsAPI(vault=store.repo, media=media, language=language), host="127.0.0.1", port=0,
                    editor=CardEditor(store=store, token=token),
-                   store_api=StoreAPI(store, token=token, sync=sync))
+                   store_api=StoreAPI(store, token=token, sync=sync),
+                   lists_api=ListsAPI(Lists(store, sync=sync), write_token=token, agent_token=LISTS_TOKEN))
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}"
     finally:

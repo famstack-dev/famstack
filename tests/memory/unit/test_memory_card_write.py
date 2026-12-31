@@ -326,3 +326,12 @@ def test_the_write_token_reaches_the_curator_core_and_no_other_stacklet():
 
     assert sorted(holders) == ["stacklets/core/docker-compose.yml", "stacklets/core/stacklet.toml",
                                "stacklets/memory/docker-compose.yml", "stacklets/memory/stacklet.toml"]
+
+
+def test_the_lists_token_reaches_the_curator_and_the_agent_alone():
+    """The curator checks it and the agent sends it."""
+    holders = [p.relative_to(_REPO).as_posix() for p in (_REPO / "stacklets").rglob("*")
+               if p.suffix in (".yml", ".toml") and "LISTS_AGENT_TOKEN" in p.read_text()]
+
+    assert sorted(holders) == ["stacklets/agent/docker-compose.yml", "stacklets/agent/stacklet.toml",
+                               "stacklets/memory/docker-compose.yml", "stacklets/memory/stacklet.toml"]

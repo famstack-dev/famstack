@@ -48,7 +48,7 @@ import_stacklets([Path(__file__).resolve().parents[2]])
 from loguru import logger  # noqa: E402
 from stack import clock  # noqa: E402
 from stack.memory import MEMORY_BOT  # noqa: E402
-from stack.migrations import Migrations, until_migrated  # noqa: E402
+from stack.migrations import Migrations, unmigrated, until_migrated  # noqa: E402
 from stack.vault import DEFAULT_SHARED_BUCKET  # noqa: E402
 from stacklets.memory.bot.call_costs import CALLS_LOG  # noqa: E402
 from stacklets.memory.bot.curator_boxes import Boxes  # noqa: E402
@@ -434,12 +434,15 @@ def _serve_cards(vault: Vault, state_dir: Path) -> None:
 
     It serves the vault's cards and the media files they embed, and takes
     the memory's writes (`memory.cards.StoreAPI`, `memory/card_edit.py`)
-    with the card write token. Without the token a write is refused.
+    with the card write token. Without the token a write is refused. The
+    lists API (`memory/lists/`) also takes the agent's own token.
     Forgejo's notice of a push wakes the loop below. A failure to start is
     logged and never fatal, because the loop still syncs the memory.
     """
     from stacklets.memory.card_edit import CardEditor
     from stacklets.memory.cards_api import PORT, CardsAPI, serve
+    from stacklets.memory.lists import Lists
+    from stacklets.memory.lists.routes import ListsAPI
     language = os.environ.get("LANGUAGE", "en")
     token = os.environ.get("CARDS_WRITE_TOKEN", "")
     media = Path(os.environ.get("MEDIA_ARCHIVE_DIR", "/data/memory/media"))
@@ -449,7 +452,10 @@ def _serve_cards(vault: Vault, state_dir: Path) -> None:
               on_push=lambda: request_push(state_dir),
               editor=CardEditor(store=vault.store, token=token,
                                 shared_bucket=vault.shared_bucket, language=language),
-              store_api=StoreAPI(vault.store, token=token, sync=vault.sync_now))
+              store_api=StoreAPI(vault.store, token=token, sync=vault.sync_now),
+              lists_api=ListsAPI(Lists(vault.store, shared_bucket=vault.shared_bucket, sync=vault.sync_now),
+                                 write_token=token, agent_token=os.environ.get("LISTS_AGENT_TOKEN", ""),
+                                 unmigrated=lambda: unmigrated([_migrations()])))
         logger.info("[curator] cards API on :{}", PORT)
     except OSError as e:
         logger.warning("[curator] cards API not started: {}", e)
@@ -459,17 +465,19 @@ async def hold_until_migrated() -> None:
     """Return once memory's data has had every migration this release ships.
 
     `stack up memory` starts this container before it runs memory's
-    migrations, and the curator writes the memory too (card ids, card
-    edits), so it touches nothing in between. Read from the files and the
+    migrations. The curator touches nothing in between, because it writes
+    the memory too (card ids, card edits). Read from the files and the
     record, without the code host.
     """
-    data = Path(os.environ.get("MEMORY_DATA", "/data/memory"))
-
     def say(keys: list[str]) -> None:
         logger.info("[curator] waiting for the migrations: {}", ", ".join(keys))
 
-    await until_migrated([Migrations("memory", MEMORY_STACKLET, data)], say,
-                         MIGRATIONS_POLL_SECS)
+    await until_migrated([_migrations()], say, MIGRATIONS_POLL_SECS)
+
+
+def _migrations() -> Migrations:
+    """Memory's migrations, as this release ships them and the data records them."""
+    return Migrations("memory", MEMORY_STACKLET, Path(os.environ.get("MEMORY_DATA", "/data/memory")))
 
 
 class Cycle:

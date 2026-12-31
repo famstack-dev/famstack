@@ -396,18 +396,19 @@ class TestTickingOff:
         assert result["summary"] == "'Milch' is already ticked" and len(store.commits) == commits
 
     def test_a_name_that_fits_several_items_names_them_all(self, run, store, stocked):
+        run("add", "einkaufsliste", "Milch 1,5%", "Joghurt natur", "Joghurt Erdbeer", "--as", "marge")
         before = store.text(stocked)
-        result = run("tick", "einkaufsliste", "hafer", "--as", "homer")
-        assert result["error"] == ("'hafer' matches several items: \"Hafermilch\"; \"Haferflocken\". "
+        result = run("tick", "einkaufsliste", "joghurt", "--as", "homer")
+        assert result["error"] == ("'joghurt' matches several items: \"Joghurt natur\"; \"Joghurt Erdbeer\". "
                                    "Name the item more exactly. " + ALL)
         assert store.text(stocked) == before
 
-    def test_a_name_inside_one_item_and_at_the_start_of_another_asks_which(self, run, store, groceries):
+    def test_only_items_with_the_whole_word_are_choices(self, run, store, groceries):
         run("add", "einkaufsliste", "Hafermilch", "Mandel Milch", "Milch 1,5%", "--as", "marge")
         before = store.text(groceries)
         result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
-        assert result["error"] == ("'Milch' matches several items: \"Hafermilch\"; \"Mandel Milch\"; "
-                                   "\"Milch 1,5%\". Name the item more exactly. " + ALL)
+        assert result["error"] == ("'Milch' matches several items: \"Mandel Milch\"; \"Milch 1,5%\". "
+                                   "Name the item more exactly. " + ALL)
         assert store.text(groceries) == before
 
     def test_an_exact_name_wins_over_longer_items(self, run, store, groceries):
@@ -981,9 +982,15 @@ class TestDeletingAList:
         assert result["committed"] and not store.text(groceries)
         assert store.commits[-1][1:] == ("marge", "chore(lists): marge deleted the list Einkaufsliste")
 
-    def test_the_answer_links_no_page_that_is_gone(self, run, groceries, capsys, monkeypatch):
-        monkeypatch.setattr(list_cli, "public", lambda page, base: f"https://home.example/go/{page}")
-        run("delete", "einkaufsliste", "--as", "marge")
+    def test_the_answer_links_no_page_that_is_gone(self, store, groceries, capsys):
+        at_home = {**store.config, "home_url": "https://home.example"}
+        list_cli.run(["add", "einkaufsliste", "Milch", "--as", "marge"], None, at_home)
+        list_cli.run(["tick", "einkaufsliste", "Milch", "--as", "marge"], None, at_home)
+        *_, ticked, link = capsys.readouterr().out.splitlines()
+        assert ticked == "ticked off Milch on Einkaufsliste (by marge)"
+        assert link.strip().startswith("https://home.example/go/")
+
+        list_cli.run(["delete", "einkaufsliste", "--as", "marge"], None, at_home)
         assert capsys.readouterr().out.splitlines()[-1] == \
             "deleted the list Einkaufsliste (by marge)"
 

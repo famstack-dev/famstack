@@ -104,6 +104,8 @@ def test_no_other_route_takes_a_change():
 
 def test_the_host_cannot_post_anything_but_a_write():
     """Forgejo's push notice stays on the stack network."""
+    assert write_upstream("POST", "lists/changes", BASE) == f"{BASE}/lists/changes"
+    assert write_upstream("POST", "lists/groceries", BASE) is None
     assert write_upstream("POST", "push", BASE) is None
     assert write_upstream("POST", "cards/person-bart", BASE) is None
     assert write_upstream("DELETE", "cards/person-bart", BASE) is None
@@ -112,7 +114,9 @@ def test_the_host_cannot_post_anything_but_a_write():
 def test_a_change_carries_the_token_the_version_and_the_person_and_nothing_else():
     """The memory stacklet decides a change by these; core holds no token and adds none."""
     sent = {"authorization": "Bearer t", "if-match": '"abc"', "famstack-actor": "marge",
+            "famstack-audience": "bart,marge",
             "content-type": "application/merge-patch+json", "cookie": "session=1", "host": "x"}
 
     assert forwarded(sent) == {"authorization": "Bearer t", "content-type": "application/merge-patch+json",
-                               "if-match": '"abc"', "famstack-actor": "marge"}
+                               "if-match": '"abc"', "famstack-actor": "marge", "famstack-audience": "bart,marge"}
+    assert forwarded({"famstack-audience": ""}) == {"famstack-audience": ""}, "nobody is not the admin"

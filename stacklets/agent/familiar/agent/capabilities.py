@@ -171,7 +171,7 @@ def _tools(settings: Settings, ports: Ports, skills: Skills, table: CommandTable
     if aloud:
         local["aloud"] = aloud.command
     replaced = {name for tool in typed_tools for name in (tool.name, *tool.replaces)}
-    fixed = [remind_tool(ports.commands, speak=speak), list_tool(ports.commands, settings.tool)]
+    fixed = [remind_tool(ports.commands, speak=speak), list_tool(ports.commands, ports.lists, settings.tool)]
     if ports.find_people:
         fixed.append(send_tool(ports.commands, ports.find_people))
     return Tools(ports.commands, commands=commands, local=local, skills=skills, table=table,

@@ -1,0 +1,293 @@
+"""The curator's lists API, asked over HTTP: who may read and tick what, and what the answer says.
+
+Each test sends the requests of a real client to the curator of memory's test
+instance. It reads back the list as Forgejo holds it. The agent
+asks with its own token and the people in the room. The admin's command
+asks with the write token.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+
+import pytest
+
+from stack.lists import read_list
+from tests.memory.unit.dsl import commit
+from tests.memory.unit.instance import LISTS_TOKEN, TOKEN, curator_serving, running_memory
+
+GROCERIES, PHARMACY, GIFTS = ("family/lists/groceries.md", "family/lists/pharmacy.md", "marge/lists/gifts.md")
+
+
+def _page(slug: str, title: str, body: str) -> str:
+    return f"---\ntype: list\ncard_id: list-{slug}\ntitle: {title}\n---\n\n{body}"
+
+
+SEED = {
+    GROCERIES: _page("groceries", "Groceries",
+                     "- [ ] Reis\n- [ ] Eis am Stiel\n- [x] Brot ✅ 2026-12-01\n\n"
+                     "## Kühlregal\n\n- [ ] Pizza Käse\n- [ ] Pizza Teig\n"),
+    PHARMACY: _page("pharmacy", "Pharmacy", "- [ ] Pflaster\n"),
+    GIFTS: _page("gifts", "Gifts", "- [ ] Bowling ball\n"),
+}
+
+
+@pytest.fixture
+def memory(tmp_path):
+    with running_memory(tmp_path, SEED) as running:
+        yield running
+
+
+def _ask(url: str, path: str, *, token: str = LISTS_TOKEN, actor: str = "homer", audience: str | None = "homer",
+         body: object = None) -> tuple[int, dict]:
+    """The status and the JSON answer. A `body` makes it a POST."""
+    headers = {"Authorization": f"Bearer {token}", "Famstack-Actor": actor,
+               **({} if audience is None else {"Famstack-Audience": audience})}
+    request = urllib.request.Request(f"{url}{path}", headers=headers,
+                                     data=None if body is None else json.dumps(body).encode())
+    try:
+        with urllib.request.urlopen(request) as answer:
+            return answer.status, json.loads(answer.read() or b"{}")
+    except urllib.error.HTTPError as refused:
+        with refused:
+            return refused.code, json.loads(refused.read() or b"{}")
+
+
+def _tick(memory, *items: str, name: str = "groceries", **who) -> tuple[int, dict]:
+    return _ask(memory.curator, "/lists/changes",
+                body={"action": "tick", "items": list(items), **({"list": name} if name else {})}, **who)
+
+
+def _open(memory, path: str = GROCERIES) -> list[str]:
+    return [item.text for item in read_list(memory.page(path), path=path).open_items]
+
+
+# ── What a name means ─────────────────────────────────────────────────────
+
+def test_a_name_inside_a_word_is_not_that_item(memory):
+    """Given "Reis" and "Eis am Stiel" open, when Homer ticks "Eis", then only the ice cream is ticked."""
+    status, answer = _tick(memory, "Eis")
+
+    assert status == 200 and _open(memory) == ["Reis", "Pizza Käse", "Pizza Teig"]
+    [change] = answer["changes"]
+    assert change == {"item": "Eis am Stiel", "list": "groceries", "section": "", "was": "open",
+                      "now": "ticked", "named": "Eis"}
+    assert memory.new_commits() == [
+        commit(by="homer", saying="chore(lists): homer ticked off Eis am Stiel on Groceries")]
+    assert memory.committers() == ["memory-bot <memory-bot@local>"]
+
+
+def test_a_name_that_fits_two_items_changes_nothing_and_names_both(memory):
+    status, answer = _tick(memory, "Pizza")
+
+    assert status == 200 and memory.new_commits() == [] and "changes" not in answer
+    choices = answer["ambiguous"]["Pizza"]
+    assert [(c["name"], c["section"]) for c in choices] == [("Pizza Käse", "Kühlregal"), ("Pizza Teig", "Kühlregal")]
+    assert len({c["id"] for c in choices}) == 2
+
+
+def test_the_clear_names_are_ticked_next_to_an_unclear_one(memory):
+    _, answer = _tick(memory, "Pizza", "Reis")
+
+    assert _open(memory) == ["Eis am Stiel", "Pizza Käse", "Pizza Teig"]
+    assert [c["item"] for c in answer["changes"]] == ["Reis"] and list(answer["ambiguous"]) == ["Pizza"]
+
+
+def test_a_name_that_fits_nothing_holds_the_whole_tick_back(memory):
+    """The answer names the open items, because the caller says it again in the list's words."""
+    status, answer = _tick(memory, "Reis", "Kaffee")
+
+    assert status == 200 and memory.new_commits() == []
+    assert answer["not_found"] == ["Kaffee"] and "changes" not in answer
+    assert "Eis am Stiel" in answer["said"] and "Brot" not in answer["said"]
+
+
+def test_a_ticked_item_answers_so_and_makes_no_commit(memory):
+    _, answer = _tick(memory, "Brot")
+
+    assert memory.new_commits() == []
+    assert [(c["was"], c["now"], c["reason"]) for c in answer["changes"]] == [("ticked", "ticked", "already")]
+
+
+def test_without_a_list_each_item_is_ticked_where_it_is(memory):
+    _, answer = _tick(memory, "Pflaster", "Reis", name="")
+
+    assert [c["list"] for c in answer["changes"]] == ["pharmacy", "groceries"]
+    assert _open(memory, PHARMACY) == [] and "Reis" not in _open(memory)
+    assert len(memory.new_commits()) == 2, "one commit for each list"
+
+
+def test_the_answer_shows_the_changed_list_as_it_is_now(memory):
+    _, answer = _tick(memory, "Pizza Teig")
+
+    [after] = answer["after"]
+    cooled = next(s for s in after["sections"] if s["section"] == "Kühlregal")
+    assert after["list"] == "groceries" and [i["name"] for i in cooled["open"]] == ["Pizza Käse"]
+    assert [i["name"] for i in cooled["ticked"]] == ["Pizza Teig"] and cooled["ticked"][0]["on"]
+
+
+def test_an_item_that_someone_just_wrote_in_forgejo_is_found(memory):
+    """The curator has not heard of the edit yet, and pulls before it reads."""
+    memory.edited_in_forgejo({GROCERIES: SEED[GROCERIES].replace("- [ ] Reis\n", "- [ ] Reis\n- [ ] Butter\n")},
+                             pulled=False)
+
+    _tick(memory, "Butter")
+
+    assert "Butter" not in _open(memory) and "Reis" in _open(memory)
+
+
+# ── Reading a list ────────────────────────────────────────────────────────
+
+def test_a_list_is_read_by_its_name_or_its_title(memory):
+    for name in ("groceries", "Groceries"):
+        status, shown = _ask(memory.curator, f"/lists/{name}")
+        assert status == 200 and shown["list"] == "groceries"
+        assert [s["section"] for s in shown["sections"]] == ["", "Kühlregal"]
+        assert [i["name"] for i in shown["sections"][0]["open"]] == ["Reis", "Eis am Stiel"]
+
+
+# ── Whose list ────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("body", [{"action": "tick", "list": "gifts", "items": ["Bowling ball"]}, None])
+def test_another_persons_list_is_not_there_and_not_named(memory, body):
+    """Given Marge's own list, when Bart's turn asks for it, then it is a list that does not exist."""
+    path = "/lists/changes" if body else "/lists/gifts"
+    status, answer = _ask(memory.curator, path, actor="bart", audience="bart", body=body)
+
+    assert (status, answer["code"]) == (404, "no_list")
+    assert answer["lists"] == ["groceries", "pharmacy"] and "Bowling" not in json.dumps(answer)
+    assert memory.new_commits() == []
+
+
+def test_an_item_on_another_persons_list_is_found_on_no_list(memory):
+    _, answer = _tick(memory, "Bowling ball", name="", actor="bart", audience="bart")
+
+    assert answer["not_found"] == ["Bowling ball"] and memory.new_commits() == []
+
+
+def test_marge_alone_ticks_on_her_own_list_and_not_in_a_room_with_bart(memory):
+    status, _ = _tick(memory, "Bowling ball", name="gifts", actor="marge", audience="marge,bart")
+    assert status == 404 and memory.new_commits() == []
+
+    _tick(memory, "Bowling ball", name="gifts", actor="marge", audience="marge")
+    assert _open(memory, GIFTS) == []
+
+
+# ── Who may ask ───────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("audience", [None, "", " , "])
+@pytest.mark.parametrize("path, body", [("/lists/groceries", None),
+                                        ("/lists/changes", {"action": "tick", "items": ["Reis"]})])
+def test_the_agents_token_without_an_audience_reads_and_changes_nothing(memory, path, body, audience):
+    status, answer = _ask(memory.curator, path, audience=audience, body=body)
+
+    assert (status, answer["code"]) == (401, "unauthorised")
+    assert "Reis" not in json.dumps(answer) and memory.new_commits() == []
+
+
+@pytest.mark.parametrize("token", ["", "wrong"])
+def test_without_a_token_nothing_is_read(memory, token):
+    assert _ask(memory.curator, "/lists/groceries", token=token)[0] == 401
+
+
+def test_the_agents_token_opens_no_other_write(memory):
+    write = {"kind": "chore(lists)", "title": "homer changed Groceries", "by": "homer",
+              "changes": [{"path": GROCERIES, "text": "", "base": ""}]}
+
+    assert _ask(memory.curator, "/commits", body=write)[0] == 401
+    assert _ask(memory.curator, "/sync", body={})[0] == 401
+    assert _ask(memory.curator, "/cards/list-groceries/items", body={"op": "add", "text": "Bier"})[0] == 401
+    assert memory.new_commits() == []
+
+
+def test_a_curator_without_tokens_lets_nobody_in(memory):
+    from stacklets.memory.lists import Lists
+    from stacklets.memory.lists.routes import ListsAPI
+    api = ListsAPI(Lists(memory.store), write_token="", agent_token="")
+
+    status, _, _ = api.answer("GET", "/lists/groceries",
+                              {"authorization": "Bearer ", "famstack-audience": "homer"}, b"")
+    assert status == 401
+
+
+def test_a_person_who_is_not_in_the_room_changes_nothing(memory):
+    status, answer = _tick(memory, "Reis", actor="marge", audience="homer,bart")
+
+    assert (status, answer["code"]) == (403, "not_in_room") and memory.new_commits() == []
+
+
+def test_the_admins_empty_audience_is_not_the_admins_view(memory):
+    """A header that names nobody hides every person's own list, and it lets nobody change a list."""
+    assert _ask(memory.curator, "/lists/gifts", token=TOKEN, actor="", audience="")[0] == 404
+    assert _ask(memory.curator, "/lists/gifts", token=TOKEN, actor="", audience=None)[0] == 200
+
+
+def test_the_agent_waits_while_the_memory_has_a_migration_to_run(memory):
+    from stacklets.memory.lists import Lists
+    from stacklets.memory.lists.routes import ListsAPI
+    api = ListsAPI(Lists(memory.store), write_token=TOKEN, agent_token=LISTS_TOKEN,
+                   unmigrated=lambda: ["memory/0012"])
+    asked = {"famstack-actor": "homer", "famstack-audience": "homer"}
+    tick = json.dumps({"action": "tick", "items": ["Reis"]}).encode()
+
+    status, _, _ = api.answer("POST", "/lists/changes", {**asked, "authorization": f"Bearer {LISTS_TOKEN}"}, tick)
+
+    assert status == 503 and memory.new_commits() == []
+
+
+# ── A request that does not fit ───────────────────────────────────────────
+
+@pytest.mark.parametrize("body, named", [
+    ({"action": "remove", "items": ["Reis"]}, "action"),
+    ({"action": "tick", "items": ["Reis"], "private": True}, "private"),
+    ({"action": "tick", "items": ["Reis"], "as": "marge"}, "as"),
+    ({"action": "tick", "items": "Reis"}, "items"),
+    ({"action": "tick", "items": [{"id": "3fa2c1d0"}]}, "items"),
+    ({"action": "tick", "items": ["Reis"], "words": ["Reis"]}, "words"),
+    ({"action": "tick", "items": [" "]}, "item"),
+    (["tick"], "action"),
+])
+def test_a_field_that_does_not_fit_is_named_and_changes_nothing(memory, body, named):
+    status, answer = _ask(memory.curator, "/lists/changes", body=body)
+
+    assert (status, answer["code"]) == (422, "bad_request") and named in answer["detail"]
+    assert memory.new_commits() == []
+
+
+# ── Two changes at once ───────────────────────────────────────────────────
+
+class _Overtaken:
+    """The real card store, with a write by Marge right before each of the first `times` commits."""
+
+    def __init__(self, memory, times: int):
+        self._memory, self._store, self.left = memory, memory.store, times
+
+    def __getattr__(self, name):
+        return getattr(self._store, name)
+
+    def commit(self, changes, **how):
+        if self.left:
+            self.left -= 1
+            text = self._memory.store.read(GROCERIES).text
+            self._memory.edited_in_forgejo({GROCERIES: text + f"- [ ] Extra {self.left}\n"})
+        return self._store.commit(changes, **how)
+
+
+@pytest.mark.parametrize("times, status", [(1, 200), (2, 412)])
+def test_a_list_that_changed_in_between_is_read_again_once(memory, times, status):
+    """Marge's write stays in both cases. After the second one, Homer is told that nothing was written."""
+    with curator_serving(_Overtaken(memory, times), TOKEN) as url:
+        answered, answer = _ask(url, "/lists/changes",
+                                body={"action": "tick", "list": "groceries", "items": ["Reis"]})
+
+    assert answered == status and "Extra 0" in _open(memory)
+    assert ("Reis" in _open(memory)) == (status == 412)
+    assert status == 200 or answer["code"] == "changed"
+
+
+def test_without_a_request_nothing_is_written(memory):
+    memory.store.sync()
+
+    assert memory.new_commits() == []

@@ -43,10 +43,12 @@ def _set_up(cli: StackCLI) -> bool:
     return (cli.instance / ".stack" / "agent.setup-done").exists()
 
 
-# The one secret a declined start leaves: the agent's token for the host
-# API, generated when `stack up` renders the agent's environment.
+# The secrets a declined start leaves. `stack up` makes them when it renders
+# the agent's environment: the agent's token for the host API, the key that
+# signs a room's audience, and its token for the lists API. Memory declares
+# the last one and uses the same value when it starts.
 AGENT_TOKEN_SECRET = "agent__STACK_API_TOKEN"
-AGENT_GENERATED_SECRETS = {AGENT_TOKEN_SECRET, "agent__STACK_AUDIENCE_KEY"}
+AGENT_GENERATED_SECRETS = {AGENT_TOKEN_SECRET, "agent__STACK_AUDIENCE_KEY", "memory__LISTS_AGENT_TOKEN"}
 
 
 def _secrets(cli: StackCLI) -> dict:
@@ -55,9 +57,8 @@ def _secrets(cli: StackCLI) -> dict:
 
 
 def _only_the_agents_token_added(before: dict, after: dict) -> bool:
-    """`after` is `before` plus the agent's generated secrets (`generate` in
-    its stacklet.toml: the host API token and the key that signs a room's
-    audience), each with a value, and nothing else."""
+    """`after` is `before` plus the secrets the agent's environment needs
+    (`AGENT_GENERATED_SECRETS`), each with a value, and nothing else."""
     added = set(after) - set(before)
     return (added == AGENT_GENERATED_SECRETS
             and {k: after[k] for k in before} == before and all(after[k] for k in added))
@@ -80,10 +81,10 @@ def test_no_starts_nothing_and_changes_nothing(mac):
     stops before the install: no setup marker, so nothing installed and no
     container started, and stack.toml as it was.
 
-    The secret store gains exactly one key, the agent's host API token:
-    `stack up` renders a stacklet's environment, which generates its
-    `[env] generate` secrets, before `on_configure` asks, as it does for
-    messages. Nothing else may change there."""
+    The secret store gains exactly the tokens in `AGENT_GENERATED_SECRETS`:
+    `stack up` renders a stacklet's environment, which makes the secrets it
+    needs, before `on_configure` asks, as it does for messages. Nothing else
+    may change there."""
     cli = mac("small")
     toml, secrets = cli.toml(), _secrets(cli)
 
@@ -111,7 +112,7 @@ def test_up_without_a_terminal_or_an_answer_names_the_form(mac):
 def test_in_a_terminal_no_is_the_default(mac):
     """Given a terminal, when the question is answered with Enter, then it
     is a no: nothing set up, and the secret store gains only the agent's
-    host API token (rendered before the question, as above)."""
+    tokens (rendered before the question, as above)."""
     cli = mac("small")
     secrets = _secrets(cli)
 

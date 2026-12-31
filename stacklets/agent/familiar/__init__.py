@@ -13,8 +13,8 @@ agent once, and hands it each message:
 
     import familiar
 
-    ports = familiar.Ports(model=..., commands=..., context=..., channel=...,
-                           speaker=...)
+    ports = familiar.Ports(model=..., commands=..., lists=..., context=...,
+                           channel=..., speaker=...)
     settings = familiar.Settings(records=Path("records"), profile=Path("profiles/stacky"),
                                  name="Stacky", language="en")
     agent = familiar.build_agent(settings, ports)
@@ -27,7 +27,7 @@ What the names are for:
 |---|---|
 | `build_agent`, `Settings` | the composition root and what a bot is: its name, profile, language, plugins |
 | `Agent` | the orchestrator: it answers a message, greets a room, tidies, takes feedback |
-| `Model`, `CommandRunner`, `Speaker`, `ContextSource`, `Channel`, `FindPeople`, `Ports` | the ports an adapter implements, and their bundle |
+| `Model`, `CommandRunner`, `Lists`, `Speaker`, `ContextSource`, `Channel`, `FindPeople`, `Ports` | the ports an adapter implements, and their bundle |
 | `Message`, `Turn`, `TurnResult`, `TurnFailed`, `Change`, `ThreadRoot` | the types that cross the border |
 | `Plugin` | the interface for code that hears the events of a turn |
 | `OpenAIModel`, `as_data_url` | the `Model` port over an OpenAI-compatible server, and a photo as the data URL it takes |
@@ -54,6 +54,7 @@ from .kernel import (
     CommandRunner,
     ContextSource,
     FindPeople,
+    Lists,
     Message,
     Model,
     Plugin,
@@ -72,7 +73,7 @@ from .toolbox import CommandTable, Result, TypedTool
 
 __all__ = [  # noqa: RUF022 - grouped as the table above
     "build_agent", "Settings", "Agent",
-    "Model", "CommandRunner", "Speaker", "ContextSource", "Channel", "FindPeople", "Ports",
+    "Model", "CommandRunner", "Lists", "Speaker", "ContextSource", "Channel", "FindPeople", "Ports",
     "Message", "Turn", "TurnResult", "TurnFailed", "Change", "ThreadRoot",
     "Plugin",
     "OpenAIModel", "as_data_url",

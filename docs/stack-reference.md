@@ -238,6 +238,10 @@ namespaced by stacklet ID (`photos__DB_PASSWORD`). Idempotent — existing
 secrets are never overwritten. Destroying a stacklet does not remove its
 secrets, so re-enabling reuses the same credentials.
 
+A template can name a secret that another stacklet declares in `generate`,
+such as `{memory__LISTS_AGENT_TOKEN}`. The stack makes the secret when it is
+missing. The two stacklets can therefore start in any order.
+
 **`defaults`**: key-value pairs with `{template}` variables. Rendered
 against `stack.toml` values on every `stack up`.
 

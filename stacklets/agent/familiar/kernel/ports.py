@@ -10,7 +10,7 @@ builds an Agent with fake ports. A new channel or engine is a new adapter,
 not a change to the Agent.
 
     ports = Ports(model=OpenAIModel(client, "Qwen3.6-35B-A3B"), commands=StackAPI(token=token),
-                  context=MemoryContext.from_env(), channel=MatrixChannel(bot),
+                  lists=ListsClient.from_env(), context=MemoryContext.from_env(), channel=MatrixChannel(bot),
                   speaker=MacSpeaker(api))
     agent = build_agent(settings, ports)
 
@@ -18,6 +18,7 @@ not a change to the Agent.
 |---|---|---|
 | `Model` | streams a reply from the language model, and probes a prompt | `familiar.OpenAIModel` (`familiar.model.model`), the client of an OpenAI-compatible server |
 | `CommandRunner` | runs one command line as a person and returns its output and exit code | `StackAPI` (`bot.stack_api`), famstack's `stack` command line through its host API |
+| `Lists` | changes items of the household's lists and answers with data | `ListsClient` (`bot.lists_client`), the lists API of famstack's memory |
 | `Speaker` | says a sentence aloud, back once it starts playing | `MacSpeaker` (`bot.mac_speaker`), `stack ai say --no-wait` on the Mac's speaker |
 | `ContextSource` | gives the facts that are not in the conversation: shared, about one message, the list titles, a room's greeting | `MemoryContext` (`bot.memory_context`), the cards of famstack's memory |
 | `FindPeople` | tells the `send` tool who of the family a name or a text means | `MemoryContext` (`bot.memory_context`), the person cards |
@@ -48,7 +49,7 @@ from ..model import Event, ModelProfile, Reply
 if TYPE_CHECKING:
     from .types import Message, TurnResult
 
-__all__ = ["Channel", "CommandRunner", "ContextSource", "FindPeople", "Model", "Ports", "Speaker"]
+__all__ = ["Channel", "CommandRunner", "ContextSource", "FindPeople", "Lists", "Model", "Ports", "Speaker"]
 
 
 class Model(Protocol):
@@ -108,6 +109,35 @@ class CommandRunner(Protocol):
     async def run(self, argv: list[str], *, person: str = "",
                   audience: Sequence[str] = ()) -> tuple[str, int]:
         """(the command's text, its exit code)."""
+        ...
+
+
+class Lists(Protocol):
+    """Changes items of the household's lists, as a person and for the people in the room.
+
+    `request` is `{"action": "tick", "list": ..., "items": [...]}`. It never
+    names `person` or `audience`, because its words come from the model. The
+    service decides which items the names mean, and which lists the audience may read.
+
+    The answer is data. An empty field is left out:
+
+    - `lists`: what happened on each list, with `changed` False when nothing was written;
+    - `said`: the same in a sentence;
+    - `ambiguous`: each unclear name with its choices, as `name`, `section` and a
+      `label` that tells two of the same name apart. Nothing changed for that name;
+    - `not_found`: the names that fit no item. Nothing changed at all then;
+    - `refused`: alone, a sentence that says how to correct the request.
+
+    A service that cannot be reached, or that refuses the caller, raises `OSError`.
+
+        await lists.change({"action": "tick", "list": "groceries", "items": ["Milk"]},
+                           person="marge", audience=("marge", "bart"))
+        # {"said": "ticked off Milk on Groceries", "lists": [{"changed": True, ...}], ...}
+    """
+
+    async def change(self, request: Mapping[str, object], *, person: str,
+                     audience: Sequence[str]) -> dict:
+        """The answer to one change."""
         ...
 
 
@@ -261,12 +291,13 @@ class Ports:
     `find_people` tells the `send` tool who a name or a text means. None
     leaves the tool out.
 
-        Ports(model=model, commands=StackAPI(token=token), context=cards, channel=matrix,
+        Ports(model=model, commands=StackAPI(token=token), lists=lists, context=cards, channel=matrix,
               detect_language=written_in)
     """
 
     model: Model
     commands: CommandRunner
+    lists: Lists
     context: ContextSource
     channel: Channel
     speaker: Speaker | None = None

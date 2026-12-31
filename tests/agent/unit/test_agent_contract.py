@@ -151,6 +151,13 @@ class Runner:
         return "ok", 0
 
 
+class NoLists:
+    """The `Lists` port of a bot whose lists service is down."""
+
+    async def change(self, request, *, person: str, audience: Sequence[str]) -> dict:
+        raise OSError("the lists do not answer")
+
+
 class Speaker:
     """The `Speaker` port: records what is said, or fails."""
 
@@ -244,7 +251,7 @@ def logged():
 
 def _agent(tmp_path, model, *, runner=None, speaker=None, context=None, channel=None,
            extra=(), **settings):
-    ports = Ports(model=model, commands=runner or Runner(), speaker=speaker,
+    ports = Ports(model=model, commands=runner or Runner(), lists=NoLists(), speaker=speaker,
                   context=context or Context("Ann (ann), Bob (bob) and Cara (cara) use this server."),
                   channel=channel or Channel(), detect_language=written_in)
     fields = {"name": "Stacky", "tool": "stack", "namespace": "famstack", "commands": COMMANDS, "command_docs": DOCS, **settings}

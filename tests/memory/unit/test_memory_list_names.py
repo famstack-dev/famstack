@@ -31,19 +31,49 @@ def lines(memory) -> list[str]:
     return [ln for ln in memory.page(LIST).splitlines() if ln.startswith("- [")]
 
 
-def test_a_name_at_the_start_of_one_item_and_inside_another_is_refused(tmp_path):
-    """Given "Milch 1,5 %" and "Hafermilch", when Marge ticks "Milch", then
-    nothing is ticked and she is told both candidates.
+def test_a_tick_takes_the_item_with_the_whole_word_and_not_the_one_that_holds_it(tmp_path):
+    """Given "Reis" and "Eis am Stiel", when Marge ticks "Eis", then the ice
+    cream is ticked and the rice stays open."""
+    with memory_with(tmp_path, "Reis", "Eis am Stiel") as memory:
+        memory.person("marge").runs("memory", "list", ["tick", "einkaufsliste", "Eis", "--as", "marge"])
 
-    Ticking either one for "Milch" could hide a thing the family still needs.
+        assert [ln.split(" ✅")[0] for ln in lines(memory)] == ["- [ ] Reis", "- [x] Eis am Stiel"]
+
+
+def test_a_tick_that_fits_two_items_is_refused(tmp_path):
+    """Given two pizzas, when Marge ticks "Pizza", then nothing is ticked and she is told both.
+
+    Ticking either one could hide a thing the family still needs.
     """
-    with memory_with(tmp_path, "Milch 1,5 %", "Hafermilch") as memory:
+    with memory_with(tmp_path, "Pizza Käse", "Pizza Teig") as memory:
         marge = memory.person("marge")
-        before = memory.page(LIST)
-        marge.runs("memory", "list", ["tick", "einkaufsliste", "Milch", "--as", "marge"])
+        marge.runs("memory", "list", ["tick", "einkaufsliste", "Pizza", "--as", "marge"])
 
-        assert memory.page(LIST) == before
-        assert marge.was_told("Milch 1,5 %", "Hafermilch")
+        assert memory.new_commits() == [] and marge.was_told("Pizza Käse", "Pizza Teig")
+
+
+def test_a_tick_for_bart_never_reaches_marges_own_list(tmp_path):
+    """Given Marge's own list, when a tick runs for Bart, then its items are on no list he has.
+
+    The audience has to pass core's door on this Mac. A tick without it is the admin's.
+    """
+    own = groceries("Bowling ball").replace("list-einkaufsliste", "list-gifts").replace("Einkaufsliste", "Gifts")
+    with running_memory(tmp_path, {**PEOPLE, LIST: groceries("Milch"), "marge/lists/gifts.md": own}) as memory:
+        bart = memory.person("bart")
+        for words in (["gifts", "Bowling ball"], ["Bowling ball"]):
+            bart.runs("memory", "list", ["tick", *words, "--as", "bart", "--audience", "bart"])
+            assert "error" in bart.answer and not bart.was_told("Gifts")
+        assert memory.new_commits() == []
+
+        memory.person("marge").runs("memory", "list", ["tick", "gifts", "Bowling ball", "--as", "marge"])
+        assert len(memory.new_commits()) == 1
+
+
+def test_a_list_spelled_as_a_person_says_it_is_the_list_and_not_an_item(tmp_path):
+    with memory_with(tmp_path, "Milch", "Brot") as memory:
+        memory.person("marge").runs("memory", "list", ["tick", "Einkaufs-Liste", "Milch", "--as", "marge"])
+
+        assert [ln.split(" ✅")[0] for ln in lines(memory)] == ["- [x] Milch", "- [ ] Brot"]
 
 
 def test_a_name_that_fits_several_items_is_not_removed(tmp_path):

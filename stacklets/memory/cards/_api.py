@@ -42,7 +42,6 @@ person, and its `reason` is one word for code:
 
 from __future__ import annotations
 
-import hmac
 import json
 import re
 from collections.abc import Callable, Mapping
@@ -51,6 +50,7 @@ from urllib.parse import unquote
 
 from stack.memory import MEMORY_BOT
 
+from ..bearer import carries
 from ._store import (Change, CardChanged, CardInvalid, CardStore, CloneMissing, Put, Refused, Remove,
                      StoreError, Sync)
 
@@ -186,9 +186,7 @@ class StoreAPI:
                            "versions": [v.to_json() for v in versions]})
 
     def _authorised(self, header: str) -> bool:
-        scheme, _, given = header.partition(" ")
-        return bool(self.token) and scheme.lower() == "bearer" \
-            and hmac.compare_digest(given.strip().encode(), self.token.encode())
+        return carries(header, self.token)
 
 
 # ── A write, read from its JSON ──────────────────────────────────────────

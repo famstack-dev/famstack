@@ -73,7 +73,6 @@ Runs in the curator's container: it imports `card_schema`, which needs
 
 from __future__ import annotations
 
-import hmac
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -86,6 +85,7 @@ from stack.filing.vocabulary import Vocabulary
 from stack.frontmatter import parse
 from stack.people import load_people
 
+from .bearer import carries
 from .card_fields import SCHEMA_DIR
 from .card_schema import CardSchemas, VaultValues
 from .cards import CardChanged, CardInvalid, CardStore, CloneMissing, Put, Refused, StoreError
@@ -282,9 +282,7 @@ class CardEditor:
         return self._card_reply(path, puts[0].text, written.version if written else "")
 
     def _authorised(self, header: str) -> bool:
-        scheme, _, given = header.partition(" ")
-        return bool(self.token) and scheme.lower() == "bearer" \
-            and hmac.compare_digest(given.strip().encode(), self.token.encode())
+        return carries(header, self.token)
 
 
 # ── What a change makes of the card ───────────────────────────────────────

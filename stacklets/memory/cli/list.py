@@ -13,6 +13,9 @@ section or person. The caller picks one instead of guessing. A tick or an
 untick still changes the items named clearly, and names the choices for
 the rest (`stack.cards.list_pick.mark`).
 
+A tick that names its items is one request to the curator's lists API
+(`_list_tick`). The other verbs and `--all` still edit the list here.
+
 Reads come off the vault on disk. Writes commit to Forgejo through
 `update_memory`, against the current file there. The author is the
 person named by `--as`.
@@ -44,15 +47,16 @@ from typing import Callable, NamedTuple
 from ..lib import vault_path_for
 from ._curator import pull_now
 from ._graph import may_read, take_audience
+from ._list_tick import tick, told
 from ._own_calendar import NotKept, OwnCalendar, Shown, keeper_of, shown_to
 from ._shared_bucket import shared_bucket
-from ._curator.update import still_to_follow, update_memory
+from ._curator.update import update_memory
 
 from stack import clock
 from stack.cards.list_edit import KEPT_OWN, KIND, change_subject, count as _count
 from stack.cards.list_names import list_name, name_by_title
 from stack.cards.list_pick import NotOneItem, arriving, item_for, mark, section_named, section_of
-from stack.links import go_page, public
+from stack.links import go_page
 from stack.lists import (
     ARCHIVE_DIR,
     CALENDAR,
@@ -142,6 +146,10 @@ CALENDAR_NAME = "calendar"
 
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+# What a change without a person gets back.
+_WHO_CHANGES = "say who {verb}s: add --as <person>, the family member it is for"
 
 
 class Refusal(ValueError):
@@ -252,6 +260,10 @@ def run(args, stacklet, config):
     vault = _vault(config)
     if vault is None:
         return {"error": "no vault found; is the memory stacklet installed?"}
+    if ns.verb == "tick" and not (ns.all or ns.private):
+        # The curator's lists API decides this one. It pulls Forgejo's latest itself.
+        return tick(config, ns.items, _actor(ns.actor), audience) if ns.actor.strip() else \
+            {"error": _WHO_CHANGES.format(verb=ns.verb)}
     if behind := pull_now(config):
         print(behind, file=sys.stderr)
     def readable(path: str) -> bool:
@@ -269,7 +281,7 @@ def run(args, stacklet, config):
         if not ns.actor.strip():
             # Every change is a commit with a person's name on it; one
             # without a name cannot be told apart from anybody else's.
-            raise Refusal(f"say who {ns.verb}s: add --as <person>, the family member it is for")
+            raise Refusal(_WHO_CHANGES.format(verb=ns.verb))
         actor = _actor(ns.actor)
         if getattr(ns, "private", False):
             return private(vault, config, ns, actor, audience)
@@ -1041,14 +1053,9 @@ def _commit(config, path: str, transform, actor: str,
     if not result.get("committed"):
         print(_said() or "no change")
         return {"ok": True, "committed": False, "path": path, "summary": _said()}
-    lag = still_to_follow(pending=bool(result.get("pending")))
-    home_url = (config or {}).get("home_url", "")
     # A transform answering None deleted the list: there is no page to link.
-    deleted = written.get("after", "") is None
-    url = "" if deleted else public(go_page(path), f"{home_url}/go" if home_url else "")
-    link = f"\n  {url}" if url else ""
-    print(f"{_said()} (by {actor}){link}{lag}")
-    return {"ok": True, "committed": True, "path": path, "by": actor, "summary": _said()}
+    page = "" if written.get("after", "") is None else go_page(path)
+    return told(config, path, _said(), actor, page=page, pending=bool(result.get("pending")))
 
 
 # ── Small things ─────────────────────────────────────────────────────────

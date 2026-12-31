@@ -9,8 +9,8 @@ builds an Agent the same way, with fake ports and a scripted model.
                         name="Stacky", tool="stack", namespace="famstack", language="en",
                         plugins=("personality", "aloud"),
                         commands=(("stack memory list show|add ...", "Show and change the lists"),))
-    agent = build_agent(settings, Ports(model=model, commands=StackAPI(token=token), context=cards,
-                                        channel=matrix, speaker=speaker),
+    agent = build_agent(settings, Ports(model=model, commands=StackAPI(token=token), lists=lists,
+                                        context=cards, channel=matrix, speaker=speaker),
                         plugins=[status_notice], local_commands={"voice": voice_command})
     await agent.start()
 

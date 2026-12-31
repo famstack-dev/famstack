@@ -23,6 +23,10 @@ With `every`, `mark` takes all the items a name fits instead.
 One unclear name in a long call would otherwise hold back every other item.
 A remove with an unclear name raises and changes nothing, because a removed item is gone.
 
+The curator's lists API (`stacklets/memory/lists/`) decides a tick that names
+its items. It has its own rule for the names. It shares the edit (`with_marked`)
+and the wording (`marked_said`, `choice_names`) with this module.
+
 Pure: no I/O.
 """
 
@@ -33,8 +37,8 @@ from dataclasses import dataclass, replace
 
 from ..lists import CALENDAR, FamilyList, Item, find, read_list, remove_item, set_done
 
-__all__ = ["Marked", "NotOneItem", "already", "arriving", "item_for", "mark", "section_named",
-           "section_of"]
+__all__ = ["Marked", "NotOneItem", "SeveralItems", "already", "arriving", "choice_names", "item_for",
+           "mark", "marked_said", "section_named", "section_of", "with_marked", "without_printed_day"]
 
 # The day `stack memory list show` prints in front of a calendar entry: a
 # weekday, the date, and how far away it is in brackets.
@@ -58,7 +62,8 @@ class SeveralItems(NotOneItem):
     def __init__(self, name: str, choices: tuple[str, ...], verb: str):
         # The agent reads this sentence to ask the person (`_SEVERAL` in `toolbox/changes.py`).
         # Its `change_list` tool rewrites the `--all` hint (`_with_fields` in `household/lists.py`).
-        # Both files are in `stacklets/agent/familiar/`: change all three together.
+        # Both files are in `stacklets/agent/familiar/`. The clients of the lists API word a tick
+        # alike: `household/list_ticks.py` there, and `stacklets/memory/cli/_list_tick.py`. Change all together.
         quoted = "; ".join(f'"{choice}"' for choice in choices)
         every = f" If every one is meant, add --all to {verb} every one." \
             if verb in ("tick", "untick") else ""
@@ -75,7 +80,7 @@ def item_for(lst: FamilyList, name: str, verb: str) -> Item:
         return items[0]
     distinct = _distinct(items)
     if len(distinct) > 1:
-        raise SeveralItems(name, _choices(distinct), verb)
+        raise SeveralItems(name, choice_names(distinct), verb)
     return distinct[0]
 
 
@@ -148,11 +153,18 @@ def _in_reach(item: Item, verb: str) -> bool:
 def _matches(lst: FamilyList, name: str) -> list[Item]:
     """The items `name` means. A calendar entry may be named with the day `show` prints before it."""
     matches = find(lst, name)
-    if not matches and lst.kind == CALENDAR:
-        # "Mon 19 Oct (in 2 days) 17:00 Turnen", "Mo 19.10. (in 2 Tagen) 17:00 Turnen".
-        bare = _PRINTED_DAY.sub("", name, count=1)
-        matches = find(lst, bare) if bare != name else matches
+    if not matches and lst.kind == CALENDAR and (bare := without_printed_day(name)) != name:
+        matches = find(lst, bare)
     return matches
+
+
+def without_printed_day(name: str) -> str:
+    """`name` without the day that `stack memory list show` prints before a calendar entry.
+
+        without_printed_day("Mon 19 Oct (in 2 days) 17:00 Turnen")    # "17:00 Turnen"
+        without_printed_day("Mo 19.10. (in 2 Tagen) 17:00 Turnen")    # "17:00 Turnen"
+    """
+    return _PRINTED_DAY.sub("", name, count=1)
 
 
 def _same(item: Item) -> tuple:
@@ -168,7 +180,7 @@ def _distinct(items: list[Item]) -> list[Item]:
     return list(seen.values())
 
 
-def _choices(items: list[Item]) -> tuple[str, ...]:
+def choice_names(items: list[Item]) -> tuple[str, ...]:
     """How the choices read, in the order of the list.
 
     A text that only one choice has reads alone. A text that several have
@@ -213,7 +225,7 @@ def mark(text: str, verb: str, names: list[str], *, every: bool, today: str, pat
             nothing = "nothing is ticked on {}; the list is already open" if verb == "untick" \
                 else "nothing is open on {}"
             return Marked(text, nothing.format(lst.title), [])
-        return Marked(_changed(text, items, verb, today, path), _said(verb, items, [], lst.title), [])
+        return Marked(with_marked(text, items, verb, today, path), marked_said(verb, items, [], lst.title), [])
 
     changed: list[Item] = []
     unchanged: list[Item] = []
@@ -230,12 +242,12 @@ def mark(text: str, verb: str, names: list[str], *, every: bool, today: str, pat
         if verb != "remove" and items[0].done == (verb == "tick"):
             unchanged += items
             continue
-        text = _changed(text, items, verb, today, path)
+        text = with_marked(text, items, verb, today, path)
         changed += items
-    return Marked(text, _said(verb, changed, unchanged, lst.title), list(unclear))
+    return Marked(text, marked_said(verb, changed, unchanged, lst.title), list(unclear))
 
 
-def _changed(text: str, items: list[Item], verb: str, today: str, path: str) -> str:
+def with_marked(text: str, items: list[Item], verb: str, today: str, path: str) -> str:
     """`text` with `verb` done on `items`, which were read from it.
 
     The last item goes first, because a removed line moves the lines below it.
@@ -249,7 +261,7 @@ def _changed(text: str, items: list[Item], verb: str, today: str, path: str) -> 
     return text
 
 
-def _said(verb: str, changed: list[Item], unchanged: list[Item], title: str) -> str:
+def marked_said(verb: str, changed: list[Item], unchanged: list[Item], title: str) -> str:
     """The answer: the items changed, then those that were in that state already."""
     said = [f"{_SAID[verb].format('; '.join(i.text for i in changed))} {title}"] if changed else []
     return "; ".join(said + [already(item) for item in unchanged])

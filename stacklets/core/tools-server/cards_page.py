@@ -66,11 +66,12 @@ MAC_ROUTES = re.compile(r"^(find|people|history|report|card/.+|cards/[^/]+|cards
 # audience, so a wider list hands them to any of them.
 BROWSER_ROUTES = re.compile(r"^(fonts/[\w.-]+\.woff2|media/[\w./-]+)$")
 # The routes a client may change, by method: one card by its id, and the
-# card store's writes.
-_WRITE_ROUTES = {"PATCH": re.compile(r"^cards/[^/]+$"), "POST": re.compile(r"^(commits|sync)$")}
-# The request headers a write is decided by, passed on as they came; and the
-# one a read of a card asks for markdown with.
-FORWARDED = ("authorization", "content-type", "if-match", "famstack-actor", "accept")
+# card store's writes, and a change of the family's lists.
+_WRITE_ROUTES = {"PATCH": re.compile(r"^cards/[^/]+$"), "POST": re.compile(r"^(commits|sync|lists/changes)$")}
+# The request headers a write is decided by, passed on as they came. A read
+# of a card asks for markdown with `accept`.
+# SAFETY: without the audience, a list change would be made as the admin, who sees every list.
+FORWARDED = ("authorization", "content-type", "if-match", "famstack-actor", "famstack-audience", "accept")
 
 
 def asset(name: str) -> tuple[str, bytes] | None:

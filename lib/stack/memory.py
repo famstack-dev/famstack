@@ -17,6 +17,7 @@ memory's own code on the host and in the bot runner:
     written.commit, written.pending
 
     memory.sync()                       # the curator pulls Forgejo now: an edit made there
+    memory.change_list({"action": "tick", "items": ["Milk"]}, by="homer")["said"]
     memory.card("person-bart")          # (the card as the editor shows it, its version)
     memory.edit("person-bart", {"description": "Rides a skateboard."}, version=v, by="marge")
     memory.versions("note-3f2a1b9c0d")  # its id now, its path, every version, oldest first
@@ -57,7 +58,7 @@ another's code (ADR-019 §2).
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from urllib.parse import quote
 
@@ -284,6 +285,26 @@ class MemoryAPI:
                            headers={"If-Match": version, "Famstack-Actor": by})
         return self._ok(answer)
 
+    # ── The family's lists ──
+
+    def change_list(self, change: Mapping[str, object], *, by: str,
+                    audience: Collection[str] | None = None) -> dict:
+        """Change items of the family's lists as `by`, and answer what that did.
+
+        `change` and the answer are those of `POST /lists/changes`
+        (`stacklets/memory/lists/routes.py`). `audience` names the people who
+        will see the answer. None is the admin, who sees every list. Raises
+        `Refused` with the API's `code` as its `reason`.
+
+            memory.change_list({"action": "tick", "list": "groceries", "items": ["Milk"]},
+                               by="homer", audience=["homer", "marge"])["said"]
+            # "ticked off Milk on Groceries"
+        """
+        # SAFETY: an empty audience is sent too, because a request without one is the admin's.
+        seen_by = {} if audience is None else {"Famstack-Audience": ",".join(sorted(audience))}
+        return self._ok(self._ask("POST", "/lists/changes", dict(change),
+                                  headers={"Famstack-Actor": by, **seen_by}, timeout=COMMIT_TIMEOUT_S))
+
     # ── Asking ──
 
     def _ask(self, method: str, path: str, body: object = None, *,
@@ -299,7 +320,7 @@ class MemoryAPI:
         if answer.status == 401 and not self.token:
             raise Refused(401, "unauthorised", "there is no card write token here yet: "
                                                "`stack up memory` makes it")
-        raise Refused(answer.status, str(answer.body.get("reason") or ""), answer.detail,
+        raise Refused(answer.status, str(answer.body.get("reason") or answer.body.get("code") or ""), answer.detail,
                       paths=tuple(answer.body.get("paths") or ()),
                       errors=tuple(answer.body.get("errors") or ()))
 

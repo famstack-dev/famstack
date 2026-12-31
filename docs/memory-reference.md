@@ -463,8 +463,8 @@ a client of it: `stack memory card edit`, the card browser later, and the agent 
 validates or commits on its own.
 
 The memory stacklet serves the endpoint on the cards API. Core passes it on at `/cards/api/cards/<card_id>` on
-`127.0.0.1:42002`. Core forwards the request's `Authorization`, `Content-Type`, `If-Match`, `Famstack-Actor` and
-`Accept` headers. Core holds no token of its own (the bot runner gets core's settings).
+`127.0.0.1:42002`. Core forwards the request's `Authorization`, `Content-Type`, `If-Match`, `Famstack-Actor`,
+`Famstack-Audience` and `Accept` headers. Core holds no token of its own (the bot runner gets core's settings).
 
 | Request | What it does |
 |---|---|
@@ -485,7 +485,9 @@ The commit's subject comes from `stack.cards.list_edit.change_subject`, the same
 
 A change that changes nothing makes no commit. An `index` outside the list answers 422. A card that is not a list answers 409. An `add` of an item that is open already answers 409, and nothing is written.
 
-`stack memory list` names an item by its words instead (`stack.cards.list_pick`). A `tick` or an `untick` changes the items that are named clearly. The answer names the choices for a name that fits several items. With `--json`, the message is in `unclear`. When every name is unclear, the command fails and nothing changes. A `remove` with an unclear name removes nothing.
+`stack memory list` names an item by its words instead. A `tick` that names its items goes to the [lists API](#how-does-a-list-change-through-the-lists-api). The other verbs and `--all` choose the items in the command (`stack.cards.list_pick`).
+
+A `tick` or an `untick` changes the items that are named clearly. The answer names the choices for a name that fits several items. With `--json`, the message is in `unclear`. When every name is unclear, the command fails and nothing changes. A `remove` with an unclear name removes nothing.
 
 With `--all`, a name means every item it fits: `stack memory list tick groceries yogurt --all`. A list without items means every open item: `stack memory list tick groceries --all`. For `untick`, it means every ticked item.
 
@@ -561,6 +563,74 @@ The command reads the card and its `ETag` through core's door. It builds the mer
 refused field with what it may hold.
 
 ---
+
+## How does a list change through the lists API?
+
+The lists API (`stacklets/memory/lists/`) is a part of the curator. It decides which list and which items a name means,
+and it commits the change. `stack memory list tick` and the agent's `change_list` tool are its clients. They send one
+request and show the answer. The API makes ticks only.
+
+| Request | What it does |
+|---|---|
+| `GET /lists/<name>` | One list: its sections with the open and the ticked items |
+| `POST /lists/changes` | Ticks the named items: `{"action": "tick", "list": "groceries", "items": ["Milk"]}` |
+
+`<name>` and `list` take a list's slug, its title or `calendar`. Without `list`, the API looks for the items on every
+list. The command sends `words` in place of `list` and `items`: `["groceries", "Milk"]`. The API then decides whether the
+first word names a list. A field that the API does not know answers 422.
+
+### Which item does a name mean?
+
+A name means the items at the first level that fits:
+
+1. The exact words. "Milk" is "Milk", also when "Milk 1.5 %" is on the list.
+2. Whole words of the item, side by side. "Ice" fits "Ice cream" and never "Rice".
+
+Case, umlaut spelling and punctuation do not count. A tick means the open items among them.
+
+| The name fits | What happens |
+|---|---|
+| one item | The item is ticked. An item that is ticked already stays as it is, and there is no commit. |
+| several items | None of them changes. The answer names them in `ambiguous`. The other names are ticked. |
+| no item | Nothing changes, also for the other names. The answer has the name in `not_found`. |
+
+### What does a change of a list answer?
+
+| Field | What it holds |
+|---|---|
+| `changes` | Each item with its `list` and `section`, and what it `was` and is `now`. `reason` is `already` for an item that was ticked. `named` is the spoken name when the item reads otherwise. |
+| `ambiguous` | Each unclear name with its choices: `name`, `list`, `section` and `id`. `label` tells two choices of the same name apart. |
+| `not_found` | The names that fit no item |
+| `said` | The result in one sentence for each list |
+| `lists` | The same for each list. `path` is its file and `page` its page below `/go`. `changed` says whether it was written. |
+| `after` | The changed lists as they are now. A calendar shows the days that the change touched. |
+| `pending` | `true` while Forgejo does not have the commit yet |
+
+An empty field is left out. Each list gets its own commit, by the person, with the subject from
+`stack.cards.list_edit.change_subject`. When the list changed in between, the API reads it again and tries once more.
+
+### Who may use the lists API?
+
+Every request needs a token. The headers say who asks, because a model can write the body.
+
+| Caller | Token | `Famstack-Actor` | `Famstack-Audience` |
+|---|---|---|---|
+| `stack memory list tick` | `memory__CARDS_WRITE_TOKEN` | `--as` | `--audience`. Without the option there is no header, and the admin sees every list. |
+| the agent | `memory__LISTS_AGENT_TOKEN` | the person who wrote the message | the people in the room, always |
+
+The agent's token opens only these two routes. The agent gets it only while its command table has `memory list`
+(`stacklets/agent/env.py`). A list that the audience may not read does not exist for the caller, and no answer names it.
+
+A refusal is a problem document (RFC 9457) with a `code`:
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `unauthorised` | No token, the agent's token without an audience, or a change without a person |
+| 403 | `not_in_room` | The person is not in the audience |
+| 404 | `no_list` | No list has that name. `lists` names the lists to choose from. |
+| 412 | `changed` | The list changed twice while the change was made |
+| 422 | `bad_request`, `refused` | A field does not fit, or the card store refused the write |
+| 503 | `no_clone`, `migrating` | There is no clone yet, or the agent has to wait for a migration |
 
 ## What do `/history` and `/overview` answer?
 
@@ -843,6 +913,7 @@ The API is on the curator, and through core's door at `http://127.0.0.1:42002/ca
 | `GET /filed-from/<id>/<dir>` | the note filed from the message `<id>`, under the directory `<dir>` at any depth; 404 when none was |
 | `GET /pending` | the commits Forgejo does not have yet, and how the last cycle went |
 | `GET /cards/<card_id>/versions` | the card's history, followed across its moves |
+| `POST /lists/changes` | a tick on the family's lists ([the lists API](#how-does-a-list-change-through-the-lists-api)) |
 
 ### How is a capture found again?
 

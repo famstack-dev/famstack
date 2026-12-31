@@ -20,6 +20,8 @@ The routes are the read operations of the card graph (`graph.py`).
     POST /commits, GET /pending, GET /cards/<id>/versions
                            the card store: writes, what waits, a card's history
                            (`memory.cards.StoreAPI`)
+    GET /lists/<name>, POST /lists/changes
+                           the family's lists, for a caller with a token (`memory.lists`)
 
 The cards are the files of the vault.
 A card comes as its type's renderer writes it (`rendered`, ADR-016 §4).
@@ -113,8 +115,8 @@ class Editor(Protocol):
                body: bytes) -> tuple[int, dict[str, str], bytes]: ...
 
 
-class Store(Protocol):
-    """What answers the card store's routes: `memory.cards.StoreAPI`."""
+class Routes(Protocol):
+    """What answers a set of routes: `memory.cards.StoreAPI`, `memory.lists.routes.ListsAPI`."""
 
     def serves(self, path: str) -> bool: ...
 
@@ -473,24 +475,30 @@ def _missing(ref: str) -> tuple[int, str, bytes]:
 
 def serve(api: CardsAPI, *, host: str = "0.0.0.0", port: int = PORT,
           on_push: Callable[[], None] | None = None,
-          editor: Editor | None = None, store_api: Store | None = None) -> ThreadingHTTPServer:
-    """Start answering on `host:port` in a background thread; returns the server.
+          editor: Editor | None = None, store_api: Routes | None = None,
+          lists_api: Routes | None = None) -> ThreadingHTTPServer:
+    """Start answering on `host:port` in a background thread, and return the server.
 
-    `on_push` is called for each `POST /push`, `editor` answers
-    `/cards/<id>` (`card_edit.CardEditor`) and `store_api` the card store's
-    routes (`memory.cards.StoreAPI`); without one, its routes are not there.
+    - `on_push` is called for each `POST /push`.
+    - `editor` answers `/cards/<id>` (`card_edit.CardEditor`).
+    - `store_api` answers the card store's routes (`memory.cards.StoreAPI`).
+    - `lists_api` answers those of the lists (`memory.lists.routes.ListsAPI`).
+
+    Without one of them, its routes are not there.
     """
+    with_routes = [routes for routes in (store_api, lists_api) if routes is not None]
 
     class Handler(BaseHTTPRequestHandler):
-        def _store(self, method: str) -> bool:
-            """Answer a request for one of the store's routes; False for any other."""
+        def _routed(self, method: str) -> bool:
+            """Answer a request for one of the store's or the lists' routes; False for any other."""
             path = urlparse(self.path).path
-            if store_api is None or not store_api.serves(path):
+            routes = next((routes for routes in with_routes if routes.serves(path)), None)
+            if routes is None:
                 return False
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             headers = {k.lower(): v for k, v in self.headers.items()}
             try:
-                status, sent, answer = store_api.answer(method, path, headers, body)
+                status, sent, answer = routes.answer(method, path, headers, body)
             except Exception as e:  # a failing write must not take the API down
                 status, sent = 500, {"Content-Type": "application/json"}
                 answer = json.dumps({"error": str(e)}).encode()
@@ -521,7 +529,7 @@ def serve(api: CardsAPI, *, host: str = "0.0.0.0", port: int = PORT,
             return True
 
         def do_PATCH(self):
-            if not (self._store("PATCH") or self._card("PATCH")):
+            if not (self._routed("PATCH") or self._card("PATCH")):
                 self._not_found()
 
         def _not_found(self):
@@ -530,7 +538,7 @@ def serve(api: CardsAPI, *, host: str = "0.0.0.0", port: int = PORT,
             self.end_headers()
 
         def do_POST(self):
-            if self._store("POST") or self._card("POST"):
+            if self._routed("POST") or self._card("POST"):
                 return
             # Forgejo sends the push as JSON; its content is not needed,
             # the curator reads what changed from git.
@@ -543,7 +551,7 @@ def serve(api: CardsAPI, *, host: str = "0.0.0.0", port: int = PORT,
             self.end_headers()
 
         def do_GET(self):
-            if self._store("GET") or self._card("GET"):
+            if self._routed("GET") or self._card("GET"):
                 return
             url = urlparse(self.path)
             query = {k: v[0] for k, v in parse_qs(url.query).items()}

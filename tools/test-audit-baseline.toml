@@ -10,7 +10,6 @@
 "tests/memory/unit/test_memory_ask.py" = 4
 "tests/memory/unit/test_memory_curator.py" = 7
 "tests/memory/unit/test_memory_diary_compile.py" = 3
-"tests/memory/unit/test_memory_list_cli.py" = 1
 "tests/memory/unit/test_memory_refile_keeps_edits.py" = 1
 "tests/memory/unit/test_memory_reprocess_cli.py" = 3
 "tests/memory/unit/test_memory_reprocess_surface.py" = 5
