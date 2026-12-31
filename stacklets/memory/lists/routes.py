@@ -4,6 +4,7 @@
     POST /lists/changes      {"action": "tick", "list": "groceries", "items": ["Milk"]}
 
 A tick names its items and their list. Without a list, the items are looked up on every list.
+With `"all": true`, a name means every item it fits on that list.
 A command sends the words a person typed in place of both: `{"action": "tick", "words": ["groceries", "Milk"]}`.
 
 The headers say who asks. The body never does, because a model can write it:

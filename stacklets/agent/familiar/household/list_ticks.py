@@ -10,7 +10,7 @@ A tick of named items is one request to the lists service, told in words:
 The service answers with data (`familiar.kernel.ports.Lists`). It decides which
 items the names mean. This module only words the answer.
 
-A tick of everything is a command. `TicksOfEverything` asks which list is meant when a
+A tick of a whole list is a command. `TicksOfEverything` asks which list is meant when a
 turn would tick everything on more than one.
 
 The runtime reads two forms in the text: "ticked off ... on ..."
@@ -41,15 +41,19 @@ _NO_ANSWER = "Error: the lists do not answer, and nothing was ticked. Tell the p
 _EVERY_ONE = " If every one is meant, set all to tick every one."
 
 
-async def tick(lists: Lists, name: str, items: Sequence[str], turn: Turn) -> tuple[str, Result]:
+async def tick(lists: Lists, name: str, items: Sequence[str], turn: Turn, *,
+               every: bool = False) -> tuple[str, Result]:
     """Tick `items` on the list `name` as the turn's person, for the people in the room.
+
+    With `every`, each name means all the items it fits.
 
     Returns what the model reads, and the result that the turn's record keeps.
     A service that does not answer is a failure without a reason. The person
     reads only that it did not work. The log has the cause.
     """
     try:
-        answer = await lists.change({"action": "tick", "list": name, "items": list(items)},
+        answer = await lists.change({"action": "tick", "list": name, "items": list(items),
+                                     **({"all": True} if every else {})},
                                     person=turn.person, audience=turn.audience)
     except OSError as e:
         _log.warning("a tick on %r was not made: %s", name, e)

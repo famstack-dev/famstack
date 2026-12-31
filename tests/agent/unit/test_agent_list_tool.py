@@ -136,6 +136,19 @@ async def test_a_name_ticks_the_item_with_that_word_and_never_one_that_holds_it(
     assert _ticked(memory) == ["Eis am Stiel"] and _open(memory) == ["Reis"]
 
 
+async def test_both_ticks_what_the_question_offered_and_no_more(stacky, memory, model_server):
+    """The question offers the two ice creams. "Beide" never means the rice."""
+    memory.edited_in_forgejo({GROCERIES: list_page("groceries", "Groceries", "Reis", "Eis am Stiel", "Eis Vanille")})
+    eis = {"action": "tick", "list": "groceries", "items": ["Eis"]}
+    model_server.calls(("change_list", eis))
+    await stacky.types("Eis hab ich")
+    assert _ticked(memory) == []
+
+    await _asks(stacky, model_server, ("change_list", {**eis, "all": True}), text="beide")
+
+    assert _ticked(memory) == ["Eis am Stiel", "Eis Vanille"] and _open(memory) == ["Reis"]
+
+
 async def test_the_model_reads_the_sections_of_the_choices_and_no_id(stacky, memory, model_server, homeserver):
     """The person reads the names alone, because they tell the two apart."""
     memory.edited_in_forgejo({GROCERIES: list_page("groceries", "Groceries", sections={

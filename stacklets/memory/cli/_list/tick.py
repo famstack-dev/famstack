@@ -1,6 +1,6 @@
 """`stack memory list tick`, as a client of the curator's lists API.
 
-    tick(config, ["groceries", "Milk"], "homer", None)
+    tick(config, {"words": ["groceries", "Milk"]}, "homer", None, several=SeveralItems)
     # prints "ticked off Milk on Groceries (by homer)" and the list's link
 
 The command sends the words as they were typed. The curator decides which list and which
@@ -10,7 +10,7 @@ This module prints the answer. It holds no rule of its own.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from stack.memory import CuratorDown, MemoryAPI, Refused
 
@@ -19,21 +19,26 @@ from .._curator.update import still_to_follow
 __all__ = ["tick", "told"]
 
 
-def tick(config: Mapping, words: list[str], actor: str, audience: frozenset[str] | None) -> dict:
-    """Tick the items that `words` name as `actor`, print what happened and return the envelope.
+def tick(config: Mapping, named: Mapping, actor: str, audience: frozenset[str] | None, *,
+         several: Callable[[str, tuple[str, ...], str], object]) -> dict:
+    """Tick the items that `named` means as `actor`, print what happened and return the envelope.
+
+    `named` has the fields of the request that say which items: the typed `words`, or `list`,
+    `items` and `all`. `several` words the message for a name that fits several items. `list.py`
+    gives its own (`stack.cards.list_pick.SeveralItems`), because the other verbs answer with it too.
 
     `unclear` holds one message for each name that fits several items. When
     nothing else was clear, the messages are also the error. A name that
     fits nothing is an error, and nothing is ticked.
     """
     try:
-        answer = MemoryAPI.from_host(config).change_list({"action": "tick", "words": words},
+        answer = MemoryAPI.from_host(config).change_list({"action": "tick", **named},
                                                          by=actor, audience=audience)
     except (Refused, CuratorDown) as e:
         return {"error": str(e)}
     if answer.get("not_found"):
         return {"error": answer["said"]}
-    unclear = [_which(name, choices) for name, choices in answer.get("ambiguous", {}).items()]
+    unclear = [_which(name, choices, several) for name, choices in answer.get("ambiguous", {}).items()]
     results = [_told_of(config, each, actor) for each in answer.get("lists", [])]
     if not results:
         return {"error": "\n".join(unclear), "unclear": unclear}
@@ -62,17 +67,12 @@ def _told_of(config: Mapping, one: Mapping, actor: str) -> dict:
     return {"ok": True, "committed": False, "path": one["path"], "summary": one["said"]}
 
 
-def _which(name: str, choices: list[dict]) -> str:
-    """The message for a name that fits several items: the items, or the lists that hold one.
-
-    The items' message reads as that of the verbs that still run here (`stack.cards.list_pick.SeveralItems`).
-    """
+def _which(name: str, choices: list[dict], several: Callable[[str, tuple[str, ...], str], object]) -> str:
+    """The message for a name that fits several items: the items, or the lists that hold one."""
     lists: dict[str, list[str]] = {}
     for choice in choices:
         lists.setdefault(choice["list"], []).append(choice["name"])
     if len(lists) > 1:
         where = "; ".join(f"{slug}: {', '.join(names)}" for slug, names in lists.items())
         return f"{name!r} is on several lists ({where}). Name the list."
-    items = "; ".join(f'"{choice.get("label") or choice["name"]}"' for choice in choices)
-    return (f"{name!r} matches several items: {items}. Name the item more exactly. "
-            "If every one is meant, add --all to tick every one.")
+    return str(several(name, tuple(choice.get("label") or choice["name"] for choice in choices), "tick"))

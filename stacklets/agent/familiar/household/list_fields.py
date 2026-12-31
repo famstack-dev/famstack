@@ -23,7 +23,7 @@ from ..toolbox import whole_texts
 if TYPE_CHECKING:
     from ..kernel import Turn
 
-__all__ = ["CALENDAR", "TAKES", "commands", "known_as", "list_line", "readable_items", "text_of",
+__all__ = ["CALENDAR", "TAKES", "commands", "flag_of", "known_as", "list_line", "readable_items", "text_of",
            "texts_of", "ticks_by_name"]
 
 # The fields each action takes, next to `action`, `list` and `items`.
@@ -81,7 +81,7 @@ def commands(fields: dict) -> list[list[str]]:
     if name.casefold() == CALENDAR:
         name = CALENDAR
     options = [flag for field, flag in (("all", "--all"), ("private", "--private"))
-               if _flag(fields, field)]
+               if flag_of(fields, field)]
     for field in ("section", "to", "due"):
         if value := text_of(fields, field):
             options += [f"--{field}", value]
@@ -111,8 +111,9 @@ def _check_fields(fields: dict, action: str) -> None:
 
 
 def ticks_by_name(fields: dict) -> bool:
-    """Whether a call ticks only the items it names. A tick on a private calendar is not one of these."""
-    return text_of(fields, "action").lower() == "tick" and not (_flag(fields, "all") or _flag(fields, "private"))
+    """Whether a call ticks the items it names. A tick on a private calendar is not one of these."""
+    return text_of(fields, "action").lower() == "tick" and bool(texts_of(fields, "items")) \
+        and not flag_of(fields, "private")
 
 
 def _check_call(action: str, name: str, items: list[str], options: list[str]) -> None:
@@ -177,7 +178,7 @@ def text_of(fields: dict, name: str) -> str:
     return texts[0] if texts else ""
 
 
-def _flag(fields: dict, name: str) -> bool:
+def flag_of(fields: dict, name: str) -> bool:
     value = fields.get(name)
     if _is_unset(value):
         return False

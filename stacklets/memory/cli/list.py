@@ -14,7 +14,8 @@ untick still changes the items named clearly, and names the choices for
 the rest (`stack.cards.list_pick.mark`).
 
 A tick that names its items is one request to the curator's lists API
-(`_list/tick.py`). The other verbs and `--all` still edit the list here.
+(`_list/tick.py`), also with `--all`. The other verbs and a tick of a whole
+list still edit the list here.
 
 Reads come off the vault on disk. Writes commit to Forgejo through
 `update_memory`, against the current file there. The author is the
@@ -54,7 +55,7 @@ from ._curator.update import update_memory
 from stack import clock
 from stack.cards.list_edit import KEPT_OWN, KIND, change_subject, count as _count
 from stack.cards.list_names import list_name, name_by_title
-from stack.cards.list_pick import NotOneItem, arriving, item_for, mark, section_named, section_of
+from stack.cards.list_pick import NotOneItem, SeveralItems, arriving, item_for, mark, section_named, section_of
 from stack.links import go_page
 from stack.lists import (
     ARCHIVE_DIR,
@@ -264,7 +265,7 @@ def run(args, stacklet, config):
             raise Refusal(f"say who {ns.verb}s: add --as <person>, the family member it is for")
         if ns.verb == "tick" and not (ns.all or ns.private):
             # The curator's lists API decides this one. It pulls Forgejo's latest itself.
-            return tick(config, ns.items, _actor(ns.actor), audience)
+            return tick(config, {"words": ns.items}, _actor(ns.actor), audience, several=SeveralItems)
         return _run_change(vault, config, ns, _actor(ns.actor), audience)
     except (Refusal, NotKept, NotOneItem) as e:
         return {"error": str(e)}
@@ -298,7 +299,7 @@ def _run_change(vault: Path, config, ns, actor: str, audience) -> dict:
         return delete(vault, config, ns.slug, actor, even_open=ns.yes, readable=readable)
     if ns.verb == "add":
         return add(vault, config, ns, actor, readable=readable)
-    return change(vault, config, ns, actor, readable=readable)
+    return change(vault, config, ns, actor, audience, readable=readable)
 
 
 def _pulled_for(audience, config) -> Callable[[str], bool]:
@@ -716,7 +717,7 @@ def _which_list(name: str, candidates: list[tuple[str, FamilyList]], topic: str)
             f"`stack memory list create <name> --title \"<Title>\"`. Lists: {lists}")
 
 
-def change(vault: Path, config, ns, actor: str, *,
+def change(vault: Path, config, ns, actor: str, audience: frozenset[str] | None, *,
            readable: Callable[[str], bool] = _every_list) -> dict:
     """tick, untick, remove or reset, with one commit for each list it touches.
 
@@ -724,14 +725,17 @@ def change(vault: Path, config, ns, actor: str, *,
     signed the permission slip need not know which list holds it.
     A name can be unclear on one list while another list changed. The
     answer is then a success that also names the unclear one.
+    A tick of names with `--all` goes to the curator's lists API. The question
+    before it came from there, and "every one" must mean the same items.
     """
     if ns.verb == "reset":
         return _change_list(config, *_find_list(vault, ns.slug, readable), "untick", [], actor, every=True)
     lists = _all_lists_at(vault, readable)
     slug, names = _list_and_items(lists, ns.items, every=ns.all)
+    if ns.verb == "tick" and names:
+        return tick(config, {"list": slug, "items": names, "all": True}, actor, audience, several=SeveralItems)
     if slug:
-        return _change_list(config, *_find_list(vault, slug, readable), ns.verb, names, actor,
-                            every=ns.all)
+        return _change_list(config, *_find_list(vault, slug, readable), ns.verb, names, actor, every=ns.all)
     plan: dict[str, tuple[FamilyList, list[str]]] = {}
     for name in names:
         path, lst = _locate(lists, name, ns.verb)

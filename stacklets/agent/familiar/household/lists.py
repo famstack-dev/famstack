@@ -93,6 +93,7 @@ from .list_fields import (
     CALENDAR,
     TAKES,
     commands,
+    flag_of,
     known_as,
     list_line,
     readable_items,
@@ -217,7 +218,9 @@ async def _ran(api: CommandRunner, lists: Lists, argv: list[str], fields: dict,
                turn: Turn) -> tuple[str, Result]:
     """Run one line of a call: what the model reads, and the result for the turn's record."""
     if ticks_by_name(fields):
-        return await tick(lists, argv[3], argv[4:], turn)  # memory list tick <list> <items>
+        # memory list tick <list> <items> [--all]. No item starts with a dash (`texts_of`).
+        items = [word for word in argv[4:] if word != "--all"]
+        return await tick(lists, argv[3], items, turn, every=flag_of(fields, "all"))
     ran = await run_command(api, argv, turn)
     ran = Result(_with_fields(ran.text), ran.error)
     return ran.text, ran

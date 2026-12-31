@@ -15,6 +15,8 @@ Case, umlaut spelling and punctuation do not count (`stack.cards.list_match.word
 A tick means an open item. When no item that fits is open, the first one answers that it is ticked already.
 
 A name that fits several items changes none of them. The other names of the request are still ticked.
+With `all`, the name means every one of them, by the same two levels. Those are the items that the
+question before offered. A name that fits items on several lists stays unclear.
 A name that fits nothing holds the whole request back, because the caller
 then says it again with the list's own words.
 
@@ -35,12 +37,14 @@ from stack.cards.list_pick import choice_names, marked_said, with_marked, withou
 from stack.links import go_page
 from stack.lists import CALENDAR, FamilyList, Item, read_list
 
-__all__ = ["ChangeRequest", "ListFile", "Outcome", "Problem", "apply", "list_named", "match"]
+__all__ = ["ChangeRequest", "ListFile", "Outcome", "Problem", "apply", "list_named", "match",
+           "match_every"]
 
 # The name of the family calendar for every caller, whatever its file is called here.
 CALENDAR_NAME = "calendar"
-# The fields of a request, and the type each has.
-_FIELDS = {"action": str, "list": str, "words": list, "items": list}
+# The fields of a request, and what each takes.
+_FIELDS = {"action": str, "list": str, "words": list, "items": list, "all": bool}
+_TAKES = {str: "a text", list: "a list of texts", bool: "true or false"}
 
 
 class Problem(Exception):
@@ -84,13 +88,15 @@ class ChangeRequest:
     """What a caller asks for, in the fields of `POST /lists/changes`.
 
     `list` and `items` name the list and its items. `words` are what a person
-    typed, in place of both: the first word can name the list.
+    typed, in place of both: the first word can name the list. `every` is the
+    field `all`: each name means every item it fits.
     """
 
     action: str
     list: str = ""
     items: tuple[str, ...] = ()
     words: tuple[str, ...] = ()
+    every: bool = False
 
     @classmethod
     def from_json(cls, body: object) -> ChangeRequest:
@@ -104,15 +110,15 @@ class ChangeRequest:
         for name, value in body.items():
             if name not in _FIELDS:
                 raise _bad(f"there is no field `{name}` in a change of a list")
-            texts = value if isinstance(value, list) else [value]
-            if not isinstance(value, _FIELDS[name]) or not all(isinstance(text, str) for text in texts):
-                raise _bad(f"`{name}` does not fit: it takes {'a list of texts' if _FIELDS[name] is list else 'a text'}")
+            if not isinstance(value, _FIELDS[name]) or \
+                    (isinstance(value, list) and not all(isinstance(text, str) for text in value)):
+                raise _bad(f"`{name}` does not fit: it takes {_TAKES[_FIELDS[name]]}")
         if body.get("action") != "tick":
             raise _bad(f"`action` must be tick, not {body.get('action')!r}")
         if body.get("words") and (body.get("list") or body.get("items")):
             raise _bad("`words` takes the place of `list` and `items`")
         return cls("tick", " ".join(body.get("list", "").split()), _texts(body.get("items")),
-                   _texts(body.get("words")))
+                   _texts(body.get("words")), body.get("all", False))
 
 
 @dataclass(frozen=True)
@@ -145,13 +151,14 @@ class Edit:
 class Outcome:
     """What a request does: the edits, the unclear names with their choices, and the unknown names.
 
-    `said` tells of the unknown names. There are no edits then.
+    `said` tells of the unknown names. There are no edits then. `every` is the request's.
     """
 
     edits: tuple[Edit, ...] = ()
     ambiguous: dict[str, tuple[Found, ...]] = field(default_factory=dict)
     not_found: tuple[str, ...] = ()
     said: str = ""
+    every: bool = False
 
     def again(self, stale: Edit, fresh: ListFile, today: str) -> Outcome:
         """This outcome with the edit `stale` made once more, on the newer version `fresh` of its list.
@@ -159,10 +166,10 @@ class Outcome:
         Only the names that `stale` was for are looked up again.
         """
         names = tuple(name for name, _ in stale.named)
-        new = apply(ChangeRequest("tick", list=fresh.list.slug, items=names), [fresh], today)
+        new = apply(ChangeRequest("tick", list=fresh.list.slug, items=names, every=self.every), [fresh], today)
         edits = [each for edit in self.edits for each in (new.edits if edit is stale else (edit,))]
         return Outcome(tuple(edits), {**self.ambiguous, **new.ambiguous}, self.not_found + new.not_found,
-                       "\n".join(filter(None, [self.said, new.said])))
+                       "\n".join(filter(None, [self.said, new.said])), self.every)
 
     def answer(self, *, pending: Sequence[str] = ()) -> dict:
         """The answer to `POST /lists/changes`. `pending` are the paths that Forgejo does not have yet.
@@ -196,14 +203,15 @@ def apply(request: ChangeRequest, lists: Sequence[ListFile], today: str) -> Outc
     if not names:
         raise _bad("name at least one item")
     pool = [Found(file, item) for file in ([named] if named else lists) for item in file.list.items]
-    fits = {name: match(name, pool) for name in names}
-    ambiguous = {name: found for name, found in fits.items() if len(found) > 1}
+    fits = {name: (match_every if request.every else match)(name, pool) for name in names}
+    ambiguous = {name: found for name, found in fits.items() if len(found) > 1
+                 and not (request.every and _on_one_list(found))}
     if missing := tuple(name for name, found in fits.items() if not found):
         return Outcome(ambiguous=ambiguous, not_found=missing, said=_no_item(missing, named))
-    clear = [(name, found[0]) for name, found in fits.items() if len(found) == 1]
+    clear = [(name, found) for name, each in fits.items() if name not in ambiguous for found in each]
     files = {found.file.path: found.file for _, found in clear}
     return Outcome(tuple(_tick(file, [(name, found.item) for name, found in clear if found.file is file], today)
-                         for file in files.values()), ambiguous)
+                         for file in files.values()), ambiguous, every=request.every)
 
 
 def match(name: str, pool: Sequence[Found]) -> tuple[Found, ...]:
@@ -211,14 +219,19 @@ def match(name: str, pool: Sequence[Found]) -> tuple[Found, ...]:
 
     Lines that read the same on one list are one item written twice. The first counts.
     """
+    every = match_every(name, pool)
+    distinct: dict[tuple[str, str], Found] = {}
+    for found in every:
+        distinct.setdefault((found.file.path, item_id(found.item)), found)
+    return every[:1] if every and every[0].item.done else tuple(distinct.values())
+
+
+def match_every(name: str, pool: Sequence[Found]) -> tuple[Found, ...]:
+    """Every item of `pool` that `name` fits: the open ones, else those that are ticked already."""
     fits = _best(name, pool)
     if not fits and (bare := without_printed_day(name)) != name:
         fits = _best(bare, [found for found in pool if found.file.list.kind == CALENDAR])
-    still_open: dict[tuple[str, str], Found] = {}
-    for found in fits:
-        if not found.item.done:
-            still_open.setdefault((found.file.path, item_id(found.item)), found)
-    return tuple(still_open.values()) or tuple(fits[:1])
+    return tuple(found for found in fits if not found.item.done) or tuple(fits)
 
 
 def list_named(name: str, lists: Sequence[ListFile]) -> ListFile:
@@ -284,6 +297,10 @@ def _best(name: str, pool: Sequence[Found]) -> list[Found]:
     read = [(found, words(found.item.text)) for found in pool]
     return [found for found, own in read if own == wanted] \
         or [found for found, own in read if _holds(own, wanted)]
+
+
+def _on_one_list(found: Sequence[Found]) -> bool:
+    return len({each.file.path for each in found}) == 1
 
 
 def _holds(own: list[str], wanted: list[str]) -> bool:

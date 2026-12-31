@@ -15,6 +15,7 @@ import urllib.request
 import pytest
 
 from stack.lists import read_list
+from stacklets.memory.cards import CardStore
 from tests.memory.unit.dsl import commit
 from tests.memory.unit.instance import LISTS_TOKEN, TOKEN, curator_serving, running_memory
 
@@ -60,6 +61,12 @@ def _tick(memory, *items: str, name: str = "groceries", **who) -> tuple[int, dic
                 body={"action": "tick", "items": list(items), **({"list": name} if name else {})}, **who)
 
 
+def _every(memory, *items: str, name: str = "groceries") -> tuple[int, dict]:
+    """A tick with `all`."""
+    return _ask(memory.curator, "/lists/changes",
+                body={"action": "tick", "items": list(items), "list": name, "all": True})
+
+
 def _open(memory, path: str = GROCERIES) -> list[str]:
     return [item.text for item in read_list(memory.page(path), path=path).open_items]
 
@@ -93,6 +100,28 @@ def test_the_clear_names_are_ticked_next_to_an_unclear_one(memory):
 
     assert _open(memory) == ["Eis am Stiel", "Pizza Käse", "Pizza Teig"]
     assert [c["item"] for c in answer["changes"]] == ["Reis"] and list(answer["ambiguous"]) == ["Pizza"]
+
+
+def test_with_all_a_name_means_every_item_it_fits(memory):
+    """"Reis" has "Eis" inside a word. It stays open, as in the answer without `all`."""
+    memory.edited_in_forgejo({GROCERIES: SEED[GROCERIES].replace("- [ ] Reis\n", "- [ ] Reis\n- [ ] Eis Vanille\n")})
+
+    _, answer = _every(memory, "Eis", "Pizza")
+
+    assert _open(memory) == ["Reis"] and "ambiguous" not in answer
+    assert [(c["named"], c["item"]) for c in answer["changes"]] == [
+        ("Eis", "Eis Vanille"), ("Eis", "Eis am Stiel"), ("Pizza", "Pizza Käse"), ("Pizza", "Pizza Teig")]
+    assert len(memory.new_commits()) == 2, "the edit in Forgejo and the tick"
+
+
+def test_with_all_a_name_on_two_lists_stays_unclear(memory):
+    """Without a list, "every one" says nothing about which list is meant."""
+    memory.edited_in_forgejo({PHARMACY: SEED[PHARMACY] + "- [ ] Reis\n"})
+
+    _, answer = _every(memory, "Reis", name="")
+
+    assert {c["list"] for c in answer["ambiguous"]["Reis"]} == {"groceries", "pharmacy"}
+    assert "Reis" in _open(memory) and "Reis" in _open(memory, PHARMACY)
 
 
 def test_a_name_that_fits_nothing_holds_the_whole_tick_back(memory):
@@ -247,6 +276,8 @@ def test_the_agent_waits_while_the_memory_has_a_migration_to_run(memory):
     ({"action": "tick", "items": [{"id": "3fa2c1d0"}]}, "items"),
     ({"action": "tick", "items": ["Reis"], "words": ["Reis"]}, "words"),
     ({"action": "tick", "items": [" "]}, "item"),
+    ({"action": "tick", "items": ["Reis"], "all": "yes"}, "all"),
+    ({"action": "tick", "list": "groceries", "all": True}, "item"),
     (["tick"], "action"),
 ])
 def test_a_field_that_does_not_fit_is_named_and_changes_nothing(memory, body, named):
@@ -259,10 +290,12 @@ def test_a_field_that_does_not_fit_is_named_and_changes_nothing(memory, body, na
 # ── Two changes at once ───────────────────────────────────────────────────
 
 class _Overtaken:
-    """The real card store, with a write by Marge right before each of the first `times` commits."""
+    """The real card store, with a write by Marge right before each of the first `times` commits.
 
-    def __init__(self, memory, times: int):
-        self._memory, self._store, self.left = memory, memory.store, times
+    She adds an item, or she deletes the list (`deletes`)."""
+
+    def __init__(self, memory, times: int, *, deletes: bool = False):
+        self._memory, self._store, self.left, self._deletes = memory, memory.store, times, deletes
 
     def __getattr__(self, name):
         return getattr(self._store, name)
@@ -270,6 +303,9 @@ class _Overtaken:
     def commit(self, changes, **how):
         if self.left:
             self.left -= 1
+            if self._deletes:
+                self._memory.edited_in_forgejo({}, removed=(GROCERIES,))
+                return self._store.commit(changes, **how)
             text = self._memory.store.read(GROCERIES).text
             self._memory.edited_in_forgejo({GROCERIES: text + f"- [ ] Extra {self.left}\n"})
         return self._store.commit(changes, **how)
@@ -285,6 +321,57 @@ def test_a_list_that_changed_in_between_is_read_again_once(memory, times, status
     assert answered == status and "Extra 0" in _open(memory)
     assert ("Reis" in _open(memory)) == (status == 412)
     assert status == 200 or answer["code"] == "changed"
+
+
+def test_every_one_still_means_every_one_after_a_change_in_between(memory):
+    with curator_serving(_Overtaken(memory, 1), TOKEN) as url:
+        _, answer = _ask(url, "/lists/changes",
+                         body={"action": "tick", "list": "groceries", "items": ["Pizza"], "all": True})
+
+    assert "ambiguous" not in answer and _open(memory) == ["Reis", "Eis am Stiel", "Extra 0"]
+
+
+def test_a_list_that_was_deleted_in_between_is_not_there(memory):
+    """Marge's delete stays. The tick does not bring the list back."""
+    with curator_serving(_Overtaken(memory, 1, deletes=True), TOKEN) as url:
+        status, answer = _ask(url, "/lists/changes",
+                              body={"action": "tick", "list": "groceries", "items": ["Reis"]})
+
+    assert (status, answer["code"]) == (404, "no_list") and "Groceries" in answer["detail"]
+    assert memory.forgejo.file(GROCERIES) is None and len(memory.new_commits()) == 1
+
+
+# ── A memory that cannot write ────────────────────────────────────────────
+
+@pytest.mark.parametrize("path, body", [("/lists/groceries", None),
+                                        ("/lists/changes", {"action": "tick", "items": ["Reis"]})])
+def test_before_the_clone_exists_the_answer_says_how_to_make_it(tmp_path, path, body):
+    with curator_serving(CardStore(tmp_path / "nowhere", remote="origin", server_name="simpson"), TOKEN) as url:
+        status, answer = _ask(url, path, body=body)
+
+    assert (status, answer["code"]) == (503, "no_clone") and "stack up memory" in answer["detail"]
+
+
+def test_a_write_the_store_refuses_says_why(tmp_path):
+    """A person's commit address needs the Matrix server's name. This instance has none."""
+    with running_memory(tmp_path, SEED, server_name=None) as memory:
+        status, answer = _tick(memory, "Reis")
+
+        assert (status, answer["code"]) == (422, "refused") and answer["detail"]
+        assert "Reis" in _open(memory) and memory.new_commits() == []
+
+
+def test_a_write_that_git_cannot_make_is_a_failure(memory):
+    """Another git process holds the clone's index."""
+    lock = memory.store.repo / ".git" / "index.lock"
+    lock.touch()
+    try:
+        status, answer = _tick(memory, "Reis")
+    finally:
+        lock.unlink()
+
+    assert (status, answer["code"]) == (500, "failed") and "index.lock" in answer["detail"]
+    assert "Reis" in _open(memory) and memory.new_commits() == []
 
 
 def test_without_a_request_nothing_is_written(memory):

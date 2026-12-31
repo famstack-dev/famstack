@@ -6,7 +6,8 @@ turn that ticks the item they chose.
 Whole turns through the loop with a scripted model and stack, as in
 `test_agent_changes`: "Milk is done" on a list with Oat milk, Almond milk
 and Milk 2%. The model changes items with the `change_list` tool. A tick goes
-to a scripted lists service, which answers with data. Every other change is a command line.
+to a scripted lists service, which answers with data. With `all` it ticks every name.
+Every other change is a command line.
 """
 
 from __future__ import annotations
@@ -56,8 +57,9 @@ class Lists:
         self.asked.append((request["list"], items, person))
         if set(items) & set(self.down):
             raise OSError("the store is down")
-        ticked = [item for item in items if item not in self.unclear]
-        ambiguous = {item: self.unclear[item] for item in items if item in self.unclear}
+        unclear = {} if request.get("all") else self.unclear
+        ticked = [item for item in items if item not in unclear]
+        ambiguous = {item: unclear[item] for item in items if item in unclear}
         return {"action": "tick",
                 **({"said": f"ticked off {'; '.join(ticked)} on Groceries",
                     "lists": [{"list": "groceries", "changed": True}]} if ticked else {}),
@@ -161,14 +163,14 @@ class TestATickThatLeftOneNameOpen:
         assert outcome.text == f"{QUESTION} Which one do you mean by Lisa's yoghurt: A or B?"
 
     async def test_both_ticks_every_item_the_name_fits_in_one_call(self, voice):
-        stack, talk = Stack(), Conversation(None)
-        await _turn(Model(self.TICK, SAID), stack, voice=voice, talk=talk,
+        lists, talk = Lists(), Conversation(None)
+        await _turn(Model(self.TICK, SAID), lists=lists, voice=voice, talk=talk,
                     message="Stacky, bread, milk and eggs are done")
 
         outcome, _, _ = await _turn(Model(_list("tick", "Milk", all=True), "All three are done."),
-                                    stack, voice=voice, message="all of them", talk=talk)
+                                    lists=lists, voice=voice, message="all of them", talk=talk)
 
-        assert stack.lines[-1] == "memory list tick groceries Milk --all --as marge"
+        assert lists.asked[-1] == ("groceries", ["Milk"], "marge")
         assert outcome.failed == [] and outcome.text == "All three are done.\n\n✓ Milk is ticked off."
 
     @pytest.mark.parametrize("names", [("Bread", "Milk"), ("Milk", "Bread")])

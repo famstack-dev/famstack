@@ -18,7 +18,7 @@ not a change to the Agent.
 |---|---|---|
 | `Model` | streams a reply from the language model, and probes a prompt | `familiar.OpenAIModel` (`familiar.model.model`), the client of an OpenAI-compatible server |
 | `CommandRunner` | runs one command line as a person and returns its output and exit code | `StackAPI` (`bot.stack_api`), famstack's `stack` command line through its host API |
-| `Lists` | changes items of the household's lists and answers with data | `ListsClient` (`bot.lists_client`), the lists API of famstack's memory |
+| `Lists` | changes items of the household's lists and answers with data | `ListsClient` (`bot.memory_clients.lists_client`), the lists API of famstack's memory |
 | `Speaker` | says a sentence aloud, back once it starts playing | `MacSpeaker` (`bot.mac_speaker`), `stack ai say --no-wait` on the Mac's speaker |
 | `ContextSource` | gives the facts that are not in the conversation: shared, about one message, the list titles, a room's greeting | `MemoryContext` (`bot.memory_context`), the cards of famstack's memory |
 | `FindPeople` | tells the `send` tool who of the family a name or a text means | `MemoryContext` (`bot.memory_context`), the person cards |
@@ -115,7 +115,8 @@ class CommandRunner(Protocol):
 class Lists(Protocol):
     """Changes items of the household's lists, as a person and for the people in the room.
 
-    `request` is `{"action": "tick", "list": ..., "items": [...]}`. It never
+    `request` is `{"action": "tick", "list": ..., "items": [...]}`. With `"all": True`,
+    a name means every item it fits. The request never
     names `person` or `audience`, because its words come from the model. The
     service decides which items the names mean, and which lists the audience may read.
 

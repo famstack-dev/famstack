@@ -52,6 +52,27 @@ def test_a_tick_that_fits_two_items_is_refused(tmp_path):
         assert memory.new_commits() == [] and marge.was_told("Pizza Käse", "Pizza Teig")
 
 
+def test_every_one_means_the_items_the_question_offered(tmp_path):
+    """Given rice and two ice creams. When Marge follows the answer's "add --all", the rice stays open."""
+    with memory_with(tmp_path, "Reis", "Eis am Stiel", "Eis Vanille") as memory:
+        marge = memory.person("marge")
+        asked = ["tick", "einkaufsliste", "Eis", "--as", "marge"]
+        marge.runs("memory", "list", asked)
+        assert marge.was_told("add --all") and not marge.was_told("Reis")
+
+        marge.runs("memory", "list", [*asked, "--all"])
+
+        assert [ln.split(" ✅")[0] for ln in lines(memory)] == [
+            "- [ ] Reis", "- [x] Eis am Stiel", "- [x] Eis Vanille"]
+
+
+def test_every_one_without_a_list_means_whole_words_too(tmp_path):
+    with memory_with(tmp_path, "Reis", "Eis am Stiel") as memory:
+        memory.person("marge").runs("memory", "list", ["tick", "Eis", "--all", "--as", "marge"])
+
+        assert [ln.split(" ✅")[0] for ln in lines(memory)] == ["- [ ] Reis", "- [x] Eis am Stiel"]
+
+
 def test_a_tick_for_bart_never_reaches_marges_own_list(tmp_path):
     """Given Marge's own list. When a tick runs for Bart, its items are on no list he has.
 

@@ -485,7 +485,7 @@ The commit's subject comes from `stack.cards.list_edit.change_subject`, the same
 
 A change that changes nothing makes no commit. An `index` outside the list answers 422. A card that is not a list answers 409. An `add` of an item that is open already answers 409, and nothing is written.
 
-`stack memory list` names an item by its words instead. A `tick` that names its items goes to the [lists API](#how-does-a-list-change-through-the-lists-api). The other verbs and `--all` choose the items in the command (`stack.cards.list_pick`).
+`stack memory list` names an item by its words instead. A `tick` that names its items goes to the [lists API](#how-does-a-list-change-through-the-lists-api), also with `--all`. The other verbs and a `tick` of a whole list choose the items in the command (`stack.cards.list_pick`).
 
 A `tick` or an `untick` changes the items that are named clearly. The answer names the choices for a name that fits several items. With `--json`, the message is in `unclear`. When every name is unclear, the command fails and nothing changes. A `remove` with an unclear name removes nothing.
 
@@ -579,6 +579,8 @@ request and show the answer. The API makes ticks only.
 list. The command sends `words` in place of `list` and `items`: `["groceries", "Milk"]`. The API then decides whether the
 first word names a list. A field that the API does not know answers 422.
 
+With `"all": true`, a name means every item that it fits on one list. The names are still needed.
+
 ### Which item does a name mean?
 
 A name means the items at the first level that fits:
@@ -592,6 +594,7 @@ Case, umlaut spelling and punctuation do not count. A tick means the open items 
 |---|---|
 | one item | The item is ticked. An item that is ticked already stays as it is, and there is no commit. |
 | several items | None of them changes. The answer names them in `ambiguous`. The other names are ticked. |
+| several items of one list, with `all` | Each of them is ticked. |
 | no item | Nothing changes, also for the other names. The answer has the name in `not_found`. |
 
 ### What does a change of a list answer?
@@ -630,6 +633,7 @@ A refusal is a problem document (RFC 9457) with a `code`:
 | 404 | `no_list` | No list has that name. `lists` names the lists to choose from. |
 | 412 | `changed` | The list changed twice while the change was made |
 | 422 | `bad_request`, `refused` | A field does not fit, or the card store refused the write |
+| 500 | `failed` | Git failed in the memory's clone. Nothing is written. |
 | 503 | `no_clone`, `migrating` | There is no clone yet, or the agent has to wait for a migration |
 
 ## What do `/history` and `/overview` answer?
