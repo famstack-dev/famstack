@@ -400,6 +400,7 @@ class TestInAVoiceRoomEveryAnswerIsHeardInTheHouse:
         assert turn["filler"]["derived"]["kind"] == "lookup"
         assert turn["filler"]["derived"]["wait"] == "short"  # a new room reads only its message
 
+    @pytest.mark.parametrize("bot", [{"language": "en"}], indirect=True)
     async def test_a_room_whose_prompt_changed_waits_long(self, bot, model_server, stack_api):
         model_server.answers("One.").answers("Two.")
         await bot.types("What's on the shopping list? " + "Exactly, please. " * 800)
@@ -412,18 +413,18 @@ class TestInAVoiceRoomEveryAnswerIsHeardInTheHouse:
         assert turn["filler"]["phrases"][0] == "en/opener"
 
     @pytest.mark.parametrize("bot", [{"language": "en"}], indirect=True)
-    async def test_a_thank_you_is_said_in_its_own_language_in_an_english_house(
+    async def test_a_short_german_thank_you_is_answered_in_english_in_an_english_house(
             self, bot, homeserver, model_server, stack_api):
-        """ "danke!" alone tells no language. The turn therefore has the
-        house's language, English. The reply is German, and the German voice
-        says it, not the English one."""
+        """ "danke!" is too short to change the household's language. The
+        reply is English, and the English voice says it."""
         await bot.types("Stacky, danke!")
         await _eventually(lambda: stack_api.lines)
 
-        assert homeserver.sent[-1]["body"] == "🔊 Gern geschehen."
-        assert stack_api.lines == [["ai", "say", "--no-wait", "--language", "de",
-                                    "Gern geschehen."]]
+        assert homeserver.sent[-1]["body"] == "🔊 You're welcome."
+        assert stack_api.lines == [["ai", "say", "--no-wait", "--language", "en",
+                                    "You're welcome."]]
 
+    @pytest.mark.parametrize("bot", [{"language": "en"}], indirect=True)
     async def test_a_thank_you_alone_is_answered_at_once_without_the_model(
             self, bot, homeserver, model_server, stack_api):
         await bot.types("Thank you!")
@@ -439,6 +440,7 @@ class TestInAVoiceRoomEveryAnswerIsHeardInTheHouse:
                 if e.get("type") == "message" and e["message"]["role"] == "assistant"]
         assert said[-1]["content"] == [{"type": "text", "text": "You're welcome."}]
 
+    @pytest.mark.parametrize("bot", [{"language": "en"}], indirect=True)
     async def test_a_thank_you_with_more_in_it_goes_to_the_model_which_knows_it_was_said(
             self, bot, homeserver, model_server, stack_api):
         """Its courtesy is the first sentence the runtime tells, in the chat
@@ -567,6 +569,7 @@ def _list_store(argv: list[str]) -> str:
 
 
 @pytest.mark.parametrize("voice", ["off", "on"], ids=["voice off", "voice on"])
+@pytest.mark.parametrize("bot", [{"language": "en"}], indirect=True)
 class TestTheRuntimeTellsAFailureAndTheModelConfirmsTheRest:
     """The bot is loaded as the bot runner loads it. The chat hears a failure
     from the runtime, never from the model. In a voice room the house hears it too. A change
@@ -633,7 +636,7 @@ class TestTheRuntimeTellsAFailureAndTheModelConfirmsTheRest:
 
 # ── The status line ───────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("bot", [{"plugins": ["status-line"]}], indirect=True)
+@pytest.mark.parametrize("bot", [{"language": "en", "plugins": ["status-line"]}], indirect=True)
 async def test_the_status_line_reads_a_call_written_as_fields_as_the_line_it_runs(
         bot, homeserver, model_server):
     """It read every field as "name value": the room saw "Suche nach „words

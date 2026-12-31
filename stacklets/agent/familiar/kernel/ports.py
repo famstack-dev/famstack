@@ -256,8 +256,8 @@ class Ports:
 
     `speaker` is None for a bot that never speaks aloud.
     `detect_language` gives a text's two-letter language code, or "" when
-    it cannot tell. Then the turn takes `Settings.language`. The turn also
-    takes it when `detect_language` is None.
+    it cannot tell. A turn takes `Settings.language`, unless its message is
+    long and clearly in another language (`familiar.loop.turns`).
     `find_people` tells the `send` tool who a name or a text means. None
     leaves the tool out.
 

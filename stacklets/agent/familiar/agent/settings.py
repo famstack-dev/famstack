@@ -31,9 +31,10 @@ class Settings:
 
     `records` is where the runtime keeps its own files (conversations, turn
     records, calibration, the prefill log). `profile` holds the bot's rules
-    (`AGENTS.md`), persona and skills. `language` is the default language,
-    for a message too short to tell its own. `timezone` dates each message
-    for the model.
+    (`AGENTS.md`), persona and skills. `language` is the household's: the
+    bot answers in it, unless a message is long and clearly in another
+    language. "" when none is set. `timezone` dates each message for the
+    model.
 
     `tool` is the name of the agent's one command tool, which runs the
     command lines (`stack` in famstack). `namespace` is the adapter's name
