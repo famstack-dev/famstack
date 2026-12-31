@@ -73,7 +73,7 @@ def test_a_bots_rebuild_in_a_persons_name_is_not_what_changed(simpsons):
     A page and the activity widget must not disagree about who did what.
     """
     me = overview(simpsons, "me")
-    history = json.loads(fetch(f"{simpsons.curator}/history?audience=marge").read())
+    history = json.loads(fetch(f"{simpsons.curator}/history", audience="marge").read())
 
     [rebuild] = [c for c in history["changes"] if c["subject"] == "update: diary entry rebuilt"]
     assert (rebuild["who"], rebuild["machine"]) == ("marge", True)

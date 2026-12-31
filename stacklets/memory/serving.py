@@ -38,8 +38,8 @@ def serve_memory(store: CardStore, *, write_token: str, agent_token: str,
                  host: str = "0.0.0.0", port: int = PORT) -> CuratorServer:
     """Serve the memory in `store` on `host:port` in a background thread, and return the server.
 
-    - `write_token` opens every route. `agent_token` opens the lists and the reads of cards,
-      for the people a request names. An empty token opens nothing (`bearer.Tokens`).
+    - `write_token` opens every route. `agent_token` opens the lists, the cards and
+      their media. It reads for the people a request names. An empty token opens nothing (`bearer.Tokens`).
     - `sync` brings the clone up to Forgejo, the store's own way by default.
     - `on_push` is called when Forgejo says that something was pushed.
     - `unmigrated` names the migrations the memory waits for. The agent's
@@ -47,11 +47,9 @@ def serve_memory(store: CardStore, *, write_token: str, agent_token: str,
 
     Raises `OSError` when the port is taken.
     """
-    tokens = Tokens(write=write_token, agent=agent_token)
     return serve(
         CardsAPI(vault=store.repo, fonts=fonts, media=media, shared_bucket=shared_bucket, language=language),
-        tokens=tokens, host=host, port=port, on_push=on_push,
-        editor=CardEditor(store=store, token=write_token, shared_bucket=shared_bucket, language=language),
-        store_api=StoreAPI(store, token=write_token, sync=sync),
-        lists_api=ListsAPI(Lists(store, shared_bucket=shared_bucket, sync=sync),
-                           tokens=tokens, unmigrated=unmigrated))
+        tokens=Tokens(write=write_token, agent=agent_token), host=host, port=port, on_push=on_push,
+        editor=CardEditor(store=store, shared_bucket=shared_bucket, language=language),
+        store_api=StoreAPI(store, sync=sync),
+        lists_api=ListsAPI(Lists(store, shared_bucket=shared_bucket, sync=sync), unmigrated=unmigrated))

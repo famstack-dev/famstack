@@ -15,7 +15,7 @@ import json
 import pytest
 
 from tests.memory.unit.instance import running_memory
-from tests.memory.unit.simpsons_cards import VAULT
+from tests.memory.unit.simpsons_cards import BENCH_PNG, FILE_NOTES, VAULT
 
 from .conftest import app_over, tools_server
 from .dsl import Browser
@@ -31,7 +31,8 @@ NO_ANSWER = "does not answer"
 
 @pytest.fixture(scope="module")
 def memory(tmp_path_factory):
-    with running_memory(tmp_path_factory.mktemp("refused-token"), VAULT) as running:
+    with running_memory(tmp_path_factory.mktemp("refused-token"), {**VAULT, **FILE_NOTES}) as running:
+        running.keeps_file(BENCH_PNG, b"\x89PNG not really", filename="bench.png", mime="image/png", size=16)
         yield running
 
 
@@ -79,12 +80,18 @@ def test_a_preview_and_a_change_answer_that_it_is_down(marge):
     assert (status, changed.status_code) == (503, 503)
 
 
+def test_a_photo_does_not_show(marge):
+    answer = marge.client.get(f"/card/api/media/{BENCH_PNG}", headers={"host": marge.host})
+
+    assert answer.status_code in (401, 503) and b"PNG" not in answer.content
+
+
 def test_core_passes_a_clients_read_on_without_its_own_token(memory, monkeypatch):
     """Given core holds the right token, a program on this Mac that sends none is refused."""
     monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
     mac = Browser(tools_server("server").app, listener=CARDS_PORT, host="127.0.0.1:42002")
 
-    for path in ("find", f"card/{GRILL}", f"cards/{GRILL}", "tree/homer", "pending"):
+    for path in ("find", f"card/{GRILL}", f"cards/{GRILL}", "tree/homer", "pending", f"media/{BENCH_PNG}"):
         assert mac.client.get(f"/cards/api/{path}", headers={"host": mac.host}).status_code == 401, path
 
 
@@ -92,5 +99,7 @@ def test_with_the_token_the_same_card_opens(memory, monkeypatch):
     monkeypatch.setenv("MEMORY_CARDS_URL", memory.curator)
     phone = Browser(tools_server("server").app, listener=PUBLIC_PORT, host="192.168.1.20:42000", person="marge")
 
+    photo = phone.client.get(f"/card/api/media/{BENCH_PNG}", headers={"host": phone.host})
+    assert (photo.status_code, photo.content) == (200, b"\x89PNG not really")
     assert "The policy covers the car." in phone.opens(f"/card/{POLICY}").text
     assert phone.opens(f"/card/{GRILL}").status in (403, 404)

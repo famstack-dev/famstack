@@ -1,6 +1,7 @@
 """Every read of the curator's API needs a token: who gets in, and what each token opens.
 
 The requests go over HTTP to the API as the curator serves it (`serve_memory`).
+The people who will see an answer are in the `Famstack-Audience` header.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import pytest
 from stack.memory import MemoryAPI
 from stacklets.memory.cards import CardStore
 from stacklets.memory.serving import serve_memory
-from tests.memory.unit.instance import AGENT_TOKEN, TOKEN, door_serving, running_memory, stop
+from tests.memory.unit.instance import AGENT_TOKEN, TOKEN, door_serving, fetch, running_memory, stop
 from tests.memory.unit.simpsons_cards import PEOPLE
 from tests.springfield import REPO
 
@@ -25,20 +26,25 @@ SURPRISE = "note-1b2c3d4e5f"   # in Marge's own folder
 GRILL = "note-2c3d4e5f60"      # the family's
 MEMORY = REPO / "stacklets" / "memory"
 FONT = "fonts/inter-latin-wght-normal.woff2"
+PARTY = "2026/10/party.png"      # on the note about the surprise party
+CAKE = "2026/10/cake.png"        # on that note and on the family's
+PNG = b"\x89PNG not really"
 
 
-def _note(card_id: str, title: str) -> str:
-    return f"---\ntype: note\ncard_id: {card_id}\ntitle: {title}\n---\n\n# {title}\n\nWords.\n"
+def _note(card_id: str, title: str, *photos: str) -> str:
+    shown = "".join(f"\n![[/media/{photo}]]\n" for photo in photos)
+    return f"---\ntype: note\ncard_id: {card_id}\ntitle: {title}\n---\n\n# {title}\n\nWords.\n{shown}"
 
 
 CARDS = {**PEOPLE, "bart/notes/2026/10/skate.md": _note(SKATE, "Skate park"),
-         "marge/notes/2026/10/surprise.md": _note(SURPRISE, "Surprise party"),
-         "family/notes/2026/10/grill.md": _note(GRILL, "Grill")}
+         "marge/notes/2026/10/surprise.md": _note(SURPRISE, "Surprise party", PARTY, CAKE),
+         "family/notes/2026/10/grill.md": _note(GRILL, "Grill", CAKE)}
 
 # The reads that answer for an audience, each also for a card or a page that does not exist.
 FOR_AN_AUDIENCE = [
     "find", "find?q=party", f"card/{SURPRISE}", "card/note-ffffffffff", "card/topic/nowhere", f"links/{SURPRISE}",
-    "links/note-ffffffffff", "history", "overview/me", "overview/nowhere", "people"]
+    "links/note-ffffffffff", "history", "overview/me", "overview/nowhere", "people",
+    f"media/{PARTY}", "media/2026/10/nowhere.png"]
 # The reads that know no audience, and an address that is no route.
 FOR_THE_WRITE_TOKEN = [
     "report", f"cards/{SURPRISE}", "cards/note-ffffffffff", f"cards/{SURPRISE}/items", f"cards/{SURPRISE}/versions",
@@ -50,13 +56,16 @@ FOR_THE_WRITE_TOKEN = [
 @pytest.fixture(scope="module")
 def memory(tmp_path_factory):
     with running_memory(tmp_path_factory.mktemp("read-tokens"), CARDS) as running:
+        for photo in (PARTY, CAKE):
+            running.keeps_file(photo, PNG, filename=photo.rsplit("/", 1)[-1], mime="image/png", size=len(PNG))
         yield running
 
 
-def _asks(base: str, path: str, *, token: str | None = None, method: str = "GET",
+def _asks(base: str, path: str, *, token: str | None = None, audience: str | None = None, method: str = "GET",
           body: bytes | None = None, **headers: str) -> tuple[int, dict]:
     """(status, JSON) of a request to the API at `base`, with `token` as its bearer."""
-    sent = {**({} if token is None else {"Authorization": f"Bearer {token}"}), **headers}
+    sent = {**({} if token is None else {"Authorization": f"Bearer {token}"}),
+            **({} if audience is None else {"Famstack-Audience": audience}), **headers}
     try:
         with urllib.request.urlopen(urllib.request.Request(f"{base}/{path}", data=body, method=method,
                                                            headers=sent)) as r:
@@ -82,7 +91,7 @@ def test_a_read_without_a_token_is_refused_and_tells_nothing(memory, path):
 
 
 def test_an_audience_is_no_token(memory):
-    assert _asks(memory.curator, "find?audience=marge")[0] == 401
+    assert _asks(memory.curator, "find", audience="marge")[0] == 401
 
 
 @pytest.mark.parametrize("path", FOR_AN_AUDIENCE + FOR_THE_WRITE_TOKEN)
@@ -94,40 +103,41 @@ def test_the_token_is_checked_before_the_memory_is_read(tmp_path, path):
 
 def test_a_curator_without_its_tokens_lets_nobody_in(tmp_path):
     with _served(tmp_path, write_token="", agent_token="") as base:
-        for path in ("find?audience=marge", "pending", "cards/note-ffffffffff"):
-            assert _asks(base, path, token="")[0] == 401
+        for path in ("find", "lists/groceries", f"media/{PARTY}", "pending", "cards/note-ffffffffff"):
+            assert _asks(base, path, token="", audience="marge")[0] == 401
 
 
 # ── The agent's token ─────────────────────────────────────────────────────
 
 def test_the_agent_finds_what_its_audience_may_read(memory):
-    status, found = _asks(memory.curator, "find?type=note&audience=bart", token=AGENT_TOKEN)
+    status, found = _asks(memory.curator, "find?type=note", token=AGENT_TOKEN, audience="bart")
 
     assert status == 200 and _titles(found) == {"Skate park", "Grill"}
 
 
 def test_the_agent_gets_no_card_of_a_person_who_is_not_the_audience(memory):
-    assert _asks(memory.curator, f"card/{SURPRISE}?audience=marge", token=AGENT_TOKEN)[1]["title"] == "Surprise party"
-    assert _asks(memory.curator, f"card/{SURPRISE}?audience=bart", token=AGENT_TOKEN)[0] == 404
+    assert _asks(memory.curator, f"card/{SURPRISE}", token=AGENT_TOKEN, audience="marge")[1]["title"] == "Surprise party"
+    assert _asks(memory.curator, f"card/{SURPRISE}", token=AGENT_TOKEN, audience="bart")[0] == 404
 
 
 def test_the_shared_folder_as_the_audience_names_every_person(memory):
-    status, answer = _asks(memory.curator, "people?audience=family", token=AGENT_TOKEN)
+    status, answer = _asks(memory.curator, "people", token=AGENT_TOKEN, audience="family")
 
     assert status == 200
     assert {p["title"] for p in answer["people"]} == {"Homer Simpson", "Marge Simpson", "Bart Simpson",
                                                       "Maggie Simpson"}
 
 
-@pytest.mark.parametrize("audience", ["", "audience=", "audience=,", "audience=%20,%20"])
-@pytest.mark.parametrize("path", ["find", f"card/{GRILL}", f"links/{GRILL}", "history", "overview/family", "people"])
+@pytest.mark.parametrize("audience", [None, "", ",", " , "])
+@pytest.mark.parametrize("path", ["find", f"card/{GRILL}", f"links/{GRILL}", "history", "overview/family", "people",
+                                  f"media/{CAKE}"])
 def test_the_agent_without_an_audience_never_reads_as_the_admin(memory, path, audience):
-    assert _asks(memory.curator, f"{path}?{audience}", token=AGENT_TOKEN)[0] == 401
+    assert _asks(memory.curator, path, token=AGENT_TOKEN, audience=audience)[0] == 401
 
 
 @pytest.mark.parametrize("path", FOR_THE_WRITE_TOKEN)
 def test_the_agent_gets_no_read_that_knows_no_audience(memory, path):
-    assert _asks(memory.curator, f"{path}?audience=bart", token=AGENT_TOKEN)[0] == 401
+    assert _asks(memory.curator, path, token=AGENT_TOKEN, audience="bart")[0] == 401
 
 
 @pytest.mark.parametrize("method, path, body", [
@@ -155,9 +165,49 @@ def test_the_write_token_without_an_audience_reads_as_the_admin(memory):
 
 
 def test_the_write_token_with_an_audience_reads_for_it(memory):
-    _, found = _asks(memory.curator, "find?type=note&audience=bart", token=TOKEN)
+    _, found = _asks(memory.curator, "find?type=note", token=TOKEN, audience="bart")
 
     assert _titles(found) == {"Skate park", "Grill"}
+
+
+@pytest.mark.parametrize("audience", ["", ",", " , "])
+def test_an_audience_that_names_nobody_is_refused_and_never_the_admins_view(memory, audience):
+    """The shared folder's name is the one way to ask for the shared cards alone."""
+    for path in ("find", f"card/{GRILL}", f"media/{CAKE}", "lists/groceries"):
+        assert _asks(memory.curator, path, token=TOKEN, audience=audience)[0] == 401, path
+
+    _, shared = _asks(memory.curator, "find?type=note", token=TOKEN, audience="family")
+    assert _titles(shared) == {"Grill"}
+
+
+@pytest.mark.parametrize("query", ["audience=bart", "audience=", "q=party&audience=bart"])
+def test_an_audience_in_the_address_is_refused(memory, query):
+    """A caller that names its audience there would else read as the admin."""
+    status, answer = _asks(memory.curator, f"find?{query}", token=TOKEN)
+
+    assert status == 401 and "Famstack-Audience" in answer["error"]
+
+
+# ── A card's media ────────────────────────────────────────────────────────
+
+def _photo(memory, photo: str, *, token: str, audience: str | None) -> tuple[int, bytes]:
+    try:
+        with fetch(f"{memory.curator}/media/{photo}", token=token, audience=audience) as answer:
+            return answer.status, answer.read()
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+
+
+@pytest.mark.parametrize("token", [TOKEN, AGENT_TOKEN])
+def test_a_photo_goes_to_the_people_who_may_read_a_card_with_it(memory, token):
+    assert _photo(memory, PARTY, token=token, audience="marge") == (200, PNG)
+    assert _photo(memory, PARTY, token=token, audience="bart") == (404, b"")
+    assert _photo(memory, PARTY, token=token, audience="marge,bart") == (404, b"")
+
+
+def test_a_photo_on_a_private_and_a_shared_card_is_for_everyone(memory):
+    for audience in ("bart", "family", "marge,bart"):
+        assert _photo(memory, CAKE, token=TOKEN, audience=audience) == (200, PNG), audience
 
 
 def test_a_host_command_reads_the_file_the_curator_has(memory):
@@ -179,6 +229,14 @@ def test_a_font_and_forgejos_notice_need_no_token(tmp_path):
             assert answer.status == 204
 
     assert pushed == ["push"]
+
+
+@pytest.mark.parametrize("method, path", [("GET", "push"), ("GET", "push/files/facts.toml"), ("POST", "push/x"),
+                                          ("POST", FONT)])
+def test_nothing_else_is_open_beside_them(tmp_path, method, path):
+    """404 before the first clone proves that no read was made."""
+    with _served(tmp_path, write_token=TOKEN, agent_token=AGENT_TOKEN, on_push=lambda: pytest.fail("pushed")) as base:
+        assert _asks(base, path, method=method)[0] == 404
 
 
 def test_the_health_check_reaches_the_curator_without_a_token(tmp_path):

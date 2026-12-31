@@ -119,6 +119,8 @@ def test_a_file_whose_name_needs_quoting_has_one_address_in_its_panel_and_in_the
     assert page.links("photo") == [("Open the image ↗", address)]
     files = re.findall(r'(?:src|href)="(/card/api/media/[^"]*)"', page.body)
     assert len(files) >= 3 and set(files) == {address}   # the panel's image and link, the text's image
+    photo = phone(tools).client.get(address, headers={"host": "192.168.1.20:42000"})
+    assert (photo.status_code, photo.content) == (200, b"\x89PNG\r\n\x1a\n")
 
 
 # ── The side bar ──────────────────────────────────────────────────────────

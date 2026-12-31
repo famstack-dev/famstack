@@ -1,4 +1,4 @@
-"""The lists API over HTTP: who asks, the two tokens, and the refusals.
+"""The lists API over HTTP: who may ask, and the refusals.
 
     GET  /lists/<name>       one list: its sections with their open and ticked items
     POST /lists/changes      {"action": "tick", "list": "groceries", "items": ["Milk"]}
@@ -7,22 +7,14 @@ A tick names its items and their list. Without a list, the items are looked up o
 With `"all": true`, a name means every item it fits on that list.
 A command sends the words a person typed in place of both: `{"action": "tick", "words": ["groceries", "Milk"]}`.
 
-The headers say who asks. The body never does, because a model can write it:
-
-| Header | Value |
-|---|---|
-| `Authorization` | `Bearer <token>`, the write token or the agent's token |
-| `Famstack-Actor` | the person the change is by |
-| `Famstack-Audience` | the people who will see the answer, `homer,marge` |
-
-The write token works without an audience. That is the admin on the Mac, who sees every
-list. The agent's token always needs one (`bearer.Tokens`).
+The headers say who asks (`bearer.py`). The body never does, because a model can write it.
+The HTTP server checks the token and hands over the `Who`.
 
 A refusal is a problem document (RFC 9457) with a `code`:
 
 | Status | `code` | When |
 |---|---|---|
-| 401 | `unauthorised` | no token of these routes. Also the agent's token without an audience and a change by nobody |
+| 401 | `unauthorised` | no token of these routes, or a change by nobody. Also an audience that names nobody |
 | 403 | `not_in_room` | the person is not in the audience |
 | 404 | `no_list` | the audience may read no list by that name. `lists` names those it may |
 | 405 | `method` | another method |
@@ -40,10 +32,9 @@ import json
 from collections.abc import Callable, Mapping
 from urllib.parse import unquote
 
-from ..bearer import Tokens, Unauthorised
+from ..bearer import Who
 from ..cards import CloneMissing, Refused, StoreError
 from . import Lists
-from .access import Who
 from .changes import ChangeRequest, Problem
 
 __all__ = ["ListsAPI"]
@@ -51,33 +42,31 @@ __all__ = ["ListsAPI"]
 Reply = tuple[int, dict[str, str], bytes]
 
 _LISTS, _CHANGES = "/lists/", "/lists/changes"
-ACTOR, AUDIENCE = "famstack-actor", "famstack-audience"
 
 
 class ListsAPI:
     """Answers the routes above for the curator's HTTP server (`http_server.serve`).
 
-        api = ListsAPI(Lists(store), tokens=Tokens(write=write_token, agent=agent_token))
+        api = ListsAPI(Lists(store))
         if api.serves(path):
-            status, headers, body = api.answer("POST", path, headers, body)
+            status, headers, body = api.answer("POST", path, who, headers, body)
 
     `unmigrated` names the migrations that the memory still waits for. The agent's
     requests are refused meanwhile, as the host API holds the agent's commands.
     """
 
-    def __init__(self, lists: Lists, *, tokens: Tokens, unmigrated: Callable[[], list[str]] = list):
+    def __init__(self, lists: Lists, *, unmigrated: Callable[[], list[str]] = list):
         self._lists = lists
-        self._tokens = tokens
         self._unmigrated = unmigrated
 
     def serves(self, path: str) -> bool:
         return path.startswith(_LISTS)
 
-    def answer(self, method: str, path: str, headers: Mapping[str, str], body: bytes) -> Reply:
-        """(status, headers, body) for `method` on a route. `headers` are looked up by lower-case name."""
+    def answer(self, method: str, path: str, who: Who, headers: Mapping[str, str], body: bytes) -> Reply:
+        """(status, headers, body) for `method` on a route, asked by `who`."""
         allowed = "POST" if path == _CHANGES else "GET"
         try:
-            who = self._who_of(headers)
+            self._check(who)
             if method != allowed:
                 raise Problem(405, "method", f"{path} is a {allowed}")
             answer = self._change(who, body) if method == "POST" else \
@@ -88,6 +77,9 @@ class ListsAPI:
         except StoreError as e:
             return _refusal(_problem_of(e))
 
+    def unauthorised(self, detail: str) -> Reply:
+        return _refusal(Problem(401, "unauthorised", detail))
+
     def _change(self, who: Who, body: bytes) -> dict:
         if not who.actor:
             raise Problem(401, "unauthorised", "a change needs the person it is by (`Famstack-Actor`)")
@@ -97,19 +89,12 @@ class ListsAPI:
             raise Problem(422, "bad_request", "a change is a JSON object, and this body is not JSON") from None
         return self._lists.change(who, ChangeRequest.from_json(request))
 
-    def _who_of(self, headers: Mapping[str, str]) -> Who:
-        """Who asks, from the headers alone. Raises `Problem` for a caller who may not ask."""
-        sent = headers.get("authorization", "")
-        try:
-            audience = self._tokens.audience_for(sent, headers.get(AUDIENCE))
-        except Unauthorised as e:
-            raise Problem(401, "unauthorised", str(e)) from None
-        if self._tokens.is_agent(sent) and (waiting := self._unmigrated()):
+    def _check(self, who: Who) -> None:
+        """Raise `Problem` for the agent while the memory waits, and for a person outside the audience."""
+        if who.agent and (waiting := self._unmigrated()):
             raise Problem(503, "migrating", f"the memory waits for its migrations: {', '.join(waiting)}")
-        actor = headers.get(ACTOR, "").strip()
-        if actor and audience is not None and actor.lower() not in audience:
-            raise Problem(403, "not_in_room", f"{actor} is not among the people who will see the answer")
-        return Who(actor, audience)
+        if who.actor and who.audience is not None and who.actor.lower() not in who.audience:
+            raise Problem(403, "not_in_room", f"{who.actor} is not among the people who will see the answer")
 
 
 # ── Refusals ──────────────────────────────────────────────────────────────

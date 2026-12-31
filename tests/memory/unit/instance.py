@@ -57,13 +57,17 @@ def git(repo: Path, *args: str) -> str:
                           text=True).stdout.strip()
 
 
-def fetch(url: str, *, token: str = TOKEN):
+def fetch(url: str, *, token: str = TOKEN, audience: str | None = None):
     """A GET of the curator's API at `url` with `token`, the write token by default: the open answer.
+
+    `audience` names the people it reads for (`Famstack-Audience`). None sends no header.
 
         with fetch(f"{memory.curator}/people") as answer:
             json.load(answer)
     """
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"}))
+    seen_by = {} if audience is None else {"Famstack-Audience": audience}
+    return urllib.request.urlopen(
+        urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", **seen_by}))
 
 
 def version_of(text: str) -> str:

@@ -132,7 +132,12 @@ The memory answers no read of a card without a token. Core's pages send the memo
 the audience of the device that asks. Core gets the token when it starts. A memory that you set up again has a new
 token. Run `./stack up core` then. Until you do, each page says that the memory does not answer.
 
-Core never adds its token to a request that it passes on for a client (`/cards/api` and `/card/api`).
+A browser has no token. For a photo or a recording (`/card/api/media/<path>`), core sends its own token and the
+audience of the device. It ignores the token, the audience and the query that the browser sends. A paired device and
+the Mac with the admin key get a file only when they may read a card with it. Core adds no token to any other request, for example from a container.
+The memory refuses such a request.
+
+Core never adds its token to a request at the Mac's card door (`/cards/api`).
 
 ### What do the memory's pages show?
 

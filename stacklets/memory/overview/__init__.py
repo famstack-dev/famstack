@@ -6,19 +6,19 @@ no model call, because the memory is read as cards (ADR-016). This package
 computes every section of those pages from one `Graph`. Core's pages only
 render what it answers. The cards API serves it:
 
-    GET /overview/me?audience=marge
-    GET /overview/family?audience=marge
-    GET /overview/person/<person>?audience=marge     person-bart or bart
-    GET /overview/topic/<topic>?audience=marge       topic-camping
-    GET /overview/sender/<sender>?audience=marge     correspondent-kwik-e-mart
-    GET /overview/documents?audience=marge
-    GET /overview/documents/<kind>?audience=marge    Receipt
-    GET /overview/kind/<type>?audience=marge         note, diary, email, ...
-    GET /overview/kind/<type>/<person>?audience=marge  that kind among the person's cards
-    GET /overview/tag/<tag>?audience=marge           jazz, medical
-    GET /overview/senders?audience=marge
-    GET /overview/everything?audience=marge          the menu's counts
-    GET /overview/diary[/<year>-<month>]?audience=marge   one month of the family diary
+    GET /overview/me
+    GET /overview/family
+    GET /overview/person/<person>     person-bart or bart
+    GET /overview/topic/<topic>       topic-camping
+    GET /overview/sender/<sender>     correspondent-kwik-e-mart
+    GET /overview/documents
+    GET /overview/documents/<kind>    Receipt
+    GET /overview/kind/<type>         note, diary, email, ...
+    GET /overview/kind/<type>/<person>  that kind among the person's cards
+    GET /overview/tag/<tag>           jazz, medical
+    GET /overview/senders
+    GET /overview/everything          the menu's counts
+    GET /overview/diary[/<year>-<month>]   one month of the family diary
 
 In code:
 

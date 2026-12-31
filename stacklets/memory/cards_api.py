@@ -4,16 +4,16 @@ The memory stacklet owns the cards and serves them, and core's pages render them
 The routes are the read operations of the card graph (`graph.py`).
 `stack memory find`, `card` and `links` print the same ones, which keeps a page and the CLI in agreement.
 
-    GET /find?q=<words>&type=&person=&since=&until=&sort=newest&limit=&audience=
+    GET /find?q=<words>&type=&person=&since=&until=&sort=newest&limit=
                                a list's line names its `topics` and counts its `open_items`
-    GET /card/<id>?audience=       also `topic/<id>`, by the id a topic has or had
-    GET /links/<id>?depth=2&audience=
-    GET /history?limit=&audience=  what changed lately, newest first (`stack.cards.activity`)
-    GET /overview/<view>?audience= the sections of a memory page for one person (`overview/`)
+    GET /card/<id>         also `topic/<id>`, by the id a topic has or had
+    GET /links/<id>?depth=2
+    GET /history?limit=    what changed lately, newest first (`stack.cards.activity`)
+    GET /overview/<view>   the sections of a memory page for one person (`overview/`)
         &part=2                       the part of a page's long list (`kind/note`, `topic/<id>`, ...)
     GET /people
     GET /report                where the memory does not meet its format yet
-    GET /media/<path>?audience= a photo or recording a card embeds
+    GET /media/<path>      a photo or recording a card embeds
     GET /fonts/<file>          the famstack faces (`memory/fonts/`)
     POST /push                 Forgejo's notice of a push to the memory repo
     GET|PATCH /cards/<id>  one card to change, and the change (`card_edit.py`)
@@ -23,7 +23,7 @@ The routes are the read operations of the card graph (`graph.py`).
     GET /lists/<name>, POST /lists/changes
                            the family's lists (`memory.lists`)
 
-The HTTP server checks the token of each read before it asks here (`http_server.py`).
+The HTTP server checks the token of each request before it asks here (`http_server.py`).
 
 The cards are the files of the vault.
 A card comes as its type's renderer writes it (`rendered`, ADR-016 §4).
@@ -37,7 +37,7 @@ It carries no secret, because all it can do is make the curator look sooner.
 `http_server.serve` takes it as `editor`, because it needs `jsonschema` and a Forgejo token.
 Only the curator's container has them.
 
-`audience` is who will see the answer, as person ids with commas between them.
+The audience is who will see the answer. The `Famstack-Audience` header names them (`bearer.py`).
 A card in a person's own bucket is shown only when that person is the whole audience.
 No audience is the admin's view, for the write token alone.
 The report is the admin's and takes none (`format_check.py`, the same as `stack memory check-format`).
@@ -74,7 +74,6 @@ from .aibox import BoxStore
 from .overview import NoSuchPage, overview
 from stack import clock
 from stack.cards import ARCHIVE, blob_id
-from stack.cards.audience import audience_of
 from stack.cards.activity import card_files, log_command, parse_log
 from stack.cards.sources import SourcesMismatch
 from stack.links import go_page
@@ -109,7 +108,7 @@ class CardsAPI:
     """Answers the routes above for one copy of the family memory.
 
         api = CardsAPI(vault=Path("/data/memory/vault"))
-        status, kind, body = api.answer("/card/person/homer", {})
+        status, kind, body = api.answer("/card/person/homer", {}, frozenset({"homer"}))
     """
 
     vault: Path
@@ -121,14 +120,14 @@ class CardsAPI:
     _graphs: dict = field(default_factory=dict, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
-    def answer(self, path: str, query: dict[str, str]) -> tuple[int, str, bytes]:
-        """(status, content type, body) for a GET of `path` with `query`."""
+    def answer(self, path: str, query: dict[str, str],
+               audience: frozenset[str] | None) -> tuple[int, str, bytes]:
+        """(status, content type, body) for a GET of `path` with `query`, for `audience`. None is the admin."""
         route, rest = route_of(path)
         if route == "fonts":
             return self._font(rest)
         if route == "report":
             return _json(format_report(self._graph(None)))
-        audience = audience_of(query.get("audience"))
         graph = self._graph(audience)
         if route == "media":
             return self._media(unquote(rest), graph, audience)

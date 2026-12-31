@@ -16,9 +16,9 @@ import pytest
 
 from stack.lists import read_list
 from stacklets.memory.cards import CardStore
+from stacklets.memory.serving import serve_memory
 from tests.memory.unit.dsl import commit
-from tests.memory.unit.instance import AGENT_TOKEN, TOKEN, curator_serving, running_memory
-from tests.memory.unit.tokens import TOKENS
+from tests.memory.unit.instance import AGENT_TOKEN, TOKEN, curator_serving, running_memory, stop
 
 GROCERIES, PHARMACY, GIFTS = ("family/lists/groceries.md", "family/lists/pharmacy.md", "marge/lists/gifts.md")
 
@@ -253,15 +253,10 @@ def test_the_agents_token_opens_no_other_write(memory):
     assert memory.new_commits() == []
 
 
-def test_a_curator_without_tokens_lets_nobody_in(memory):
-    from stacklets.memory.bearer import Tokens
-    from stacklets.memory.lists import Lists
-    from stacklets.memory.lists.routes import ListsAPI
-    api = ListsAPI(Lists(memory.store), tokens=Tokens(write="", agent=""))
+def test_a_refusal_for_the_token_has_the_lists_own_shape(memory):
+    status, answer = _ask(memory.curator, "/lists/groceries", token="wrong")
 
-    status, _, _ = api.answer("GET", "/lists/groceries",
-                              {"authorization": "Bearer ", "famstack-audience": "homer"}, b"")
-    assert status == 401
+    assert (status, answer["status"], answer["code"]) == (401, 401, "unauthorised") and answer["detail"]
 
 
 def test_a_person_who_is_not_in_the_room_changes_nothing(memory):
@@ -270,23 +265,22 @@ def test_a_person_who_is_not_in_the_room_changes_nothing(memory):
     assert (status, answer["code"]) == (403, "not_in_room") and memory.new_commits() == []
 
 
-def test_the_admins_empty_audience_is_not_the_admins_view(memory):
-    """A header that names nobody hides every person's own list, and it lets nobody change a list."""
-    assert _ask(memory.curator, "/lists/gifts", token=TOKEN, actor="", audience="")[0] == 404
+def test_the_shared_folder_as_the_audience_hides_every_persons_own_list(memory):
+    assert _ask(memory.curator, "/lists/gifts", token=TOKEN, actor="", audience="family")[0] == 404
+    assert _ask(memory.curator, "/lists/groceries", token=TOKEN, actor="", audience="family")[0] == 200
     assert _ask(memory.curator, "/lists/gifts", token=TOKEN, actor="", audience=None)[0] == 200
 
 
 def test_the_agent_waits_while_the_memory_has_a_migration_to_run(memory):
-    from stacklets.memory.lists import Lists
-    from stacklets.memory.lists.routes import ListsAPI
-    api = ListsAPI(Lists(memory.store), tokens=TOKENS,
-                   unmigrated=lambda: ["memory/0012"])
-    asked = {"famstack-actor": "homer", "famstack-audience": "homer"}
-    tick = json.dumps({"action": "tick", "items": ["Reis"]}).encode()
-
-    status, _, _ = api.answer("POST", "/lists/changes", {**asked, "authorization": f"Bearer {AGENT_TOKEN}"}, tick)
-
-    assert status == 503 and memory.new_commits() == []
+    server = serve_memory(memory.store, write_token=TOKEN, agent_token=AGENT_TOKEN,
+                          unmigrated=lambda: ["memory/0012"], host="127.0.0.1", port=0)
+    waiting = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        status, answer = _ask(waiting, "/lists/changes", body={"action": "tick", "items": ["Reis"]})
+        assert (status, answer["code"]) == (503, "migrating") and memory.new_commits() == []
+        assert _ask(waiting, "/lists/groceries", token=TOKEN)[0] == 200
+    finally:
+        stop(server)
 
 
 # ── A request that does not fit ───────────────────────────────────────────

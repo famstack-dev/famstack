@@ -12,7 +12,7 @@ Driven from the person's side, on a fabricated memory (the Simpsons,
 `running_memory`). Stacky's `memory list` lines run through the agent's own
 client and the host API's own checks (`stacky_in_a_room`). What a device shows
 is the curator's overview API, which core's pages render for the paired person
-(`GET /overview/<view>?audience=`).
+(`GET /overview/<view>`).
 
 What holds:
 
@@ -109,8 +109,8 @@ def calendar_answer(memory, person: str) -> dict:
 
 def up_next(memory, person: str, view: str = "me") -> list[str]:
     """The titles in Up next of the page `view`, as `person`'s paired device asks for it."""
-    url = f"{memory.curator}/overview/{view}?audience={person}"
-    with fetch(url) as answer:
+    url = f"{memory.curator}/overview/{view}"
+    with fetch(url, audience=person) as answer:
         return [item["title"] for item in json.loads(answer.read())["up_next"]["items"]]
 
 

@@ -18,7 +18,7 @@ import threading
 import urllib.error
 import urllib.request
 from types import SimpleNamespace
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 import pytest
 from stacklets.agent.bot.memory_clients.cards_api import CardsAPI
@@ -81,8 +81,9 @@ class Front:
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 url = urlsplit(self.path)
-                front.reads.append((url.path, parse_qs(url.query).get("audience", [None])[0]))
-                status, body = front._answer(upstream + self.path, self.headers.get("Authorization", ""))
+                front.reads.append((url.path, self.headers.get("Famstack-Audience")))
+                sent = {name: self.headers[name] for name in ("Authorization", "Famstack-Audience") if name in self.headers}
+                status, body = front._answer(upstream + self.path, sent)
                 self.send_response(status)
                 self.end_headers()
                 self.wfile.write(body)
@@ -94,11 +95,11 @@ class Front:
         self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
         threading.Thread(target=self._server.serve_forever, args=(0.01,), daemon=True).start()
 
-    def _answer(self, url: str, authorization: str) -> tuple[int, bytes]:
+    def _answer(self, url: str, headers: dict[str, str]) -> tuple[int, bytes]:
         if self.fails == "error":
             return 500, b"{}"
         try:
-            request = urllib.request.Request(url, headers={"Authorization": authorization})
+            request = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(request, timeout=10) as answer:
                 body = answer.read()
         except urllib.error.HTTPError as e:

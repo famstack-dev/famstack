@@ -133,12 +133,10 @@ def simpsons(tmp_path_factory) -> Iterator[RunningMemory]:
 
 
 def ask(memory: RunningMemory, view: str, audience: str = "marge") -> tuple[int, dict]:
-    """(status, answer) of `GET /overview/<view>?audience=<audience>`;
+    """(status, answer) of `GET /overview/<view>` for `audience`.
     `view` may carry its own query (`kind/note?part=2`)."""
-    joined = "&" if "?" in view else "?"
-    url = f"{memory.curator}/overview/{view}" + (f"{joined}audience={audience}" if audience else "")
     try:
-        with fetch(url) as r:
+        with fetch(f"{memory.curator}/overview/{view}", audience=audience or None) as r:
             return r.status, json.loads(r.read())
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"{}")

@@ -26,6 +26,7 @@ import pytest
 
 _REPO = Path(__file__).resolve().parents[3]
 
+from stacklets.memory.bearer import Who  # noqa: E402
 from stacklets.memory.card_edit import CardEditor  # noqa: E402
 from stacklets.memory.cards_api import CardsAPI  # noqa: E402
 from stacklets.memory.http_server import serve  # noqa: E402
@@ -58,7 +59,7 @@ def endpoint(forgejo, tmp_path):
     store = CardStore(clone_of(forgejo, tmp_path / "curator" / "vault"), remote="origin",
                       server_name="simpson")
     server = serve(CardsAPI(vault=store.repo), tokens=TOKENS, host="127.0.0.1", port=0,
-                   editor=CardEditor(store=store, token=TOKEN))
+                   editor=CardEditor(store=store))
     yield f"http://127.0.0.1:{server.server_address[1]}"
     # `shutdown` returns at the server's next poll, half a second away, and
     # nothing after a test waits for it.
@@ -307,9 +308,9 @@ def test_before_the_clone_is_there_the_endpoint_says_so(tmp_path):
     """The curator's clone is made by `stack up memory`; until then a card
     is not missing, the curator cannot see it yet, and says how to fix it."""
     store = CardStore(tmp_path / "nowhere", remote="origin", server_name="simpson")
-    editor = CardEditor(store=store, token=TOKEN)
+    editor = CardEditor(store=store)
 
-    status, _, body = editor.answer("GET", "person-bart", {"authorization": f"Bearer {TOKEN}"}, b"")
+    status, _, body = editor.answer("GET", "/cards/person-bart", Who("homer"), {}, b"")
 
     assert status == 503 and b"stack up memory" in body
 

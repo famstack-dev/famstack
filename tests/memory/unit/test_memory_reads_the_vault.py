@@ -164,14 +164,14 @@ def test_a_topic_asked_for_in_a_bucket_is_never_another_buckets(two_camping_topi
 
 
 def test_a_bucket_picks_one_of_two_topics_with_the_same_id(two_camping_topics):
-    opened = [_asked(two_camping_topics, f"/card/topic/{ref}?audience=homer")[1]["id"]
+    opened = [_asked(two_camping_topics, f"/card/topic/{ref}", "homer")[1]["id"]
               for ref in ("camping", "family/camping", "homer/camping")]
 
     assert opened == ["topic-camping", "topic-camping", "topic-camping-2"]
 
 
 def test_the_api_answers_marge_as_unknown_for_homers_topic_with_a_shared_id(two_camping_topics):
-    status, _ = _asked(two_camping_topics, "/card/topic/homer/camping?audience=marge")
+    status, _ = _asked(two_camping_topics, "/card/topic/homer/camping", "marge")
 
     assert status == 404
 
@@ -210,9 +210,9 @@ def test_the_prompts_vocabulary_is_the_cards(told):
 
 # ── The cards' API and the graph ─────────────────────────────────────
 
-def _asked(memory, path: str) -> tuple[int, dict]:
+def _asked(memory, path: str, audience: str | None = None) -> tuple[int, dict]:
     try:
-        with fetch(f"{memory.curator}{path}") as r:
+        with fetch(f"{memory.curator}{path}", audience=audience) as r:
             return r.status, json.load(r)
     except urllib.error.HTTPError as e:
         return e.code, json.load(e)
@@ -227,12 +227,12 @@ def test_the_api_opens_a_topic_by_its_old_id_and_its_new_one(memory, ref):
 
 @pytest.mark.parametrize("ref", ["topic/pin-pals", "topic/bowling-night"])
 def test_the_api_answers_marge_as_for_an_unknown_topic(memory, ref):
-    status, answer = _asked(memory, f"/card/{ref}?audience=marge")
-    unknown = _asked(memory, "/card/topic/nothing-here?audience=marge")
+    status, answer = _asked(memory, f"/card/{ref}", "marge")
+    unknown = _asked(memory, "/card/topic/nothing-here", "marge")
 
     assert (status, json.dumps(answer).replace(ref, "topic/nothing-here")) == (
         unknown[0], json.dumps(unknown[1]))
-    assert _asked(memory, f"/card/{ref}?audience=homer")[0] == 200
+    assert _asked(memory, f"/card/{ref}", "homer")[0] == 200
 
 
 def test_the_cards_about_a_person_include_their_own_folder(told):

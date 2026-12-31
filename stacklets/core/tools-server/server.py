@@ -42,6 +42,7 @@ import first_words_step
 import live_routes
 import memory_home
 import memory_ui
+from memory_ui.memory_api import browser_headers
 import person_profile
 import phone_page
 import phone_reach
@@ -587,29 +588,26 @@ def _memory_cards_url() -> str:
 
 @app.get("/cards/api/{path:path}", include_in_schema=False)
 async def cards_api(path: str, request: Request):
-    return await _pass_read(path, request, cards_page_module.MAC_ROUTES)
+    return await _pass_read(path, dict(request.query_params), cards_page_module.MAC_ROUTES,
+                            cards_page_module.forwarded(request.headers))
 
 
 # A browser's reads on the home network: a page's media and fonts only, for
-# the device's audience. The browser's own query is dropped: an `audience`
-# in the address would let any device read as anyone.
+# the device's audience. The browser's own query and headers are dropped,
+# because core asks with its own token.
 @app.get(f"{CARD_PREFIX}/api/{{path:path}}", include_in_schema=False)
 async def card_api(path: str, request: Request):
-    audience = _audience(request)
-    return await _pass_read(path, request, cards_page_module.BROWSER_ROUTES,
-                            query={"audience": audience} if audience else {})
+    return await _pass_read(path, {}, cards_page_module.BROWSER_ROUTES,
+                            browser_headers(path, devices.who(request), LINK_SHARED_BUCKET))
 
 
-async def _pass_read(path: str, request: Request, routes: re.Pattern[str], *,
-                     query: dict[str, str] | None = None) -> Response:
-    """Pass a read of `path` on to the memory when `routes` holds it; 404, asking
-    nothing of the memory, when not. `query` replaces the request's own."""
-    url = cards_page_module.upstream(
-        path, dict(request.query_params) if query is None else query, _memory_cards_url(),
-        routes=routes)
+async def _pass_read(path: str, query: dict[str, str], routes: re.Pattern[str], headers: dict[str, str]) -> Response:
+    """Pass a read of `path` on to the memory with `headers` when `routes` holds it;
+    404, asking nothing of the memory, when not."""
+    url = cards_page_module.upstream(path, query, _memory_cards_url(), routes=routes)
     if url is None:
         return JSONResponse({"detail": "Not Found"}, status_code=404)
-    return await _pass_on("GET", url, request)
+    return await _pass_on("GET", url, headers)
 
 
 @app.api_route("/cards/api/{path:path}", methods=["PATCH", "POST"], include_in_schema=False)
@@ -617,19 +615,19 @@ async def cards_api_write(path: str, request: Request):
     url = cards_page_module.write_upstream(request.method, path, _memory_cards_url())
     if url is None:
         return JSONResponse({"detail": "Not Found"}, status_code=404)
-    return await _pass_on(request.method, url, request, body=await request.body())
+    return await _pass_on(request.method, url, cards_page_module.forwarded(request.headers),
+                          body=await request.body())
 
 
-async def _pass_on(method: str, url: str, request: Request, *, body: bytes = b"") -> Response:
+async def _pass_on(method: str, url: str, headers: dict[str, str], *, body: bytes = b"") -> Response:
     try:
         async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.request(method, url, content=body or None,
-                                     headers=cards_page_module.forwarded(request.headers))
+            r = await client.request(method, url, content=body or None, headers=headers)
     except httpx.HTTPError:
         return _error("the family memory does not answer; is the memory stacklet running?")
-    headers = {k: r.headers[k] for k in _PASSED_ON if k in r.headers}
+    kept = {k: r.headers[k] for k in _PASSED_ON if k in r.headers}
     return Response(r.content, status_code=r.status_code,
-                    media_type=r.headers.get("content-type", "application/json"), headers=headers)
+                    media_type=r.headers.get("content-type", "application/json"), headers=kept)
 
 
 # ── The card pages (`/card`, on the network) ─────────────────────────────

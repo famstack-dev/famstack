@@ -20,6 +20,7 @@ import urllib.request
 
 import pytest
 
+from stacklets.memory.bearer import Who
 from stacklets.memory.cards import CardStore, Put, StoreAPI
 from stacklets.memory.cards_api import CardsAPI
 from stacklets.memory.http_server import serve
@@ -213,7 +214,7 @@ def test_a_write_before_the_clone_exists_says_how_to_make_it(tmp_path):
     then it is answered as unavailable, naming the command that makes it."""
     store = CardStore(tmp_path / "nowhere", remote="origin", server_name="simpson")
     server = serve(CardsAPI(vault=tmp_path / "nowhere"), tokens=TOKENS, host="127.0.0.1", port=0,
-                   store_api=StoreAPI(store, token=TOKEN))
+                   store_api=StoreAPI(store))
     try:
         answer = JsonClient(f"http://127.0.0.1:{server.server_address[1]}", token=TOKEN).post(
             "/commits", change_to_camping())
@@ -231,7 +232,7 @@ def test_before_the_clone_exists_the_curator_answers_and_says_it_is_missing(tmp_
     missing. `stack up memory` waits for this answer before it goes on."""
     store = CardStore(tmp_path / "nowhere", remote="origin", server_name="simpson")
     server = serve(CardsAPI(vault=tmp_path / "nowhere"), tokens=TOKENS, host="127.0.0.1", port=0,
-                   store_api=StoreAPI(store, token=TOKEN))
+                   store_api=StoreAPI(store))
     try:
         answer = JsonClient(f"http://127.0.0.1:{server.server_address[1]}", token=TOKEN).get("/pending")
     finally:
@@ -248,9 +249,9 @@ def test_a_sync_runs_what_the_curator_gives_the_api_for_it(store):
     from stacklets.memory.cards import Sync
 
     asked = []
-    api = StoreAPI(store, token=TOKEN, sync=lambda: asked.append("sync") or Sync("ok"))
+    api = StoreAPI(store, sync=lambda: asked.append("sync") or Sync("ok"))
 
-    status, _, _ = api.answer("POST", "/sync", {"authorization": f"Bearer {TOKEN}"}, b"")
+    status, _, _ = api.answer("POST", "/sync", Who(""), {}, b"")
 
     assert (status, asked) == (200, ["sync"])
 

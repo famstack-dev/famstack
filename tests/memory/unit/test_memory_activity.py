@@ -82,9 +82,9 @@ def reader(memory: Memory):
     server = serve(CardsAPI(vault=memory.repo), tokens=TOKENS, host="127.0.0.1", port=0)
     base = f"http://127.0.0.1:{server.server_address[1]}"
 
-    def read(**query) -> list[dict]:
+    def read(audience: str | None = None, **query) -> list[dict]:
         params = "&".join(f"{k}={v}" for k, v in query.items())
-        with fetch(f"{base}/history?{params}") as r:
+        with fetch(f"{base}/history?{params}", audience=audience) as r:
             return json.loads(r.read())["changes"]
 
     return read, server

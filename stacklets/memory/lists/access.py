@@ -1,4 +1,4 @@
-"""Who asks for a list, and which lists they may read.
+"""Which lists the one who asks may read (`bearer.Who`).
 
     homer = Who("homer", frozenset({"homer", "bart"}))
     readable_lists(homer, ["family/lists/groceries.md", "marge/lists/gifts.md"])
@@ -13,23 +13,12 @@ Pure: no I/O.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
 
 from stack.cards.audience import SHARED_BUCKET, readable
 
-__all__ = ["Who", "readable_lists"]
+from ..bearer import Who
 
-
-@dataclass(frozen=True)
-class Who:
-    """The person a request is by, and the people who will see its answer.
-
-    `audience` is None for the admin on the Mac, who sees every list. An empty
-    audience sees only the shared lists. `actor` is "" for a read that names nobody.
-    """
-
-    actor: str
-    audience: frozenset[str] | None = None
+__all__ = ["readable_lists"]
 
 
 def readable_lists(who: Who, paths: Iterable[str], *, shared_bucket: str = SHARED_BUCKET) -> list[str]:

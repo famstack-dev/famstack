@@ -1,16 +1,14 @@
-"""The curator's HTTP server: takes each request to the part that answers it, and checks who may read.
+"""The curator's HTTP server: checks who may ask, and takes each request to the part that answers it.
 
     server = serve(CardsAPI(vault=clone), tokens=Tokens(write=write_token, agent=agent_token), port=8090)
 
-Every read needs a token (`bearer.Tokens`). The write token reads every route.
-The agent's token reads the routes that apply an audience, and has to send one.
-`/fonts` and `/media` need none. A font is no family data, and a browser's request for
-a media file carries no token.
+`_ACCESS` is the one table of what each route needs. A route that it does not
+name needs the write token. The part that answers gets the caller as a `Who`
+and checks no token itself (`bearer.py`).
 
 The token is checked before the graph, git or a file is read. A caller without one
 therefore gets 401 also for a card that does not exist.
 
-The card editor, the card store and the lists check their tokens themselves.
 `serving.py` puts the parts together. `cards_api.py` lists the routes.
 """
 
@@ -21,56 +19,59 @@ import threading
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Protocol
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import ParseResult, parse_qs, urlparse
 
-from .bearer import Tokens, Unauthorised
+from .bearer import AUDIENCE_BOUND, OPEN, WRITE, Tokens, Unauthorised, Who
 from .cards_api import CardsAPI, route_of
 
 __all__ = ["PORT", "CuratorServer", "serve"]
 
 PORT = 8090
-_CARDS = "/cards/"
-# The routes that need no token.
-# shortcut: a media file needs no token, because core passes a browser's request on without one.
-# Remove `media` here once core reads it for the device.
-_OPEN = ("fonts", "media")
-# The routes that the agent's token may read, because they narrow their answer to an audience.
-_FOR_AN_AUDIENCE = ("find", "card", "links", "history", "overview", "people")
-
-
-class Editor(Protocol):
-    """What answers `/cards/<id>`: `card_edit.CardEditor`."""
-
-    def answer(self, method: str, card_id: str, headers: dict[str, str],
-               body: bytes) -> tuple[int, dict[str, str], bytes]: ...
+Reply = tuple[int, dict[str, str], bytes]
+# What a route needs, by the whole first part of its path: `card` is a read, `cards` the card editor.
+# SAFETY: a route is audience-bound only when it narrows its answer to `Who.audience`.
+_ACCESS = {
+    "fonts": OPEN,  # no family data
+    "push": OPEN,   # Forgejo's notice, which only makes the curator look sooner
+    "find": AUDIENCE_BOUND,
+    "card": AUDIENCE_BOUND,
+    "links": AUDIENCE_BOUND,
+    "history": AUDIENCE_BOUND,
+    "overview": AUDIENCE_BOUND,
+    "people": AUDIENCE_BOUND,
+    "media": AUDIENCE_BOUND,
+    "lists": AUDIENCE_BOUND,
+}
 
 
 class Routes(Protocol):
-    """What answers a set of routes: `memory.cards.StoreAPI`, `memory.lists.routes.ListsAPI`."""
+    """What answers a set of routes: `cards.StoreAPI`, `card_edit.CardEditor`, `lists.routes.ListsAPI`."""
 
     def serves(self, path: str) -> bool: ...
 
-    def answer(self, method: str, path: str, headers: dict[str, str],
-               body: bytes) -> tuple[int, dict[str, str], bytes]: ...
+    def answer(self, method: str, path: str, who: Who, headers: dict[str, str], body: bytes) -> Reply: ...
+
+    def unauthorised(self, detail: str) -> Reply:
+        """The 401 in the shape that the clients of these routes read."""
+        ...
 
 
 class CuratorServer(ThreadingHTTPServer):
     """The server with the parts that answer its requests. `serve` starts one."""
 
     def __init__(self, address: tuple[str, int], api: CardsAPI, *, tokens: Tokens,
-                 on_push: Callable[[], None] | None, editor: Editor | None, with_routes: list[Routes]):
+                 on_push: Callable[[], None] | None, parts: list[Routes]):
         super().__init__(address, _Handler)
-        self.api, self.tokens = api, tokens
-        self.on_push, self.editor, self.with_routes = on_push, editor, with_routes
+        self.api, self.tokens, self.on_push, self.parts = api, tokens, on_push, parts
 
 
 def serve(api: CardsAPI, *, tokens: Tokens, host: str = "0.0.0.0", port: int = PORT,
           on_push: Callable[[], None] | None = None,
-          editor: Editor | None = None, store_api: Routes | None = None,
+          editor: Routes | None = None, store_api: Routes | None = None,
           lists_api: Routes | None = None) -> CuratorServer:
     """Start answering on `host:port` in a background thread, and return the server.
 
-    - `tokens` open the reads of `api`. The other parts check their own.
+    - `tokens` open the routes, as `_ACCESS` says.
     - `on_push` is called for each `POST /push`.
     - `editor` answers `/cards/<id>` (`card_edit.CardEditor`).
     - `store_api` answers the card store's routes (`memory.cards.StoreAPI`).
@@ -78,52 +79,54 @@ def serve(api: CardsAPI, *, tokens: Tokens, host: str = "0.0.0.0", port: int = P
 
     Without one of them, its routes are not there.
     """
-    server = CuratorServer((host, port), api, tokens=tokens, on_push=on_push, editor=editor,
-                           with_routes=[routes for routes in (store_api, lists_api) if routes is not None])
+    # The store comes before the editor, because `/cards/<id>/versions` is the store's.
+    server = CuratorServer((host, port), api, tokens=tokens, on_push=on_push,
+                           parts=[part for part in (store_api, editor, lists_api) if part is not None])
     threading.Thread(target=server.serve_forever, daemon=True, name="cards-api").start()
     return server
 
 
 class _Handler(BaseHTTPRequestHandler):
-    """One request: the store's and the lists' routes first, then `/cards/<id>`, then the rest."""
+    """One request: who asks, then the part that serves the path, else the reads of the cards."""
 
     server: CuratorServer  # pyright: ignore[reportIncompatibleVariableOverride]
 
     def do_GET(self):
-        if not (self._routed("GET") or self._card("GET")):
-            self._reply(*_read(self.server.api, self.server.tokens, self))
+        self._reply(*self._answered("GET"))
 
     def do_PATCH(self):
-        if not (self._routed("PATCH") or self._card("PATCH")):
-            self._reply(404, {}, b"")
+        self._reply(*self._answered("PATCH"))
 
     def do_POST(self):
-        if self._routed("POST") or self._card("POST"):
-            return
-        # Forgejo sends the push as JSON. Its content is not needed, because
-        # the curator reads what changed from git.
-        self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        on_push = self.server.on_push if urlparse(self.path).path == "/push" else None
-        if on_push is not None:
-            on_push()
-        self._reply(404 if on_push is None else 204, {}, b"")
+        self._reply(*self._answered("POST"))
 
-    def _routed(self, method: str) -> bool:
-        """Answer a request for one of the store's or the lists' routes; False for any other."""
-        path = urlparse(self.path).path
-        routes = next((routes for routes in self.server.with_routes if routes.serves(path)), None)
-        if routes is None:
-            return False
-        self._reply(*_answered(routes.answer, method, path, self))
-        return True
+    def _answered(self, method: str) -> Reply:
+        url = urlparse(self.path)
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        headers = {k.lower(): v for k, v in self.headers.items()}
+        part = next((part for part in self.server.parts if part.serves(url.path)), None)
+        try:
+            who = _who(self.server.tokens, url, headers)
+        except Unauthorised as e:
+            return part.unauthorised(str(e)) if part else _unauthorised(str(e))
+        try:
+            return part.answer(method, url.path, who, headers, body) if part else self._own(method, url, who)
+        except Exception as e:  # one bad card or a failing write must not take the API down
+            return 500, {"Content-Type": "application/json"}, json.dumps({"error": str(e)}).encode()
 
-    def _card(self, method: str) -> bool:
-        """Answer a request for `/cards/<id>`; False for any other path."""
-        path, editor = urlparse(self.path).path, self.server.editor
-        if editor is None or not path.startswith(_CARDS):
-            return False
-        self._reply(*_answered(editor.answer, method, unquote(path[len(_CARDS):]), self))
-        return True
+    def _own(self, method: str, url: ParseResult, who: Who) -> Reply:
+        """The answer to a request that no part serves: Forgejo's notice, or a read of the cards."""
+        if route_of(url.path)[0] == "push":
+            return self._pushed(method, url.path)
+        return _read(self.server.api, url, who) if method == "GET" else (404, {}, b"")
+
+    def _pushed(self, method: str, path: str) -> Reply:
+        """Forgejo sends the push as JSON. Its content is not needed, because
+        the curator reads what changed from git."""
+        if (method, path) != ("POST", "/push") or self.server.on_push is None:
+            return 404, {}, b""
+        self.server.on_push()
+        return 204, {}, b""
 
     def _reply(self, status: int, sent: dict[str, str], answer: bytes) -> None:
         self.send_response(status)
@@ -137,18 +140,18 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
-def _read(api: CardsAPI, tokens: Tokens, request: BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
-    """(status, headers, body) for a GET of one of `api`'s routes, or 401 without the token it needs."""
-    url = urlparse(request.path)
-    query = {k: v[0] for k, v in parse_qs(url.query).items()}
-    try:
-        _check_token(tokens, route_of(url.path)[0], request.headers.get("Authorization") or "", query.get("audience"))
-        status, kind, body = api.answer(url.path, query)
-    except Unauthorised as e:
-        return 401, {"Content-Type": "application/json", "WWW-Authenticate": "Bearer"}, \
-            json.dumps({"error": str(e)}).encode()
-    except Exception as e:  # one bad card must not take the API down
-        status, kind, body = 500, "application/json", json.dumps({"error": str(e)}).encode()
+def _who(tokens: Tokens, url: ParseResult, headers: dict[str, str]) -> Who:
+    """Who asks for `url`. Raises `Unauthorised` for a caller who may not."""
+    who = tokens.who(_ACCESS.get(route_of(url.path)[0], WRITE), headers)
+    # SAFETY: an audience in the address is not read. Ignored, it would give the admin's view.
+    if "audience" in parse_qs(url.query, keep_blank_values=True):
+        raise Unauthorised("the audience is named in the `Famstack-Audience` header, not in the address")
+    return who
+
+
+def _read(api: CardsAPI, url: ParseResult, who: Who) -> Reply:
+    """The answer to a GET of one of `api`'s routes."""
+    status, kind, body = api.answer(url.path, {k: v[0] for k, v in parse_qs(url.query).items()}, who.audience)
     sent = {"Content-Type": kind + ("; charset=utf-8" if "json" in kind else ""),
             "X-Content-Type-Options": "nosniff"}
     if kind.startswith("font/"):
@@ -158,22 +161,6 @@ def _read(api: CardsAPI, tokens: Tokens, request: BaseHTTPRequestHandler) -> tup
     return status, sent, body
 
 
-def _check_token(tokens: Tokens, route: str, authorization: str, audience: str | None) -> None:
-    """Raise `Unauthorised` when the request may not read `route`. A route not named here needs the write token."""
-    if route in _FOR_AN_AUDIENCE:
-        tokens.audience_for(authorization, audience)
-    elif route not in _OPEN:
-        tokens.require_write(authorization)
-
-
-def _answered(answer: Callable[..., tuple[int, dict[str, str], bytes]], method: str, what: str,
-              request: BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
-    """`answer(method, what, headers, body)` for `request`, or a 500 when it fails.
-
-    One bad card or a failing write must not take the API down."""
-    body = request.rfile.read(int(request.headers.get("Content-Length") or 0))
-    headers = {k.lower(): v for k, v in request.headers.items()}
-    try:
-        return answer(method, what, headers, body)
-    except Exception as e:
-        return 500, {"Content-Type": "application/json"}, json.dumps({"error": str(e)}).encode()
+def _unauthorised(detail: str) -> Reply:
+    return 401, {"Content-Type": "application/json", "WWW-Authenticate": "Bearer"}, \
+        json.dumps({"error": detail}).encode()

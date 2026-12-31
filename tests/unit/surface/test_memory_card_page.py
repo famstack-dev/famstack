@@ -21,14 +21,15 @@ from __future__ import annotations
 
 import pytest
 
-from tests.memory.unit.instance import running_memory
-from tests.memory.unit.simpsons_cards import VAULT
+from tests.memory.unit.instance import TOKEN, running_memory
+from tests.memory.unit.simpsons_cards import BENCH_PNG, FILE_NOTES, VAULT
 
 from .conftest import app_over, tools_server
 from .dsl import Browser, Page
 
 PUBLIC_PORT = tools_server("access").PUBLIC_PORT
 CARDS_PORT = tools_server("access").CARDS_PORT
+INTERNAL_PORT = tools_server("access").INTERNAL_PORT
 
 POLICY = "document-3f9a0c1b2d"
 MENU = "bookmark-5c4d3e2f1a"
@@ -44,7 +45,7 @@ GRAMPA_VISIT = "note-a1b2c3d4e5"
 # A person whose display name is not her slug: the owner notice must read
 # the name from the person card, not capitalise the folder's name.
 GRANDMA_NOTE = "note-9a8b7c6d5e"
-CARDS = {**VAULT,
+CARDS = {**VAULT, **FILE_NOTES,
     "family/bookmarks/squirrel.md": ("---\ntype: bookmark\ncard_id: " + SQUIRREL + "\ntitle: Chipmunk\n"
         "resource: \"https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen\"\n---\n\n# Chipmunk\n"),
     "family/people/mona.md": ("---\ntype: person\ncard_id: person-mona\ntitle: Grandma Simpson\n"
@@ -65,6 +66,8 @@ CARDS = {**VAULT,
 def memory(tmp_path_factory):
     with running_memory(tmp_path_factory.mktemp("card-page"), CARDS) as running:
         running.keeps_file(GRILL_PNG, b"\x89PNG not really", filename="grill.png",
+                           mime="image/png", size=16)
+        running.keeps_file(BENCH_PNG, b"\x89PNG not really", filename="bench.png",
                            mime="image/png", size=16)
         yield running
 
@@ -420,19 +423,51 @@ def test_another_persons_phone_gets_no_photo_of_the_card(tools, query):
     the media store does not have: the device decides who reads, never the
     address."""
     assert status_of(phone(tools, person="marge"), f"/card/api/media/{GRILL_PNG}{query}") == 404
+    assert status_of(phone(tools), f"/card/api/media/{GRILL_PNG}{query}") == 404
     assert status_of(phone(tools, person="homer"), f"/card/api/media/{GRILL_PNG}") == 200
+    assert status_of(this_mac(tools), f"/card/api/media/{GRILL_PNG}") == 200
 
 
-def status_of(browser: Browser, path: str) -> int:
+@pytest.mark.parametrize("sent", [{"famstack-audience": "homer"}, {"authorization": f"Bearer {TOKEN}"},
+                                  {"authorization": "Bearer guessed", "famstack-audience": ""}])
+def test_a_browsers_own_headers_change_nothing_about_a_photo(tools, sent):
+    """Core asks with its own token and the device's person, whatever the browser sends."""
+    photo = f"/card/api/media/{GRILL_PNG}"
+
+    assert status_of(phone(tools, person="marge"), photo, **sent) == 404
+    assert status_of(phone(tools, person="homer"), photo, **sent) == 200
+
+
+def test_core_lends_a_container_no_token_for_a_photo(tools):
+    """A request for a photo that comes from no paired device gets no token of core's.
+
+    A container reaches the internal listener, and the Mac's card door without the admin key.
+    """
+    inside = Browser(tools, listener=INTERNAL_PORT, host="stack-core-tools:8000")
+    no_key = Browser(tools, listener=CARDS_PORT, host="127.0.0.1:42002", admin_key=False)
+
+    for photo in (GRILL_PNG, BENCH_PNG):
+        assert status_of(inside, f"/card/api/media/{photo}", **{"famstack-audience": "homer"}) == 401
+        assert status_of(no_key, f"/card/api/media/{photo}") == 401
+        assert status_of(no_key, f"/cards/api/media/{photo}") == 401
+        assert status_of(this_mac(tools), f"/cards/api/media/{photo}") == 401
+    assert status_of(phone(tools), f"/card/api/media/{BENCH_PNG}") == 200
+
+
+@pytest.mark.parametrize("path", ["media/../report", "media/%2e%2e/report", "media/%252e%252e/report", "media//../find",
+                                  "media/x%0a", "media/x%3faudience=homer", "media/./../people", "media"])
+def test_no_spelling_of_a_photos_address_reads_anything_else(tools, path):
+    assert status_of(phone(tools, person="marge"), f"/card/api/{path}") == 404
+
+
+def status_of(browser: Browser, path: str, **headers: str) -> int:
     """The status a page's own read of `path` answers with, as the browser gets it."""
-    return browser.client.get(path, headers={"host": browser.host}).status_code
+    return browser.client.get(path, headers={"host": browser.host, **headers}).status_code
 
 
 def test_a_request_from_nobody_reads_the_shared_folder_at_most(tools):
-    """Given the internal listener, which knows no device and no admin key,
-    when a container asks for Homer's own card, then it gets the owner
-    notice, not the card: only the Mac's address reads as the admin."""
-    INTERNAL_PORT = tools_server("access").INTERNAL_PORT
+    """A container on the internal listener that asks for Homer's own card gets the
+    owner notice. Only the Mac's address reads as the admin."""
     container = Browser(tools, listener=INTERNAL_PORT, host="stack-core-tools:8000")
 
     assert container.opens(f"/card/{POLICY}").status == 200

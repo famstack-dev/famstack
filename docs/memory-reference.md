@@ -397,15 +397,19 @@ The line of a list in `/find` has two more fields than the line of another card:
 | `open_items` | How many of its items are open |
 
 The agent reads them for its brief. The brief names the topic of a room and the topic's lists with open items. Each of
-these requests carries the people in the room as `audience`. The API leaves out what they may not all read.
+these requests carries the people in the room as its audience. The API leaves out what they may not all read.
 
 ### How does the cards API serve media?
 
 The cards API serves the media archive (`<data>/memory/media`) at `/media/<path>`. The archive holds the photos and
 recordings that cards embed (`![[/media/2026/10/<event id>.png]]`).
 
+- A request needs a token ([the tokens](#which-token-does-a-request-need)). Without one it gets 401, also for a file
+  that does not exist.
 - A file goes only to an audience that may read a card that embeds or links it.
-- With no audience, the admin reads every file.
+- With the write token and no audience, the admin reads every file.
+- A browser has no token. Core reads the file for the paired device
+  ([how the pages read the memory](core-reference.md#how-do-the-pages-read-the-memory)).
 - Paths with `..` and anything outside the archive are refused.
 - Images, audio, video and PDFs are sent as what they are. Any other file is sent as a download.
 
@@ -632,7 +636,7 @@ A refusal is a problem document (RFC 9457) with a `code`:
 
 | Status | `code` | When |
 |---|---|---|
-| 401 | `unauthorised` | No token, the agent's token without an audience, or a change without a person |
+| 401 | `unauthorised` | No token, or a change without a person. Also an audience that names nobody, and the agent's token without one. |
 | 403 | `not_in_room` | The person is not in the audience |
 | 404 | `no_list` | No list has that name. `lists` names the lists to choose from. |
 | 412 | `changed` | The list changed twice while the change was made |
@@ -662,7 +666,7 @@ The kind comes from the subject prefix and the `Migration:` trailer, by the clos
 
 ### `/overview/<view>`
 
-`/overview/<view>?audience=<person>` gives the sections of one page of the memory. It builds them from the cards, with
+`/overview/<view>` gives the sections of one page of the memory. It builds them from the cards, with
 no model call (`stacklets/memory/overview/`). These are the views:
 
 - `me`, `family`, `person/<id>`;
@@ -930,13 +934,18 @@ The memory makes two tokens (`stacklets/memory/stacklet.toml`). A request sends 
 | Token | Who sends it | What it opens |
 |---|---|---|
 | `memory__CARDS_WRITE_TOKEN` | the host's commands, core's pages, the bot runner | Every route. Without an audience, a read is the admin's view. |
-| `memory__MEMORY_AGENT_TOKEN` | the agent | The lists API, and `/find`, `/card`, `/links`, `/history`, `/overview` and `/people`. Each request has to name an audience. |
-| none | anyone on the stack network | `POST /push`, `/fonts/<file>` and `/media/<path>` |
+| `memory__MEMORY_AGENT_TOKEN` | the agent | The lists API, and `/find`, `/card`, `/links`, `/history`, `/overview`, `/people` and `/media`. Each request has to name an audience. |
+| none | anyone on the stack network | `POST /push` and `/fonts/<file>` |
 
 - A request without its token gets 401 before the curator reads the memory. A card that does not exist gets 401 too.
-- The agent's token gets 401 when the audience is missing, empty or only commas.
-- The agent reads what the whole family shares with the shared folder's name as its audience (`audience=family`). A
-  person card in someone's own folder is not in that answer.
+- The `Famstack-Audience` header names the people who will see the answer: `Famstack-Audience: homer,marge`. It is the
+  same for the cards, their media and the lists.
+- The shared folder's name asks for what the whole family shares: `Famstack-Audience: family`. A card in someone's own
+  folder is not in that answer.
+- The agent's token gets 401 without an audience. An audience that names nobody (empty or only commas) gets 401 with
+  each token. An `audience` in the address gets 401 too.
+- One table says what each route needs (`_ACCESS` in `stacklets/memory/http_server.py`). A route that is not in the
+  table needs the write token.
 - An extension that reads the curator itself has to send a token. Use `MemoryAPI` in the bot runner, because it sends
   the write token.
 

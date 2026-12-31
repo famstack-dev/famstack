@@ -24,13 +24,12 @@ pages' own reads on the stack network keep their list in
 A change to a card (`PATCH /cards/api/cards/<card id>`) is passed on the
 same way. It keeps the headers the memory stacklet decides it by: the
 write token, the version it was read at, and who it is by. A read keeps its
-token too, because the memory answers none without one but a font and a
-media file.
+token too, because the memory answers none without one but a font.
 
-This server adds no token here and checks none. Core's `.env`
-carries a token for the bot runner and the pages. A write from this Mac is the client's and carries the client's token.
-The memory stacklet refuses a write without it (`stack memory card edit`,
-docs/memory-reference.md).
+This server adds no token to a request of this Mac's door and checks none. The client brings
+the token, and the memory stacklet refuses a request without it (`stack memory card edit`,
+docs/memory-reference.md). A browser has no token. Core therefore reads a photo for a paired
+device with its own token and the device's audience (`memory_ui/memory_api/browser_media.py`).
 
 A page's own changes take another road: `PATCH /card/<card id>` and
 `POST /card/<card id>/items` (`memory_ui/editing`). That door decides who
@@ -63,17 +62,17 @@ MAC_ROUTES = re.compile(r"^(find|people|history|report|card/.+|cards/[^/]+|cards
                         r"|media/[\w./-]+)$")
 # The read routes a browser on the home network may ask for, through
 # `/card/api`: a page's media (`memory_ui/addresses.media_address`) and
-# fonts (`memory_ui/static/memory.css`), nothing else. Keep it that narrow:
-# every device in the house reaches it, and a media file is read for the
-# device's audience while the store's files, paths and sync state know no
-# audience, so a wider list hands them to any of them.
+# fonts (`memory_ui/static/memory.css`), nothing else. Keep it that narrow,
+# because every device in the house reaches it. A media file is read for the
+# device's audience. The store's files, paths and sync state know no audience.
+# SAFETY: core lends its token to the media reads this pattern lets through.
 BROWSER_ROUTES = re.compile(r"^(fonts/[\w.-]+\.woff2|media/[\w./-]+)$")
 # The routes a client may change, by method: one card by its id, and the
 # card store's writes, and a change of the family's lists.
 _WRITE_ROUTES = {"PATCH": re.compile(r"^cards/[^/]+$"), "POST": re.compile(r"^(commits|sync|lists/changes)$")}
-# The request headers a write is decided by, passed on as they came. A read
+# The request headers a request of this Mac's door is decided by, passed on as they came. A read
 # of a card asks for markdown with `accept`.
-# SAFETY: without the audience, a list change would be made as the admin, who sees every list.
+# SAFETY: without the audience, a request would be made as the admin, who sees every card.
 FORWARDED = ("authorization", "content-type", "if-match", "famstack-actor", "famstack-audience", "accept")
 
 
@@ -88,7 +87,7 @@ def upstream(path: str, query: dict[str, str], base: str = MEMORY_CARDS_URL, *,
     """The memory API's URL for a read of `path`, or None when `routes`, the
     caller's list (`MAC_ROUTES`, `BROWSER_ROUTES`), does not hold it."""
     path = path.strip("/")
-    if ".." in path.split("/") or not routes.match(path):
+    if ".." in path.split("/") or not routes.fullmatch(path):
         return None
     return f"{base}/{path}" + (f"?{urlencode(query)}" if query else "")
 

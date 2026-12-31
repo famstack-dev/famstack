@@ -29,11 +29,12 @@ from stack.cards.audience import SHARED_BUCKET
 from stack.cards.list_edit import KIND, change_subject
 from stack.lists import LISTS_DIR, ListError
 
+from ..bearer import Who
 from ..cards import CardChanged, CardStore, Put
-from .access import Who, readable_lists
+from .access import readable_lists
 from .changes import ChangeRequest, Edit, ListFile, Outcome, Problem, apply, list_named
 
-__all__ = ["ChangeRequest", "Lists", "Problem", "Who"]
+__all__ = ["ChangeRequest", "Lists", "Problem"]
 
 # A list's file: `<bucket>/lists/<slug>.md`. An archived month lies one folder deeper.
 _LIST_PATH = re.compile(rf"^[^/]+/{LISTS_DIR}/[^/]+\.md$")

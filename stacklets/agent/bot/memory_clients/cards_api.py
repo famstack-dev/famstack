@@ -7,7 +7,7 @@
 Each read says who will see the answer (`audience=homer,marge`), and the API
 leaves out what they may not all read. The agent's token gets no answer
 without an audience. A read for the whole family names the shared folder
-(`audience=family`). The API then answers with that folder's cards alone.
+(`Famstack-Audience: family`). The API then answers with that folder's cards alone.
 
 Calibration fills the static part of the prompt with the shared context.
 These are stable facts the whole family shares: who is who, the family's lists, its topics. The model
@@ -125,9 +125,9 @@ class CardsAPI:
 
     def get(self, route: str, *, audience: str = "", **query) -> dict:
         """`GET /<route>` for `audience` (`homer,marge`), the shared folder's name when it is empty."""
-        asked = urllib.parse.urlencode({**query, "audience": audience or self.shared})
-        request = urllib.request.Request(f"{self.url}/{route}?{asked}",
-                                         headers={"Authorization": f"Bearer {self._token}"})
+        request = urllib.request.Request(f"{self.url}/{route}?{urllib.parse.urlencode(query)}",
+                                         headers={"Authorization": f"Bearer {self._token}",
+                                                  "Famstack-Audience": audience or self.shared})
         with urllib.request.urlopen(request, timeout=self.timeout) as answer:
             return json.loads(answer.read())
 

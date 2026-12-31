@@ -108,7 +108,7 @@ class Reads:
     async def card(self, ref: str) -> tuple[int | None, dict | None]:
         """The status the memory answers `card/<ref>` with for the audience,
         and the card; (None, None) when it does not answer."""
-        status, body = await self._get(f"card/{quote(ref)}", self._for_audience())
+        status, body = await self._get(f"card/{quote(ref)}", audience=self.audience)
         return status, (body if status == 200 else None)
 
     async def removal(self, card_id: str) -> Removal | None:
@@ -175,7 +175,7 @@ class Reads:
     async def _read_names(self) -> dict[str, str]:
         # SAFETY: a person card in someone's own folder is that person's
         # text; its name reaches only the audience that may read the card.
-        _, body = await self._get("people", self._for_audience())
+        _, body = await self._get("people", audience=self.audience)
         names = {}
         for person in (body or {}).get("people", []):
             slug = str(person.get("path") or "").rsplit("/", 1)[-1].removesuffix(".md")
@@ -193,8 +193,8 @@ class Reads:
 
             await memory.history(limit=5)   # {"changes": [...]}
         """
-        params = {"limit": str(limit + 1), **self._for_audience()}
-        status, body = await self._get("history", params, timeout=HISTORY_TIMEOUT_SECS)
+        status, body = await self._get("history", {"limit": str(limit + 1)}, audience=self.audience,
+                                       timeout=HISTORY_TIMEOUT_SECS)
         return body if status == 200 else None
 
     async def overview(self, view: str, part: int = 1) -> tuple[int | None, dict | None]:
@@ -208,8 +208,8 @@ class Reads:
             await memory.overview("me")              # (200, {"view": "me", "lists": [...], ...})
             await memory.overview("person/homer")    # the admin's view, on the Mac
         """
-        query = {**self._for_audience(), **({"part": str(part)} if part != 1 else {})}
-        status, body = await self._get(f"overview/{quote(view, safe='/')}", query)
+        query = {"part": str(part)} if part != 1 else {}
+        status, body = await self._get(f"overview/{quote(view, safe='/')}", query, audience=self.audience)
         return status, (body if status == 200 else None)
 
     async def find(self, query: str, kind: str) -> list[dict] | None:
@@ -227,8 +227,7 @@ class Reads:
         """
         params = {k: v for k, v in {"q": query, "type": kind, "limit": str(FOUND_LIMIT),
                                     "sort": "" if query else "newest"}.items() if v}
-        params.update(self._for_audience())
-        status, body = await self._get("find", params)
+        status, body = await self._get("find", params, audience=self.audience)
         if status != 200:
             return None
         cards = (body or {}).get("cards", [])
@@ -247,7 +246,7 @@ class Reads:
         # itself is read for the audience first.
         if self.audience and (await self.card(card_id))[0] != 200:
             return None
-        status, body = await self._get(f"cards/{quote(card_id, safe='')}/versions",
+        status, body = await self._get(f"cards/{quote(card_id, safe='')}/versions", audience="",
                                        timeout=HISTORY_TIMEOUT_SECS)
         return (body or {}).get("versions", []) if status == 200 else None
 
@@ -263,13 +262,9 @@ class Reads:
         stem, dot, _ = path.rpartition(".")
         if not dot:
             return None
-        status, body = await self._get(f"media/{stem}.json")
+        status, body = await self._get(f"media/{stem}.json", audience="")
         return body if status == 200 and isinstance(body, dict) else None
 
-    def _for_audience(self) -> dict[str, str]:
-        """The query that narrows a read to the audience; none for the admin."""
-        return {"audience": self.audience} if self.audience else {}
-
-    async def _get(self, path: str, params: dict | None = None, *,
+    async def _get(self, path: str, params: dict | None = None, *, audience: str,
                    timeout: float = TIMEOUT_SECS) -> tuple[int | None, dict | None]:
-        return await read(self.base, path, params or {}, timeout=timeout)
+        return await read(self.base, path, params or {}, audience=audience, timeout=timeout)
