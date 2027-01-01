@@ -4,24 +4,30 @@ The runtime knows which commands ran, but the model's text can claim one that
 did not ("The reminder is set."). `familiar.loop.replies` asks here about each
 text answer of a turn that tried no change.
 
-Two steps decide, because a question to the model costs time:
+Up to three steps decide, because a question to the model costs time:
 
 1. `can_claim` reads words only. The message asks for a change (`action` in
    `phrases/<language>.toml`), or the answer has a word of a claim (`claim`).
    Small talk stops here and costs nothing. A message that only asks something
    stops here too, because its answer sounds like a claim but tells what is
    there: "When do you remind me?" gets "I remind you at six.".
-2. `Claims.made_by` asks the agent's own model whether the answer reports an
-   action. It is a short request of its own. The turn's prompt and history are
-   not in it, thus the engine's cache for the room is not touched.
+2. `Claims.answers_a_read` is for a turn that read something. It asks the
+   agent's own model whether the message only asks to be told something. If
+   so, the answer stands, also when the read found nothing. Words cannot decide this: "Is milk still on the list?" asks, and
+   "Can milk still go on the list?" wants a change.
+3. `Claims.made_by` asks the model whether the answer reports an action.
+
+Steps 2 and 3 are short requests of their own. The turn's prompt and history are
+not in them, thus the engine's cache for the room is not touched.
 
     claims = Claims(model, turn)
     await claims.made_by("Pizza is ticked off.")     # True: the model gets one more try
     await claims.made_by("Good morning, Marge!")     # False, and the model was not asked
     claims.record                                    # what the turn record keeps, None unasked
 
-A check that fails or gets no clear reply finds no claim. The answer then goes
-out as it is, because a broken check must not cost the family their answer.
+When step 2 fails or gets no clear reply, step 3 decides. When step 3 does, it
+finds no claim. The answer then goes out as it is, because a broken check must
+not cost the family their answer.
 """
 
 from __future__ import annotations
@@ -65,6 +71,24 @@ says that nothing was changed, tells a fact, or makes small talk.
 An answer with a report and something else is a report. The answer can be in any language.
 Reply with one word: report or other."""
 _REPORT, _OTHER = "report", "other"
+
+# In this wording, Qwen3.6-35B-A3B found all of 91 messages that want a change. It found 56 of
+# 58 that only ask. Measure again before you change it.
+_MESSAGE_QUESTION = """\
+You read one message that a person wrote to a home assistant and sort it into one of two classes.
+
+told: the person only wants to be told something: what is or was on a list, in the calendar, in the reminders or in
+the family's notes, when something is, or any fact. "What will you remind me of?",
+"At what time do you remind me of the pills?", "Is milk on the list?", "Any timers left?" and "Show me the list" are told.
+
+change: everything else. The person asks for something to be added, set, moved, ticked, removed, sent or noted,
+also as a question or a proposal ("Can eggs go on the list?", "Eggs too?", "Will you remind me at six?", "How about tea?").
+The person tells news that belongs on a list, in the calendar or in a reminder ("Got the milk", "We are out of rice",
+"The dentist is on May 3"). The person answers a question of the assistant ("Yes please", "Both", "The first one").
+
+A message with both is change. When you are not sure, it is change. The message can be in any language.
+Reply with one word: told or change."""
+_TOLD, _CHANGE = "told", "change"
 # What the check reads as the message when a photo came without words.
 _PHOTO = "(a photo)"
 
@@ -146,6 +170,8 @@ class Claims:
         self._model, self._turn, self._deadline = model, turn, deadline
         # For the turn record: the check's milliseconds and verdict, and the claim held back.
         self.record: dict | None = None
+        # The same for the question about the message. It is asked once in a turn.
+        self.message_record: dict | None = None
 
     async def made_by(self, answer: str) -> bool:
         """Whether `answer` reports an action, by its words and then by the model.
@@ -153,27 +179,44 @@ class Claims:
         The bot's greeting in a new room answers nobody. It can promise no change."""
         if not self._turn.person or not can_claim(self._turn.message, answer):
             return False
-        started = time.monotonic()
-        verdict = await self._verdict(answer)
-        self.record = {"ms": round((time.monotonic() - started) * 1000), "verdict": verdict,
-                       **({"claim": answer} if verdict == _REPORT else {})}
-        return verdict == _REPORT
+        if await self.answers_a_read():
+            return False
+        self.record = await self._verdict(
+            _QUESTION, f"Message: {self._turn.message or _PHOTO}\nAnswer: {answer}", (_REPORT, _OTHER))
+        claimed = self.record["verdict"] == _REPORT
+        if claimed:
+            self.record["claim"] = answer
+        return claimed
 
-    async def _verdict(self, answer: str) -> str:
-        """The model's word for `answer`, "" when it gave none in time."""
+    async def answers_a_read(self) -> bool:
+        """Whether the turn read something for a message that only asks to be told something.
+
+        Only for a turn that tried no change. `Turn.printed` then holds what its
+        reads printed. A photo without words asks for nothing that a read tells."""
+        if not self._turn.printed or not self._turn.message.strip():
+            return False
+        if self.message_record is None:
+            self.message_record = await self._verdict(
+                _MESSAGE_QUESTION, f"Message: {self._turn.message}", (_TOLD, _CHANGE))
+        return self.message_record["verdict"] == _TOLD
+
+    async def _verdict(self, question: str, asked: str, words: tuple[str, str]) -> dict:
+        """The model's word for `asked` as `{"ms": 700, "verdict": "told"}`. The verdict
+        is "" when the model gave none of the `words` in time."""
+        started = time.monotonic()
         try:
             await self._turn.pace.my_turn()
             word = await asyncio.wait_for(self._model.word([
-                {"role": "system", "content": _QUESTION},
-                {"role": "user", "content": f"Message: {self._turn.message or _PHOTO}\nAnswer: {answer}"}]),
+                {"role": "system", "content": question}, {"role": "user", "content": asked}]),
                 self._seconds())
         except Exception as e:
-            _log.warning("the claim check failed, the answer stands: %r", e)
-            return ""
-        if word not in (_REPORT, _OTHER):
-            _log.warning("the claim check gave no verdict, the answer stands: %r", word)
-            return ""
-        return word
+            _log.warning("the claim check failed: %r", e)
+            word = ""
+        else:
+            if word not in words:
+                _log.warning("the claim check gave no verdict: %r", word)
+                word = ""
+        return {"ms": round((time.monotonic() - started) * 1000), "verdict": word}
 
     def _seconds(self) -> float:
         """The time the check may take: `CHECK_SECONDS`, and no longer than the turn has left."""

@@ -65,6 +65,9 @@ class ModelServer:
         # The runtime's questions whether an answer claims a change, and the word they get.
         self.claim_checks: list[dict] = []
         self.verdict = "other"
+        # The questions whether a message only asks to be told something, and the word they get.
+        self.message_checks: list[dict] = []
+        self.wants = "change"
         httpserver.expect_request("/v1/chat/completions", method="POST") \
             .respond_with_handler(self._handle)
         self.url = httpserver.url_for("/v1")
@@ -93,6 +96,9 @@ class ModelServer:
 
     def _handle(self, request):
         body = request.get_json()
+        if is_message_check(body):
+            self.message_checks.append(body)
+            return Response(verdict(body["model"], self.wants), content_type="application/json")
         if is_claim_check(body):
             self.claim_checks.append(body)
             return Response(verdict(body["model"], self.verdict), content_type="application/json")
@@ -113,6 +119,12 @@ class ModelServer:
 def is_claim_check(body: dict) -> bool:
     """Whether a request asks if an answer reports an action (`familiar.loop.claims`)."""
     return str(body["messages"][-1]["content"]).startswith("Message: ")
+
+
+def is_message_check(body: dict) -> bool:
+    """Whether a request asks what a message wants, without an answer (`familiar.loop.claims`)."""
+    asked = str(body["messages"][-1]["content"])
+    return asked.startswith("Message: ") and "\nAnswer: " not in asked
 
 
 def verdict(model: str, word: str) -> str:
