@@ -67,7 +67,7 @@ from ..lib import (
 
 from ._common import dispatch_capture
 from ._graph import scopes_for, take_audience
-from ._shared_bucket import shared_bucket
+from ._graph.shared_bucket import shared_bucket
 
 # The `/go` namespace owns its own URL shapes; we join, never build.
 from stack.links import go_card, public

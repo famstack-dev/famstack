@@ -45,7 +45,7 @@ from ..lib import vault_path_for
 from ._curator import pull_now
 from ._graph import may_read, take_audience
 from ._own_calendar import NotKept, OwnCalendar, Shown, keeper_of, shown_to
-from ._shared_bucket import shared_bucket
+from ._graph.shared_bucket import shared_bucket
 from ._curator.update import still_to_follow, update_memory
 
 from stack import clock

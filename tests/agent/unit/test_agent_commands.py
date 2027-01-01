@@ -87,7 +87,7 @@ class TestALineIsReadOnce:
 READS = {
     "aloud", "skill", "ai voices", "core schedule", "core schedule list",
     "docs find", "docs search", "docs show",
-    "memory card", "memory find", "memory history", "memory links", "memory list",
+    "memory card", "memory find", "memory history", "memory links", "memory list", "memory look",
     "memory list show", "memory list show calendar", "memory source ask", "memory topic",
 }
 

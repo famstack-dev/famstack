@@ -69,6 +69,9 @@ exited non-zero or the runtime refused it. It also fails when the bot's own
 command answered with an error. The model reads the failure as text either way. The record
 marks it.
 
+A command can show the model a picture (`familiar.toolbox.pictures`). The
+result then has the words, and `Result.pictures` has the picture.
+
 Every result is cut to a budget, because the window is 32k tokens and
 re-reading a long result costs seconds per thousand tokens. A cut result
 says how to get less.
@@ -90,6 +93,7 @@ from typing import TYPE_CHECKING
 
 from .arguments import args_line, texts_of
 from .commands import Command, CommandTable, command_argv
+from .pictures import TOO_MANY, Picture, claim_look, taken
 
 if TYPE_CHECKING:
     from ..kernel import CommandRunner, Turn
@@ -127,6 +131,13 @@ class Result:
     items: tuple[str, ...] = ()
     # The command that such a call should have been ("memory list tick"), "" when it is not known.
     meant: str = ""
+    # The picture this one line shows the model. A call's are in `pictures`.
+    picture: Picture | None = None
+
+    @property
+    def pictures(self) -> list[Picture]:
+        """The pictures that the call's lines show the model, in their order."""
+        return [part.picture for _, part in self.parts if part.picture]
 
 
 @dataclass(frozen=True)
@@ -186,8 +197,11 @@ class Tools:
 
     def __init__(self, api: CommandRunner, *, commands: list[tuple[str, str]], skills,
                  table: CommandTable, local: dict[str, tuple[str, str, Local]] | None = None,
-                 typed: Sequence[TypedTool] = ()):
+                 typed: Sequence[TypedTool] = (),
+                 sees_pictures: Callable[[], Awaitable[bool]] | None = None):
         self.api = api
+        # Whether the model sees pictures (`Ports.sees_pictures`).
+        self.sees_pictures = sees_pictures
         self.skills = skills
         # What each command means: reads, changes, who asked, who listens.
         self.table = table
@@ -495,11 +509,17 @@ class Tools:
                 return _answered(self.skills.activate(" ".join(words[1:])))
             if words and words[0] in self.local:
                 return _answered(await self.local[words[0]][2](" ".join(words[1:]), turn))
-            argv = command_argv(self.table.parse(shlex.join(words)), person=turn.person,
-                                actors=self.table.actor_options())
+            command = self.table.parse(shlex.join(words))
+            if command.picture and not claim_look(turn, line):
+                return _failed(TOO_MANY)
+            argv = command_argv(command, person=turn.person, actors=self.table.actor_options())
+            ran = await run_command(self.api, argv, turn)
+            if not command.picture or ran.error:
+                return ran
+            text, picture = await taken(ran.text, line, self.sees_pictures)
+            return Result(text, picture=picture)
         except Exception as e:  # a failing line is an answer for the model, not a crash
             return _failed(f"Error: {e}")
-        return await run_command(self.api, argv, turn)
 
 
 async def run_command(api: CommandRunner, argv: list[str], turn: Turn) -> Result:

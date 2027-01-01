@@ -41,6 +41,8 @@ Stacky, the family agent, also answers from the family's memory. It answers only
 | A room where Stacky cannot tell who is in it | Nothing from the family's memory. |
 | A [reminder](reminders.md) | Nothing from the memory, because it runs later when nobody is in the room. |
 
+Stacky can also look at the pictures of a card: a photo in a note, or a page of a filed document. Ask for example `Stacky, what does the receipt in the kitchen photo say?` or `Stacky, what is on page 3 of the lease?`. Stacky looks at up to three pictures for one question. If the AI model on your Mac cannot see pictures, Stacky says so.
+
 ## How to send something to another person
 
 Ask Stacky to tell someone something, or to send them a link: `Stacky, send Alex the link to the dental insurance`. In your own chat with Stacky you leave out the name.

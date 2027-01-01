@@ -97,6 +97,7 @@ agent's container mounts no file of the memory. It reads the [cards API](#what-d
 | `stack memory topic <name>` | The topic's card and its links. The name is an id, `<bucket>/<id>`, or an id from before a rename. |
 | `stack memory person show <name>` | The person's card and its links. The name is any name that the person goes by. |
 | `stack memory source ask <id> "<question>"` | An answer from the card's document with quotes and pages, or only the pages that fit the question |
+| `stack memory look <id> [<n>]` | The n-th picture of the card, for the agent's model |
 
 `stack memory source ask` reads the document's PDF from Paperless and stores nothing. It opens a document only for a card
 that the archivist filed from it. The memory's git history decides this: the archivist's account committed the card, and
@@ -109,6 +110,19 @@ command shows the pages that fit. The model reads the document in the bot runner
 The code checks each quote: "checked" means that the quote stands on its page. The answer's own words are not checked.
 The bot runner answers one question at a time, and a question ends after 90 seconds at most. The JSON fields are in the header of
 `stacklets/docs/bot/questions/__init__.py`.
+
+`stack memory look` shows a photo of the card, or a page of its document. `n` counts from 1.
+
+- A card that the archivist filed from a document has the pages of that document. The rule is the one of
+  `stack memory source ask`. Such a card's own photos are not counted.
+- Every other card has the photos in its text. The embedded ones come first, in the order of the text. The ones that the
+  text only links follow, by path. A photo and its small copy are one picture.
+- The command reads a photo only inside the media store, and only up to 15 MB.
+
+The first line of the output is `look-picture: <type>;base64,<bytes>`. The card's line and "Picture n of m." follow. The
+agent takes the first line off and shows the model the picture after the command's result
+(`stacklets/agent/familiar/toolbox/pictures.py`). It makes the picture smaller first. One turn has at most three looks.
+A model that cannot see pictures gets a note in place of the picture.
 
 With `--audience`, a command names only the cards that all these people may read. A topic that they may not read
 answers as an unknown topic, also by an id that it had before.

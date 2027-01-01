@@ -86,7 +86,7 @@ from stack.card_render import render_file
 from stack.people import load_people
 
 from ..note_card import card_sources, is_legacy_note
-from ._shared_bucket import shared_bucket
+from ._graph.shared_bucket import shared_bucket
 
 HELP = "Refile a note under the current rules: preview it, then --apply it"
 

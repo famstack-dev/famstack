@@ -25,9 +25,12 @@ not a change to the Agent.
 
 The speaker is optional. It is the one switch for speech. Without one, a bot
 has no voice rooms and no `aloud`. It also has no spoken reminder and no
-skill that needs a speaker. `Ports.detect_language` is optional too: it tells a
-text's language ("" when it is too short to tell). A bot without
-`Ports.find_people` has no `send` tool.
+skill that needs a speaker.
+
+Three more are optional. `Ports.detect_language` tells a text's language (""
+when it is too short to tell). A bot without `Ports.find_people` has no `send`
+tool. `Ports.sees_pictures` tells whether the model sees pictures. Without it,
+the model gets none from a command.
 
 `Ports.now` is the clock that the messages' times (`Message.at`) come from.
 
@@ -42,7 +45,7 @@ agent loop reports this as a failed command.
 from __future__ import annotations
 
 import time
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -267,6 +270,9 @@ class Ports:
     `now` gives the time in epoch seconds. It must be
     the clock of `Message.at`, because the agent compares the two.
 
+    `sees_pictures` tells whether the model sees pictures, which only its
+    server knows. When it is None, the model gets no picture from a command.
+
         Ports(model=model, commands=StackAPI(token=token), context=cards, channel=matrix,
               detect_language=written_in)
     """
@@ -279,3 +285,4 @@ class Ports:
     detect_language: Callable[[str], str] | None = None
     find_people: FindPeople | None = None
     now: Callable[[], float] = time.time
+    sees_pictures: Callable[[], Awaitable[bool]] | None = None

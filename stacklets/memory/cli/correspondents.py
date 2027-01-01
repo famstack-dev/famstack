@@ -21,7 +21,7 @@ from ..lib import (
     load_correspondents_from_vault,
     vault_path_for,
 )
-from ._shared_bucket import shared_bucket
+from ._graph.shared_bucket import shared_bucket
 
 HELP = "Inspect the correspondents' pages"
 

@@ -21,7 +21,7 @@ The table. Every `memory` and `docs` command the agent runs is in one of two
 lists. A command in neither list is refused, whatever allows it. Neither the
 agent's command table (`stack.agent.commands`) nor `[agent] allow` can open it.
 
-    AUDIENCE_COMMANDS   read for the audience       memory find, card, list, topic, ...
+    AUDIENCE_COMMANDS   read for the audience       memory find, card, look, list, topic, ...
     NO_PRIVATE_READS    read no person's own card   memory capture
     neither             refused                     memory ask, docs show, ...
 
@@ -84,6 +84,7 @@ AUDIENCE_COMMANDS = [
     ["memory", "list"],
     ["memory", "topic"],
     ["memory", "source"],
+    ["memory", "look"],
 ]
 
 # The memory commands that run without an audience, because they read no

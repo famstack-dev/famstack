@@ -52,6 +52,7 @@ in `status/<stacklet>.toml`. A stacklet ships its data in
 | `done_all`, `failed_all` | the same for a line with `--all` that names no item, such as `memory list tick groceries --all` |
 | `identity = "all"` | a change is known by all its words, not only its free text. Options count too |
 | `whole = true` | a list read: a text room shows the list whole, as written |
+| `picture = true` | a read whose first line can be a picture for the model (`familiar.toolbox.pictures`) |
 | `exact_with` | the option without which a line names its change only loosely (`familiar.toolbox.changes`) |
 
 The bot may have no access to a stacklet's folder. Then the host copies the
@@ -489,6 +490,11 @@ class Command:
     def flags(self) -> tuple[str, ...]:
         """The options that take no value: the declared `flags` (`--private`)."""
         return tuple(self._declared("flags") or ())
+
+    @property
+    def picture(self) -> bool:
+        """Whether this read can show the model a picture: the entry declares `picture = true`."""
+        return bool(self._entry("picture"))
 
     @property
     def exact(self) -> bool:

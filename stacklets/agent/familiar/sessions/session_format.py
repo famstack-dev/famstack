@@ -37,8 +37,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-__all__ = ["SESSION_VERSION", "conversation_of", "file_name", "from_entry", "header", "key_of", "now_iso",
-           "now_ms", "read_file", "to_entry", "usage_record"]
+__all__ = ["SESSION_VERSION", "conversation_of", "file_name", "from_entry", "header", "key_of",
+           "model_content", "now_iso", "now_ms", "read_file", "stored_content", "to_entry", "usage_record"]
 
 SESSION_VERSION = 3
 
@@ -72,10 +72,7 @@ def to_entry(message: dict, details: dict, tool_names: dict[str, str]) -> dict:
                 "isError": bool(details.get("isError")), "timestamp": now}
     if role == "assistant":
         return _assistant_entry(message, details, now)
-    content = message.get("content", "")
-    if isinstance(content, list):  # a photo with the words: pi's image block
-        content = [_pi_block(b) for b in content]
-    entry = {"role": role, "content": content, "timestamp": now}
+    entry = {"role": role, "content": stored_content(message.get("content", "")), "timestamp": now}
     if details.get("event"):  # the channel's id of a person's message
         entry["event"] = details["event"]
     return entry
@@ -103,10 +100,17 @@ def from_entry(pi: dict) -> dict:
         if calls:
             message["tool_calls"] = calls
         return message
-    content = pi.get("content", "")
-    if isinstance(content, list):
-        content = [_openai_block(b) for b in content]
-    return {"role": pi["role"], "content": content}
+    return {"role": pi["role"], "content": model_content(pi.get("content", ""))}
+
+
+def stored_content(content: str | list[dict]) -> str | list[dict]:
+    """A message's content as pi stores it: text as it is, a picture as pi's image block."""
+    return [_pi_block(b) for b in content] if isinstance(content, list) else content
+
+
+def model_content(content: str | list[dict]) -> str | list[dict]:
+    """The content the model sees from what pi stores: the inverse of `stored_content`."""
+    return [_openai_block(b) for b in content] if isinstance(content, list) else content
 
 
 
