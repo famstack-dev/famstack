@@ -1,11 +1,12 @@
-"""The JSON of the lists API: a request read from it, a list and an answer written as it.
+"""The JSON of a change of the lists: a request read from it, and an answer written as it.
 
     request = request_from({"action": "tick", "list": "groceries", "items": ["Milk"]})
-    view_of(groceries)            # {"list": "groceries", "title": "Groceries", "kind": "todo", "sections": [...]}
     answer_of(outcome)            # {"action": "tick", "changes": [...], "said": "...", "after": [...]}
 
 `changes.py` decides with its own types and knows no field names. It never imports
 this module, because this one needs those types.
+
+`read_shape.py` has the JSON of the lists themselves.
 
 Pure: no I/O. `routes.py` reads the requests and writes the answers with it.
 """
@@ -16,13 +17,14 @@ from collections.abc import Sequence
 
 from stack.links import go_page
 from stack.list_items import choice_names, item_id
-from stack.lists import CALENDAR, FamilyList, Item, read_list
+from stack.lists import CALENDAR, Item, read_list
 
 from .changes import Edit, Outcome, Reached
 from .matching import Found
+from .read_shape import item_of, view_of
 from .request import ChangeRequest, bad_request
 
-__all__ = ["answer_of", "request_from", "view_of"]
+__all__ = ["answer_of", "request_from"]
 
 # The fields of a request, and what each takes.
 _FIELDS = {"action": str, "list": str, "words": list, "items": list, "all": bool, "except": list,
@@ -81,28 +83,6 @@ def _texts(value: object) -> tuple[str, ...]:
     """The texts of a list field, each on one line, without the empty ones."""
     given = value if isinstance(value, list) else []
     return tuple(text for each in given if (text := " ".join(str(each).split())))
-
-
-# ── A list ────────────────────────────────────────────────────────────────
-
-def view_of(lst: FamilyList, *, days: frozenset[str] | None = None) -> dict:
-    """A list as data, the answer to `GET /lists/<name>`: its sections in order, with their open and ticked items.
-
-    `days` keeps only the entries of a calendar on these days.
-    """
-    items = [item for item in lst.items if days is None or item.due in days]
-    sections = dict.fromkeys([*lst.sections, *(item.section for item in items)])
-    return {"list": lst.slug, "title": lst.title, "kind": lst.kind, "sections": [
-        {"section": section,
-         "open": [_shown(i) for i in items if i.section == section and not i.done],
-         "ticked": [_shown(i) for i in items if i.section == section and i.done]}
-        for section in sections]}
-
-
-def _shown(item: Item) -> dict:
-    """An item as data. A field that says nothing is left out."""
-    fields = {"name": item.text, "people": list(item.people), "due": item.due, "on": item.done_on}
-    return {name: value for name, value in fields.items() if value}
 
 
 # ── The answer to a change ────────────────────────────────────────────────
@@ -173,5 +153,5 @@ def _after(edit: Edit, *, pending: bool) -> dict:
     """
     path = edit.file.path
     days = frozenset(item.due for each in edit.reached for item in (each.was, each.now) if item) if edit.file.list.kind == CALENDAR else None
-    return {**view_of(read_list(edit.text, path=path), days=days), "path": path, "page": go_page(path),
+    return {**view_of(read_list(edit.text, path=path), item_of, days=days), "path": path, "page": go_page(path),
             "said": edit.said, "changed": edit.changed, "pending": pending}

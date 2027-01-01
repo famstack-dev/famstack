@@ -1,6 +1,8 @@
 """The lists API over HTTP: who may ask, and the refusals.
 
+    GET  /lists              every list, with the names of its open items
     GET  /lists/<name>       one list: its sections with their open and ticked items
+                             `?history=14` adds the ticks of the last 14 days, from the archive too
     POST /lists/changes      {"action": "tick", "list": "groceries", "items": ["Milk"]}
 
 The `action` is `add`, `move`, `tick`, `untick` or `remove`. A change names its items and their list. Without a
@@ -27,6 +29,7 @@ A refusal is a problem document (RFC 9457) with a `code`:
 | 405 | `method` | another method |
 | 412 | `changed` | the list changed twice while the change was made |
 | 422 | `bad_request`, `refused` | a field does not fit, such as a section that the list does not have. Or an item to add was on no list before, or the card store refused the write |
+| 422 | `broken_list` | the file with this name is no list. `detail` says why |
 | 422 | `needs_list` | `all` names no list, and several have items to change. `lists` names them |
 | 422 | `on_calendar` | an add, an untick, a remove or `all` on a calendar. The command makes this change itself. `items` are the dates among the names when no list is named |
 | 503 | `no_clone`, `migrating` | no clone of the memory yet, or the agent waits for a migration |
@@ -44,14 +47,15 @@ from urllib.parse import unquote
 from ..bearer import Who
 from ..cards import CloneMissing, Refused, StoreError
 from . import Lists
-from .request import Problem
-from .shape import answer_of, request_from, view_of
+from .read_shape import history_from, overview_of, read_of
+from .request import Problem, bad_request
+from .shape import answer_of, request_from
 
 __all__ = ["ListsAPI"]
 
 Reply = tuple[int, dict[str, str], bytes]
 
-_LISTS, _CHANGES = "/lists/", "/lists/changes"
+_EVERY, _LISTS, _CHANGES = "/lists", "/lists/", "/lists/changes"
 
 
 class ListsAPI:
@@ -70,17 +74,17 @@ class ListsAPI:
         self._unmigrated = unmigrated
 
     def serves(self, path: str) -> bool:
-        return path.startswith(_LISTS)
+        return path == _EVERY or path.startswith(_LISTS)
 
-    def answer(self, method: str, path: str, who: Who, headers: Mapping[str, str], body: bytes) -> Reply:
+    def answer(self, method: str, path: str, who: Who, headers: Mapping[str, str], body: bytes,
+               query: str = "") -> Reply:
         """(status, headers, body) for `method` on a route, asked by `who`."""
-        allowed = "POST" if path == _CHANGES else "GET"
         try:
             self._check(who)
-            if method != allowed:
-                raise Problem(405, "method", f"{path} is a {allowed}")
-            answer = self._change(who, body) if method == "POST" else \
-                view_of(self._lists.show(who, unquote(path[len(_LISTS):])))
+            # A GET of "changes" reads the list with that name, because a list can be called so.
+            if method not in ("GET", "POST") or (method == "POST" and path != _CHANGES):
+                raise Problem(405, "method", f"{path} is a GET")
+            answer = self._change(who, body) if method == "POST" else self._read(who, path, query)
             return 200, {"Content-Type": "application/json"}, _json(answer)
         except Problem as e:
             return _refusal(e)
@@ -89,6 +93,14 @@ class ListsAPI:
 
     def unauthorised(self, detail: str) -> Reply:
         return _refusal(Problem(401, "unauthorised", detail))
+
+    def _read(self, who: Who, path: str, query: str) -> dict:
+        history = history_from(query)
+        if path != _EVERY:
+            return read_of(self._lists.show(who, unquote(path[len(_LISTS):]), history=history))
+        if history is not None:
+            raise bad_request("`history` goes with one list: /lists/<name>?history=14")
+        return overview_of(self._lists.overview(who))
 
     def _change(self, who: Who, body: bytes) -> dict:
         if not who.actor:

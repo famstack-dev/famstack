@@ -59,7 +59,7 @@ _ASSETS = {"memory.css": "text/css", "memory.js": "text/javascript", "forward.js
 # `/cards/api` on the listener published on this Mac only: all of them.
 MAC_ROUTES = re.compile(r"^(find|people|history|report|card/.+|cards/[^/]+|cards/[^/]+/versions"
                         r"|links/.+|pending|files/.+|tree/.+|paths(/.+)?|fonts/[\w.-]+\.woff2"
-                        r"|media/[\w./-]+)$")
+                        r"|media/[\w./%-]+|lists(/.+)?)$")
 # The read routes a browser on the home network may ask for, through
 # `/card/api`: a page's media (`memory_ui/addresses.media_address`) and
 # fonts (`memory_ui/static/memory.css`), nothing else. Keep it that narrow,
@@ -84,8 +84,10 @@ def asset(name: str) -> tuple[str, bytes] | None:
 
 def upstream(path: str, query: dict[str, str], base: str = MEMORY_CARDS_URL, *,
              routes: re.Pattern[str]) -> str | None:
-    """The memory API's URL for a read of `path`, or None when `routes`, the
-    caller's list (`MAC_ROUTES`, `BROWSER_ROUTES`), does not hold it."""
+    """The memory API's URL for a read of `path`. None when `routes` does not hold it.
+
+    `routes` is the caller's list, `MAC_ROUTES` or `BROWSER_ROUTES`.
+    `path` is encoded, as in an address. A caller with a decoded one encodes it first (`doors.py`)."""
     path = path.strip("/")
     if ".." in path.split("/") or not routes.fullmatch(path):
         return None

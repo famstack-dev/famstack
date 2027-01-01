@@ -35,7 +35,13 @@ def pull_now(config: Mapping) -> str:
         synced = MemoryAPI.from_host(config).sync()
     except (CuratorDown, Refused) as e:
         return f"[memory] could not ask the curator for Forgejo's latest ({e}); reading what it has"
-    if synced.state in _CURRENT:
+    return behind(synced.state, synced.detail)
+
+
+def behind(state: str, detail: str) -> str:
+    """The line that says the curator's clone lacks Forgejo's latest, "" when it has all there is.
+
+    `state` and `detail` are what the curator's sync said."""
+    if state in _CURRENT:
         return ""
-    return (f"[memory] the curator could not pull Forgejo's latest ({synced.state}: "
-            f"{synced.detail}); reading what it has")
+    return f"[memory] the curator could not pull Forgejo's latest ({state}: {detail}); reading what it has"

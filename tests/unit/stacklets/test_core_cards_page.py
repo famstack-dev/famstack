@@ -9,11 +9,17 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from urllib.parse import quote
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "stacklets" / "core" / "tools-server"))
 
 from cards_page import BROWSER_ROUTES, MAC_ROUTES, asset, forwarded, write_upstream  # noqa: E402
 from cards_page import upstream as _upstream  # noqa: E402
+from memory_ui.memory_api import doors  # noqa: E402
 
 BASE = "http://memory:8090"
 
@@ -48,6 +54,18 @@ def test_the_reads_go_to_the_memory_stacklet_with_their_question():
     assert upstream("fonts/inter-latin-wght-normal.woff2", {}, BASE).endswith(".woff2")
 
 
+@pytest.mark.parametrize("path", ["lists/50% off? #1 a/b", "lists/Kühlschrank", "media/2026/10/Fläche.pdf"])
+def test_a_name_reaches_the_memory_as_the_command_sent_it(httpserver, path):
+    """The server decodes an address. The door for this Mac's commands encodes it again."""
+    httpserver.expect_request(f"/{path}", query_string="history=14").respond_with_json({"ok": True})
+    app = FastAPI()
+    doors.routes(app, base=lambda: httpserver.url_for("").rstrip("/"), shared_bucket="family")
+
+    answer = TestClient(app).get(f"/cards/api/{quote(path)}?history=14")
+
+    assert (answer.status_code, answer.json()) == (200, {"ok": True})
+
+
 def test_nothing_else_reaches_it():
     assert upstream("../etc/passwd", {}, BASE) is None
     assert upstream("card/../../secret", {}, BASE) is None
@@ -63,7 +81,7 @@ def test_a_browser_reads_only_a_pages_media_and_fonts():
     assert from_a_browser("fonts/inter-latin-wght-normal.woff2").endswith(".woff2")
     for route in ("find", "people", "history", "report", "card/person-bart", "cards/person-bart",
                   "cards/person-bart/versions", "links/family", "pending", "files/facts.toml",
-                  "tree/family", "paths", "media/../../etc/passwd"):
+                  "tree/family", "paths", "lists", "lists/groceries", "media/../../etc/passwd"):
         assert from_a_browser(route) is None, route
 
 
@@ -80,6 +98,8 @@ def test_the_card_store_is_read_for_what_waits_a_cards_versions_a_file_and_a_dir
     assert upstream("tree/family/lists", {}, BASE) == f"{BASE}/tree/family/lists"
     assert upstream("tree/family/../..", {}, BASE) is None
     assert upstream("paths", {}, BASE) == f"{BASE}/paths"
+    assert upstream("lists", {}, BASE) == f"{BASE}/lists"
+    assert upstream("lists/groceries", {"history": "14"}, BASE) == f"{BASE}/lists/groceries?history=14"
     assert upstream("paths/family", {}, BASE) == f"{BASE}/paths/family"
 
 

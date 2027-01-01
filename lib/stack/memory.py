@@ -18,6 +18,7 @@ memory's own code on the host and in the bot runner:
 
     memory.sync()                       # the curator pulls Forgejo now: an edit made there
     memory.change_list({"action": "tick", "items": ["Milk"]}, by="homer")["said"]
+    memory.show_list("groceries", history=14)["history"]   # the ticks of 14 days, from the archive too
     memory.card("person-bart")          # (the card as the editor shows it, its version)
     memory.edit("person-bart", {"description": "Rides a skateboard."}, version=v, by="marge")
     memory.versions("note-3f2a1b9c0d")  # its id now, its path, every version, oldest first
@@ -289,24 +290,32 @@ class MemoryAPI:
         return self._ok(answer)
 
     # ── The family's lists ──
+    #
+    # `audience` names the people who will see the answer. None is the admin, who sees every
+    # list. The JSON is the one of the curator's routes (`stacklets/memory/lists/routes.py`).
+    # Each call raises `Refused` with the API's `code` as its `reason`.
+
+    def lists(self, *, audience: Collection[str] | None = None) -> dict:
+        """Every list, with the names of its open items."""
+        return self._ok(self._ask("GET", "/lists", headers=_seen_by(audience)))
+
+    def show_list(self, name: str, *, history: int | None = None, audience: Collection[str] | None = None) -> dict:
+        """The list `name`. `history` adds what was ticked in that many days."""
+        days = "" if history is None else f"?history={history}"
+        return self._ok(self._ask("GET", f"/lists/{quote(name, safe='')}{days}", headers=_seen_by(audience)))
 
     def change_list(self, change: Mapping[str, object], *, by: str,
                     audience: Collection[str] | None = None) -> dict:
         """Change items of the family's lists as `by`, and answer what that did.
 
-        `change` and the answer are those of `POST /lists/changes`
-        (`stacklets/memory/lists/routes.py`). `audience` names the people who
-        will see the answer. None is the admin, who sees every list. Raises
-        `Refused` with the API's `code` as its `reason`.
+        `change` and the answer are those of `POST /lists/changes`.
 
             memory.change_list({"action": "tick", "list": "groceries", "items": ["Milk"]},
                                by="homer", audience=["homer", "marge"])["said"]
             # "ticked off Milk on Groceries"
         """
-        # SAFETY: an empty audience is sent too, because a request without one is the admin's.
-        seen_by = {} if audience is None else {"Famstack-Audience": ",".join(sorted(audience))}
         return self._ok(self._ask("POST", "/lists/changes", dict(change),
-                                  headers={"Famstack-Actor": by, **seen_by}, timeout=COMMIT_TIMEOUT_S))
+                                  headers={"Famstack-Actor": by, **_seen_by(audience)}, timeout=COMMIT_TIMEOUT_S))
 
     # ── Asking ──
 
@@ -327,6 +336,12 @@ class MemoryAPI:
                       paths=tuple(answer.body.get("paths") or ()),
                       errors=tuple(answer.body.get("errors") or ()),
                       items=tuple(answer.body.get("items") or ()))
+
+
+def _seen_by(audience: Collection[str] | None) -> dict[str, str]:
+    """The header that names the people who will see the answer, none for the admin."""
+    # SAFETY: an empty audience is sent too, because a request without one is the admin's.
+    return {} if audience is None else {"Famstack-Audience": ",".join(sorted(audience))}
 
 
 def _synced(body: dict) -> Synced:

@@ -38,10 +38,17 @@ class ListFiles:
 
     def of(self, who: Who) -> list[ListFile]:
         """Every list the audience may read, by path."""
-        # SAFETY: the audience decides on the paths, because another person's list must never be opened.
-        paths = readable_lists(who, filter(_LIST_PATH.match, self._store.paths()),
-                               shared_bucket=self._shared_bucket)
-        return [file for path in paths if (file := self._file(path))]
+        return [file for path in self._readable(who) if (file := self._file(path))]
+
+    def why_no_list(self, who: Who, slug: str) -> str:
+        """Why the file with the name `slug` does not parse as a list. "" when the audience has no such file."""
+        for path in self._readable(who):
+            if path.endswith(f"/{slug}.md") and (held := self._store.read(path)):
+                try:
+                    self._parsed(held)
+                except ListError as e:
+                    return str(e)
+        return ""
 
     def again(self, stale: ListFile) -> ListFile:
         """The list `stale` as it is now. Raises `Problem` when it is gone."""
@@ -70,6 +77,11 @@ class ListFiles:
         return self._store.commit([Put(edit.file.path, edit.text, base=edit.file.version) for edit in edits],
                                   by=who.actor, kind=KIND, title=title, body=body).pending
 
+    def _readable(self, who: Who) -> list[str]:
+        """The paths of the lists the audience may read."""
+        # SAFETY: the audience decides on the paths, because another person's list must never be opened.
+        return readable_lists(who, filter(_LIST_PATH.match, self._store.paths()), shared_bucket=self._shared_bucket)
+
     def _file(self, path: str) -> ListFile | None:
         """The list at `path` as the last commit left it, None for a file that is gone or no list."""
         held = self._store.read(path)
@@ -78,7 +90,10 @@ class ListFiles:
     def _read(self, held: File) -> ListFile | None:
         """What the file says, None for one that is no list."""
         try:
-            return ListFile.of(held.path, held.text, held.version,
-                               shared=held.path.startswith(f"{self._shared_bucket}/"))
+            return self._parsed(held)
         except ListError:
             return None
+
+    def _parsed(self, held: File) -> ListFile:
+        """What the file says. Raises `ListError` for one that is no list."""
+        return ListFile.of(held.path, held.text, held.version, shared=held.path.startswith(f"{self._shared_bucket}/"))

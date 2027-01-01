@@ -1,7 +1,8 @@
 """The family's lists, read and changed for the people who ask: the one service behind `/lists`.
 
     lists = Lists(store, shared_bucket="family", sync=vault.sync_now)
-    lists.show(homer, "groceries").open_items               # [<Milk>, <Bread>]
+    lists.show(homer, "groceries").file.list.open_items     # [<Milk>, <Bread>]
+    lists.show(homer, "groceries", history=14).history      # the ticks of 14 days, from the archive too
     outcome, pending = lists.change(homer, ChangeRequest("tick", list="groceries", items=("Milk",)))
     outcome.edits[0].said                                   # "ticked off Milk on Groceries"
     pending                                                 # [], the lists that Forgejo does not have yet
@@ -16,8 +17,10 @@
 | `changes.py` | what a tick, an untick or a remove makes of the items |
 | `placing.py` | on which list and in which section an add or a move puts the items |
 | `moving.py` | what a move makes of its lists |
+| `reads.py` | which list a read means, and which ticks belong to its history |
 | `files.py` | reading the lists that the audience may read from the card store, and writing them |
-| `shape.py` | the JSON of a request, a list and an answer |
+| `shape.py` | the JSON of a change: the request and the answer |
+| `read_shape.py` | the JSON of the lists in a read |
 | this one | which edits are one commit, and the one retry |
 | `routes.py` | HTTP: who asks, the tokens, the refusals |
 
@@ -31,13 +34,13 @@ from collections.abc import Callable
 
 from stack import clock
 from stack.cards.audience import SHARED_BUCKET
-from stack.lists import FamilyList
 
 from ..bearer import Who
-from ..cards import CardChanged, CardStore
-from .changes import ChangeRequest, Outcome, Problem, apply, list_named
+from ..cards import CardChanged, CardStore, Sync
+from .changes import ChangeRequest, Outcome, Problem, apply
 from .files import ListFiles
 from .placing import place
+from .reads import Overview, Shown, list_to_read, ticked_in
 
 __all__ = ["ChangeRequest", "Lists", "Problem"]
 
@@ -50,14 +53,25 @@ class Lists:
     """
 
     def __init__(self, store: CardStore, *, shared_bucket: str = SHARED_BUCKET,
-                 sync: Callable[[], object] | None = None):
+                 sync: Callable[[], Sync] | None = None):
         self._files = ListFiles(store, shared_bucket)
         self._sync = sync or store.sync
 
-    def show(self, who: Who, name: str) -> FamilyList:
-        """The list `name`. Raises `Problem` for one that the audience has not."""
-        self._sync()
-        return list_named(name, self._files.of(who)).list
+    def overview(self, who: Who) -> Overview:
+        """Every list the audience may read."""
+        sync = self._sync()
+        return Overview(self._files.of(who), sync)
+
+    def show(self, who: Who, name: str, *, history: int | None = None) -> Shown:
+        """The list `name`, with the ticks of the last `history` days.
+
+        Raises `Problem` for a list that the audience has not, and for the history of a calendar.
+        """
+        sync = self._sync()
+        file = list_to_read(name, self._files.of(who), lambda slug: self._files.why_no_list(who, slug))
+        if history is None:
+            return Shown(file, sync)
+        return Shown(file, sync, ticked_in(history, file, self._files.archives, clock.today()))
 
     def change(self, who: Who, request: ChangeRequest) -> tuple[Outcome, list[str]]:
         """Make the change `request` as `who`: what it did, and the paths that Forgejo does not have yet.

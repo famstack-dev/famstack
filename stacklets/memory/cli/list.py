@@ -14,11 +14,13 @@ untick still changes the items named clearly, and names the choices for
 the rest (`stack.cards.list_pick.mark`).
 
 The curator's lists API changes the items: add, move, tick, untick and remove
-(`_list/marks.py`). The other verbs still edit the list here. An add with
+(`_list/marks.py`). It also reads the lists for `show` (`_list/reads.py`).
+The other verbs still edit the list here. An add with
 a day or a person is made here too, and every add to a calendar (`add`). A change of a
 calendar that the API leaves to the command is made here too (`change`).
+A calendar is also read here, off the vault on disk.
 
-Reads come off the vault on disk. Writes commit to Forgejo through
+Writes commit to Forgejo through
 `update_memory`, against the current file there. The author is the
 person named by `--as`.
 
@@ -41,7 +43,6 @@ HELP = "Show and change the family's lists"
 import argparse
 import re
 import sys
-from datetime import date
 from pathlib import Path
 from typing import Callable
 
@@ -49,7 +50,9 @@ from ..lib import vault_path_for
 from ._curator import pull_now
 from ._graph import may_read, take_audience
 from ._graph.shared_bucket import shared_bucket
-from ._list import NotKept, OwnCalendar, Shown, combined, keeper_of, mark_items, place_items, shown_to, told
+from ._list import (
+    HISTORY_DAYS, NotKept, OwnCalendar, combined, every_list, keeper_of, mark_items, one_list, place_items,
+    print_list, print_lists, shown_to, told)
 from ._curator.update import update_memory
 
 from stack import clock
@@ -62,13 +65,11 @@ from stack.lists import (
     ARCHIVE_DIR,
     CALENDAR,
     KINDS,
-    TODO,
     LISTS_DIR,
     calendar_description,
     calendar_slug,
     calendar_title,
     FamilyList,
-    Item,
     ListError,
     left_out,
     list_path,
@@ -77,6 +78,7 @@ from stack.lists import (
     read_list,
     set_details,
 )
+from stack.memory import CuratorDown, Refused
 from stack.people import load_people, resolve
 from stack.vault import slug as vault_slug
 
@@ -84,6 +86,7 @@ USAGE = """\
     stack memory list show                          every list, with its open items counted
     stack memory list show --topic camping          only the lists that belong to that topic
     stack memory list show groceries [--all]        the open items (--all: the ticked ones too)
+    stack memory list show groceries --history [30] what was ticked in the last 14 (30) days too
     stack memory list show calendar --days 7        the family calendar's next 7 days, each
                                                     entry with its weekday (2: today, tomorrow)
     stack memory list create groceries --title Groceries \\
@@ -159,6 +162,7 @@ def _parser() -> argparse.ArgumentParser:
     show.add_argument("--all", action="store_true")
     show.add_argument("--days", type=int, default=None)
     show.add_argument("--topic", default="")
+    show.add_argument("--history", type=int, nargs="?", const=HISTORY_DAYS, default=None)
 
     create = verbs.add_parser("create", add_help=False)
     # The slug is optional: a family names a list, and `Baumarkt` makes
@@ -274,7 +278,7 @@ def run(args, stacklet, config):
             if answer is not None:
                 return answer
         return _run_change(vault, config, ns, _actor(ns.actor), audience)
-    except (Refusal, NotKept, NotOneItem) as e:
+    except (Refusal, NotKept, NotOneItem, Refused, CuratorDown) as e:
         return {"error": str(e)}
 
 
@@ -287,14 +291,32 @@ def _places_in_the_api(ns) -> bool:
 
 
 def _run_show(vault: Path, config, ns, audience) -> dict:
-    """`show`, on the memory as Forgejo has it now."""
+    """`show`, as the curator's lists API reads the lists. A calendar is read and printed here."""
+    name = " ".join((ns.slug or "").split())
+    if not name:
+        if ns.history is not None:
+            raise Refusal("name the list whose history to show: stack memory list show <list> --history")
+        return print_lists(every_list(config, audience), topic=ns.topic)
+    if name != CALENDAR_NAME or ns.history is not None:
+        if name in (".", ".."):
+            raise Refusal(f"no list {name!r}")
+        # An address cannot hold "..", because it then names another route. No list's name is a path.
+        asked = list_name(name) if {".", ".."} & set(name.split("/")) else name
+        read = one_list(config, asked, audience, history=ns.history)
+        if read.list.kind != CALENDAR:
+            return print_list(read.path, read.list, show_all=ns.all, history=read.history, history_days=ns.history)
+    return _show_calendar(vault, config, ns, audience)
+
+
+def _show_calendar(vault: Path, config, ns, audience) -> dict:
+    """The calendar `ns` names, with the listener's own dates, on the memory as Forgejo has it now."""
     readable = _pulled_for(audience, config)
     own = shown_to(vault, audience, language=_language(config), shared_bucket=shared_bucket(config)) \
         if ns.slug == CALENDAR_NAME else None
     _name_the_calendar(ns, _all_lists_at(vault, readable), config)
     name_by_title(ns, _all_lists_at(vault, readable))
-    return show(vault, ns.slug, show_all=ns.all, days=ns.days, topic=ns.topic,
-                language=_language(config), readable=readable, own=own)
+    return print_list(*_find_list(vault, ns.slug, readable), show_all=ns.all, days=ns.days,
+                      language=_language(config), own=own)
 
 
 def _run_change(vault: Path, config, ns, actor: str, audience) -> dict:
@@ -351,121 +373,6 @@ def _one_place(ns) -> None:
 def _every_list(path: str) -> bool:
     """The admin's view: every list is readable."""
     return True
-
-
-def show(vault: Path, slug: str | None, *, show_all: bool, days: int | None = None,
-         topic: str = "", language: str = "",
-         readable: Callable[[str], bool] = _every_list,
-         own: Shown | None = None) -> dict:
-    """Print every list `readable` keeps, or one of their items under their sections.
-
-    Without a `slug`, `topic` keeps only the lists whose `topics:` name it:
-    the agent's brief asks which lists belong to a topic room this way.
-
-    A calendar's entries carry their weekday and how far away they are.
-    Both are worked out here, because a model that counts weekdays itself
-    gets some wrong. `days` keeps the entries from today on that fall
-    within that many days.
-
-    `own` is the listener's own calendar (`_list.shown_to`). Its entries are
-    shown by day among the family calendar's. A person who asks what is
-    planned means both. Each is marked `private`. The mark tells the agent
-    which dates are theirs alone.
-    The family calendar's count stays its own.
-    """
-    if not slug:
-        lists = [lst for lst in _all_lists(vault, readable) if not topic or topic in lst.topics]
-        if not lists:
-            print(f"No list belongs to the topic {topic!r}." if topic else
-                  "No lists yet. Start one with `stack memory list create`.")
-        for lst in lists:
-            about = f"  ({lst.description})" if lst.description else ""
-            kind = f" ({lst.kind})" if lst.kind != TODO else ""
-            print(f"{lst.slug}: {lst.title}{kind}, {len(lst.open_items)} open{about}")
-        return {"lists": [{"slug": x.slug, "title": x.title, "description": x.description,
-                           "kind": x.kind, "topics": x.topics, "open": len(x.open_items)}
-                          for x in lists]}
-
-    path, lst = _find_list(vault, slug, readable)
-    items = lst.items if show_all else lst.open_items
-    mine = (own.list.items if show_all else own.list.open_items) \
-        if own and own.list is not None and lst.kind == CALENDAR else []
-    if mine:
-        items = sorted([*items, *mine], key=lambda i: i.due or "9999-99-99")
-    private_ids = {id(i) for i in mine}
-    when = {}
-    if lst.kind == CALENDAR:
-        today = clock.today()
-        when = {id(i): _when(i.due, today, language) for i in items if i.due}
-        if days is not None:
-            items = [i for i in items if id(i) in when and 0 <= when[id(i)]["in_days"] < days]
-    done = len(lst.items) - len(lst.open_items)
-    print(f"{lst.title} ({path}): {len(lst.open_items)} open, {done} done")
-    if mine and own and own.list is not None:
-        print(f"{own.list.title} ({own.path}): {len(own.list.open_items)} open, "
-              "private: only you see them, marked (private)")
-    if own and own.hint:
-        print(own.hint)
-    section = ""
-    for item in items:
-        if item.section != section:
-            section = item.section
-            print(f"## {section}")
-        print(_describe(item, when.get(id(item))) + ("  (private)" if id(item) in private_ids else ""))
-    answer = {"slug": lst.slug, "path": path, "title": lst.title, "open": len(lst.open_items),
-              "items": [{**_as_dict(i), **when.get(id(i), {}),
-                         **({"private": True} if id(i) in private_ids else {})} for i in items]}
-    if own and (own.list is not None or own.hint):
-        answer["own"] = {"path": own.path, "hint": own.hint,
-                         "open": len(own.list.open_items) if own.list is not None else 0}
-    return answer
-
-
-# A calendar entry's day as the household says it: "Fr 25.12. (in 3 Tagen)".
-_DAY_WORDS = {
-    "de": {"weekdays": ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"), "date": "{d.day:02}.{d.month:02}.",
-           "today": "heute", "tomorrow": "morgen", "yesterday": "gestern",
-           "ahead": "in {n} Tagen", "ago": "vor {n} Tagen"},
-    "en": {"weekdays": ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"), "date": "{d.day} {month}",
-           "today": "today", "tomorrow": "tomorrow", "yesterday": "yesterday",
-           "ahead": "in {n} days", "ago": "{n} days ago"},
-}
-_MONTHS_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-
-def _when(due: str, today: date, language: str) -> dict:
-    """The weekday, the day as written, and the distance from `today` of `due`."""
-    words = _DAY_WORDS.get((language or "").strip().lower()[:2], _DAY_WORDS["en"])
-    day = date.fromisoformat(due)
-    n = (day - today).days
-    relative = {0: words["today"], 1: words["tomorrow"], -1: words["yesterday"]}.get(n) or \
-        (words["ahead"] if n > 0 else words["ago"]).format(n=abs(n))
-    written = words["date"].format(d=day, month=_MONTHS_EN[day.month - 1])
-    weekday = words["weekdays"][day.weekday()]
-    return {"weekday": weekday, "day": f"{weekday} {written} ({relative})", "in_days": n}
-
-
-def _describe(item: Item, when: dict | None = None) -> str:
-    """An item as a person reads it: the box, the text, who and when.
-
-    A calendar entry leads with its day (`when`), the way a calendar reads.
-    """
-    extra = [link.label for link in item.links if link.person]
-    if when:
-        tail = f"  ({', '.join(extra)})" if extra else ""
-        return f"- [{'x' if item.done else ' '}] {when['day']} {item.text}{tail}"
-    if item.due:
-        extra.append(f"due {item.due}")
-    if item.done_on:
-        extra.append(f"ticked {item.done_on}")
-    tail = f"  ({', '.join(extra)})" if extra else ""
-    return f"- [{'x' if item.done else ' '}] {item.text}{tail}"
-
-
-def _as_dict(item: Item) -> dict:
-    return {"text": item.text, "done": item.done, "section": item.section,
-            "people": list(item.people), "sources": list(item.sources),
-            "due": item.due, "done_on": item.done_on}
 
 
 def _all_lists(vault: Path, readable: Callable[[str], bool] = _every_list) -> list[FamilyList]:

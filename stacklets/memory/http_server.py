@@ -50,7 +50,10 @@ class Routes(Protocol):
 
     def serves(self, path: str) -> bool: ...
 
-    def answer(self, method: str, path: str, who: Who, headers: dict[str, str], body: bytes) -> Reply: ...
+    def answer(self, method: str, path: str, who: Who, headers: dict[str, str], body: bytes,
+               query: str = "") -> Reply:
+        """(status, headers, body). `query` is what follows the `?` of the address."""
+        ...
 
     def unauthorised(self, detail: str) -> Reply:
         """The 401 in the shape that the clients of these routes read."""
@@ -75,7 +78,8 @@ class _Editing:
     def serves(self, path: str) -> bool:
         return path.startswith(_CARDS)
 
-    def answer(self, method: str, path: str, who: Who, headers: dict[str, str], body: bytes) -> Reply:
+    def answer(self, method: str, path: str, who: Who, headers: dict[str, str], body: bytes,
+               query: str = "") -> Reply:
         return self._editor.answer(method, unquote(path.removeprefix(_CARDS)), who.actor, headers, body)
 
 
@@ -134,7 +138,7 @@ class _Handler(BaseHTTPRequestHandler):
         except Unauthorised as e:
             return part.unauthorised(str(e)) if part else _unauthorised(str(e))
         try:
-            return part.answer(method, url.path, who, headers, body) if part else self._own(method, url, who)
+            return part.answer(method, url.path, who, headers, body, url.query) if part else self._own(method, url, who)
         except Exception as e:  # one bad card or a failing write must not take the API down
             return 500, {"Content-Type": "application/json"}, json.dumps({"error": str(e)}).encode()
 

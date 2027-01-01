@@ -592,11 +592,13 @@ refused field with what it may hold.
 
 The lists API (`stacklets/memory/lists/`) is a part of the curator. It decides which list and which items a name means,
 and it commits the change. Its clients are `stack memory list` and the agent's `change_list` tool. They send
-one request for each `add`, `move`, `tick`, `untick` or `remove` and show the answer.
+one request for each `add`, `move`, `tick`, `untick` or `remove` and show the answer. `stack memory list show` reads the lists from it too.
 
 | Request | What it does |
 |---|---|
+| `GET /lists` | Every list, with the names of its open items |
 | `GET /lists/<name>` | One list: its sections with the open and the ticked items |
+| `GET /lists/<name>?history=14` | The same, with what was ticked in the last 14 days |
 | `POST /lists/changes` | Changes the named items: `{"action": "tick", "list": "groceries", "items": ["Milk"]}`. `action` is `add`, `move`, `tick`, `untick` or `remove`. |
 
 `<name>` and `list` take a list's slug, its title or `calendar`. Without `list`, the API looks for the items on every
@@ -645,6 +647,35 @@ open. It has the people, links and sub-items of both.
 
 Without `to_list`, the item moves to `section` on its own list. `to_list` can also name a section of that list. A name that is
 neither a list nor a section answers 404 `no_list`.
+
+### What does a read of a list answer?
+
+Each list has these fields: `list` (its slug), `title`, `kind`, `path`, `description` and `topics`. In `GET /lists`, a list
+also has the names of its open items (`open`) and of its sections (`sections`).
+
+In `GET /lists/<name>`, each of the `sections` has its `open` and its `ticked` items:
+
+| Field of an item | What it holds |
+|---|---|
+| `name` | The text of the item |
+| `people`, `called` | The ids of the people it is for, and their names as the list writes them |
+| `sources` | The paths of the records that it came from |
+| `due`, `on` | The day it is due, and the day it was ticked |
+| `line` | Its line in the file. Sort by it to get the order of the file. |
+
+An empty field of an item is left out.
+
+`history` takes a number of days from 1 to 9999. Today is the last of these days. The answer then has the ticked items in
+`history`. The newest comes first. Each has its `section`. They come from the list and from its archive, because a ticked
+item moves to the archive at night.
+
+An item that was ticked by hand can have no day. It is in the history while it is on the list. A calendar has no history.
+
+`sync` says how the curator's clone stands against Forgejo, as `POST /sync` does. A read writes nothing.
+
+To see the history in a terminal, run `stack memory list show groceries --history`, or `--history 30` for 30 days. Without
+the option, `show` prints no archived item. The command reads a calendar from the vault itself, and for any other list it
+needs core and the curator.
 
 ### Which item does a name mean?
 
@@ -711,6 +742,7 @@ A refusal is a problem document (RFC 9457) with a `code`:
 | 404 | `no_list` | No list has that name, or `to_list` is neither a list nor a section. `lists` names the lists to choose from. |
 | 412 | `changed` | The list changed twice while the change was made |
 | 422 | `bad_request`, `refused` | A field does not fit, or the card store refused the write |
+| 422 | `broken_list` | The file with this name is no list. `detail` says what is wrong. |
 | 422 | `needs_list` | `all` names no list, and several lists have items to change. `lists` names them. |
 | 422 | `on_calendar` | The command makes this change of a calendar. Without `list`, `items` names the dates. |
 | 500 | `failed` | Git failed in the memory's clone. Nothing is written. |
@@ -997,6 +1029,7 @@ The API is on the curator, and through core's door at `http://127.0.0.1:42002/ca
 | `GET /filed-from/<id>/<dir>` | the note filed from the message `<id>`, under the directory `<dir>` at any depth; 404 when none was |
 | `GET /pending` | the commits Forgejo does not have yet, and how the last cycle went |
 | `GET /cards/<card_id>/versions` | the card's history, followed across its moves |
+| `GET /lists[/<name>]` | every list, or one with its items and its history ([the lists API](#what-does-a-read-of-a-list-answer)) |
 | `POST /lists/changes` | one change of items on the family's lists ([the lists API](#how-does-a-list-change-through-the-lists-api)) |
 
 ### Which token does a request need?

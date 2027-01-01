@@ -86,8 +86,11 @@ class StoreAPI:
             or path.startswith((_FILES, _TREE, _PATHS + "/")) or bool(_VERSIONS.match(path)) \
             or bool(_FILED_FROM.match(path))
 
-    def answer(self, method: str, path: str, who: Who, headers: Mapping[str, str], body: bytes) -> Reply:
-        """(status, headers, body) for `method` on one of the routes above. The write names its own author."""
+    def answer(self, method: str, path: str, who: Who, headers: Mapping[str, str], body: bytes,
+               query: str = "") -> Reply:
+        """(status, headers, body) for `method` on one of the routes above. The write names its own author.
+
+        No route of the store takes a `query`."""
         if path in (_COMMITS, _SYNC):
             if method != "POST":
                 return _problem(405, "method", f"{path} is a POST", {"Allow": "POST"})

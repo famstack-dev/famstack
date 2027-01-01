@@ -151,6 +151,11 @@ class Item:
         return tuple(link.person for link in self.links if link.person)
 
     @property
+    def called(self) -> tuple[str, ...]:
+        """The names of these people, as the line writes them."""
+        return tuple(link.label for link in self.links if link.person)
+
+    @property
     def sources(self) -> tuple[str, ...]:
         """The vault paths of the records the item came from."""
         return tuple(link.target for link in self.links if not link.person)

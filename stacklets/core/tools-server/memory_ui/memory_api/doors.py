@@ -14,6 +14,7 @@ answers 404, and the memory is not asked.
 from __future__ import annotations
 
 from collections.abc import Callable
+from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, Request
@@ -42,7 +43,8 @@ def routes(app: FastAPI, *, base: Callable[[], str], shared_bucket: str) -> None
 
     @app.get("/cards/api/{path:path}", include_in_schema=False)
     async def mac_reads(path: str, request: Request) -> Response:
-        url = cards_page.upstream(path, dict(request.query_params), base(), routes=cards_page.MAC_ROUTES)
+        # The server decoded the path. It is encoded again, because a `?` in a list's name would start a query.
+        url = cards_page.upstream(quote(path), dict(request.query_params), base(), routes=cards_page.MAC_ROUTES)
         return await _pass_on("GET", url, cards_page.forwarded(request.headers))
 
     @app.api_route("/cards/api/{path:path}", methods=["PATCH", "POST"], include_in_schema=False)
