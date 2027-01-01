@@ -267,6 +267,53 @@ def stack_cli(tmp_path, monkeypatch, as_stack_runs_it, server_name) -> StackCLI:
 from tests.loopback import a_closed_port  # noqa: E402, F401
 
 
+# The pages write a date without its year when it is in this year. A test whose
+# cards are dated in 2026 fixes the page's today in that year, through the clock
+# the tools server reads (`app.state.clock`). It never waits for the real year.
+A_DAY_IN_2026 = date(2026, 12, 31)
+
+
+@contextlib.contextmanager
+def _the_pages_today_in_2026():
+    """The tools server's clock at noon of `A_DAY_IN_2026`, and the curator's
+    day. The moment takes
+    the zone the server reads at each call, because a test can set `TIMEZONE`
+    itself and a card's time of day is shown in that zone."""
+    server = tools_server("server")
+
+    def clock() -> datetime:
+        zone = server._zone() or datetime.now().astimezone().tzinfo
+        return datetime.combine(A_DAY_IN_2026, datetime.min.time().replace(hour=12), tzinfo=zone)
+
+    server.app.state.clock = clock
+    # The curator's pages answer with their own today (`stack.clock.today`).
+    before = os.environ.get("STACK_TODAY")
+    os.environ["STACK_TODAY"] = A_DAY_IN_2026.isoformat()
+    try:
+        yield A_DAY_IN_2026
+    finally:
+        del server.app.state.clock
+        if before is None:
+            os.environ.pop("STACK_TODAY", None)
+        else:
+            os.environ["STACK_TODAY"] = before
+
+
+@pytest.fixture
+def a_day_in_2026():
+    """The tools server's today is `A_DAY_IN_2026` for this test."""
+    with _the_pages_today_in_2026() as day:
+        yield day
+
+
+@pytest.fixture(scope="module")
+def a_module_in_2026():
+    """The same for a whole test module, for the modules that open their
+    pages once for all their tests."""
+    with _the_pages_today_in_2026() as day:
+        yield day
+
+
 @pytest.fixture(autouse=True)
 def a_list_of_devices(tmp_path, monkeypatch):
     """The tools server's list of paired devices for this test, in its

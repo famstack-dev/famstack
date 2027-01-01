@@ -35,6 +35,9 @@ from tests.memory.unit.simpsons_cards import PEOPLE
 from .conftest import tools_server
 from .dsl import Browser, Page
 
+# The cards are dated in 2026 (`conftest.a_module_in_2026`).
+pytestmark = pytest.mark.usefixtures("a_module_in_2026")
+
 PUBLIC_PORT = tools_server("access").PUBLIC_PORT
 CARDS_PORT = tools_server("access").CARDS_PORT
 

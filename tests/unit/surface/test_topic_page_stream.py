@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
 
 import pytest
 
@@ -26,8 +25,11 @@ from tests.dashboard_host import DashboardHost
 from tests.memory.unit.instance import running_memory
 from tests.memory.unit.simpsons_cards import ENTRY_MEDIA, PEOPLE, PLAY_PROGRAMME, VISIT_PHOTOS
 
-from .conftest import tools_server
+from .conftest import A_DAY_IN_2026, tools_server
 from .test_memory_graph_pages import opens, phone, sections
+
+# The cards are dated in 2026 (`conftest.a_module_in_2026`).
+pytestmark = pytest.mark.usefixtures("a_module_in_2026")
 
 OWN, SHARED, EMPTY = "topic-stream", "topic-shared", "topic-hollow"
 REPEATS, TIMER = "topic-repeats", "https://kites.example/timer"
@@ -67,7 +69,7 @@ def _topic(folder: str, card_id: str, title: str) -> dict[str, str]:
 
 
 def _files() -> dict[str, str]:
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = A_DAY_IN_2026.isoformat()
     files = dict(PEOPLE)
     files |= _topic("marge/stream", OWN, "Quilt stream")
     # A group: words, a link in them, a photo and a file. The bookmark the link made
@@ -310,7 +312,7 @@ def test_the_own_topic_date_is_german_in_german(tools):
 
 def test_the_own_topic_date_names_the_weekday_of_the_day(tools):
     """Edge: the weekday matches the date, not the day it is today."""
-    today = datetime.now(timezone.utc).strftime("%A")
+    today = A_DAY_IN_2026.strftime("%A")
     said = entry(marge(tools, OWN), "note-today").texts("entry-date")[0]
 
     assert said.startswith("Today") and today in said

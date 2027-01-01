@@ -21,6 +21,9 @@ from tests.memory.unit.simpsons_cards import VAULT
 from .conftest import tools_server
 from .dsl import Browser
 
+# The cards are dated in 2026 (`conftest.a_day_in_2026`).
+pytestmark = pytest.mark.usefixtures("a_day_in_2026")
+
 CARDS_PORT = tools_server("access").CARDS_PORT
 NOTE_ID = "bookmark-d1d1d1d1d1"
 AT = "family/bookmarks/charcoal"

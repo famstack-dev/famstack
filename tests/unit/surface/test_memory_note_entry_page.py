@@ -28,6 +28,9 @@ from tests.memory.unit.simpsons_cards import (DIARY_ENTRIES, ENTRY_MEDIA, GRANDM
 from .conftest import tools_server
 from .dsl import Browser, Page
 
+# The cards are dated in 2026 (`conftest.a_day_in_2026`).
+pytestmark = pytest.mark.usefixtures("a_day_in_2026")
+
 CARDS_PORT = tools_server("access").CARDS_PORT
 words = tools_server("memory_ui.words").words
 QUILT, AS_SENT, SENT_ONLY = "note-9a1c3e5f70", "note-2b4d6f8a10", "note-3c5e7a9b21"
