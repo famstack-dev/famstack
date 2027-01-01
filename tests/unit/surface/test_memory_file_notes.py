@@ -30,6 +30,9 @@ from tests.memory.unit.simpsons_cards import (BENCH_PNG, FILE_NOTES, GARDEN_BENC
 from .conftest import tools_server
 from .dsl import Browser, Page
 
+# The cards are dated in 2026 (`conftest.a_day_in_2026`).
+pytestmark = pytest.mark.usefixtures("a_day_in_2026")
+
 PUBLIC_PORT = tools_server("access").PUBLIC_PORT
 
 UNO, BENCH, RECIPE = UNO_RULES, GARDEN_BENCH, PANCAKES
