@@ -592,13 +592,18 @@ class TestADoubleDashFilesTheEntryNow:
             self, bot, compile_cli):
         """The second memory's card comes when the gap is over, not the
         next morning."""
-        bot._diary.file_now_gap = timedelta(milliseconds=50)
+        # A gap far longer than the test: the second "--" falls inside it on
+        # any machine. A gap of milliseconds ran out on a slow runner first.
+        bot._diary.file_now_gap = timedelta(minutes=10)
         await bot._on_text(_memories_room(), _close("$end1"))
         await bot._diary.filing
         first = bot._diary.filing
         await bot._on_text(_memories_room(), _close("$end2"))
         assert len(compile_cli.calls) == 1
 
+        # The catch-up run has not started yet, because nothing awaited since
+        # it was scheduled. Without a gap, it starts at once.
+        bot._diary.file_now_gap = timedelta(0)
         await bot._diary.catching_up
         await bot._diary.filing
 
