@@ -26,14 +26,16 @@ A list of the asker's own reminders ends with those they set for other
 people, under a heading of their own. A person can thus cancel what they set
 for someone else, and "all my reminders" leaves it alone.
 
-The tool comes before the family memory when a message speaks of a reminder
-(`FIRST`). German has one word for a reminder and a memory, "Erinnerung". A
-rule in the prompt does not stop the model from searching the memory for a
-reminder. The runtime therefore refuses the model's
-searches of the memory in such a turn until a `remind` call worked. The
-calendar and the lists are read at once, because a reminder can depend on an
-appointment. The words are
-language data (`phrases/<lang>.toml`, `reminder` under `[words]`).
+German has one word for a reminder and a memory, "Erinnerung". The model
+then searched the memory for a reminder, or called no tool at all. A rule in
+the prompt did not hold when other parts of the prompt grew. The runtime
+therefore reads the reminders before the model runs, for each message with a
+word for a reminder or a timer (`reminders_asked`). The list goes into that
+message's context (`familiar.loop.turns`).
+
+The list only informs the model. Every tool still runs, because the word can
+also mean a memory. The words are language data (`phrases/<lang>.toml`,
+`reminder_asked` under `[words]`).
 
 The tool takes fields, not a command line. The reason is that the model
 fills in an ISO time without trouble. The model does not learn a grammar
@@ -90,13 +92,15 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from ..kernel import LANGUAGES
-from ..toolbox import First, Local, Result, TypedTool
+from ..toolbox import Local, Result, TypedTool
 
 if TYPE_CHECKING:
-    from ..kernel import CommandRunner, Turn
+    from collections.abc import Awaitable, Callable
 
-__all__ = ["HELP", "SCHEMA", "SPOKEN", "USAGE", "remind", "remind_line", "remind_tool", "removal_lines",
-           "schedule_line", "schedule_lines", "spoken_text"]
+    from ..kernel import CommandRunner, Message, Turn
+
+__all__ = ["HELP", "SCHEMA", "SPOKEN", "USAGE", "remind", "remind_line", "remind_tool", "reminders_asked",
+           "removal_lines", "schedule_line", "schedule_lines", "spoken_text"]
 
 # The text command's usage, as a person reads it in the help of "!" (`help_for`).
 USAGE = ('remind in 10m|at YYYY-MM-DD HH:MM|daily HH:MM|weekly <day> HH:MM "<text>" '
@@ -137,16 +141,16 @@ SCHEMA = {
 # The end of the name of a reminder's spoken entry: `remind-homer-3f9a1c-say`.
 SPOKEN = "-say"
 
-# A message that speaks of a reminder, in any language.
+# A message about a reminder or a timer, in any language.
 _REMINDER = re.compile(LANGUAGES.words("reminder_asked"), re.I)
-# The reads that search the family's memory. `memory list` also reads the calendar and
-# the lists, which nobody calls "Erinnerung".
-_SEARCHES = ("memory find", "memory history", "memory card", "memory links", "memory source",
-             "memory topic")
-# In such a message, those reads wait for the tool.
-FIRST = First(about=lambda message: bool(_REMINDER.search(message)), before=_SEARCHES,
-              hint="They speak of a reminder, and the memory holds none. Call the `remind` tool "
-                   "with action list first.")
+# Over and under the reminders in such a message's context. With the list alone, the
+# model set a reminder at a time that nobody named. It also removed two reminders when
+# they asked for one. The lines below the list make it ask.
+_ABOVE = ("Their message is about a reminder or a timer that the `remind` tool keeps, not about the "
+          "family's memory. What `remind` lists now, to answer, move or remove:")
+_BELOW = ("A new one without a time in their words: set nothing, ask when.\n"
+          "One to remove or move that fits several here: change nothing, ask which. "
+          "All of them: each one.")
 
 # The scheduler's weekdays, Monday first (`lib/stack/schedule.py`).
 _DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -191,7 +195,30 @@ def remind_tool(api: CommandRunner, *, speak: bool = True) -> TypedTool:
         text = await _schedule(api, lines)
         ran = Result(text, error=text.startswith("Error:"))
         return Result(text, ran.error, ((asked.line, ran),))
-    return TypedTool(SCHEMA, remind_line, run, first=FIRST)
+    return TypedTool(SCHEMA, remind_line, run)
+
+
+def reminders_asked(api: CommandRunner) -> Callable[[Message], Awaitable[list[str]]]:
+    """The context of a message about a reminder or a timer: what the sender has set.
+
+    The returned call gives [] for any other message, and asks nothing then.
+    A scheduler that cannot be read gives its error in place of the list,
+    because the model would otherwise say that there are no reminders.
+
+        asked = reminders_asked(api)
+        await asked(Message(..., sender="@homer:simpson", text="which reminders do I have?"))
+        # ["Their message is about a reminder ...\\nReminders for homer. ...\\nremind-homer-3f9a1c ..."]
+        await asked(Message(..., text="what's on the groceries list?"))      # []
+    """
+    async def lines(message: Message) -> list[str]:
+        if not _REMINDER.search(message.text):
+            return []
+        try:
+            listed = await _listed(api, "", message.person)
+        except OSError as e:
+            listed = f"Error: {e}"
+        return [f"{_ABOVE}\n{listed}\n{_BELOW}"]
+    return lines
 
 
 def remind_line(fields: dict) -> str | None:

@@ -23,11 +23,6 @@ A command that a typed tool took over runs nothing here (`Tools.replaced`).
 The model reads which tool to call. The refusal is a failed change, which
 the call of that tool repairs.
 
-A read that has to wait for a typed tool runs nothing either
-(`Tools.kept_back`). A question about reminders thus reads the reminders
-before the family memory. Once a call of that tool worked in the turn, the
-read runs.
-
 The rule for command lines that the model writes as its answer is in
 `familiar.loop.written_commands`.
 """
@@ -68,8 +63,6 @@ class Calls:
         self._tools = tools
         # The changes that worked, by their words, with what each returned.
         self._worked: dict[tuple[str, ...], str] = {}
-        # The names of the typed tools of which a call worked.
-        self._tools_worked: set[str] = set()
 
     async def run(self, reply: Reply, turn: Turn) -> list[Result]:
         """The result of each call of the reply, in call order."""
@@ -85,17 +78,11 @@ class Calls:
         """The call's result. Of a call with several lines, only the new lines run."""
         if refused := self._tools.replaced(name, arguments, turn):
             return refused
-        if waits := self._tools.kept_back(name, arguments, turn, self._tools_worked):
-            _log.info("the read waits for another tool, not run: %s", waits.text)
-            return waits
         command = self._tools.line(name, arguments or {}) or ""
         lines = [line.strip() for line in command.splitlines() if line.strip()]
         repeated = [line for line in lines if self._words(line) in self._worked]
         if not repeated:
-            ran = self._remember(await self._tools.call(name, arguments, turn), turn)
-            if name in self._tools.typed and not ran.error:
-                self._tools_worked.add(name)
-            return ran
+            return self._remember(await self._tools.call(name, arguments, turn), turn)
         _log.info("the call repeats a change that worked in this turn, not run again: %r", repeated)
         told = "\n\n".join(_RAN_ALREADY.format(line=line, result=self._worked[self._words(line)])
                            for line in repeated)

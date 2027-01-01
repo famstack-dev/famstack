@@ -1,11 +1,10 @@
-"""The family's reminders, its list items and its messages to a person.
+"""The household tools: reminders, list items and messages to a person.
 
-- `remind` and `remind_tool` schedule or remove chat and spoken reminders.
-- `list_tool` changes list items.
-- `send_tool` sends a note to one person of the family.
-
-They run commands through a `CommandRunner`. A tick of list items goes
-through the `Lists` port.
+This package schedules or removes chat and spoken reminders (`remind`,
+`remind_tool`). It reads them for a message about one (`reminders_asked`).
+It changes list items (`list_tool`) and sends a note to one person of the
+family (`send_tool`). All of them use a `CommandRunner`. A tick of list
+items goes through the `Lists` port.
 
     from familiar.household import list_tool, remind_tool
 
@@ -39,6 +38,7 @@ from .reminders import (
     remind,
     remind_line,
     remind_tool,
+    reminders_asked,
     removal_lines,
     schedule_line,
     schedule_lines,
@@ -58,6 +58,7 @@ __all__ = [
     "remind",
     "remind_line",
     "remind_tool",
+    "reminders_asked",
     "removal_lines",
     "schedule_line",
     "schedule_lines",

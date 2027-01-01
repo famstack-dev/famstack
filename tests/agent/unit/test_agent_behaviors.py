@@ -149,6 +149,8 @@ class TestRemindToolValidationAndSpokenFailure:
 
         class FailingSpokenRunner:
             async def run(self, argv, *, person="", audience=()):
+                if argv[:3] == ["core", "schedule", "list"]:
+                    return "Nothing scheduled.", 0
                 calls.append(argv)
                 if len(calls) == 1:
                     return "Added remind-ann-123456", 0
