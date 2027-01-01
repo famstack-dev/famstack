@@ -18,6 +18,7 @@ Simpsons' cards, which core reaches over HTTP on localhost.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 
 import pytest
 
@@ -78,6 +79,14 @@ def tools(memory, monkeypatch):
     return app_over(memory, monkeypatch, paperless="http://localhost:42020")
 
 
+@pytest.fixture
+def in_the_cards_year(tools):
+    """Sets the clock to the year of the cards, because a page names any other year."""
+    tools.state.clock = lambda: datetime(2026, 11, 20, 12, tzinfo=timezone.utc)
+    yield
+    del tools.state.clock
+
+
 def phone(app, language: str = "en", *, person: str = "") -> Browser:
     """A phone on the home network, paired for the household, or as `person`."""
     return Browser(app, listener=PUBLIC_PORT, host="192.168.1.20:42000", language=language,
@@ -97,7 +106,7 @@ def opens(app, path: str, language: str = "en") -> Page:
 
 # ── A card's page ─────────────────────────────────────────────────────────
 
-def test_a_document_shows_what_it_is_its_facts_and_where_it_lives_outside(tools):
+def test_a_document_shows_what_it_is_its_facts_and_where_it_lives_outside(tools, in_the_cards_year):
     """Given a document card, when a phone opens its page, then the page
     says it is a document, gives its facts line, and links Paperless."""
     page = opens(tools, f"/card/{POLICY}")
@@ -164,7 +173,7 @@ def test_the_creation_date_says_the_day_and_the_time_on_hover(tools):
     assert page.attribute("time", "aria-label") == "Created 2 October 2026, 09:14"
 
 
-def test_a_bookmark_opens_its_page(tools):
+def test_a_bookmark_opens_its_page(tools, in_the_cards_year):
     page = opens(tools, f"/card/{MENU}")
 
     assert page.texts("kicker") == ["Bookmark"]
