@@ -7,11 +7,13 @@ read these lines. The second half is the history, with the files of the archive.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import urllib.error
 
 import pytest
 
+from stacklets.memory.bot.cli import lists as nightly
 from tests.loopback import a_closed_port
 from tests.memory.unit.instance import TOKEN, curator_serving, fetch, git, running_memory
 
@@ -50,15 +52,22 @@ LISTS = {
     "family/lists/dates.md": _page("dates", "Dates", "- [ ] Theater 📅 2027-01-02\n- [ ] Dentist 📅 2027-01-20\n",
                                    "kind: calendar"),
     "family/lists/broken.md": "---\ntype: list\n---\n\n- [ ] No title\n",
+    "family/lists/chores.md": _page("chores", "Chores", """\
+- [ ] Dishes
+- [ ] 
+- [ ] [Marge](../people/marge.md)
+- [x] 
+- [x] ✅ 2026-12-31
+"""),
     "marge/lists/gifts.md": _page("gifts", "Gifts", "- [ ] Bowling ball\n"),
     "family/lists/gifts.md": _page("gifts", "Gifts for school", "- [ ] Pencils\n"),
     "marge/lists/diary.md": _page("diary", "Secret plans", "- [ ] Donuts\n"),
 }
 ARCHIVES = {
-    "family/lists/archive/groceries/2026-11.md": _page("groceries/2026-11", "Groceries, 2026-11",
+    "family/lists/archive/groceries/2026-11.md": _page("groceries-2026-11", "Groceries, 2026-11",
                                                        "- [x] Turkey ✅ 2026-11-26\n", "kind: archive"),
     "family/lists/archive/groceries/2026-12.md": _page(
-        "groceries/2026-12", "Groceries, 2026-12", """\
+        "groceries-2026-12", "Groceries, 2026-12", """\
 - [x] Beer ✅ 2026-12-18
 - [x] Coffee ✅ 2026-12-19
 
@@ -66,9 +75,9 @@ ARCHIVES = {
 
 - [x] Yogurt [Bart](../../../people/bart.md) ✅ 2026-12-29
 """, "kind: archive"),
-    "family/lists/archive/gifts/2026-12.md": _page("gifts/2026-12", "Gifts for school, 2026-12",
+    "family/lists/archive/gifts/2026-12.md": _page("gifts-2026-12", "Gifts for school, 2026-12",
                                                    "- [x] Ruler ✅ 2026-12-30\n", "kind: archive"),
-    "marge/lists/archive/gifts/2026-12.md": _page("gifts/2026-12", "Gifts, 2026-12",
+    "marge/lists/archive/gifts/2026-12.md": _page("gifts-2026-12", "Gifts, 2026-12",
                                                   "- [x] Saxophone ✅ 2026-12-30\n", "kind: archive"),
 }
 
@@ -90,7 +99,7 @@ def show(memory):
     return _go
 
 
-NAMES = "changes, dates, fridge, gifts, groceries, packing"
+NAMES = "changes, chores, dates, fridge, gifts, groceries, packing"
 
 # ── What it prints ────────────────────────────────────────────────────────
 
@@ -108,6 +117,11 @@ SHOWN = {
         "- [x] Tent  (ticked 2026-07-02)", "- [x] Map", "- [ ] Socks"]),
     "a list by its title": (("Kühlschrank",), [
         "Kühlschrank-Liste (family/lists/fridge.md): 1 open, 0 done", "- [ ] Eggs"]),
+    "checkboxes without words": (("chores",), [
+        "Chores (family/lists/chores.md): 3 open, 2 done", "- [ ] Dishes", "- [ ] ", "- [ ]   (Marge)"]),
+    "ticked checkboxes without words": (("chores", "--all"), [
+        "Chores (family/lists/chores.md): 3 open, 2 done", "- [ ] Dishes", "- [ ] ", "- [ ]   (Marge)",
+        "- [x] ", "- [x]   (ticked 2026-12-31)"]),
     "a list called changes": (("changes",), [
         "What we change (family/lists/changes.md): 1 open, 0 done", "- [ ] Curtains"]),
     "the calendar": (("calendar", "--days", "7"), [
@@ -139,7 +153,7 @@ def test_the_admin_reads_a_list_line_by_line(show, case):
 
 
 OVERVIEW = [
-    "changes: What we change, 1 open", "dates: Dates (calendar), 2 open", "fridge: Kühlschrank-Liste, 1 open",
+    "changes: What we change, 1 open", "chores: Chores, 3 open", "dates: Dates (calendar), 2 open", "fridge: Kühlschrank-Liste, 1 open",
     "gifts: Gifts for school, 1 open", "groceries: Groceries, 5 open  (What we need)",
     "packing: Packing list (checklist), 1 open"]
 
@@ -148,7 +162,7 @@ def test_the_admin_reads_every_list(show):
     lines, answer = show()
 
     assert lines == [*OVERVIEW, "diary: Secret plans, 1 open", "gifts: Gifts, 1 open"]
-    assert answer["lists"][4] == {"slug": "groceries", "title": "Groceries", "description": "What we need",
+    assert answer["lists"][5] == {"slug": "groceries", "title": "Groceries", "description": "What we need",
                                   "kind": "todo", "topics": ["shopping"], "open": 5}
 
 
@@ -191,6 +205,28 @@ def test_the_history_has_the_ticks_of_14_days_from_the_list_and_its_archive(show
                      "- [x] Yogurt  (Bart, ticked 2026-12-29)", "- [x] Coffee  (ticked 2026-12-19)"]
     assert [(i["text"], i["section"], i["done_on"]) for i in answer["history"]][2] == ("Yogurt", "Fridge", "2026-12-29")
     assert "Yogurt" not in [i["text"] for i in answer["items"]]
+
+
+def test_a_tick_is_in_the_history_after_the_night_moved_it_to_the_archive(memory, show, monkeypatch):
+    """Given milk ticked three days ago with the command. The night moves it, as the curator runs it."""
+    for name, value in {**memory.environ, "SHARED_BUCKET": "family", "TIMEZONE": "UTC"}.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("STACK_TODAY", "2026-12-29")
+    memory.person("marge").runs("memory", "list", ["tick", "groceries", "Milk", "--as", "marge"])
+    monkeypatch.setenv("STACK_TODAY", "2026-12-30")
+    assert asyncio.run(nightly.run(None, [])) == 0
+    monkeypatch.setenv("STACK_TODAY", TODAY)
+
+    assert "Milk" not in " ".join(show("groceries", "--all")[0]), "the night took it off the list"
+    lines, answer = show("groceries", "--history")
+    assert "- [x] Milk  (ticked 2026-12-29)" in lines
+    [milk] = [item for item in answer["history"] if item["text"] == "Milk"]
+    assert (milk["section"], milk["sources"]) == ("Fridge", ["family/recipes/pancakes.md"])
+
+
+def test_a_checkbox_without_words_is_in_the_history(show):
+    assert show("chores", "--history")[0][-3:] == [
+        "Ticked in the last 14 days:", "- [x] ", "- [x]   (ticked 2026-12-31)"]
 
 
 def test_the_history_goes_back_as_far_as_the_days_asked_for(show):
@@ -263,9 +299,10 @@ def test_every_list_is_read_in_one_request(memory):
     with fetch(f"{memory.curator}/lists", audience="marge,bart") as answer:
         lists = json.load(answer)["lists"]
 
-    assert [(each["list"], each["kind"], each["open"]) for each in lists[:3]] == [
-        ("changes", "todo", ["Curtains"]), ("dates", "calendar", ["Theater", "Dentist"]), ("fridge", "todo", ["Eggs"])]
-    assert lists[4]["sections"] == ["Fruit", "Fridge"] and lists[4]["topics"] == ["shopping"]
+    assert [(each["list"], each["kind"], each["open"]) for each in lists[:4]] == [
+        ("changes", "todo", ["Curtains"]), ("chores", "todo", ["Dishes", "", ""]),
+        ("dates", "calendar", ["Theater", "Dentist"]), ("fridge", "todo", ["Eggs"])]
+    assert lists[5]["sections"] == ["Fruit", "Fridge"] and lists[5]["topics"] == ["shopping"]
 
 
 @pytest.mark.parametrize("path", ["/lists?history=14", "/lists/groceries?days=7", "/lists/groceries?history=",

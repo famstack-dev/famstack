@@ -87,7 +87,13 @@ def upstream(path: str, query: dict[str, str], base: str = MEMORY_CARDS_URL, *,
     """The memory API's URL for a read of `path`. None when `routes` does not hold it.
 
     `routes` is the caller's list, `MAC_ROUTES` or `BROWSER_ROUTES`.
-    `path` is encoded, as in an address. A caller with a decoded one encodes it first (`doors.py`)."""
+
+    `path` goes into the address as it is. A `?`, `#` or `%` of a name must be encoded in it.
+
+    - The door for this Mac encodes its path (`doors.py`), because a list's name can hold any character.
+    - The pages encode the names in the path themselves (`memory_ui/reads.py`).
+    - A browser's media file or font can come decoded. Its pattern lets through only letters, digits,
+      `_`, `.`, `/` and `-`. None of these ends the path of an address."""
     path = path.strip("/")
     if ".." in path.split("/") or not routes.fullmatch(path):
         return None

@@ -657,13 +657,13 @@ In `GET /lists/<name>`, each of the `sections` has its `open` and its `ticked` i
 
 | Field of an item | What it holds |
 |---|---|
-| `name` | The text of the item |
+| `name` | The text of the item. It is empty for a checkbox without words. |
 | `people`, `called` | The ids of the people it is for, and their names as the list writes them |
 | `sources` | The paths of the records that it came from |
 | `due`, `on` | The day it is due, and the day it was ticked |
 | `line` | Its line in the file. Sort by it to get the order of the file. |
 
-An empty field of an item is left out.
+An empty field of an item is left out, except `name`.
 
 `history` takes a number of days from 1 to 9999. Today is the last of these days. The answer then has the ticked items in
 `history`. The newest comes first. Each has its `section`. They come from the list and from its archive, because a ticked

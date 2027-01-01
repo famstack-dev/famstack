@@ -96,6 +96,9 @@ def view_of(lst: FamilyList, as_data: Callable[[Item], dict], *, days: frozenset
 
 
 def item_of(item: Item) -> dict:
-    """An item as data. A field that says nothing is left out."""
-    fields = {"name": item.text, "people": list(item.people), "due": item.due, "on": item.done_on}
-    return {name: value for name, value in fields.items() if value}
+    """An item as data. A field that says nothing is left out, but never `name`.
+
+    A checkbox without words is an item too. Its `name` is "".
+    """
+    fields = {"people": list(item.people), "due": item.due, "on": item.done_on}
+    return {"name": item.text, **{name: value for name, value in fields.items() if value}}
