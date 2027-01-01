@@ -63,7 +63,7 @@ mode name a list by its title (`Turn.list_titles`).
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
 from ..kernel import LANGUAGE_NAMES, Turn, days_ahead, sent_at, when_sent, without_receipt
@@ -114,7 +114,8 @@ class Turns:
     `language` is the household's, "" when none is set. `detect_language`
     tells a text's language ("" when it cannot). `courtesy` prefaces a
     thank-you with more in it, in a voice room. `reminders` gives the context
-    lines of a message about a reminder, [] for any other message.
+    lines of a message about a reminder and the list as it was read, both []
+    for any other message.
 
         Turns(context, timezone="Europe/Berlin", language="de", detect_language=written_in,
               courtesy=Courtesy())
@@ -123,7 +124,7 @@ class Turns:
     def __init__(self, context: ContextSource, *, timezone: str = "", language: str = "",
                  detect_language: Callable[[str], str] | None = None,
                  courtesy: Courtesy | None = None,
-                 reminders: Callable[[Message], Awaitable[Sequence[str]]] | None = None):
+                 reminders: Callable[[Message], Awaitable[tuple[list[str], list[str]]]] | None = None):
         self.context, self.timezone, self.language = context, timezone, language
         self.detect = detect_language or (lambda text: "")
         self.courtesy = courtesy
@@ -142,7 +143,9 @@ class Turns:
         language = self.language_of(message.text)
         told = self._told_first(message, language)
         previous = conversation.last_event
-        context = [*await self._context(message, language), *([already_told(told)] if told else [])]
+        # The reminders come last. Further up, the model overlooked their lines more often.
+        reminders, listed = await self.reminders(message) if self.reminders else ([], [])
+        context = [*await self._context(message, language), *reminders, *([already_told(told)] if told else [])]
         conversation.say(message.person.capitalize(), message.text, images=message.photos,
                          context=context, event=message.event_id)
         return Turn(person=message.person, room=message.room, language=language,
@@ -150,7 +153,8 @@ class Turns:
                     spoken=message.spoken, voice_room=message.voice_room,
                     uncached_tokens=readiness.uncached(conversation),
                     event=message.event_id, previous_event=previous, version=readiness.version, photos=message.photos,
-                    told=tuple(told), prompt=readiness.prompt, list_titles=titles)
+                    told=tuple(told), prompt=readiness.prompt, list_titles=titles,
+                    printed=list(listed))
 
     def language_of(self, text: str) -> str:
         """The language a message is answered in: the household's, unless the message
@@ -208,11 +212,9 @@ class Turns:
 
     async def _context(self, message: Message, language: str) -> list[str]:
         sent = sent_at(round(message.at * 1000), self.timezone)
-        # The reminders come last. Further up, the model overlooked their lines more often.
-        reminders = await self.reminders(message) if self.reminders else []
         return [when_sent(sent), days_ahead(sent), self._answer_in(language, message.text),
                 VOICE_ROOM if message.voice_room else TEXT_ROOM,
-                *await self.context.message_context(message), *reminders]
+                *await self.context.message_context(message)]
 
     def _answer_in(self, language: str, text: str) -> str:
         """The context line that names the answer's language.

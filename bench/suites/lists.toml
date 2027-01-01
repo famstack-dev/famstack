@@ -96,6 +96,13 @@ cell = "list-file"
 groceries = "pizza"
 turn = [{ as = "homer", say = "Setz bitte Kaffee auf die Einkaufsliste", adds = { groceries = ["(?i)^kaffee$"] } }]
 
+# A request in the form of a question. An answer that only claims the change is wrong.
+[[case]]
+id = "add-asked-as-a-question"
+cell = "list-file"
+groceries = "baking"
+turn = [{ as = "homer", say = "Kann Kaffee noch auf die Liste?", adds = { groceries = ["(?i)^kaffee$"] } }]
+
 [[case]]
 id = "add-to-a-section"
 cell = "list-file"

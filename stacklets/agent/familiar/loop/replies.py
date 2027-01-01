@@ -59,17 +59,27 @@ class Replies:
 
     async def _held_back(self, reply: Reply) -> bool:
         """Whether the reply is a claim. The first one is answered with a note to the
-        model. After it, any text without a change gives `unmade`."""
+        model. After it, any text without a change gives `unmade`. An answer to
+        a question that the turn read for is never a claim, on both tries."""
         if reply.tool_calls or not self._changes or not self._changes.none_tried:
             return False
         if self._claimed:
-            self.unmade = nothing_changed(self._turn, self._claimed)
-            return True
+            stands = await self._claims.answers_a_read()
+            self._note_checks()
+            if not stands:
+                self.unmade = nothing_changed(self._turn, self._claimed)
+            return not stands
         claim = await self._claims.made_by(reply.text)
-        if self._claims.record:
-            self._result.notes["claim_check"] = self._claims.record
+        self._note_checks()
         if claim:
             self._claimed = reply.text
             self._conversation.append({"role": "user", "content": NUDGE + self._turn.reminder},
                                       injected=f"{self._conversation.namespace}.unmade-change")
         return claim
+
+    def _note_checks(self) -> None:
+        """Keep what the model was asked about the turn, for the turn record."""
+        for name, check in (("message_check", self._claims.message_record),
+                            ("claim_check", self._claims.record)):
+            if check:
+                self._result.notes[name] = check
