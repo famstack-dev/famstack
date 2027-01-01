@@ -16,9 +16,6 @@ several calls in one reply. `change_list:` is the `change_list` tool and
 ```
 LOOKUP (cards: person-lisa, note-7f3a9c21e4, list-groceries; each links to what it is about):
   buy|bought|add|planned|cancelled  -> LISTS or CALENDAR, never a search
-  "__REMINDER__": a reminder I set, not the memory
-     which they have, "when do you remind me of X?", one not needed any more, all of them gone
-                                    -> remind: action list, before anything else; then as in REMINDERS; never memory find or history
   somebody has something on a day, and no word of reminding -> CALENDAR, also when it is somebody else's; never remind
   a recipe for a dish                -> memory find <the dish>, once
      the family has one             -> answer from it, with "Sources:"
