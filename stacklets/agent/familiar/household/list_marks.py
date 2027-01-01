@@ -1,8 +1,9 @@
-"""The ticks of the `change_list` tool: named items, and everything on a list.
+"""The ticks, unticks and removes of the `change_list` tool, as requests to the lists service.
 
-A tick of named items is one request to the lists service, told in words:
+One call is one request, told in words:
 
-    read, told = await tick(lists, "groceries", ["Milch", "Pizza"], turn)
+    fields = {"action": "tick", "list": "groceries", "items": ["Milch", "Pizza"]}
+    read, told = await mark_items(lists, fields, turn)
     read         # for the model: 'ticked off Milch on Groceries (by homer)
                  #   'Pizza' matches several items: "Pizza Käse" in "Kühlregal"; ...'
     told.text    # for the runtime: the same, and the choices by their names alone
@@ -10,8 +11,9 @@ A tick of named items is one request to the lists service, told in words:
 The service answers with data (`familiar.kernel.ports.Lists`). It decides which
 items the names mean. This module only words the answer.
 
-A tick of a whole list is a command. `TicksOfEverything` asks which list is meant when a
-turn would tick everything on more than one.
+The service leaves a change of a calendar to the command. `mark_items` gives None then.
+
+`TicksOfEverything` asks which list is meant when a turn would tick everything on more than one.
 
 The runtime reads two forms in the text: "ticked off ... on ..."
 (`household/picks.py`) and "... matches several items: ..." (`toolbox/changes.py`).
@@ -26,38 +28,42 @@ from typing import TYPE_CHECKING
 
 from ..toolbox import Result
 from .asked import means_everything, names_list
-from .list_fields import known_as, list_line, text_of, texts_of
+from .list_fields import flag_of, known_as, list_line, text_of, texts_of
 from .turn_notes import TurnNotes
 
 if TYPE_CHECKING:
     from ..kernel import Lists, Turn
 
-__all__ = ["TicksOfEverything", "tick", "which_one"]
+__all__ = ["TicksOfEverything", "mark_items", "which_one"]
 
 _log = logging.getLogger("agent.tools")
 
 # What the model reads when the service gave no answer.
-_NO_ANSWER = "Error: the lists do not answer, and nothing was ticked. Tell the person that it did not work."
-_EVERY_ONE = " If every one is meant, set all to tick every one."
+_NO_ANSWER = "Error: the lists do not answer, and nothing was {}. Tell the person that it did not work."
+_DONE = {"tick": "ticked", "untick": "reopened", "remove": "removed"}
+# The hint after a question. A remove has none, because it names each item.
+_EVERY_ONE = {"tick": " If every one is meant, set all to tick every one.",
+              "untick": " If every one is meant, set all to untick every one."}
 
 
-async def tick(lists: Lists, name: str, items: Sequence[str], turn: Turn, *,
-               every: bool = False) -> tuple[str, Result]:
-    """Tick `items` on the list `name` as the turn's person, for the people in the room.
+async def mark_items(lists: Lists, fields: dict, turn: Turn) -> tuple[str, Result] | None:
+    """Make the change of a call's `fields` as the turn's person, for the people in the room.
 
-    With `every`, each name means all the items it fits.
-
-    Returns what the model reads, and the result that the turn's record keeps.
+    Returns what the model reads, and the result that the turn's record keeps. None when
+    nothing ran, because the command changes the calendar.
     A service that does not answer is a failure without a reason. The person
     reads only that it did not work. The log has the cause.
     """
+    action, name = text_of(fields, "action").lower(), text_of(fields, "list")
     try:
-        answer = await lists.change({"action": "tick", "list": name, "items": list(items),
-                                     **({"all": True} if every else {})},
+        answer = await lists.change({"action": action, "list": name, "items": texts_of(fields, "items"),
+                                     **({"all": True} if flag_of(fields, "all") else {})},
                                     person=turn.person, audience=turn.audience)
     except OSError as e:
-        _log.warning("a tick on %r was not made: %s", name, e)
-        return _NO_ANSWER, Result("", error=True)
+        _log.warning("%s on %r was not made: %s", action, name, e)
+        return _NO_ANSWER.format(_DONE[action]), Result("", error=True)
+    if answer.get("on_calendar"):
+        return None
     if refused := answer.get("refused"):
         return refused, Result(refused, error=True)
     if answer.get("not_found"):
@@ -77,10 +83,11 @@ def which_one(name: str, choices: Sequence[str]) -> str:
 
 
 def _worded(answer: dict, turn: Turn, choice: Callable[[dict], str]) -> str:
-    """The answer's lines: what was ticked, then one line for each unclear name."""
+    """The answer's lines: what was changed, then one line for each unclear name."""
     by = f" (by {turn.person})" if any(one.get("changed") for one in answer.get("after", ())) else ""
     lines = [f"{answer['said']}{by}"] if answer.get("said") else []
-    return "\n".join(lines + [which_one(name, [choice(each) for each in fits]) + _EVERY_ONE
+    every_one = _EVERY_ONE.get(answer["action"], "")
+    return "\n".join(lines + [which_one(name, [choice(each) for each in fits]) + every_one
                               for name, fits in answer.get("ambiguous", {}).items()])
 
 

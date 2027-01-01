@@ -6,8 +6,8 @@
     choice_names([milk, frozen_milk])                       # ("Milk (Dairy)", "Milk (Freezer)")
 
 Two callers decide which items a name means: the curator's lists API
-(`stacklets/memory/lists/`) and `stack.cards.list_pick` for the other verbs of the
-command. Both take the edit and its words from here, because a copy in each could disagree.
+(`stacklets/memory/lists/`) and `stack.cards.list_pick` for the changes that the
+command makes itself. Both take the edit and its words from here, because a copy in each could disagree.
 It lives in the framework, because the framework never imports a stacklet.
 
 The list file itself is `stack.lists`. That module must not import this one,
@@ -23,7 +23,8 @@ import re
 
 from ..lists import Item, read_list, remove_item, set_done
 
-__all__ = ["already", "choice_names", "item_id", "marked_said", "with_marked", "without_printed_day", "words"]
+__all__ = ["already", "choice_names", "in_reach", "item_id", "marked_said", "nothing_in_reach", "with_marked",
+           "without_printed_day", "words"]
 
 # Umlauts and ß spelled out, because "Brötchen" and "Broetchen" are one word.
 _TRANSLITERATE = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
@@ -77,6 +78,17 @@ def _where(item: Item) -> str:
 
 
 # ── Tick, untick, remove ─────────────────────────────────────────────────
+
+def in_reach(item: Item, verb: str) -> bool:
+    """Whether `verb` means `item` first: a ticked item for an untick, an open one for any other verb."""
+    return item.done == (verb == "untick")
+
+
+def nothing_in_reach(verb: str, title: str) -> str:
+    """The answer to a change of a whole list that has no item to change."""
+    return f"nothing is ticked on {title}; the list is already open" if verb == "untick" \
+        else f"nothing is open on {title}"
+
 
 def with_marked(text: str, items: list[Item], verb: str, today: str, path: str) -> str:
     """`text` with `verb` done on `items`, which were read from it.

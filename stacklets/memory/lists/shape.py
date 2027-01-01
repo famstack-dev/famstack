@@ -18,13 +18,16 @@ from stack.links import go_page
 from stack.list_items import choice_names, item_id
 from stack.lists import CALENDAR, FamilyList, Item, read_list
 
-from .changes import ChangeRequest, Edit, Found, Outcome, bad_request
+from .changes import ChangeRequest, Edit, Outcome, bad_request
+from .matching import Found
 
 __all__ = ["answer_of", "request_from", "view_of"]
 
 # The fields of a request, and what each takes.
-_FIELDS = {"action": str, "list": str, "words": list, "items": list, "all": bool}
+_FIELDS = {"action": str, "list": str, "words": list, "items": list, "all": bool, "except": list}
 _TAKES = {str: "a text", list: "a list of texts", bool: "true or false"}
+# What each action makes of an item. "none" is an item that is no longer on the list.
+_NOW = {"tick": "ticked", "untick": "open", "remove": "none"}
 
 
 # ── The request ───────────────────────────────────────────────────────────
@@ -33,7 +36,8 @@ def request_from(body: object) -> ChangeRequest:
     """The request in the JSON body of `POST /lists/changes`. Raises `Problem` for a field that does not fit.
 
     SAFETY: an unknown field is refused, never left out. A `private` tick
-    without that field would change the family's calendar.
+    without that field would change the family's calendar. A request that could
+    mean a whole list by mistake is refused too (`_check_everything`).
     """
     if not isinstance(body, dict):
         raise bad_request("a change is a JSON object with `action` and `items`")
@@ -43,12 +47,27 @@ def request_from(body: object) -> ChangeRequest:
         if not isinstance(value, _FIELDS[name]) or \
                 (isinstance(value, list) and not all(isinstance(text, str) for text in value)):
             raise bad_request(f"`{name}` does not fit: it takes {_TAKES[_FIELDS[name]]}")
-    if body.get("action") != "tick":
-        raise bad_request(f"`action` must be tick, not {body.get('action')!r}")
+    action = body.get("action")
+    if action not in _NOW:
+        raise bad_request(f"`action` must be one of {', '.join(_NOW)}, not {action!r}")
     if body.get("words") and (body.get("list") or body.get("items")):
         raise bad_request("`words` takes the place of `list` and `items`")
-    return ChangeRequest("tick", " ".join(body.get("list", "").split()), _texts(body.get("items")),
-                         _texts(body.get("words")), body.get("all", False))
+    _check_everything(body)
+    return ChangeRequest(action, " ".join(body.get("list", "").split()), _texts(body.get("items")),
+                         _texts(body.get("words")), body.get("all", False), _texts(body.get("except")))
+
+
+def _check_everything(body: dict) -> None:
+    """Refuse a remove of a whole list, and an empty text next to `all`.
+
+    An empty text with `all` is refused, because the other texts alone could mean the whole list.
+    """
+    every, excepted = body.get("all"), body.get("except")
+    if body["action"] == "remove" and (every or excepted):
+        raise bad_request("a remove names each item: it takes no `all` and no `except`")
+    texts = [body.get("list") or "-", *(body.get("items") or ()), *(body.get("words") or ()), *(excepted or ())]
+    if every and not all(text.strip() for text in texts):
+        raise bad_request("an item is an empty text, and `all` could then mean the whole list")
 
 
 def _texts(value: object) -> tuple[str, ...]:
@@ -88,21 +107,22 @@ def answer_of(outcome: Outcome, *, pending: Sequence[str] = ()) -> dict:
     a name reached, in the order of the edits. An empty field is left out.
     """
     fields = {
-        "changes": [_change(edit, name, item) for edit in outcome.edits for name, item in edit.named],
+        "changes": [_change(outcome.request.action, edit, name, item)
+                    for edit in outcome.edits for name, item in edit.named],
         "ambiguous": {name: _choices(found) for name, found in outcome.ambiguous.items()},
         "not_found": list(outcome.not_found),
-        "said": outcome.said or "\n".join(edit.said for edit in outcome.edits),
+        "said": "\n".join(filter(None, [*(edit.said for edit in outcome.edits), outcome.said])),
         "pending": bool(pending),
         "after": [_after(edit, pending=edit.file.path in pending) for edit in outcome.edits],
     }
-    return {"action": "tick", **{name: value for name, value in fields.items() if value}}
+    return {"action": outcome.request.action, **{name: value for name, value in fields.items() if value}}
 
 
-def _change(edit: Edit, name: str, item: Item) -> dict:
+def _change(action: str, edit: Edit, name: str, item: Item) -> dict:
     """What happened to one item. `named` is the spoken name when the item reads otherwise."""
-    return {"item": item.text, "list": edit.file.list.slug, "section": item.section,
-            "was": "ticked" if item.done else "open", "now": "ticked",
-            **({"reason": "already"} if item.done else {}),
+    was, now = "ticked" if item.done else "open", _NOW[action]
+    return {"item": item.text, "list": edit.file.list.slug, "section": item.section, "was": was, "now": now,
+            **({"reason": "already"} if was == now else {}),
             **({"named": name} if name != item.text else {})}
 
 

@@ -3,8 +3,12 @@
     GET  /lists/<name>       one list: its sections with their open and ticked items
     POST /lists/changes      {"action": "tick", "list": "groceries", "items": ["Milk"]}
 
-A tick names its items and their list. Without a list, the items are looked up on every list.
-With `"all": true`, a name means every item it fits on that list.
+The `action` is `tick`, `untick` or `remove`. A change names its items and their list. Without a
+list, the items are looked up on every list.
+
+With `"all": true`, a name means every item it fits on that list. `all` without a name means the
+whole list, and `"except": ["Bread"]` names what stays as it is. A remove takes neither.
+
 A command sends the words a person typed in place of both: `{"action": "tick", "words": ["groceries", "Milk"]}`.
 
 The headers say who asks (`bearer.py`). The body never does, because a model can write it.
@@ -20,6 +24,8 @@ A refusal is a problem document (RFC 9457) with a `code`:
 | 405 | `method` | another method |
 | 412 | `changed` | the list changed twice while the change was made |
 | 422 | `bad_request`, `refused` | a field does not fit, or the card store refused the write |
+| 422 | `needs_list` | `all` names no list, and several have items to change. `lists` names them |
+| 422 | `on_calendar` | an untick, a remove or `all` on a calendar. The command makes this change itself. `items` are the dates among the names when no list is named |
 | 503 | `no_clone`, `migrating` | no clone of the memory yet, or the agent waits for a migration |
 | 500 | `failed` | git failed |
 
@@ -112,7 +118,8 @@ def _problem_of(error: StoreError) -> Problem:
 
 def _refusal(problem: Problem) -> Reply:
     body = {"type": "about:blank", "status": problem.status, "code": problem.code, "detail": str(problem),
-            **({"lists": list(problem.lists)} if problem.lists is not None else {})}
+            **({"lists": list(problem.lists)} if problem.lists is not None else {}),
+            **({"items": list(dict.fromkeys(problem.items))} if problem.items is not None else {})}
     headers = {"Content-Type": "application/problem+json",
                **({"WWW-Authenticate": "Bearer"} if problem.status == 401 else {})}
     return problem.status, headers, _json(body)

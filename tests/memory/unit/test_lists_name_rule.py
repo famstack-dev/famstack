@@ -1,4 +1,4 @@
-"""Which items of a list a spoken name means for a tick (`memory.lists.changes.match`)."""
+"""Which items of a list a spoken name means for a tick, an untick or a remove (`memory.lists.changes.match`)."""
 
 from __future__ import annotations
 
@@ -15,12 +15,12 @@ def _pool(*lines: str, kind: str = "todo", slug: str = "einkauf") -> list[Found]
     return [Found(file, item) for item in file.list.items]
 
 
-def _means(name: str, *lines: str, **how) -> list[str]:
-    return [found.item.text for found in match(name, _pool(*lines, **how))]
+def _means(name: str, *lines: str, action: str = "tick", **how) -> list[str]:
+    return [found.item.text for found in match(name, _pool(*lines, **how), action)]
 
 
 def _every(name: str, *lines: str) -> list[str]:
-    return [found.item.text for found in match_every(name, _pool(*lines))]
+    return [found.item.text for found in match_every(name, _pool(*lines), "tick")]
 
 
 @pytest.mark.parametrize("name, lines, meant", [
@@ -77,6 +77,26 @@ def test_with_nothing_open_the_first_ticked_item_answers():
     assert _means("Milch", "x Milch 1,5%", "x Milch fettarm") == ["Milch 1,5%"]
 
 
+def test_an_untick_means_the_ticked_items_and_else_the_first_open_one():
+    assert _means("Milch", "Milch fettarm", "x Milch 1,5%", action="untick") == ["Milch 1,5%"]
+    assert _means("Milch", "Milch fettarm", "Milch 1,5%", action="untick") == ["Milch fettarm"]
+
+
+def test_an_open_item_of_that_name_answers_an_untick_before_a_ticked_word_end():
+    assert _means("Milch", "x Vollmilch", "Milch", action="untick") == ["Milch"]
+
+
+@pytest.mark.parametrize("name, lines, meant", [
+    pytest.param("milch", ["Buttermilch", "Milch"], ["Milch"], id="any case"),
+    pytest.param("Milch", ["Buttermilch", "Milch 1,5%", "Milchh"], [], id="no word, word end or spelling"),
+    pytest.param("Broetchen", ["Brötchen"], [], id="an umlaut is not spelled out"),
+    pytest.param("Milch", ["x Milch", "Milch"], ["Milch"], id="the open one first"),
+    pytest.param("Milch", ["x Milch"], ["Milch"], id="else the ticked one"),
+])
+def test_a_remove_means_only_the_exact_name(name, lines, meant):
+    assert _means(name, *lines, action="remove") == meant
+
+
 def test_a_line_written_twice_is_one_item():
     assert _means("Joghurt", "Joghurt natur", "Joghurt natur") == ["Joghurt natur"]
 
@@ -84,7 +104,7 @@ def test_a_line_written_twice_is_one_item():
 def test_an_item_of_the_same_words_on_two_lists_is_two_items():
     pool = _pool("Milch") + _pool("Milch", slug="markt")
 
-    assert [found.file.list.slug for found in match("Milch", pool)] == ["einkauf", "markt"]
+    assert [found.file.list.slug for found in match("Milch", pool, "tick")] == ["einkauf", "markt"]
 
 
 def test_a_calendar_entry_is_found_with_the_day_printed_before_it():
@@ -92,6 +112,8 @@ def test_a_calendar_entry_is_found_with_the_day_printed_before_it():
 
     assert _means(printed, "17:00 Turnen 📅 2026-10-19", kind="calendar") == ["17:00 Turnen"]
     assert _means(printed, "17:00 Turnen") == []
+    for action in ("untick", "remove"):
+        assert _means(printed, "17:00 Turnen 📅 2026-10-19", kind="calendar", action=action) == ["17:00 Turnen"]
 
 
 def test_a_calendar_entry_named_with_its_day_is_not_a_near_one():

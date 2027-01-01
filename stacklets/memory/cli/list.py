@@ -13,9 +13,9 @@ section or person. The caller picks one instead of guessing. A tick or an
 untick still changes the items named clearly, and names the choices for
 the rest (`stack.cards.list_pick.mark`).
 
-A tick that names its items is one request to the curator's lists API
-(`_list/tick.py`), also with `--all`. The other verbs and a tick of a whole
-list still edit the list here.
+The curator's lists API makes a tick, an untick or a remove (`_list/marks.py`).
+The other verbs still edit the list here. A change of a
+calendar that the API leaves to the command is made here too (`change`).
 
 Reads come off the vault on disk. Writes commit to Forgejo through
 `update_memory`, against the current file there. The author is the
@@ -48,7 +48,7 @@ from typing import Callable, NamedTuple
 from ..lib import vault_path_for
 from ._curator import pull_now
 from ._graph import may_read, take_audience
-from ._list import NotKept, OwnCalendar, Shown, keeper_of, shown_to, tick, told
+from ._list import NotKept, OwnCalendar, Shown, combined, keeper_of, mark_items, shown_to, told
 from ._shared_bucket import shared_bucket
 from ._curator.update import update_memory
 
@@ -107,7 +107,7 @@ USAGE = """\
                                                     made with its first date; remove, tick and
                                                     untick take --private too. `show calendar`
                                                     for --audience homer shows his dates as well
-    stack memory list tick|untick|remove groceries yogurt --as homer
+    stack memory list tick|untick|remove groceries yogurt --as homer   remove: its whole name
     stack memory list tick "Field trip form" --as marge   on whichever list it is
     stack memory list tick groceries --all --as homer    every open item (untick: every
                                                     ticked one)
@@ -222,9 +222,10 @@ def _add_item_verbs(verbs) -> list[argparse.ArgumentParser]:
     list. Without one, the item is looked up on every list.
     """
     subs = [verbs.add_parser(verb, add_help=False) for verb in ("move", "tick", "untick", "remove")]
-    for one in subs:
-        one.add_argument("items", nargs="+")
     move, tick, untick, remove = subs
+    for one in subs:
+        # `tick --all` names nothing. The lists API then finds the list, or names several to choose from.
+        one.add_argument("items", nargs="*" if one in (tick, untick) else "+")
     # Without `--to` the items stay on their list, and `--section` says
     # where on it they go. A `--to` naming no list but a section of the
     # list is that section: it is the form a model writes.
@@ -262,9 +263,13 @@ def run(args, stacklet, config):
             # Every change is a commit with a person's name on it; one
             # without a name cannot be told apart from anybody else's.
             raise Refusal(f"say who {ns.verb}s: add --as <person>, the family member it is for")
-        if ns.verb == "tick" and not (ns.all or ns.private):
-            # The curator's lists API decides this one. It pulls Forgejo's latest itself.
-            return tick(config, {"words": ns.items}, _actor(ns.actor), audience, several=SeveralItems)
+        if ns.verb in ("tick", "untick", "remove") and not ns.private:
+            # The curator's lists API decides these. It pulls Forgejo's latest itself.
+            answer = mark_items(config, {"action": ns.verb, "words": ns.items, "all": ns.all}, _actor(ns.actor),
+                                audience, several=SeveralItems, change_dates=lambda dates: _change_dates(
+                                    vault, config, ns, dates, _actor(ns.actor), audience))
+            if answer is not None:
+                return answer
         return _run_change(vault, config, ns, _actor(ns.actor), audience)
     except (Refusal, NotKept, NotOneItem) as e:
         return {"error": str(e)}
@@ -298,7 +303,7 @@ def _run_change(vault: Path, config, ns, actor: str, audience) -> dict:
         return delete(vault, config, ns.slug, actor, even_open=ns.yes, readable=readable)
     if ns.verb == "add":
         return add(vault, config, ns, actor, readable=readable)
-    return change(vault, config, ns, actor, audience, readable=readable)
+    return change(vault, config, ns, actor, readable=readable)
 
 
 def _pulled_for(audience, config) -> Callable[[str], bool]:
@@ -606,7 +611,7 @@ def add(vault: Path, config, ns, actor: str, *,
     if undated:
         raise Refusal(f"an entry on {undated[0]} needs its date: --due YYYY-MM-DD")
     people = _people(vault, config, ns.people)
-    return _combined([_add_to(config, *by_slug[target], entries, people, due, actor,
+    return combined([_add_to(config, *by_slug[target], entries, people, due, actor,
                               start=start if target == slug else "")
                       for target, entries in plan.items()])
 
@@ -716,36 +721,28 @@ def _which_list(name: str, candidates: list[tuple[str, FamilyList]], topic: str)
             f"`stack memory list create <name> --title \"<Title>\"`. Lists: {lists}")
 
 
-def change(vault: Path, config, ns, actor: str, audience: frozenset[str] | None, *,
+def change(vault: Path, config, ns, actor: str, *,
            readable: Callable[[str], bool] = _every_list) -> dict:
-    """tick, untick, remove or reset, with one commit for each list it touches.
-
-    Without a list, each item is looked up on every list. A person who
-    signed the permission slip need not know which list holds it.
-    A name can be unclear on one list while another list changed. The
-    answer is then a success that also names the unclear one.
-    A tick of names with `--all` goes to the curator's lists API. The question
-    before it came from there, and "every one" must mean the same items.
-    """
+    """A reset, or what the lists API left to the command: a change of the calendar that `ns` names."""
     if ns.verb == "reset":
         return _change_list(config, *_find_list(vault, ns.slug, readable), "untick", [], actor, every=True)
-    lists = _all_lists_at(vault, readable)
-    slug, names = _list_and_items(lists, ns.items, every=ns.all)
-    if ns.verb == "tick" and names:
-        return tick(config, {"list": slug, "items": names, "all": True}, actor, audience, several=SeveralItems)
-    if slug:
-        return _change_list(config, *_find_list(vault, slug, readable), ns.verb, names, actor, every=ns.all)
+    slug, names = _list_and_items(_all_lists_at(vault, readable), ns.items, every=ns.all)
+    return _change_list(config, *_find_list(vault, slug, readable), ns.verb, names, actor, every=ns.all)
+
+
+def _change_dates(vault: Path, config, ns, dates: list[str], actor: str, audience) -> list[dict]:
+    """Untick or remove `dates`, which the lists API found on a calendar: one answer for each calendar.
+
+    SAFETY: they are looked up on calendars alone, because the rule here also finds parts of names.
+    """
+    readable = _pulled_for(audience, config)
+    calendars = [(path, lst) for path, lst in _all_lists_at(vault, readable) if lst.kind == CALENDAR]
     plan: dict[str, tuple[FamilyList, list[str]]] = {}
-    for name in names:
-        path, lst = _locate(lists, name, ns.verb)
+    for name in dates:
+        path, lst = _locate(calendars, name, ns.verb)
         plan.setdefault(path, (lst, []))[1].append(name)
-    results = [_change_list(config, path, lst, ns.verb, found, actor, every=ns.all)
-               for path, (lst, found) in plan.items()]
-    if any("error" not in r for r in results):
-        for asked in (r for r in results if "error" in r and r.get("unclear")):
-            print(asked.pop("error"))
-    unclear = [message for r in results for message in r.get("unclear", [])]
-    return {**_combined(results), **({"unclear": unclear} if unclear else {})}
+    return [_change_list(config, path, lst, ns.verb, found, actor, every=ns.all)
+            for path, (lst, found) in plan.items()]
 
 
 def _change_list(config, path: str, lst: FamilyList, verb: str, names: list[str],
@@ -816,18 +813,6 @@ def _list_and_items(lists: list[tuple[str, FamilyList]], words: list[str], *,
     if not names and not (every and slug):
         raise Refusal("name at least one item")
     return slug, names
-
-
-def _combined(results: list[dict]) -> dict:
-    """One answer for changes to several lists: each list's, or every error.
-
-    Each error starts a line of its own, because the agent reads one
-    question from each line (`SeveralItems` in `stack.cards.list_pick`).
-    """
-    if len(results) == 1:
-        return results[0]
-    errors = [r["error"] for r in results if "error" in r]
-    return {"error": "\n".join(errors)} if errors else {"ok": True, "lists": results}
 
 
 def delete(vault: Path, config, slug: str, actor: str, *, even_open: bool,

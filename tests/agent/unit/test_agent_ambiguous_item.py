@@ -5,8 +5,10 @@ turn that ticks the item they chose.
 
 Whole turns through the loop with a scripted model and stack, as in
 `test_agent_changes`: "Milk is done" on a list with Oat milk, Almond milk
-and Milk 2%. The model changes items with the `change_list` tool. A tick goes
-to a scripted lists service, which answers with data. With `all` it ticks every name.
+and Milk 2%. The model changes items with the `change_list` tool. A scripted
+lists service makes a tick, an untick or a remove. It answers with data. With `all` it
+changes every name.
+
 Every other change is a command line.
 """
 
@@ -44,10 +46,16 @@ def _choices(*names: str) -> list[dict]:
     return [{"name": name, "section": "Dairy", "id": f"id-{n}"} for n, name in enumerate(names)]
 
 
-class Lists:
-    """The lists service: ticks every item but those with a name in `unclear`. `down` fails for these items."""
+_DID = {"tick": "ticked off {} on", "untick": "reopened {} on", "remove": "removed {} from"}
 
-    def __init__(self, *, unclear: dict[str, list[dict]] | None = None, down: tuple[str, ...] = ()):
+
+class Lists:
+    """The lists service: changes every item but those with a name in `unclear`. `down` fails for these items.
+    `refused` is its one answer, when given."""
+
+    def __init__(self, *, unclear: dict[str, list[dict]] | None = None, down: tuple[str, ...] = (),
+                 refused: str = ""):
+        self.refused = refused
         self.unclear = {"Milk": _choices("Oat milk", "Almond milk", "Milk 2%")} if unclear is None else unclear
         self.down = down
         self.asked: list[tuple[str, list[str], str]] = []
@@ -57,12 +65,15 @@ class Lists:
         self.asked.append((request["list"], items, person))
         if set(items) & set(self.down):
             raise OSError("the store is down")
+        if self.refused:
+            return {"refused": self.refused}
         unclear = {} if request.get("all") else self.unclear
         ticked = [item for item in items if item not in unclear]
         ambiguous = {item: unclear[item] for item in items if item in unclear}
-        return {"action": "tick",
-                **({"said": f"ticked off {'; '.join(ticked)} on Groceries",
-                    "after": [{"list": "groceries", "changed": True}]} if ticked else {}),
+        did = _DID[request["action"]].format("; ".join(ticked) or "Bread")
+        return {"action": request["action"],
+                **({"said": f"{did} Groceries",
+                    "after": [{"list": "groceries", "changed": True}]} if ticked or not items else {}),
                 **({"ambiguous": ambiguous} if ambiguous else {})}
 
 
@@ -82,16 +93,26 @@ class TestAnAmbiguousNameEndsTheTurnWithTheQuestion:
         assert outcome.calls == 1 and outcome.text == QUESTION
         assert said == ([QUESTION] if voice else [])
 
-        for verb in ["remove", "move"]:
-            to, option = ({"to": "market"}, " --to market") if verb == "move" else ({}, "")
-            stack = Stack(**{f"memory_list_{verb}": AMBIGUOUS})
+        stack = Stack(memory_list_move=AMBIGUOUS)
+        outcome, said, _ = await _turn(Model(_list("move", "Milk", to="market"), PICK, SAID), stack,
+                                       voice=voice, message="Stacky, move the milk")
 
-            outcome, said, _ = await _turn(Model(_list(verb, "Milk", **to), PICK, SAID), stack,
-                                           voice=voice, message=f"Stacky, {verb} the milk")
+        assert stack.lines == ["memory list move groceries Milk --to market --as marge"]
+        assert outcome.calls == 1 and outcome.text == QUESTION
+        assert said == ([QUESTION] if voice else [])
 
-            assert stack.lines == [f"memory list {verb} groceries Milk{option} --as marge"]
-            assert outcome.calls == 1 and outcome.text == QUESTION
-            assert said == ([QUESTION] if voice else [])
+    @pytest.mark.parametrize("verb, hint", [
+        ("untick", " If every one is meant, set all to untick every one."), ("remove", "")])
+    async def test_an_untick_and_a_remove_ask_with_the_sentence_of_a_tick(self, voice, verb, hint):
+        """Only a remove has no hint for every one, because a removed item is gone."""
+        lists = Lists()
+        outcome, said, _ = await _turn(Model(_list(verb, "Milk"), PICK, SAID), lists=lists,
+                                       voice=voice, message=f"Stacky, {verb} the milk")
+
+        assert lists.asked == [("groceries", ["Milk"], "marge")]
+        assert outcome.calls == 1 and outcome.text == QUESTION and said == ([QUESTION] if voice else [])
+        assert outcome.changes[0]["line"] == f"memory list {verb} groceries Milk"
+        assert outcome.changes[0]["reason"] == LINE.split(" If every one")[0] + hint
 
     async def test_the_record_keeps_the_refusal_as_a_failed_change(self, voice):
         outcome, _, _ = await _turn(Model(_list("tick", "Milk"), SAID), voice=voice,
@@ -174,15 +195,9 @@ class TestATickThatLeftOneNameOpen:
         assert outcome.failed == [] and outcome.text == "All three are done.\n\n✓ Milk is ticked off."
 
     @pytest.mark.parametrize("names", [("Bread", "Milk"), ("Milk", "Bread")])
-    @pytest.mark.parametrize("verb, did, receipt", [
-        ("tick", "ticked off", "Bread is ticked off."),
-        ("untick", "reopened", "Bread is open again."),
-    ])
-    async def test_only_the_clear_name_is_told_in_any_order(self, voice, verb, did, receipt, names):
-        partly = (f"{did} Bread on Groceries (by marge)\n{LINE}", 0)  # an untick is still a command
-
-        outcome, _, _ = await _turn(Model(_list(verb, *names), SAID), Stack(memory_list_untick=partly),
-                                    voice=voice, message="Stacky, bread and milk")
+    @pytest.mark.parametrize("verb, receipt", [("tick", "Bread is ticked off."), ("untick", "Bread is open again.")])
+    async def test_only_the_clear_name_is_told_in_any_order(self, voice, verb, receipt, names):
+        outcome, _, _ = await _turn(Model(_list(verb, *names), SAID), voice=voice, message="Stacky, bread and milk")
 
         assert outcome.text == f"{receipt}\n\n{QUESTION}"
 
@@ -191,8 +206,8 @@ class TestATickThatLeftOneNameOpen:
 class TestAChangeOfAWholeList:
     """`all` without an item names only the list. The person reads a sentence, not the command."""
 
-    async def _told(self, action, answer, voice, language="en"):
-        outcome, _, _ = await _turn(Model(_list(action, all=True), "Done."), Stack(memory_list=answer),
+    async def _told(self, action, voice, language="en", refused=""):
+        outcome, _, _ = await _turn(Model(_list(action, all=True), "Done."), lists=Lists(refused=refused),
                                     voice=voice, language=language, message="bought all")
         return outcome.text
 
@@ -201,10 +216,10 @@ class TestAChangeOfAWholeList:
         ("untick", "Everything on the Shopping list is open again."),
     ])
     async def test_the_receipt_is_a_sentence(self, voice, action, receipt):
-        assert await self._told(action, ("ok", 0), voice) == f"Done.\n\n✓ {receipt}"
+        assert await self._told(action, voice) == f"Done.\n\n✓ {receipt}"
 
     async def test_the_receipt_is_in_german_too(self, voice):
-        told = await self._told("tick", ("ok", 0), voice, "de")
+        told = await self._told("tick", voice, "de")
 
         assert told == "Done.\n\n✓ Auf der Liste Shopping ist alles abgehakt."
 
@@ -213,9 +228,9 @@ class TestAChangeOfAWholeList:
         ("untick", "I could not reopen the items on the Shopping list."),
     ])
     async def test_a_failure_names_the_list_and_the_reason(self, voice, action, sentence):
-        told = await self._told(action, ("✗ the store is down", 1), voice)
+        told = await self._told(action, voice, refused="the list changed twice; try again")
 
-        assert sentence in told and "the store is down" in told
+        assert sentence in told and "the list changed twice" in told
 
 
 @VOICE

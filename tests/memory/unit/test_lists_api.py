@@ -310,7 +310,7 @@ def test_the_agent_waits_while_the_memory_has_a_migration_to_run(memory):
 # ── A request that does not fit ───────────────────────────────────────────
 
 @pytest.mark.parametrize("body, named", [
-    ({"action": "remove", "items": ["Reis"]}, "action"),
+    ({"action": "add", "items": ["Reis"]}, "action"),
     ({"action": "tick", "items": ["Reis"], "private": True}, "private"),
     ({"action": "tick", "items": ["Reis"], "as": "marge"}, "as"),
     ({"action": "tick", "items": "Reis"}, "items"),
@@ -318,7 +318,7 @@ def test_the_agent_waits_while_the_memory_has_a_migration_to_run(memory):
     ({"action": "tick", "items": ["Reis"], "words": ["Reis"]}, "words"),
     ({"action": "tick", "items": [" "]}, "item"),
     ({"action": "tick", "items": ["Reis"], "all": "yes"}, "all"),
-    ({"action": "tick", "list": "groceries", "all": True}, "item"),
+    ({"action": "tick", "list": "groceries"}, "item"),
     (["tick"], "action"),
 ])
 def test_a_field_that_does_not_fit_is_named_and_changes_nothing(memory, body, named):

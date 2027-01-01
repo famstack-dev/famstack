@@ -17,7 +17,8 @@ from stack.lists import LISTS_DIR, ListError
 from ..bearer import Who
 from ..cards import CardStore
 from .access import readable_lists
-from .changes import ListFile, Problem
+from .changes import Problem
+from .matching import ListFile
 
 __all__ = ["ListFiles"]
 

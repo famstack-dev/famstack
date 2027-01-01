@@ -40,6 +40,16 @@ async def test_a_list_that_is_not_there_is_a_sentence_for_the_model(memory):
     assert list(answer) == ["refused"] and "groceries" in answer["refused"]
 
 
+async def test_a_change_of_the_calendar_is_left_to_the_command(memory):
+    memory.edited_in_forgejo({"family/lists/dates.md": list_page("dates", "Dates", "Dentist", kind="calendar")})
+    lists = ListsClient(memory.curator, token=AGENT_TOKEN)
+
+    answer = await lists.change({"action": "remove", "list": "dates", "items": ["Dentist"]},
+                                person="homer", audience=("homer",))
+
+    assert answer == {"on_calendar": True} and "Dentist" in memory.text("family/lists/dates.md")
+
+
 @pytest.mark.parametrize("token, person, audience", [
     pytest.param("", "homer", ("homer",), id="no token"),
     pytest.param(AGENT_TOKEN, "homer", (), id="nobody in the room"),

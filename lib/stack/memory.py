@@ -126,11 +126,14 @@ class Synced:
 
 
 class Refused(Exception):
-    """The curator answered, and did not do what was asked."""
+    """The curator answered, and did not do what was asked.
 
-    def __init__(self, status: int, reason: str, detail: str, *,
-                 paths: tuple[str, ...] = (), errors: tuple[dict, ...] = ()):
-        self.status, self.reason, self.paths, self.errors = status, reason, paths, errors
+    `items` are the names in a change of the lists that are dates (`on_calendar`).
+    """
+
+    def __init__(self, status: int, reason: str, detail: str, *, paths: tuple[str, ...] = (),
+                 errors: tuple[dict, ...] = (), items: tuple[str, ...] = ()):
+        self.status, self.reason, self.paths, self.errors, self.items = status, reason, paths, errors, items
         super().__init__(detail)
 
 
@@ -322,7 +325,8 @@ class MemoryAPI:
                                                "`stack up memory` makes it")
         raise Refused(answer.status, str(answer.body.get("reason") or answer.body.get("code") or ""), answer.detail,
                       paths=tuple(answer.body.get("paths") or ()),
-                      errors=tuple(answer.body.get("errors") or ()))
+                      errors=tuple(answer.body.get("errors") or ()),
+                      items=tuple(answer.body.get("items") or ()))
 
 
 def _synced(body: dict) -> Synced:

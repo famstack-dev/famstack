@@ -115,19 +115,22 @@ class CommandRunner(Protocol):
 class Lists(Protocol):
     """Changes items of the household's lists, as a person and for the people in the room.
 
-    `request` is `{"action": "tick", "list": ..., "items": [...]}`. With `"all": True`,
-    a name means every item it fits. The request never
+    `request` is `{"action": "tick", "list": ..., "items": [...]}`. The action can also be
+    "untick" or "remove". With `"all": True`,
+    a name means every item it fits. Without items, it means the whole list. The request never
     names `person` or `audience`, because its words come from the model. The
     service decides which items the names mean, and which lists the audience may read.
 
     The answer is data. An empty field is left out:
 
+    - `action`: the one of the request;
     - `after`: each list that a name reached, as it is now. `changed` is False when nothing was written;
     - `said`: what happened, in a sentence;
     - `ambiguous`: each unclear name with its choices, as `name`, `section` and a
       `label` that tells two of the same name apart. Nothing changed for that name;
     - `not_found`: the names that fit no item. Nothing changed at all then;
-    - `refused`: alone, a sentence that says how to correct the request.
+    - `refused`: alone, a sentence that says how to correct the request;
+    - `on_calendar`: alone, True when nothing ran, because the command makes this change.
 
     A service that cannot be reached, or that refuses the caller, raises `OSError`.
 

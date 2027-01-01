@@ -16,7 +16,7 @@ are as near to each other as a word and its typo. Digits do not count as letters
 "100g" is not a typo of "1000g".
 Case, umlaut spelling and punctuation do not count (`stack.list_items.words`).
 
-Pure: it knows texts, not lists. `changes.py` decides what a tick makes of the items that fit.
+Pure: it knows texts, not lists. `matching.py` decides which of the items that fit an action means.
 """
 
 from __future__ import annotations

@@ -11,7 +11,8 @@
 | Module | What it decides |
 |---|---|
 | `access.py` | which lists a person and their audience may read |
-| `changes.py` | which list and items a name means, and what a change makes of them |
+| `changes.py` | which list a name means, and what a change makes of its items |
+| `matching.py` | which items a name means for a tick, an untick or a remove |
 | `files.py` | reading the lists that the audience may read from the card store |
 | `shape.py` | the JSON of a request, a list and an answer |
 | this one | the commits and their one retry |

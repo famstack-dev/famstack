@@ -1,4 +1,4 @@
-"""The agent's ticks on the family's lists: requests to the memory's lists API.
+"""The agent's changes of the family's lists: requests to the memory's lists API.
 
     lists = ListsClient.from_env()
     answer = await lists.change({"action": "tick", "list": "groceries", "items": ["Milk"]},
@@ -41,6 +41,7 @@ class ListsClient:
 
     async def change(self, request: Mapping[str, object], *, person: str, audience: Sequence[str]) -> dict:
         """The API's answer, or `{"refused": <its sentence>}` when another call can work.
+        `{"on_calendar": True}` when the command has to make the change.
 
         Raises `OSError` for every other refusal, and when nobody answers.
         """
@@ -49,6 +50,8 @@ class ListsClient:
         except Refused as e:
             if e.reason in _FOR_THE_MODEL:
                 return {"refused": str(e)}
+            if e.reason == "on_calendar":
+                return {"on_calendar": True}
             raise OSError(f"the lists API refused the agent ({e.status} {e.reason}): {e}") from e
         except CuratorDown as e:
             raise OSError(str(e)) from e

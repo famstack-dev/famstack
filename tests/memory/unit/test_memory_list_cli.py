@@ -528,10 +528,12 @@ class TestTickingSeveralAtOnce:
         assert result["unclear"] == [self.ASKED.replace("to tick", "to untick")]
         assert self._ticked(store, yoghurts) == ["Brot", "Joghurt natur", "Joghurt Erdbeer"]
 
-    def test_a_remove_with_an_unclear_name_removes_nothing(self, run, store, yoghurts):
+    def test_a_remove_with_a_part_of_a_name_removes_nothing(self, run, store, yoghurts):
+        """"Joghurt" is only a part of two names. A remove takes a whole name, because a removed item is gone."""
         before = store.text(yoghurts)
         result = run("remove", "einkaufsliste", "Milch", "Joghurt", "--as", "homer")
-        assert result["error"] == self.ASKED.removesuffix(f" {ALL}")  # it names no way to remove all
+        assert result["error"] == ("no item matching 'Joghurt' on Einkaufsliste. "
+                                   "Open items: Milch; Brot; Joghurt natur; Joghurt Erdbeer")
         assert store.text(yoghurts) == before
 
     def test_only_unclear_names_change_nothing_and_are_each_asked_once(self, run, store, yoghurts):

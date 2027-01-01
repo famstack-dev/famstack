@@ -489,11 +489,17 @@ The commit's subject comes from `stack.cards.list_edit.change_subject`, the same
 
 A change that changes nothing makes no commit. An `index` outside the list answers 422. A card that is not a list answers 409. An `add` of an item that is open already answers 409, and nothing is written.
 
-`stack memory list` names an item by its words instead. A `tick` that names its items goes to the [lists API](#how-does-a-list-change-through-the-lists-api), also with `--all`. The other verbs and a `tick` of a whole list choose the items in the command (`stack.cards.list_pick`).
+`stack memory list` names an item by its words instead. A `tick`, an `untick` and a `remove` go to the [lists API](#how-does-a-list-change-through-the-lists-api). The command chooses the items itself (`stack.cards.list_pick`) for the other verbs and for `--private`. It also does so for an `untick`, a `remove` and a whole-list `tick` on a calendar.
 
-A `tick` or an `untick` changes the items that are named clearly. The answer names the choices for a name that fits several items. With `--json`, the message is in `unclear`. When every name is unclear, the command fails and nothing changes. A `remove` with an unclear name removes nothing.
+A `tick` or an `untick` changes the items that are named clearly. The answer names the choices for a name that fits several items. With `--json`, the message is in `unclear`. When every name is unclear, the command fails and nothing changes.
+
+A `remove` takes only the exact name of an item, in any case. With an unclear or an unknown name, it removes nothing.
+
+A calendar entry needs no exact name. When the command names the calendar, any part of the entry's name is enough: `stack memory list remove calendar Dent`. Without the calendar, the name needs at least a whole word of the entry or the end of one: `stack memory list remove Dentist`.
 
 With `--all`, a name means every item it fits: `stack memory list tick groceries yogurt --all`. A list without items means every open item: `stack memory list tick groceries --all`. For `untick`, it means every ticked item.
+
+Without a list, `stack memory list tick --all` works only when one list has open items. Calendars do not count. Otherwise the command names the lists and changes nothing.
 
 The endpoint turns the patch into one change of the card's record (ADR-027). It writes the card and the sidecar in one commit.
 
@@ -571,23 +577,37 @@ refused field with what it may hold.
 ## How does a list change through the lists API?
 
 The lists API (`stacklets/memory/lists/`) is a part of the curator. It decides which list and which items a name means,
-and it commits the change. `stack memory list tick` and the agent's `change_list` tool are its clients. They send one
-request and show the answer. The API makes ticks only.
+and it commits the change. Its clients are `stack memory list` and the agent's `change_list` tool. They send
+one request for each `tick`, `untick` or `remove` and show the answer.
 
 | Request | What it does |
 |---|---|
 | `GET /lists/<name>` | One list: its sections with the open and the ticked items |
-| `POST /lists/changes` | Ticks the named items: `{"action": "tick", "list": "groceries", "items": ["Milk"]}` |
+| `POST /lists/changes` | Changes the named items: `{"action": "tick", "list": "groceries", "items": ["Milk"]}`. `action` is `tick`, `untick` or `remove`. |
 
 `<name>` and `list` take a list's slug, its title or `calendar`. Without `list`, the API looks for the items on every
 list. The command sends `words` in place of `list` and `items`: `["groceries", "Milk"]`. The API then decides whether the
 first word names a list. A field that the API does not know answers 422.
 
-With `"all": true`, a name means every item that it fits on one list. The names are still needed.
+With `"all": true`, a name means every item that it fits on one list. Without names, `all` means the whole list. `except`
+then names the items that stay as they are: `{"action": "tick", "list": "groceries", "all": true, "except": ["Bread"]}`.
+
+Each name in `except` must fit exactly one item. Otherwise nothing changes, and the answer has the name in `ambiguous` or
+`not_found`. A `remove` takes neither `all` nor `except`.
+
+Without a list and without names, `all` means the one list that has items to change. Calendars do not count. With several
+such lists, the API answers `needs_list`.
+
+The API makes only one change on a calendar, a tick of named entries. It answers `on_calendar` to the others and writes
+nothing. The client then runs the command, which changes the calendar itself. When the request names no list, `items` in the
+refusal names the dates. The command changes only these, and sends the other names to the API again.
 
 ### Which item does a name mean?
 
-A name means the items at the first level that fits:
+For a `remove`, a name means only the item with exactly that text. A removed item is gone. Case does not count.
+"Milk" never removes "Buttermilk".
+
+For a `tick` and an `untick`, a name means the items at the first level that fits:
 
 1. The exact words. "Milk" is "Milk", also when "Milk 1.5 %" is on the list.
 2. Whole words of the item, side by side. "Ice" fits "Ice cream" and never "Rice".
@@ -596,20 +616,23 @@ A name means the items at the first level that fits:
    "Bananna" fits "Bananas". The two words must be alike at a ratio of 0.85 or more, and the item's word also needs
    4 letters. Only the nearest items count.
 
-Case, umlaut spelling and punctuation do not count. A tick means the open items among them.
+Case, umlaut spelling and punctuation do not count at these levels.
+
+An `untick` means the ticked items among those that fit. A `tick` and a `remove` mean the open ones. A `remove` takes a
+ticked item when no open one has the name.
 
 | The name fits | What happens |
 |---|---|
-| one item | The item is ticked. An item that is ticked already stays as it is, and there is no commit. |
-| several items | None of them changes. The answer names them in `ambiguous`. The other names are ticked. |
-| several items of one list, with `all` | Each of them is ticked. |
+| one item | The item changes. An item that is in the new state already stays as it is, and there is no commit. |
+| several items | None of them changes. The answer names them in `ambiguous`. A `tick` or an `untick` still changes the other names. A `remove` changes nothing. |
+| several items of one list, with `all` | Each of them changes. |
 | no item | Nothing changes, also for the other names. The answer has the name in `not_found`. |
 
 ### What does a change of a list answer?
 
 | Field | What it holds |
 |---|---|
-| `changes` | Each item with its `list` and `section`, and what it `was` and is `now`. `reason` is `already` for an item that was ticked. `named` is the spoken name when the item reads otherwise. |
+| `changes` | Each item with its `list` and `section`, and what it `was` and is `now`: `open`, `ticked` or `none`. `reason` is `already` for an item that was in the new state. `named` is the spoken name when the item reads otherwise. |
 | `ambiguous` | Each unclear name with its choices: `name`, `list`, `section` and `id`. `label` tells two choices of the same name apart. |
 | `not_found` | The names that fit no item |
 | `said` | The result in one sentence for each list |
@@ -617,7 +640,8 @@ Case, umlaut spelling and punctuation do not count. A tick means the open items 
 | `pending` | `true` while Forgejo does not have the commit yet |
 
 An empty field is left out. Each list gets its own commit, by the person, with the subject from
-`stack.cards.list_edit.change_subject`. When the list changed in between, the API reads it again and tries once more.
+`stack.cards.list_edit.change_subject`. When the list changed in between, the API reads it again and makes the same
+change once more. It never takes another item for one that is gone. Such a name is in `not_found`.
 
 ### Who may use the lists API?
 
@@ -625,7 +649,7 @@ Every request needs a token. The headers say who asks, because a model can write
 
 | Caller | Token | `Famstack-Actor` | `Famstack-Audience` |
 |---|---|---|---|
-| `stack memory list tick` | `memory__CARDS_WRITE_TOKEN` | `--as` | `--audience`. Without the option there is no header, and the admin sees every list. |
+| `stack memory list` | `memory__CARDS_WRITE_TOKEN` | `--as` | `--audience`. Without the option there is no header, and the admin sees every list. |
 | the agent | `memory__MEMORY_AGENT_TOKEN` | the person who wrote the message | the people in the room, always |
 
 The agent's token also reads cards ([the tokens](#which-token-does-a-request-need)). The agent gets it only while its
@@ -640,6 +664,8 @@ A refusal is a problem document (RFC 9457) with a `code`:
 | 404 | `no_list` | No list has that name. `lists` names the lists to choose from. |
 | 412 | `changed` | The list changed twice while the change was made |
 | 422 | `bad_request`, `refused` | A field does not fit, or the card store refused the write |
+| 422 | `needs_list` | `all` names no list, and several lists have items to change. `lists` names them. |
+| 422 | `on_calendar` | The command makes this change of a calendar. Without `list`, `items` names the dates. |
 | 500 | `failed` | Git failed in the memory's clone. Nothing is written. |
 | 503 | `no_clone`, `migrating` | There is no clone yet, or the agent has to wait for a migration |
 
@@ -924,7 +950,7 @@ The API is on the curator, and through core's door at `http://127.0.0.1:42002/ca
 | `GET /filed-from/<id>/<dir>` | the note filed from the message `<id>`, under the directory `<dir>` at any depth; 404 when none was |
 | `GET /pending` | the commits Forgejo does not have yet, and how the last cycle went |
 | `GET /cards/<card_id>/versions` | the card's history, followed across its moves |
-| `POST /lists/changes` | a tick on the family's lists ([the lists API](#how-does-a-list-change-through-the-lists-api)) |
+| `POST /lists/changes` | a tick, an untick or a remove on the family's lists ([the lists API](#how-does-a-list-change-through-the-lists-api)) |
 
 ### Which token does a request need?
 

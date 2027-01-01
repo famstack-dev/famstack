@@ -23,9 +23,11 @@ With `every`, `mark` takes all the items a name fits instead.
 One unclear name in a long call would otherwise hold back every other item.
 A remove with an unclear name raises and changes nothing, because a removed item is gone.
 
-The curator's lists API (`stacklets/memory/lists/`) decides a tick that names
-its items. It has its own rule for the names. Both take the edit, the wording and the
-rule of an item written twice from `stack.list_items`.
+The curator's lists API (`stacklets/memory/lists/`) decides a tick of named items on every list.
+It also decides an untick or a remove, and a tick of a whole list. A calendar is the exception.
+It has its own rule for the names. `mark` is left for a reset, for private dates and
+for those changes of a calendar. Both take the edit, the wording and the rule of an item written
+twice from `stack.list_items`.
 
 Pure: no I/O.
 """
@@ -34,7 +36,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from ..list_items import choice_names, item_id, marked_said, with_marked, without_printed_day
+from ..list_items import (
+    choice_names,
+    in_reach,
+    item_id,
+    marked_said,
+    nothing_in_reach,
+    with_marked,
+    without_printed_day,
+)
 from ..lists import CALENDAR, FamilyList, Item, read_list
 from .list_match import best_matches
 
@@ -57,8 +67,8 @@ class SeveralItems(NotOneItem):
     def __init__(self, name: str, choices: tuple[str, ...], verb: str):
         # The agent reads this sentence to ask the person (`_SEVERAL` in `toolbox/changes.py`).
         # Its `change_list` tool rewrites the `--all` hint (`_with_fields` in `household/lists.py`).
-        # Both files are in `stacklets/agent/familiar/`. `household/list_ticks.py` there words
-        # a tick alike, because the engine imports no stack code. Change all together.
+        # Both files are in `stacklets/agent/familiar/`. `household/list_marks.py` there words
+        # the service's answer alike, because the engine imports no stack code. Change all together.
         quoted = "; ".join(f'"{choice}"' for choice in choices)
         every = f" If every one is meant, add --all to {verb} every one." \
             if verb in ("tick", "untick") else ""
@@ -81,7 +91,7 @@ def item_for(lst: FamilyList, name: str, verb: str) -> Item:
     Raises `NotOneItem` for no match, and `SeveralItems` for several items that differ.
     """
     items = items_for(lst, name, verb)
-    if verb in ("tick", "untick") and not _in_reach(items[0], verb):
+    if verb in ("tick", "untick") and not in_reach(items[0], verb):
         return items[0]
     distinct = _distinct(items)
     if len(distinct) > 1:
@@ -98,12 +108,12 @@ def items_for(lst: FamilyList, name: str, verb: str) -> list[Item]:
     if not matches:
         open_items = "; ".join(i.text for i in lst.open_items) or "(none)"
         raise NotOneItem(f"no item matching {name!r} on {lst.title}. Open items: {open_items}")
-    return [i for i in matches if _in_reach(i, verb)] or matches
+    return [i for i in matches if in_reach(i, verb)] or matches
 
 
 def items_in_reach(lst: FamilyList, verb: str) -> list[Item]:
     """Every item `verb` can change: the ticked ones for an untick, else the open ones."""
-    return [i for i in lst.items if _in_reach(i, verb)]
+    return [i for i in lst.items if in_reach(i, verb)]
 
 
 def section_of(lst: FamilyList, section: str) -> str:
@@ -144,11 +154,6 @@ def arriving(item: Item, target: FamilyList, asked: str) -> Item:
 
 
 # ── Naming ────────────────────────────────────────────────────────────────
-
-def _in_reach(item: Item, verb: str) -> bool:
-    """Whether `verb` can change `item`: an untick means a ticked item, any other verb an open one."""
-    return item.done == (verb == "untick")
-
 
 def _matches(lst: FamilyList, name: str) -> list[Item]:
     """The items `name` means. A calendar entry may be named with the day `show` prints before it."""
@@ -192,9 +197,7 @@ def mark(text: str, verb: str, names: list[str], *, every: bool, today: str, pat
     if every and not names:
         items = items_in_reach(lst, verb)
         if not items:
-            nothing = "nothing is ticked on {}; the list is already open" if verb == "untick" \
-                else "nothing is open on {}"
-            return Marked(text, nothing.format(lst.title), [])
+            return Marked(text, nothing_in_reach(verb, lst.title), [])
         return Marked(with_marked(text, items, verb, today, path), marked_said(verb, items, [], lst.title), [])
 
     changed: list[Item] = []

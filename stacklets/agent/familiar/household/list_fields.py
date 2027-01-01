@@ -3,7 +3,7 @@
     fields = {"action": "tick", "list": "groceries", "items": ["Pizza Teig", "Milch"]}
     commands(fields)          # [["memory", "list", "tick", "groceries", "Pizza Teig", "Milch"]]
     texts_of(fields, "items")    # ["Pizza Teig", "Milch"]
-    ticks_by_name(fields)     # True
+    goes_to_service(fields)      # True
 
 Every value can be wrong, because a model fills in the fields. A field that does not
 fit raises `ValueError` with one line that names it. The model reads that line.
@@ -23,8 +23,8 @@ from ..toolbox import whole_texts
 if TYPE_CHECKING:
     from ..kernel import Turn
 
-__all__ = ["CALENDAR", "TAKES", "commands", "flag_of", "known_as", "list_line", "readable_items", "text_of",
-           "texts_of", "ticks_by_name"]
+__all__ = ["CALENDAR", "TAKES", "commands", "flag_of", "goes_to_service", "known_as", "list_line",
+           "readable_items", "text_of", "texts_of"]
 
 # The fields each action takes, next to `action`, `list` and `items`.
 TAKES = {
@@ -110,10 +110,11 @@ def _check_fields(fields: dict, action: str) -> None:
                          else f"there is no field `{field}`. The names go in `items`.")
 
 
-def ticks_by_name(fields: dict) -> bool:
-    """Whether a call ticks the items it names. A tick on a private calendar is not one of these."""
-    return text_of(fields, "action").lower() == "tick" and bool(texts_of(fields, "items")) \
-        and not flag_of(fields, "private")
+def goes_to_service(fields: dict) -> bool:
+    """Whether the lists service makes the change of a call: a tick, an untick or a remove.
+
+    SAFETY: never a private one. The service would change the family's entry of that name."""
+    return text_of(fields, "action").lower() in ("tick", "untick", "remove") and not flag_of(fields, "private")
 
 
 def _check_call(action: str, name: str, items: list[str], options: list[str]) -> None:

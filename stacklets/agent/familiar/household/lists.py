@@ -18,17 +18,19 @@ The fields exist because of the names. A model that writes a command splits
 "Pizza Teig" into two words. Each word then becomes an item. An entry of
 `items` is one item. The tool never splits or joins it.
 
-A tick of named items is a request to the lists service (`household/list_ticks.py`).
-It holds the names, never who asks: the service gets the person and the
+A tick, an untick and a remove are requests to the lists service (`household/list_marks.py`).
+A request holds the names, never who asks: the service gets the person and the
 listeners from the turn. A field `as` or `audience` of a tick is left out.
 
-The tool runs `stack memory list` for the other changes, one line for a call (`list_line`):
+The tool runs `stack memory list` for the other changes, one line for a call (`list_line`).
+These are an add, a move and a private date. The service also leaves a remove or an untick
+of a calendar entry to the command:
 
     memory list tick groceries 'Pizza Teig' Milch
     memory list add calendar 'Wandertag für Bart' --due 2027-01-08
 
-A tick has such a line too. The line gives the call its status line, its sentence and its record. It
-runs as a `stack` line does: as the turn's person, for the people in the room.
+A request to the service has such a line too. The line gives the call its status line, its sentence
+and its record. A command runs as a `stack` line does: as the turn's person, for the people in the room.
 
 Before a call runs, it is compared with the message (`household/asked.py`).
 These calls contradict it:
@@ -93,15 +95,14 @@ from .list_fields import (
     CALENDAR,
     TAKES,
     commands,
-    flag_of,
+    goes_to_service,
     known_as,
     list_line,
     readable_items,
     text_of,
     texts_of,
-    ticks_by_name,
 )
-from .list_ticks import TicksOfEverything, tick, which_one
+from .list_marks import TicksOfEverything, mark_items, which_one
 from .picks import Picks
 
 if TYPE_CHECKING:
@@ -164,7 +165,7 @@ _SHOWN = re.compile(r"^- \[ \] (.+?)(?:  \(.*\))?$", re.MULTILINE)
 def list_tool(api: CommandRunner, lists: Lists, tool: str) -> TypedTool:
     """The `change_list` tool: a call's fields change the named items, as the turn's person.
 
-    A tick of named items goes to `lists`, any other change to `api`. The
+    `lists` makes a tick, an untick or a remove. `api` runs any other change. The
     call's result is the answer in words, or "Error: ..." when the fields do not fit.
 
         tools = Tools(..., typed=[list_tool(api, lists, tool)])
@@ -179,7 +180,7 @@ def list_tool(api: CommandRunner, lists: Lists, tool: str) -> TypedTool:
         except ValueError as e:
             return _refused(str(e), readable_items(fields))
         # The lists service itself refuses a list that is not there.
-        unknown = None if ticks_by_name(fields) else await _unknown_list(api, text_of(fields, "list"), turn)
+        unknown = None if goes_to_service(fields) else await _unknown_list(api, text_of(fields, "list"), turn)
         if unknown:
             answer = _with_fields(unknown.text)
             return Result(answer, unknown.error,
@@ -196,12 +197,10 @@ def list_tool(api: CommandRunner, lists: Lists, tool: str) -> TypedTool:
         refused, doubts = await _contradiction(api, fields, turn)
         if refused:
             return refused
-        asked = ()
-        if doubts:
-            argvs, asked = _clear_and_asked(fields, doubts)
+        runs, asked = _clear_and_asked(fields, doubts) if doubts else (fields, ())
         read, parts = [], []
-        for argv in argvs:
-            answer, ran = await _ran(api, lists, argv, fields, turn)
+        for argv in commands(runs) if runs else []:
+            answer, ran = await _ran(api, lists, argv, runs, turn)
             read.append(answer)
             parts.append((shlex.join(argv), ran))
             everything.note(fields, ran.text, turn)
@@ -216,11 +215,9 @@ def list_tool(api: CommandRunner, lists: Lists, tool: str) -> TypedTool:
 
 async def _ran(api: CommandRunner, lists: Lists, argv: list[str], fields: dict,
                turn: Turn) -> tuple[str, Result]:
-    """Run one line of a call: what the model reads, and the result for the turn's record."""
-    if ticks_by_name(fields):
-        # memory list tick <list> <items> [--all]. No item starts with a dash (`texts_of`).
-        items = [word for word in argv[4:] if word != "--all"]
-        return await tick(lists, argv[3], items, turn, every=flag_of(fields, "all"))
+    """Run a call, or one line of an add: what the model reads, and the result for the turn's record."""
+    if goes_to_service(fields) and (marked := await mark_items(lists, fields, turn)):
+        return marked
     ran = await run_command(api, argv, turn)
     ran = Result(_with_fields(ran.text), ran.error)
     return ran.text, ran
@@ -332,16 +329,16 @@ def _asking(argv: list[str], *questions: str) -> Result:
     return Result(failed.text, True, ((shlex.join(argv), failed),))
 
 
-def _clear_and_asked(fields: dict, doubts: dict[str, list[str]]) -> tuple[list[list[str]], tuple]:
-    """The commands for the call's clear items, and the part that asks about the rest.
+def _clear_and_asked(fields: dict, doubts: dict[str, list[str]]) -> tuple[dict, tuple]:
+    """The call with its clear items alone, empty when nothing runs, and the part that asks about the rest.
 
     The question has the form of the command's own answer, which
-    `familiar.toolbox.changes` reads. A remove has no command, only the question."""
+    `familiar.toolbox.changes` reads. A remove does not run, only the question is asked."""
     choices = {choice.casefold() for fits in doubts.values() for choice in fits}
     clear = [item for item in texts_of(fields, "items") if item.casefold() not in choices]
     runs = bool(clear) and text_of(fields, "action").lower() == "tick"
-    # SAFETY: never a command without items, because with `all` it means the whole list.
-    argvs = commands({**fields, "items": clear}) if runs else []
+    # SAFETY: never a call without items, because with `all` it means the whole list.
+    clear_call = {**fields, "items": clear} if runs else {}
     line, = commands({**fields, "items": [*([] if runs else clear), *doubts]})
     questions = (which_one(word, [f'"{choice}"' for choice in fits]) for word, fits in doubts.items())
-    return argvs, _asking(line, *questions).parts
+    return clear_call, _asking(line, *questions).parts
