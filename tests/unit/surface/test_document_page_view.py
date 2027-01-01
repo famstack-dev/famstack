@@ -127,6 +127,7 @@ def test_words_that_are_not_on_the_page_are_neither_marked_nor_shown(tools, pape
     assert yellow_rows(picture_of(browser, page)) == 0
 
 
+@pytest.mark.usefixtures("a_day_in_2026")  # its card is dated in 2026
 def test_the_quote_is_marked_on_its_page(tools, paperless):
     browser = phone(tools)
     page = browser.opens(f"/card/{POLICY}/page/2?q={quote_plus(QUOTE)}")
