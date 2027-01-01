@@ -51,11 +51,13 @@ class Home:
         home.memory.new_commits()          # what the memory holds
         home.homeserver.sent               # what Stacky posted
         home.sent                          # its messages to other people: [["marge", "Von Homer: ..."]]
+        home.said                          # what the house heard: ["--language de Milch und Brot."]
     """
 
     def __init__(self, bot: Bot, memory: RunningMemory, homeserver: Homeserver,
-                 sent: list[list[str]], design: Design | None = None):
-        self.bot, self.memory, self.homeserver, self.sent = bot, memory, homeserver, sent
+                 sent: list[list[str]], said: list[str], design: Design | None = None):
+        self.bot, self.memory, self.homeserver = bot, memory, homeserver
+        self.sent, self.said = sent, said
         self._design = design
 
     async def start(self) -> None:
@@ -106,5 +108,6 @@ async def running_home(root: Path, files: dict[str, str], *, model_url: str,
                                model_url=model_url, model_key=model_key,
                                memory_url=memory.curator, sent_at=time_of_now(), rooms=rooms,
                                typed_tools=design.typed_tools if design else ()) as bot:
-            with commands_on(memory, bot, people) as sent:
-                yield Home(bot, memory, homeserver, sent, design)
+            said: list[str] = []
+            with commands_on(memory, bot, people, said) as sent:
+                yield Home(bot, memory, homeserver, sent, said, design)

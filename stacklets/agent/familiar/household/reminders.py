@@ -375,9 +375,13 @@ async def _schedule(api: CommandRunner, lines: list[list[str]]) -> str:
 
 # The command that lists what is scheduled, `--for` or `--by` a person.
 _LIST = ("core", "schedule", "list")
-# Over the reminders the model reads. A model that puts a time into words can
-# get it wrong: 18:15 became "half past six".
-_HEADING = "Reminders for {person}. In the answer, write each time in digits, as here (18:15):"
+# Over the reminders the model reads. The scheduler writes the words after `next`
+# (`lib/stack/day_words`). A model that puts a bare 18:15 into words itself can
+# leave out whether it is morning or evening. The heading also asks for the
+# repeat, because the words after `next` name only the next time.
+_HEADING = ("Reminders for {person}. In the answer, say each time with the words after `next`: "
+            "the day, the time in digits and the part of the day. "
+            "For a `daily` or `weekly` one, say that it repeats:")
 
 
 async def _listed(api: CommandRunner, person: str, asker: str) -> str:

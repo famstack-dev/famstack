@@ -1,4 +1,4 @@
-"""stack core schedule — run a stack command at a time.
+"""stack core schedule: run a stack command at a time.
 
     stack core schedule add dates "daily 07:00" -- memory list show dates
     stack core schedule add tea "in 10m" -- ai say "The tea is ready"
@@ -9,17 +9,25 @@
 
 `when` is `daily HH:MM`, `weekly <day> HH:MM`, `at YYYY-MM-DD HH:MM` or
 `in <duration>` (`10m`, `2h`), in household time (`[core] timezone`). The
-command is a stacklet command, as typed after `stack`; framework commands
-(`up`, `down`, `destroy`) are refused. Options for `add`, before the
-command: `--grace 15m` (how late a missed time still runs), `--timeout 5m`,
-`--title "<what it does>"`, `--by <person>` (who created it, `admin` by
-default), `--for <person>` (who it is for). Adding a name that exists
-replaces it. `list --by <person>` shows what a person created, `list --for
-<person>` what is for them, both together what one set up for the other.
+command is a stacklet command, as typed after `stack`. Framework commands
+(`up`, `down`, `destroy`) are refused. Adding a name that exists replaces it.
 
-The scheduler service core runs (`stacklets/core/scheduler.py`) checks
-every 30 seconds and survives restarts: a time that passed while it was
-down runs once within its grace, later it is logged as missed.
+`add` takes these options before the command:
+
+    --grace 15m               how late a missed time still runs
+    --timeout 5m              how long a run may take
+    --title "<what it does>"  the entry in words
+    --by <person>             who created it (default `admin`)
+    --for <person>            who it is for
+
+`list --by <person>` shows what a person created. `list --for <person>` shows
+what is for them. Both together show what one set up for the other. The list
+says when an entry runs next in the household's language (`[core] language`),
+because the agent copies those words into its answer.
+
+The scheduler service core runs (`stacklets/core/scheduler.py`) checks every
+30 seconds and survives restarts. A time that passed while it was down runs
+once within its grace. Later it is logged as missed.
 """
 
 HELP = "Run a stack command at a time: add, list, run, remove, log"
@@ -27,14 +35,16 @@ HELP = "Run a stack command at a time: add, list, run, remove, log"
 import re
 import shlex
 
-from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from stack import clock
 from stack.plugins import stacklet_commands
 from stack.schedule import (GRACE, TIMEOUT, Entry, Schedule, as_text, parse_duration,
                             parse_when, refusal, split_command)
 from stack.stack import Stack
+
+from ._schedule_rows import print_rows
 
 
 USAGE = ('stack core schedule add <name> "<when>" [--grace 15m] [--timeout 5m] '
@@ -54,7 +64,7 @@ def run(args, stacklet, config):
 
 
 class _Context:
-    """What every action needs: the instance's schedule, time zone and commands."""
+    """What every action needs: the instance's schedule, time zone, language and commands."""
 
     def __init__(self, config):
         self.config = config
@@ -64,7 +74,8 @@ class _Context:
             self.tz = ZoneInfo(core.get("timezone") or "UTC")
         except (KeyError, ValueError):
             self.tz = ZoneInfo("UTC")
-        self.now = datetime.now(self.tz)
+        self.now = clock.now().astimezone(self.tz)
+        self.language = core.get("language", "")
 
     def commands(self) -> dict:
         return stacklet_commands(Stack(Path(self.config["repo_root"]), Path(self.config["data_dir"]),
@@ -131,11 +142,7 @@ def _list(ctx: _Context, args: list[str]) -> dict:
         print("The scheduler has not checked yet. It runs inside core: stack up core")
     if not listed:
         print("Nothing scheduled. Add an entry with: stack core schedule add ...")
-    for e in listed:
-        nxt = datetime.fromisoformat(e["next"]).strftime("%a %d %b %H:%M") if e["next"] else "-"
-        who = e["by"] + (f" for {e['for']}" if e["for"] else "")
-        print(f"{e['name']:<18} {e['title'][:34]:<34} {who:<20} {e['when']:<18} "
-              f"next {nxt:<16} last {e['last'] or '-'}")
+    print_rows(listed, ctx.now, ctx.language)
     return {"entries": listed, "heartbeat": beat.isoformat() if beat else None}
 
 
