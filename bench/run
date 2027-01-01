@@ -9,6 +9,7 @@
     bench/run lists --url ... --model ... --runs 3
     bench/run lists --url ... --model ... --compare bench/results/2026-12-28-213000.json
     bench/run lists --url ... --model ... --design list_api
+    bench/run lists --url ... --model ... --today 2027-01-06
     bench/run --cases ~/private/held-out --url ... --model ...
 
 A suite is a file in `bench/suites/`, or in the folder of `--cases`. With
@@ -23,6 +24,9 @@ turn and the table of the rates (`report.py`). It writes one JSON file into
 Cases outside the repo are private. Their result goes into `results/` next to
 them, because it holds their messages. The bench refuses to write it into
 the repo.
+
+Every case runs on one fixed day (`TODAY`, or `--today`). Its score would
+otherwise depend on the weekday of the run.
 
 With `--design`, the cases run against the tools of a design
 (`bench/designs/`). No release ships these tools.
@@ -44,7 +48,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import judge
@@ -56,6 +60,12 @@ REPO = BENCH.parent
 SUITES = BENCH / "suites"
 DESIGNS = BENCH / "designs"
 
+# The day of every case, a Wednesday. It is far ahead, because `stack core schedule`
+# reads the real clock and refuses a reminder for a day that has passed.
+TODAY = date(2035, 1, 3)
+# The time of every case. At 09:00 UTC, "today at 18:00" is still ahead.
+TIME = "09:00:00+00:00"
+
 # What a case's process keeps of the caller's environment. A setting such as
 # STACK_TODAY or a git option of the caller would change the home.
 KEPT = ("PATH", "HOME", "LANG", "TMPDIR", "UV_")
@@ -63,8 +73,8 @@ KEPT = ("PATH", "HOME", "LANG", "TMPDIR", "UV_")
 
 # ── A case ────────────────────────────────────────────────────────────────
 
-def play(case: dict, *, url: str, model: str, design: str | None) -> list[dict]:
-    """Run `case` in its own process. Returns each played turn with its score.
+def play(case: dict, *, url: str, model: str, design: str | None, today: date) -> list[dict]:
+    """Run `case` in its own process, on the day `today`. Returns each played turn with its score.
 
     Raises `RuntimeError` with the end of the process's log when it breaks.
     """
@@ -72,6 +82,7 @@ def play(case: dict, *, url: str, model: str, design: str | None) -> list[dict]:
         "PYTHONPATH": f"{REPO}{os.pathsep}{REPO / 'lib'}",
         "OPENAI_URL": url, "OPENAI_KEY": os.environ.get("OPENAI_KEY", ""),
         "AI_DEFAULT_MODEL": model, "AI_MODELS_JSON": "{}",
+        "STACK_NOW": f"{today}T{TIME}",
         "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
     with tempfile.TemporaryDirectory(prefix="bench-job-") as folder:
         job, seen = Path(folder) / "job.json", Path(folder) / "seen.json"
@@ -98,12 +109,13 @@ def _scored(seen: dict) -> dict:
 # ── The run ───────────────────────────────────────────────────────────────
 
 def run_cases(cases: list[dict], *, runs: int, url: str, model: str,
-              design: str | None) -> list[dict]:
+              design: str | None, today: date) -> list[dict]:
     """Every case `runs` times, with a printed line for each turn."""
     turns = []
     for run in range(1, runs + 1):
         for case in cases:
-            for number, turn in enumerate(play(case, url=url, model=model, design=design), start=1):
+            for number, turn in enumerate(play(case, url=url, model=model, design=design, today=today),
+                                          start=1):
                 turns.append({"suite": case["suite"], "case": case["id"], "cell": case["cell"],
                               "turn": number, "run": run, **turn})
                 print(f"{case['id'] + '#' + str(number):28} {turn['record'].get('seconds', 0):6.1f} s  "
@@ -135,6 +147,11 @@ def earlier_run(path: Path) -> dict:
     return result
 
 
+def day(text: str) -> date:
+    """The day of `--today`. argparse names a text that is none."""
+    return date.fromisoformat(text)
+
+
 def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("suite", nargs="?",
@@ -143,6 +160,8 @@ def arguments() -> argparse.ArgumentParser:
     parser.add_argument("--url", required=True, help="the model server's address, ending in /v1")
     parser.add_argument("--model", required=True, help="the model's id on that server")
     parser.add_argument("--runs", type=int, default=1, help="how often each case runs (default 1)")
+    parser.add_argument("--today", type=day, default=TODAY, metavar="YYYY-MM-DD",
+                        help="the day on which every case runs (default %(default)s)")
     parser.add_argument("--design", choices=sorted(p.stem for p in DESIGNS.glob("*.py")),
                         help="a file in bench/designs/, without .py: its tools in place of the shipped ones")
     parser.add_argument("--cases", type=Path, default=SUITES,
@@ -169,18 +188,19 @@ def main() -> int:
     started = datetime.now().astimezone()
     try:
         turns = run_cases([case for suite in suites for case in suite.cases],
-                          runs=args.runs, url=args.url, model=args.model, design=args.design)
+                          runs=args.runs, url=args.url, model=args.model, design=args.design,
+                          today=args.today)
     except RuntimeError as broken:
         print(broken, file=sys.stderr)
         return 1
     result = {"design": args.design, "url": args.url, "model": args.model, "runs": args.runs,
-              "started": started.isoformat(timespec="seconds"),
+              "today": args.today.isoformat(), "started": started.isoformat(timespec="seconds"),
               "cells": {suite.name: suite.cells for suite in suites},
               "skipped": [left for suite in suites for left in suite.skipped], "turns": turns}
     folder.mkdir(parents=True, exist_ok=True)
     written = folder / f"{started:%Y-%m-%d-%H%M%S}.json"
     written.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("\n".join(filter(None, ["", report.table(result, earlier), report.skipped(result),
+    print("\n".join(filter(None, ["", report.day(result), report.table(result, earlier), report.skipped(result),
                                   str(written)])))
     return 0
 

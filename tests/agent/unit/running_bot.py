@@ -12,10 +12,11 @@ copies of the bot's environment would drift apart.
 import contextlib
 import json
 import logging
-import time
 from collections.abc import AsyncIterator, Iterator
 
 import pytest
+
+from stack import clock
 
 from .command_list import start_agent
 from .matrix_bot import FAMILY, Bot
@@ -56,6 +57,12 @@ async def running_bot(root, env: pytest.MonkeyPatch, homeserver: Homeserver,
 
 
 def time_of_now() -> Iterator[int]:
-    """The real time in milliseconds, for `sent_at`."""
+    """The household's time in milliseconds, for `sent_at`.
+
+    Each time is later than the one before, because a message's id is made from it
+    and `STACK_NOW` stops the household's clock.
+    """
+    ts = 0
     while True:
-        yield time.time_ns() // 1_000_000
+        ts = max(ts + 1, round(clock.now().timestamp() * 1000))
+        yield ts
