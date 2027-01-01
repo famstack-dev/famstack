@@ -23,8 +23,8 @@ from ..toolbox import whole_texts
 if TYPE_CHECKING:
     from ..kernel import Turn
 
-__all__ = ["CALENDAR", "TAKES", "commands", "flag_of", "goes_to_service", "known_as", "list_line",
-           "readable_items", "text_of", "texts_of"]
+__all__ = ["CALENDAR", "TAKES", "commands", "flag_of", "goes_to_service", "known_as", "line_fields",
+           "list_line", "readable_items", "text_of", "texts_of", "with_fields"]
 
 # The fields each action takes, next to `action`, `list` and `items`.
 TAKES = {
@@ -39,6 +39,10 @@ _THE_TURNS_OWN = ("as", "audience")
 # The name of the family calendar in every household. It is always a list.
 CALENDAR = "calendar"
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+# The hint of a refused move, which names a command that the model may not run.
+_COMMAND_HINT = re.compile(r' To sort items into a section of .*? --section "<section>"\.')
+# The command's options, as its answers name them.
+_OPTION = re.compile(r"(?<![\w-])--(section|private|due|for|to)\b")
 
 
 def list_line(fields: dict) -> str | None:
@@ -111,10 +115,37 @@ def _check_fields(fields: dict, action: str) -> None:
 
 
 def goes_to_service(fields: dict) -> bool:
-    """Whether the lists service makes the change of a call: a tick, an untick or a remove.
+    """Whether the lists service makes the change of a call. The command makes an add to the
+    calendar, and one with a day or a person.
 
     SAFETY: never a private one. The service would change the family's entry of that name."""
-    return text_of(fields, "action").lower() in ("tick", "untick", "remove") and not flag_of(fields, "private")
+    if flag_of(fields, "private"):
+        return False
+    return text_of(fields, "action").lower() != "add" or not (
+        text_of(fields, "list").casefold() == CALENDAR or text_of(fields, "due") or texts_of(fields, "for"))
+
+
+def line_fields(fields: dict) -> list[dict]:
+    """The fields of each line of a call (`commands`): the whole call, or one item of an add without a list.
+
+        >>> line_fields({"action": "add", "items": ["Eier", "Milch"]})
+        [{'action': 'add', 'items': ['Eier']}, {'action': 'add', 'items': ['Milch']}]
+    """
+    return [fields] if text_of(fields, "list") else [
+        {**fields, "items": [item]} for item in texts_of(fields, "items")]
+
+
+def with_fields(answer: str) -> str:
+    """The command's or the service's answer with the tool's fields in place of the command's options,
+    and without its hint at a command line.
+
+    >>> with_fields("Name the item more exactly. If every one is meant, add --all to tick every one.")
+    'Name the item more exactly. If every one is meant, set all to tick every one.'
+    >>> with_fields("an entry on Dates needs its date: --due YYYY-MM-DD")
+    'an entry on Dates needs its date: due YYYY-MM-DD'
+    """
+    answer = _COMMAND_HINT.sub("", answer).replace("meant, add --all to", "meant, set all to")
+    return _OPTION.sub(r"\1", answer)
 
 
 def _check_call(action: str, name: str, items: list[str], options: list[str]) -> None:

@@ -158,6 +158,14 @@ class NoLists:
         raise OSError("the lists do not answer")
 
 
+class WorkingLists:
+    """The `Lists` port of a bot whose lists service adds every item."""
+
+    async def change(self, request, *, person: str, audience: Sequence[str]) -> dict:
+        return {"action": "add", "said": f"added {'; '.join(request['items'])} to Groceries",
+                "after": [{"list": "groceries", "changed": True}]}
+
+
 class Speaker:
     """The `Speaker` port: records what is said, or fails."""
 
@@ -249,9 +257,9 @@ def logged():
     agent_log.setLevel(level)
 
 
-def _agent(tmp_path, model, *, runner=None, speaker=None, context=None, channel=None,
+def _agent(tmp_path, model, *, runner=None, lists=None, speaker=None, context=None, channel=None,
            extra=(), **settings):
-    ports = Ports(model=model, commands=runner or Runner(), lists=NoLists(), speaker=speaker,
+    ports = Ports(model=model, commands=runner or Runner(), lists=lists or NoLists(), speaker=speaker,
                   context=context or Context("Ann (ann), Bob (bob) and Cara (cara) use this server."),
                   channel=channel or Channel(), detect_language=written_in)
     fields = {"name": "Stacky", "tool": "stack", "namespace": "famstack", "commands": COMMANDS, "command_docs": DOCS, **settings}
@@ -472,7 +480,7 @@ async def test_d3_a_turn_that_fails_after_a_change_delivers_the_change(tmp_path)
     model = ScriptedModel(ADD_MILK, broken, broken)
     heard = Heard()
     agent = _agent(tmp_path, model, channel=channel, extra=(heard,),
-                   runner=Runner(memory_list_add=("added milk to Groceries", 0)))
+                   lists=WorkingLists())
 
     with pytest.raises(TurnFailed) as failure:
         await agent.answer(_from_ann("add milk to the groceries list"))
@@ -514,7 +522,7 @@ async def test_f3_a_turn_that_hangs_after_a_change_delivers_it_before_the_channe
     never, channel = asyncio.Event(), Channel()
     model = ScriptedModel(ADD_MILK, never, never)
     agent = _agent(tmp_path, model, channel=channel, model_timeout_seconds=0.3,
-                   turn_seconds=0.45, runner=Runner(memory_list_add=("added milk to Groceries", 0)))
+                   turn_seconds=0.45, lists=WorkingLists())
 
     with pytest.raises(TurnFailed):
         await asyncio.wait_for(agent.answer(_from_ann("add milk to the groceries list")), 0.6)
@@ -525,13 +533,13 @@ async def test_f3_a_turn_that_hangs_after_a_change_delivers_it_before_the_channe
 
 # ── Commands fail ─────────────────────────────────────────────────────────
 
-async def test_e6_a_change_the_command_line_cannot_make_is_the_answer(tmp_path):
-    """Given the command line is unreachable, then the change's failure sentence is the answer.
+async def test_e6_a_change_the_lists_service_cannot_make_is_the_answer(tmp_path):
+    """Given the lists service is unreachable, then the change's failure sentence is the answer.
 
     The model asks for a change and then claims that it worked. Its text is dropped.
     """
     model = ScriptedModel(ADD_MILK, "Milk is on the list now!")
-    agent = _agent(tmp_path, model, runner=Runner(memory_list_add=OSError("connection refused")))
+    agent = _agent(tmp_path, model, lists=NoLists())
 
     result = await agent.answer(_from_ann("add milk to the groceries list"))
 
@@ -563,7 +571,7 @@ async def test_e17_a_told_sentence_starts_with_a_capital_letter(tmp_path):
     This applies when the change works.
     """
     model = ScriptedModel(ADD_MILK, "")
-    agent = _agent(tmp_path, model, runner=Runner(memory_list_add=("added milk to Groceries", 0)))
+    agent = _agent(tmp_path, model, lists=WorkingLists())
 
     result = await agent.answer(_from_ann("add milk to the groceries list"))
 

@@ -46,7 +46,7 @@ def _choices(*names: str) -> list[dict]:
     return [{"name": name, "section": "Dairy", "id": f"id-{n}"} for n, name in enumerate(names)]
 
 
-_DID = {"tick": "ticked off {} on", "untick": "reopened {} on", "remove": "removed {} from"}
+_DID = {"tick": "ticked off {} on", "move": "moved {} from", "untick": "reopened {} on", "remove": "removed {} from"}
 
 
 class Lists:
@@ -93,11 +93,11 @@ class TestAnAmbiguousNameEndsTheTurnWithTheQuestion:
         assert outcome.calls == 1 and outcome.text == QUESTION
         assert said == ([QUESTION] if voice else [])
 
-        stack = Stack(memory_list_move=AMBIGUOUS)
-        outcome, said, _ = await _turn(Model(_list("move", "Milk", to="market"), PICK, SAID), stack,
+        lists = Lists()
+        outcome, said, _ = await _turn(Model(_list("move", "Milk", to="market"), PICK, SAID), lists=lists,
                                        voice=voice, message="Stacky, move the milk")
 
-        assert stack.lines == ["memory list move groceries Milk --to market --as marge"]
+        assert lists.asked == [("groceries", ["Milk"], "marge")]
         assert outcome.calls == 1 and outcome.text == QUESTION
         assert said == ([QUESTION] if voice else [])
 

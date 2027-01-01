@@ -1,9 +1,9 @@
-"""The ticks, unticks and removes of the `change_list` tool, as requests to the lists service.
+"""The changes of the `change_list` tool, as requests to the lists service.
 
 One call is one request, told in words:
 
     fields = {"action": "tick", "list": "groceries", "items": ["Milch", "Pizza"]}
-    read, told = await mark_items(lists, fields, turn)
+    read, told = await change_items(lists, fields, turn)
     read         # for the model: 'ticked off Milch on Groceries (by homer)
                  #   'Pizza' matches several items: "Pizza Käse" in "Kühlregal"; ...'
     told.text    # for the runtime: the same, and the choices by their names alone
@@ -11,7 +11,7 @@ One call is one request, told in words:
 The service answers with data (`familiar.kernel.ports.Lists`). It decides which
 items the names mean. This module only words the answer.
 
-The service leaves a change of a calendar to the command. `mark_items` gives None then.
+The service leaves most changes of a calendar to the command. `change_items` gives None then.
 
 `TicksOfEverything` asks which list is meant when a turn would tick everything on more than one.
 
@@ -28,25 +28,27 @@ from typing import TYPE_CHECKING
 
 from ..toolbox import Result
 from .asked import means_everything, names_list
-from .list_fields import flag_of, known_as, list_line, text_of, texts_of
+from .list_fields import flag_of, known_as, list_line, text_of, texts_of, with_fields
 from .turn_notes import TurnNotes
 
 if TYPE_CHECKING:
     from ..kernel import Lists, Turn
 
-__all__ = ["TicksOfEverything", "mark_items", "which_one"]
+__all__ = ["TicksOfEverything", "change_items", "which_one"]
 
 _log = logging.getLogger("agent.tools")
 
 # What the model reads when the service gave no answer.
 _NO_ANSWER = "Error: the lists do not answer, and nothing was {}. Tell the person that it did not work."
-_DONE = {"tick": "ticked", "untick": "reopened", "remove": "removed"}
+_DONE = {"add": "added", "move": "moved", "tick": "ticked", "untick": "reopened", "remove": "removed"}
+# The fields of a request next to `action`, `list` and `items`, by the tool's own names.
+_FIELDS = {"section": "section", "to": "to_list"}
 # The hint after a question. A remove has none, because it names each item.
 _EVERY_ONE = {"tick": " If every one is meant, set all to tick every one.",
               "untick": " If every one is meant, set all to untick every one."}
 
 
-async def mark_items(lists: Lists, fields: dict, turn: Turn) -> tuple[str, Result] | None:
+async def change_items(lists: Lists, fields: dict, turn: Turn) -> tuple[str, Result] | None:
     """Make the change of a call's `fields` as the turn's person, for the people in the room.
 
     Returns what the model reads, and the result that the turn's record keeps. None when
@@ -57,14 +59,16 @@ async def mark_items(lists: Lists, fields: dict, turn: Turn) -> tuple[str, Resul
     action, name = text_of(fields, "action").lower(), text_of(fields, "list")
     try:
         answer = await lists.change({"action": action, "list": name, "items": texts_of(fields, "items"),
-                                     **({"all": True} if flag_of(fields, "all") else {})},
+                                     **({"all": True} if flag_of(fields, "all") else {}),
+                                     **{theirs: value for ours, theirs in _FIELDS.items()
+                                        if (value := text_of(fields, ours))}},
                                     person=turn.person, audience=turn.audience)
     except OSError as e:
         _log.warning("%s on %r was not made: %s", action, name, e)
         return _NO_ANSWER.format(_DONE[action]), Result("", error=True)
     if answer.get("on_calendar"):
         return None
-    if refused := answer.get("refused"):
+    if refused := with_fields(answer.get("refused", "")):
         return refused, Result(refused, error=True)
     if answer.get("not_found"):
         return answer["said"], Result(answer["said"], error=True)

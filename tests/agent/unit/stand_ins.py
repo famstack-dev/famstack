@@ -137,30 +137,44 @@ class MemoryCards:
     family's `people` and `lists` as card dicts, nothing for a type it lacks.
     A person's line has the `meta` its dict names.
 
-    A tick (`POST /lists/changes`) works for every item. `ticked` keeps the items of each one."""
+    A change of a list (`POST /lists/changes`) works for every item. `ticked` keeps the items of each tick.
+    A list in `missing_lists` is not there, and git fails for an item in `failing_items`."""
 
     def __init__(self, httpserver):
         self.people: list[dict] = []
         self.lists: list[dict] = []
         self.ticked: list[list[str]] = []
+        self.missing_lists: set[str] = set()
+        self.failing_items: set[str] = set()
         httpserver.expect_request("/people").respond_with_handler(
             lambda _: Response(json.dumps({"people": [self._person(p) for p in self.people]}),
                                content_type="application/json"))
         httpserver.expect_request(re.compile(r"/card/.+")).respond_with_json({"meta": {}})
         httpserver.expect_request("/find").respond_with_handler(self._find)
-        httpserver.expect_request("/lists/changes", method="POST").respond_with_handler(self._tick)
+        httpserver.expect_request("/lists/changes", method="POST").respond_with_handler(self._change)
         self.url = httpserver.url_for("").rstrip("/")
 
     @staticmethod
     def _person(person: dict) -> dict:
         return {"meta": {}, "person_page": person["id"].removeprefix("person-"), **person}
 
-    def _tick(self, request):
+    def _change(self, request):
         change = request.get_json()
-        self.ticked.append(change["items"])
-        return Response(json.dumps({"action": "tick", "said": f"ticked off {'; '.join(change['items'])} on a list",
+        if change["list"] in self.missing_lists:
+            return self._problem(404, "no_list", f"no list {change['list']!r}. Lists: groceries")
+        if self.failing_items & set(change["items"]):
+            return self._problem(500, "failed", "git failed")
+        if change["action"] == "tick":
+            self.ticked.append(change["items"])
+        did = {"tick": "ticked off {} on a list", "add": "added {} to a list"}[change["action"]]
+        return Response(json.dumps({"action": change["action"], "said": did.format("; ".join(change["items"])),
                                     "after": [{"list": change["list"], "changed": True}]}),
                         content_type="application/json")
+
+    @staticmethod
+    def _problem(status: int, code: str, detail: str):
+        return Response(json.dumps({"status": status, "code": code, "detail": detail}), status=status,
+                        content_type="application/problem+json")
 
     def _find(self, request):
         cards = self.lists if request.args.get("type") == "list" else []

@@ -1,8 +1,10 @@
-"""The files of the lists, read from the card store for the people who ask.
+"""The files of the lists in the card store, read for the people who ask and written in their name.
 
     files = ListFiles(store, "family")
     homers = files.of(homer)          # every list that his audience may read
     fresh = files.again(homers[0])    # the same list as the last commit left it
+    files.archives(homers)            # [("family/lists/groceries.md", <Groceries, 2026-10>), ...]
+    files.write(homer, edits)         # one commit by Homer
 
 A list outside the audience is never opened (`access.py`). A file that does not
 parse as a list is left out, because a broken page must not stop the other lists.
@@ -11,13 +13,15 @@ parse as a list is left out, because a broken page must not stop the other lists
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
-from stack.lists import LISTS_DIR, ListError
+from stack.cards.list_edit import KIND, change_subject
+from stack.lists import ARCHIVE_DIR, LISTS_DIR, FamilyList, ListError
 
 from ..bearer import Who
-from ..cards import CardStore
+from ..cards import CardStore, File, Put
 from .access import readable_lists
-from .changes import Problem
+from .changes import Edit, Problem
 from .matching import ListFile
 
 __all__ = ["ListFiles"]
@@ -46,11 +50,35 @@ class ListFiles:
             raise Problem(404, "no_list", f"{stale.list.title} is no longer there")
         return fresh
 
+    def archives(self, files: Sequence[ListFile]) -> list[tuple[str, FamilyList]]:
+        """Every archived month of `files`, each with the path of its list.
+
+        Whoever may read a list may read its archive too, because both lie in the same folder.
+        """
+        return [(file.path, month.list) for file in files
+                for held in self._store.files(f"{file.path.rsplit('/', 1)[0]}/{ARCHIVE_DIR}/{file.list.slug}")
+                if (month := self._read(held))]
+
+    def write(self, who: Who, edits: Sequence[Edit]) -> bool:
+        """Write `edits` as one commit of the person. True while Forgejo does not have it yet.
+
+        Each file goes with the version it was read at, also one that does not change. The store then raises
+        `CardChanged` when a list changed in between. The first edit has the sentence for the commit's subject.
+        """
+        first = edits[0]
+        title, body = change_subject(who.actor, first.file.path, first.said)
+        return self._store.commit([Put(edit.file.path, edit.text, base=edit.file.version) for edit in edits],
+                                  by=who.actor, kind=KIND, title=title, body=body).pending
+
     def _file(self, path: str) -> ListFile | None:
         """The list at `path` as the last commit left it, None for a file that is gone or no list."""
         held = self._store.read(path)
+        return held and self._read(held)
+
+    def _read(self, held: File) -> ListFile | None:
+        """What the file says, None for one that is no list."""
         try:
-            return held and ListFile.of(path, held.text, held.version,
-                                        shared=path.startswith(f"{self._shared_bucket}/"))
+            return ListFile.of(held.path, held.text, held.version,
+                               shared=held.path.startswith(f"{self._shared_bucket}/"))
         except ListError:
             return None

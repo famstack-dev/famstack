@@ -481,7 +481,7 @@ class TestTickingOff:
         run("tick", "einkaufsliste", "Milch", "--as", "homer")
         run("add", "einkaufsliste", "Milch", "--as", "marge")
         assert run("tick", "einkaufsliste", "Milch", "--as", "homer")["committed"] is True
-        assert store.text(stocked).count("- [x] Milch") == 2
+        assert store.text(stocked).count("- [x] Milch") == 1, "the add opened the ticked line again"
         assert run("untick", "einkaufsliste", "Milch", "--as", "homer")["committed"] is True
 
     def test_reset_reopens_everything_ticked(self, run, store, stocked):
@@ -786,9 +786,11 @@ class TestMovingWithinAList:
         assert store.text(GROCERIES) == before
 
     def test_only_the_open_item_moves_when_a_ticked_one_has_its_name(self, run, store, groceries):
+        """A person wrote the second line in Obsidian, because an add opens the ticked one again."""
         run("add", "einkaufsliste", "Eier", "--section", "Gemüse & Obst", "--as", "marge")
         run("tick", "einkaufsliste", "Eier", "--as", "homer")
-        run("add", "einkaufsliste", "Eier", "--as", "marge")
+        store.edited_in_forgejo({GROCERIES: store.text(GROCERIES).replace(
+            "## Gemüse & Obst\n", "- [ ] Eier\n\n## Gemüse & Obst\n")})
         run("add", "einkaufsliste", "Eier", "--section", self.DAIRY, "--as", "marge")
         body = self._body(store)
         assert f"## Gemüse & Obst\n- [x] Eier ✅ {TODAY}\n" in body

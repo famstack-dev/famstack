@@ -1,8 +1,7 @@
 """Which list a name in a list command means.
 
 The memory's list command (`stack memory list`) takes a list's name in
-its arguments. These are the list itself (`ns.slug`) and a list to move to
-(`ns.to`). For some verbs the first item may name a list too. People and
+its arguments (`ns.slug`). For some verbs the first item may name a list too. People and
 agents say that name as they speak it, not as the list's slug:
 
     "Wochenmarkt-Liste"  ->  markt         (a list's title)
@@ -74,13 +73,11 @@ def name_by_title(ns, lists: list[tuple[str, FamilyList]]) -> None:
     """Replace a list named by its title ("Wochenmarkt", "Wochenmarkt-Liste")
     with its slug (`markt`), wherever the command `ns` names a list. A slug
     always wins. A name no title matches is spelled with `list_name`.
-    `ns.slug` always is, because it only names a list. `ns.to` and the
-    first item are only when the spelled name is a list, because they may
-    be a section or an item. A single item names a list only with `--all`
+    `ns.slug` always is, because it only names a list. The first item is
+    only when the spelled name is a list, because it may be an item. A single item names a list only with `--all`
     (`tick Wochenmarkt --all`)."""
-    for attr in ("slug", "to"):
-        if found := slug_named(getattr(ns, attr, None), lists):
-            setattr(ns, attr, found)
+    if found := slug_named(getattr(ns, "slug", None), lists):
+        ns.slug = found
     items = getattr(ns, "items", None)
     found = slug_named(items[0], lists) if items else ""
     if found and (len(items) > 1 or getattr(ns, "all", False)):

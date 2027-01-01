@@ -27,7 +27,7 @@ from typing import TypeVar
 
 from stack.list_items import words
 
-__all__ = ["first_fits"]
+__all__ = ["first_fits", "whole_words"]
 
 T = TypeVar("T")
 
@@ -42,10 +42,20 @@ def first_fits(name: str, items: Sequence[T], text_of: Callable[[T], str]) -> li
     if not wanted:
         return []
     read = [(item, words(text_of(item))) for item in items]
-    return [item for item, own in read if own == wanted] \
-        or [item for item, own in read if wanted in _runs(own, len(wanted))] \
+    return _at_whole_words(read, wanted) \
         or [item for item, own in read if _ends_a_word(own, wanted)] \
         or _nearest(read, wanted)
+
+
+def whole_words(name: str, items: Sequence[T], text_of: Callable[[T], str]) -> list[T]:
+    """As `first_fits`, but for the first two levels alone: the exact words, then whole words of the item."""
+    wanted = words(name)
+    return _at_whole_words([(item, words(text_of(item))) for item in items], wanted) if wanted else []
+
+
+def _at_whole_words(read: Sequence[tuple[T, list[str]]], wanted: list[str]) -> list[T]:
+    return [item for item, own in read if own == wanted] \
+        or [item for item, own in read if wanted in _runs(own, len(wanted))]
 
 
 def _runs(own: list[str], length: int) -> list[list[str]]:

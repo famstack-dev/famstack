@@ -1,15 +1,19 @@
-"""`stack memory list tick`, `untick` and `remove`, as a client of the curator's lists API.
+"""`stack memory list add`, `move`, `tick`, `untick` and `remove`, as a client of the curator's lists API.
 
     mark_items(config, {"action": "tick", "words": ["groceries", "Milk"]}, "homer", None,
                several=SeveralItems, change_dates=change_dates)
     # prints "ticked off Milk on Groceries (by homer)" and the list's link
+    place_items(config, {"action": "move", "words": ["Eggs"], "to_list": "market"}, "homer", None,
+                several=SeveralItems)
+    # prints "moved Eggs from Groceries to Market (by homer)" and the link of Groceries
 
 The command sends the words as they were typed. The curator decides which list and which
 items they mean (`stacklets/memory/lists/`). It also decides what the person may change.
 This module prints the answer. It holds no rule of its own.
 
 The service leaves the untick and the remove of a date to the command. It names the dates of a
-request. `list.py` changes those. The other names go back to the service.
+request. `list.py` changes those. The other names go back to the service. An add to a
+calendar is left to the command as a whole.
 """
 
 from __future__ import annotations
@@ -20,7 +24,7 @@ from stack.memory import CuratorDown, MemoryAPI, Refused
 
 from .._curator.update import still_to_follow
 
-__all__ = ["combined", "mark_items", "told"]
+__all__ = ["combined", "mark_items", "place_items", "told"]
 
 
 def mark_items(config: Mapping, request: Mapping, actor: str, audience: frozenset[str] | None, *,
@@ -49,9 +53,31 @@ def mark_items(config: Mapping, request: Mapping, actor: str, audience: frozense
         return _with_dates(config, request, list(e.items), actor, audience, several, change_dates) if e.items else None
     except CuratorDown as e:
         return {"error": str(e)}
-    unclear = [_which(name, choices, several, request["action"])
+    return _answered(config, answer, actor, several)
+
+
+def place_items(config: Mapping, request: Mapping, actor: str, audience: frozenset[str] | None, *,
+                several: Callable[[str, tuple[str, ...], str], object]) -> dict | None:
+    """Make the add or the move `request` as `actor`, print what happened and return the envelope.
+
+    None when an add goes to a calendar. Nothing is written then, and `list.py` makes the whole add.
+    `several` is as for `mark_items`.
+    """
+    try:
+        answer = MemoryAPI.from_host(config).change_list(request, by=actor, audience=audience)
+    except Refused as e:
+        return None if e.reason == "on_calendar" else {"error": str(e)}
+    except CuratorDown as e:
+        return {"error": str(e)}
+    return _answered(config, answer, actor, several)
+
+
+def _answered(config: Mapping, answer: Mapping, actor: str, several: Callable) -> dict:
+    """Print the service's answer to a change, and return its envelope."""
+    unclear = [_which(name, choices, several, answer["action"])
                for name, choices in answer.get("ambiguous", {}).items()]
-    results = [_told_of(config, each, actor) for each in answer.get("after", [])]
+    # A move has one sentence for its two lists. The list without one is not told.
+    results = [_told_of(config, each, actor) for each in answer.get("after", []) if each["said"]]
     if answer.get("not_found"):
         return {"error": answer["said"]}
     if unclear and not results:

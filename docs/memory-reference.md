@@ -503,7 +503,7 @@ The commit's subject comes from `stack.cards.list_edit.change_subject`, the same
 
 A change that changes nothing makes no commit. An `index` outside the list answers 422. A card that is not a list answers 409. An `add` of an item that is open already answers 409, and nothing is written.
 
-`stack memory list` names an item by its words instead. A `tick`, an `untick` and a `remove` go to the [lists API](#how-does-a-list-change-through-the-lists-api). The command chooses the items itself (`stack.cards.list_pick`) for the other verbs and for `--private`. It also does so for an `untick`, a `remove` and a whole-list `tick` on a calendar.
+`stack memory list` names an item by its words instead. The [lists API](#how-does-a-list-change-through-the-lists-api) changes the items: `add`, `move`, `tick`, `untick` and `remove`. The command chooses the items itself (`stack.cards.list_pick`) for a `reset` and for `--private`. It also does so for an `untick`, a `remove` and a whole-list `tick` on a calendar. It makes an `add` itself with `--due`, `--for` or `--private`, and every `add` to a calendar.
 
 A `tick` or an `untick` changes the items that are named clearly. The answer names the choices for a name that fits several items. With `--json`, the message is in `unclear`. When every name is unclear, the command fails and nothing changes.
 
@@ -592,12 +592,12 @@ refused field with what it may hold.
 
 The lists API (`stacklets/memory/lists/`) is a part of the curator. It decides which list and which items a name means,
 and it commits the change. Its clients are `stack memory list` and the agent's `change_list` tool. They send
-one request for each `tick`, `untick` or `remove` and show the answer.
+one request for each `add`, `move`, `tick`, `untick` or `remove` and show the answer.
 
 | Request | What it does |
 |---|---|
 | `GET /lists/<name>` | One list: its sections with the open and the ticked items |
-| `POST /lists/changes` | Changes the named items: `{"action": "tick", "list": "groceries", "items": ["Milk"]}`. `action` is `tick`, `untick` or `remove`. |
+| `POST /lists/changes` | Changes the named items: `{"action": "tick", "list": "groceries", "items": ["Milk"]}`. `action` is `add`, `move`, `tick`, `untick` or `remove`. |
 
 `<name>` and `list` take a list's slug, its title or `calendar`. Without `list`, the API looks for the items on every
 list. The command sends `words` in place of `list` and `items`: `["groceries", "Milk"]`. The API then decides whether the
@@ -607,19 +607,49 @@ With `"all": true`, a name means every item that it fits on one list. Without na
 then names the items that stay as they are: `{"action": "tick", "list": "groceries", "all": true, "except": ["Bread"]}`.
 
 Each name in `except` must fit exactly one item. Otherwise nothing changes, and the answer has the name in `ambiguous` or
-`not_found`. A `remove` takes neither `all` nor `except`.
+`not_found`. Only a `tick` and an `untick` take `all` and `except`.
 
 Without a list and without names, `all` means the one list that has items to change. Calendars do not count. With several
 such lists, the API answers `needs_list`.
 
-The API makes only one change on a calendar, a tick of named entries. It answers `on_calendar` to the others and writes
+On a calendar, the API makes a tick of named entries and a move. It answers `on_calendar` to the other changes and writes
 nothing. The client then runs the command, which changes the calendar itself. When the request names no list, `items` in the
 refusal names the dates. The command changes only these, and sends the other names to the API again.
 
+### Where does an added item go?
+
+`{"action": "add", "items": ["Batteries"]}` names no list. The item then goes on the list where it was last bought. The API
+looks at the lists that the audience may read, and at their archives. `topic` narrows them to the lists of one topic. An
+item that none of these lists has had answers 422 `bad_request`, and nothing is added.
+
+An item keeps the section and the spelling that it had on that list. `section` names another section. A section
+that the list does not have answers 422 `bad_request`. A list without sections gets the new heading.
+
+| The name fits | What happens |
+|---|---|
+| an open item, exactly | The item stays as it is. With `section`, it moves there. |
+| a ticked item, exactly or by whole words | The item is open again. "Yogurt" opens "Yogurt plain". |
+| several ticked items with different names | None of them opens. The name gets a line of its own. |
+| no item | The name gets a line of its own. "Milk" never opens "Buttermilk". |
+
+An item with a day or a person is added by the command, and it always gets a line of its own.
+
+### What does a move do?
+
+`{"action": "move", "list": "groceries", "items": ["Batteries"], "to_list": "hardware"}` moves the item in one commit of both
+lists. The item keeps its tick, people, day and links, and the lines indented under it. `section` is its section on the other
+list. Without it, the item keeps its own section when the other list has it.
+
+When the other list has an item of that name, the two become one line there. It is open when one of the two was
+open. It has the people, links and sub-items of both.
+
+Without `to_list`, the item moves to `section` on its own list. `to_list` can also name a section of that list. A name that is
+neither a list nor a section answers 404 `no_list`.
+
 ### Which item does a name mean?
 
-For a `remove`, a name means only the item with exactly that text. A removed item is gone. Case does not count.
-"Milk" never removes "Buttermilk".
+For a `remove` and a `move`, a name means only the item with exactly that text. A removed item is gone. Case does not count.
+"Milk" never removes "Buttermilk". [An `add` has its own rule](#where-does-an-added-item-go).
 
 For a `tick` and an `untick`, a name means the items at the first level that fits:
 
@@ -638,7 +668,7 @@ ticked item when no open one has the name.
 | The name fits | What happens |
 |---|---|
 | one item | The item changes. An item that is in the new state already stays as it is, and there is no commit. |
-| several items | None of them changes. The answer names them in `ambiguous`. A `tick` or an `untick` still changes the other names. A `remove` changes nothing. |
+| several items | None of them changes. The answer names them in `ambiguous`. A `tick` or an `untick` still changes the other names. A `remove` or a `move` changes nothing. |
 | several items of one list, with `all` | Each of them changes. |
 | no item | Nothing changes, also for the other names. The answer has the name in `not_found`. |
 
@@ -646,16 +676,19 @@ ticked item when no open one has the name.
 
 | Field | What it holds |
 |---|---|
-| `changes` | Each item with its `list` and `section`, and what it `was` and is `now`: `open`, `ticked` or `none`. `reason` is `already` for an item that was in the new state. `named` is the spoken name when the item reads otherwise. |
+| `changes` | Each item with its `list` and `section`, and what it `was` and is `now`: `open`, `ticked` or `none`. `reason` is `already` for an item that was in the new state. `named` is the spoken name when the item reads otherwise. `from_section` is the section that an item left for another one of the same list. |
 | `ambiguous` | Each unclear name with its choices: `name`, `list`, `section` and `id`. `label` tells two choices of the same name apart. |
 | `not_found` | The names that fit no item |
-| `said` | The result in one sentence for each list |
-| `after` | Each list that a name reached, as it is now: `list`, `title`, `kind` and `sections`. A calendar shows the days that the change touched. `said` is the list's sentence and `path` its file. `page` is its page below `/go`. `changed` says whether it was written, and `pending` whether Forgejo still lacks the commit. |
+| `without_section` | For an `add`: the new items that are under no heading, when the list has sections. One entry for each list, with `list`, `items` and its `sections`. |
+| `said` | The result in one sentence for each list. A move has one sentence for both lists. |
+| `after` | Each list that a name reached, as it is now: `list`, `title`, `kind` and `sections`. A calendar shows the days that the change touched. `said` is the list's sentence, and it is empty for the list that a move puts the items on. `path` is its file and `page` its page below `/go`. `changed` says whether it was written, and `pending` whether Forgejo still lacks the commit. |
 | `pending` | `true` while Forgejo does not have the commit yet |
 
-An empty field is left out. Each list gets its own commit, by the person, with the subject from
+An empty field is left out. Each list gets its own commit, and a move is one commit of both lists. The commit is by the person, with the subject from
 `stack.cards.list_edit.change_subject`. When the list changed in between, the API reads it again and makes the same
-change once more. It never takes another item for one that is gone. Such a name is in `not_found`.
+change once more. An `add` and a `move` run again from the start, for the names of that commit.
+
+The API never takes another item for one that is gone. Such a name is in `not_found`.
 
 ### Who may use the lists API?
 
@@ -675,7 +708,7 @@ A refusal is a problem document (RFC 9457) with a `code`:
 |---|---|---|
 | 401 | `unauthorised` | No token, or a change without a person. Also an audience that names nobody, and the agent's token without one. |
 | 403 | `not_in_room` | The person is not in the audience |
-| 404 | `no_list` | No list has that name. `lists` names the lists to choose from. |
+| 404 | `no_list` | No list has that name, or `to_list` is neither a list nor a section. `lists` names the lists to choose from. |
 | 412 | `changed` | The list changed twice while the change was made |
 | 422 | `bad_request`, `refused` | A field does not fit, or the card store refused the write |
 | 422 | `needs_list` | `all` names no list, and several lists have items to change. `lists` names them. |
@@ -964,7 +997,7 @@ The API is on the curator, and through core's door at `http://127.0.0.1:42002/ca
 | `GET /filed-from/<id>/<dir>` | the note filed from the message `<id>`, under the directory `<dir>` at any depth; 404 when none was |
 | `GET /pending` | the commits Forgejo does not have yet, and how the last cycle went |
 | `GET /cards/<card_id>/versions` | the card's history, followed across its moves |
-| `POST /lists/changes` | a tick, an untick or a remove on the family's lists ([the lists API](#how-does-a-list-change-through-the-lists-api)) |
+| `POST /lists/changes` | one change of items on the family's lists ([the lists API](#how-does-a-list-change-through-the-lists-api)) |
 
 ### Which token does a request need?
 

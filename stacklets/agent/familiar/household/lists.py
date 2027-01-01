@@ -18,18 +18,18 @@ The fields exist because of the names. A model that writes a command splits
 "Pizza Teig" into two words. Each word then becomes an item. An entry of
 `items` is one item. The tool never splits or joins it.
 
-A tick, an untick and a remove are requests to the lists service (`household/list_marks.py`).
+A change is a request to the lists service (`household/list_marks.py`).
 A request holds the names, never who asks: the service gets the person and the
 listeners from the turn. A field `as` or `audience` of a tick is left out.
 
 The tool runs `stack memory list` for the other changes, one line for a call (`list_line`).
-These are an add, a move and a private date. The service also leaves a remove or an untick
-of a calendar entry to the command:
+These are a private date and an add to the calendar. An add with a day or a person is one too. The
+service also leaves a remove or an untick of a calendar entry to the command:
 
-    memory list tick groceries 'Pizza Teig' Milch
     memory list add calendar 'Wandertag für Bart' --due 2027-01-08
+    memory list tick groceries 'Pizza Teig' Milch
 
-A request to the service has such a line too. The line gives the call its status line, its sentence
+A request to the service has such a line too, as the second one. The line gives the call its status line, its sentence
 and its record. A command runs as a `stack` line does: as the turn's person, for the people in the room.
 
 Before a call runs, it is compared with the message (`household/asked.py`).
@@ -97,12 +97,14 @@ from .list_fields import (
     commands,
     goes_to_service,
     known_as,
+    line_fields,
     list_line,
     readable_items,
     text_of,
     texts_of,
+    with_fields,
 )
-from .list_marks import TicksOfEverything, mark_items, which_one
+from .list_marks import TicksOfEverything, change_items, which_one
 from .picks import Picks
 
 if TYPE_CHECKING:
@@ -154,10 +156,6 @@ def schema(tool: str) -> dict:
 # The line of a call that cannot be read. It names no action, because the
 # corrected call can have another one (`Change.repairs`).
 _ANY_CHANGE = "memory list"
-# The hint of a refused move, which names a command that the model may not run.
-_COMMAND_HINT = re.compile(r' To sort items into a section of .*? --section "<section>"\.')
-# The command's options, as its answers name them.
-_OPTION = re.compile(r"(?<![\w-])--(section|private|due|for|to)\b")
 # An open item as `memory list show` prints it, without the people and the day after it.
 _SHOWN = re.compile(r"^- \[ \] (.+?)(?:  \(.*\))?$", re.MULTILINE)
 
@@ -165,7 +163,7 @@ _SHOWN = re.compile(r"^- \[ \] (.+?)(?:  \(.*\))?$", re.MULTILINE)
 def list_tool(api: CommandRunner, lists: Lists, tool: str) -> TypedTool:
     """The `change_list` tool: a call's fields change the named items, as the turn's person.
 
-    `lists` makes a tick, an untick or a remove. `api` runs any other change. The
+    `lists` makes the change, and `api` runs the ones that the service leaves to the command. The
     call's result is the answer in words, or "Error: ..." when the fields do not fit.
 
         tools = Tools(..., typed=[list_tool(api, lists, tool)])
@@ -182,7 +180,7 @@ def list_tool(api: CommandRunner, lists: Lists, tool: str) -> TypedTool:
         # The lists service itself refuses a list that is not there.
         unknown = None if goes_to_service(fields) else await _unknown_list(api, text_of(fields, "list"), turn)
         if unknown:
-            answer = _with_fields(unknown.text)
+            answer = with_fields(unknown.text)
             return Result(answer, unknown.error,
                           tuple((shlex.join(argv), Result(answer, unknown.error)) for argv in argvs))
         action, items = text_of(fields, "action").lower(), texts_of(fields, "items")
@@ -199,8 +197,8 @@ def list_tool(api: CommandRunner, lists: Lists, tool: str) -> TypedTool:
             return refused
         runs, asked = _clear_and_asked(fields, doubts) if doubts else (fields, ())
         read, parts = [], []
-        for argv in commands(runs) if runs else []:
-            answer, ran = await _ran(api, lists, argv, runs, turn)
+        for argv, one in zip(commands(runs), line_fields(runs)) if runs else []:
+            answer, ran = await _ran(api, lists, argv, one, turn)
             read.append(answer)
             parts.append((shlex.join(argv), ran))
             everything.note(fields, ran.text, turn)
@@ -215,11 +213,11 @@ def list_tool(api: CommandRunner, lists: Lists, tool: str) -> TypedTool:
 
 async def _ran(api: CommandRunner, lists: Lists, argv: list[str], fields: dict,
                turn: Turn) -> tuple[str, Result]:
-    """Run a call, or one line of an add: what the model reads, and the result for the turn's record."""
-    if goes_to_service(fields) and (marked := await mark_items(lists, fields, turn)):
-        return marked
+    """Run a line of a call, with its own `fields`: what the model reads, and the result for the turn's record."""
+    if goes_to_service(fields) and (changed := await change_items(lists, fields, turn)):
+        return changed
     ran = await run_command(api, argv, turn)
-    ran = Result(_with_fields(ran.text), ran.error)
+    ran = Result(with_fields(ran.text), ran.error)
     return ran.text, ran
 
 
@@ -306,19 +304,6 @@ async def _unknown_list(api: CommandRunner, name: str, turn: Turn) -> Result | N
         return None
     shown = await run_command(api, ["memory", "list", "show", name], turn)
     return shown if shown.error else None
-
-
-def _with_fields(answer: str) -> str:
-    """The command's answer with this tool's fields in place of the command's options,
-    and without its hint at a command line.
-
-    >>> _with_fields("Name the item more exactly. If every one is meant, add --all to tick every one.")
-    'Name the item more exactly. If every one is meant, set all to tick every one.'
-    >>> _with_fields("an entry on Dates needs its date: --due YYYY-MM-DD")
-    'an entry on Dates needs its date: due YYYY-MM-DD'
-    """
-    answer = _COMMAND_HINT.sub("", answer).replace("meant, add --all to", "meant, set all to")
-    return _OPTION.sub(r"\1", answer)
 
 
 # ── Asking the person ───────────────────────────────────────────────────────

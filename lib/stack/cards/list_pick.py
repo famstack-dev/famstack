@@ -24,8 +24,8 @@ One unclear name in a long call would otherwise hold back every other item.
 A remove with an unclear name raises and changes nothing, because a removed item is gone.
 
 The curator's lists API (`stacklets/memory/lists/`) decides a tick of named items on every list.
-It also decides an untick or a remove, and a tick of a whole list. A calendar is the exception.
-It has its own rule for the names. `mark` is left for a reset, for private dates and
+It also decides an untick, a remove and a tick of a whole list. A calendar is the exception
+for these three, because it has its own rule for the names. `mark` is left for a reset, for private dates and
 for those changes of a calendar. Both take the edit, the wording and the rule of an item written
 twice from `stack.list_items`.
 
@@ -34,7 +34,7 @@ Pure: no I/O.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from ..list_items import (
     choice_names,
@@ -48,8 +48,7 @@ from ..list_items import (
 from ..lists import CALENDAR, FamilyList, Item, read_list
 from .list_match import best_matches
 
-__all__ = ["Marked", "NotOneItem", "SeveralItems", "arriving", "find", "item_for", "mark", "section_named",
-           "section_of"]
+__all__ = ["Marked", "NotOneItem", "SeveralItems", "find", "mark", "section_named", "section_of"]
 
 
 class NotOneItem(ValueError):
@@ -66,7 +65,7 @@ class SeveralItems(NotOneItem):
 
     def __init__(self, name: str, choices: tuple[str, ...], verb: str):
         # The agent reads this sentence to ask the person (`_SEVERAL` in `toolbox/changes.py`).
-        # Its `change_list` tool rewrites the `--all` hint (`_with_fields` in `household/lists.py`).
+        # Its `change_list` tool rewrites the `--all` hint (`with_fields` in `household/list_fields.py`).
         # Both files are in `stacklets/agent/familiar/`. `household/list_marks.py` there words
         # the service's answer alike, because the engine imports no stack code. Change all together.
         quoted = "; ".join(f'"{choice}"' for choice in choices)
@@ -137,20 +136,6 @@ def section_named(lst: FamilyList, name: str) -> str:
     """
     wanted = " ".join((name or "").split()).casefold()
     return next((known for known in lst.sections if known.casefold() == wanted), "") if wanted else ""
-
-
-def arriving(item: Item, target: FamilyList, asked: str) -> Item:
-    """`item` with the section it gets on `target`: the one asked for, else its own.
-
-    Its own section is kept only where `target` has it, or names none. A
-    section the other list does not have would be refused there. The item
-    then goes above the first heading instead.
-    """
-    if asked:
-        return replace(item, section=asked)
-    if not target.sections or item.section.casefold() in {s.casefold() for s in target.sections}:
-        return item
-    return replace(item, section="")
 
 
 # ── Naming ────────────────────────────────────────────────────────────────

@@ -21,6 +21,7 @@ from __future__ import annotations
 import pytest
 
 from stack.frontmatter import parse
+from stack.list_items.blocks import move_item
 from stack.lists import (
     Item,
     Link,
@@ -34,7 +35,6 @@ from stack.lists import (
     format_item,
     insert_item,
     list_path,
-    move_item,
     new_list,
     remove_item,
     parse_item,

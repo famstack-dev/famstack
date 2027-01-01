@@ -3,11 +3,14 @@
     GET  /lists/<name>       one list: its sections with their open and ticked items
     POST /lists/changes      {"action": "tick", "list": "groceries", "items": ["Milk"]}
 
-The `action` is `tick`, `untick` or `remove`. A change names its items and their list. Without a
-list, the items are looked up on every list.
+The `action` is `add`, `move`, `tick`, `untick` or `remove`. A change names its items and their list. Without a
+list, the items are looked up on every list. An add then goes where the item was last bought, on the lists
+of `topic` when it is given.
+
+An add and a move take a `section`. `to_list` is the other list of a move, or a section of the same list.
 
 With `"all": true`, a name means every item it fits on that list. `all` without a name means the
-whole list, and `"except": ["Bread"]` names what stays as it is. A remove takes neither.
+whole list, and `"except": ["Bread"]` names what stays as it is. Only a tick and an untick take the two.
 
 A command sends the words a person typed in place of both: `{"action": "tick", "words": ["groceries", "Milk"]}`.
 
@@ -20,12 +23,12 @@ A refusal is a problem document (RFC 9457) with a `code`:
 |---|---|---|
 | 401 | `unauthorised` | no token of these routes, or a change by nobody. Also an audience that names nobody |
 | 403 | `not_in_room` | the person is not in the audience |
-| 404 | `no_list` | the audience may read no list by that name. `lists` names those it may |
+| 404 | `no_list` | the audience may read no list by that name, or `to_list` is neither a list nor a section. `lists` names those it may |
 | 405 | `method` | another method |
 | 412 | `changed` | the list changed twice while the change was made |
-| 422 | `bad_request`, `refused` | a field does not fit, or the card store refused the write |
+| 422 | `bad_request`, `refused` | a field does not fit, such as a section that the list does not have. Or an item to add was on no list before, or the card store refused the write |
 | 422 | `needs_list` | `all` names no list, and several have items to change. `lists` names them |
-| 422 | `on_calendar` | an untick, a remove or `all` on a calendar. The command makes this change itself. `items` are the dates among the names when no list is named |
+| 422 | `on_calendar` | an add, an untick, a remove or `all` on a calendar. The command makes this change itself. `items` are the dates among the names when no list is named |
 | 503 | `no_clone`, `migrating` | no clone of the memory yet, or the agent waits for a migration |
 | 500 | `failed` | git failed |
 
@@ -41,7 +44,7 @@ from urllib.parse import unquote
 from ..bearer import Who
 from ..cards import CloneMissing, Refused, StoreError
 from . import Lists
-from .changes import Problem
+from .request import Problem
 from .shape import answer_of, request_from, view_of
 
 __all__ = ["ListsAPI"]

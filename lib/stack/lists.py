@@ -340,7 +340,7 @@ def read_list(text: str, *, path: str) -> FamilyList:
 
     items: list[Item] = []
     section = ""
-    for n, line in enumerate(_body(text).splitlines()):
+    for n, line in enumerate(body_of(text).splitlines()):
         if h := _HEADING.match(line):
             section = h[2] if len(h[1]) > 1 else ""
         elif item := parse_item(line, path=path):
@@ -391,7 +391,7 @@ def set_details(text: str, *, title: str | None = None, description: str | None 
         fm.pop("kind", None)
     elif kind is not None:
         fm["kind"] = kind
-    lines = _body(text).splitlines()
+    lines = body_of(text).splitlines()
     if sections is not None:
         lines = _in_walking_order(lines, sections)
     return _join(f"---\n{dump(fm)}\n---\n", lines)
@@ -447,44 +447,12 @@ def insert_item(text: str, item: Item, *, path: str) -> str:
     before the first entry dated later, so the next date is on top.
     Every other line stays as it is.
     """
-    return _insert_line(text, format_item(item, path=path), item, path=path)
+    return insert_lines(text, format_item(item, path=path), item, path=path)
 
 
-def move_item(text: str, item: Item, section: str, *, path: str) -> str:
-    """The list text with `item` under the heading `section` of the same list.
-
-    One change of the file: the item's line is taken out, with the lines
-    indented under it and a heading it leaves empty, and put back at the
-    end of `section`, which gets a heading if it has none. The lines move
-    as they were written, so the item's tick, people, date and links, and
-    its sub-items, cannot change on the way. Only the item's own indent
-    goes: a sub-item moved under a heading is an item of its own there.
-    `item` is as `read_list` read it from `text`, so its line number
-    points at it.
-    """
-    lines = _body(text).splitlines()
-    end = _block_end(lines, item.line)
-    block = [ln.removeprefix(item.indent) for ln in lines[item.line:end]]
-
-    def drop_sub_items(body: list[str]) -> None:
-        del body[item.line + 1:end]
-    rest = remove_item(_edit_body(text, drop_sub_items), item)
-    return _insert_line(rest, "\n".join(block), replace(item, section=section), path=path)
-
-
-def _block_end(lines: list[str], start: int) -> int:
-    """The line after the item at `start` and the lines indented deeper under it."""
-    def depth(line: str) -> int:
-        return len(line) - len(line.lstrip())
-    n = start + 1
-    while n < len(lines) and lines[n].strip() and depth(lines[n]) > depth(lines[start]):
-        n += 1
-    return n
-
-
-def _insert_line(text: str, line: str, item: Item, *, path: str) -> str:
+def insert_lines(text: str, line: str, item: Item, *, path: str) -> str:
     """`insert_item` for lines already written (`line`, one or several joined
-    by newlines): `item` says where they go."""
+    by newlines): `item` says where they go. `stack.list_items.blocks` moves items with it."""
     head, body = _split(text)
     lines = body.splitlines()
     fm = parse(text)
@@ -580,7 +548,7 @@ def set_done(text: str, item: Item, *, done: bool, today: str, path: str) -> str
 
     def edit(lines: list[str]) -> None:
         lines[item.line] = format_item(changed, path=path)
-    return _edit_body(text, edit)
+    return edit_body(text, edit)
 
 
 def rename_item(text: str, item: Item, new_text: str, *, path: str) -> str:
@@ -593,7 +561,7 @@ def rename_item(text: str, item: Item, new_text: str, *, path: str) -> str:
 
     def edit(lines: list[str]) -> None:
         lines[item.line] = format_item(changed, path=path)
-    return _edit_body(text, edit)
+    return edit_body(text, edit)
 
 
 def remove_item(text: str, item: Item) -> str:
@@ -610,7 +578,7 @@ def remove_item(text: str, item: Item) -> str:
         end = _section_end(lines, start)
         if not any(ln.strip() for ln in lines[start + 1:end]):
             del lines[start:end]
-    return _edit_body(text, edit)
+    return edit_body(text, edit)
 
 
 def relink(text: str, old: str, new: str, *, path: str) -> str:
@@ -626,7 +594,7 @@ def relink(text: str, old: str, new: str, *, path: str) -> str:
 
             def edit(lines: list[str], at: int = item.line, line: str = format_item(moved, path=path)) -> None:
                 lines[at] = line
-            text = _edit_body(text, edit)
+            text = edit_body(text, edit)
     return text
 
 
@@ -715,7 +683,10 @@ def archive_over(text: str, archives: dict[str, str], *, path: str, today: str,
 
 @dataclass(frozen=True)
 class Known:
-    """Where an item was last seen: the list, its section and its spelling."""
+    """Where an item was last seen: the list, its section and its spelling.
+
+    `slug` is the name that the caller of `known_items` gave the list.
+    """
 
     slug: str
     section: str
@@ -725,9 +696,10 @@ class Known:
 def known_items(lists: list[tuple[str, FamilyList]]) -> dict[str, Known]:
     """Every item the household has had on these lists, by its text in any case.
 
-    `lists` pairs a list's slug with a list or one of its archive files.
-    An item open on a list now is where it lives; otherwise the most
-    recent tick wins, so an item bought somewhere else lately follows.
+    `lists` pairs a list's slug with a list or one of its archive files. A path
+    in place of the slug tells two lists of the same slug apart.
+    An item open on a list now is where it lives. Otherwise the most
+    recent tick wins, because an item bought somewhere else lately belongs there.
     An archived entry nobody ticked counts from its date: it is over.
     """
     seen: dict[str, tuple[str, Known]] = {}
@@ -755,11 +727,12 @@ def _split(text: str) -> tuple[str, str]:
     return head, text[len(head):].lstrip("\n")
 
 
-def _body(text: str) -> str:
+def body_of(text: str) -> str:
+    """The text below the frontmatter. An item's `line` counts its lines."""
     return _split(text)[1]
 
 
-def _edit_body(text: str, edit) -> str:
+def edit_body(text: str, edit) -> str:
     """`text` with its body lines changed in place by `edit`."""
     head, body = _split(text)
     lines = body.splitlines()

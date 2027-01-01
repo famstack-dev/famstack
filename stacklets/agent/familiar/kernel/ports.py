@@ -122,8 +122,10 @@ class Lists(Protocol):
     """Changes items of the household's lists, as a person and for the people in the room.
 
     `request` is `{"action": "tick", "list": ..., "items": [...]}`. The action can also be
-    "untick" or "remove". With `"all": True`,
-    a name means every item it fits. Without items, it means the whole list. The request never
+    "add", "move", "untick" or "remove". An add and a move take a `section`, and a move takes the other list
+    in `to_list`.
+
+    With `"all": True`, a name means every item it fits. Without items, it means the whole list. The request never
     names `person` or `audience`, because its words come from the model. The
     service decides which items the names mean, and which lists the audience may read.
 
