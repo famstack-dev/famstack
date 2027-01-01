@@ -317,7 +317,8 @@ class Turn:
         attaches reminders to tool results for the same reason."""
         if not self.language:
             return ""
-        return f"\n\n(Answer {self.person} in {LANGUAGE_NAMES.get(self.language, self.language)}.)"
+        answer = f"Answer {self.person}" if self.person else "Answer"  # a greeting answers no one
+        return f"\n\n({answer} in {LANGUAGE_NAMES.get(self.language, self.language)}.)"
 
     @property
     def whole(self) -> str:

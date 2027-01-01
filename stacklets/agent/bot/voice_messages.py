@@ -24,7 +24,7 @@ from collections.abc import Awaitable, Callable
 from stack.ai.language import written_in
 from stack.ai.speakable import speakable
 
-from ..familiar import Turn
+from ..familiar import LANGUAGES, Turn
 
 from .matrix_channel import record_sent
 from .speech_server import SpeechServer, house_language
@@ -71,18 +71,20 @@ class VoiceMessages:
         if not spoken:
             return 'Error: nothing to say. Send `voice "<the words>"`.'
         try:
-            event_id = await self._post(spoken, turn.room, turn.thread,
-                                        written_in(spoken) or house_language())
+            event_id = await self._post(spoken, turn, written_in(spoken) or house_language())
         except Exception as e:  # reported to the model, which says it could not be spoken
             return f"Error: the speech server did not answer ({e})."
         return self._sent if event_id else "Error: the voice message was not sent."
 
-    async def _post(self, text: str, room: str, thread: str | None, language: str) -> str | None:
-        """Synthesize `text` in `language`, upload it to Matrix, and record the event id."""
+    async def _post(self, text: str, turn: Turn, language: str) -> str | None:
+        """Synthesize `text` in `language`, upload it to `turn`'s room, and record the event id.
+
+        The label under the audio is in the language of the turn's answer."""
         audio = await self.speech.synthesize(text, language, self.bot._ensure_http())
         event_id = await self.bot.send_file(
-            room, data=audio, filename="voice-message.ogg", mimetype="audio/ogg",
-            msgtype="m.audio", caption="Voice message", thread_root_event_id=thread,
+            turn.room, data=audio, filename="voice-message.ogg", mimetype="audio/ogg",
+            msgtype="m.audio", caption=LANGUAGES.text("voice_message", turn.language),
+            thread_root_event_id=turn.thread,
             metadata=voice_message_fields(audio))
         record_sent(event_id)
         return event_id

@@ -47,6 +47,8 @@ If two documents fit, Stacky asks which one you mean. On a Mac with less than 32
 
 Some questions take Stacky longer. After 15 seconds, Stacky writes that the answer comes later and works on it in the background. Everyone else is answered meanwhile. When you write again in the same room, Stacky answers that message after the first one. When a restart cuts the work, Stacky asks you to send the question again.
 
+Stacky answers in the language of your household (`[core] language`). When a message is long and clearly in another language, Stacky answers in that language.
+
 > **Stacky is in beta.** In this version, Stacky can still make mistakes and answer slowly. Stacky gets a major update in the 0.6.0 releases and leaves beta then.
 
 **The memory pages.** Open your **memory page** in the browser on any paired device. It shows everything that matters to your family: upcoming dates, open lists, topics and recent changes.

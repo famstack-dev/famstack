@@ -196,7 +196,7 @@ async def test_a_later_message_is_no_pick_from_an_earlier_tick(stacky, memory, m
 @pytest.mark.parametrize("text, sentence", [
     ("Stacky, ich habe heute alles gekauft",
      NOT_CHANGED),
-    ("Stacky, I bought everything today",
+    ("Stacky, today I bought everything that we needed for the week",
      "I could not change that. What exactly do you mean, and on which list?"),
 ])
 @pytest.mark.parametrize("name, fields", [
