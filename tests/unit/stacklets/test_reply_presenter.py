@@ -180,7 +180,9 @@ class TestRenderCaptureReply:
                                        classification={"title": "x"}, card_type=card_type)
             assert out == f"{icon} x"
 
-    def test_a_bookmark_names_its_site_as_a_link_to_the_page(self):
+    def test_a_bookmark_names_its_site_as_a_link_to_the_page(self, monkeypatch):
+        # The day of the card is in this year, so its year is left out.
+        monkeypatch.setenv("STACK_TODAY", "2026-12-31")
         out = render_capture_reply(
             _en, source_title_hint=None, link="https://home.example/go/card/bookmark-1",
             classification={"title": "Season ratings", "persons": ["marge"]},

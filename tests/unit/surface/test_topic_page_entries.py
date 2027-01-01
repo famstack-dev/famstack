@@ -21,6 +21,9 @@ from tests.memory.unit.simpsons_cards import PEOPLE
 from .conftest import tools_server
 from .test_memory_graph_pages import opens, phone, sections
 
+# The cards are dated in 2026 (`conftest.a_module_in_2026`).
+pytestmark = pytest.mark.usefixtures("a_module_in_2026")
+
 QUILT, MANY, LINKS, LONG = "topic-quilt", "topic-many", "topic-links", "topic-long"
 READING = "topic-reading"
 KITES = "topic-kites"
