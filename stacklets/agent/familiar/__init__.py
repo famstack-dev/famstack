@@ -34,6 +34,7 @@ What the names are for:
 | `CommandTable`, `StatusLines`, `StatusLine` | the commands' status lines, for a channel that shows what a turn is doing |
 | `TypedTool`, `Result` | a tool of the adapter's own that the model fills in as fields, and what a call returns |
 | `Feedback` | a person's feedback on an answer |
+| `LANGUAGES` | the phrase files: what an adapter writes into a room itself, in the turn's language |
 
 Why one front door: familiar is one bounded context with its own language.
 An adapter that reaches into a module couples itself to how the module
@@ -49,6 +50,7 @@ from __future__ import annotations
 
 from .agent import Agent, Settings, build_agent
 from .kernel import (
+    LANGUAGES,
     Change,
     Channel,
     CommandRunner,
@@ -80,4 +82,5 @@ __all__ = [  # noqa: RUF022 - grouped as the table above
     "CommandTable", "StatusLines", "StatusLine",
     "TypedTool", "Result",
     "Feedback",
+    "LANGUAGES",
 ]

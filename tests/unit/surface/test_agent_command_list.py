@@ -45,8 +45,8 @@ def run(args, stacklet, config):
 '''
 
 # The commands the agent is offered, in their order, each as `line_of` sends it.
-OFFERED = ["memory find", "memory card", "memory source ask", "memory links", "memory history",
-           "memory list show", "memory capture", "ai say", "core schedule list"]
+OFFERED = ["memory find", "memory card", "memory look", "memory source ask", "memory links",
+           "memory history", "memory list show", "memory capture", "ai say", "core schedule list"]
 
 
 @pytest.fixture

@@ -302,11 +302,15 @@ class Turn:
     pace: Pace = field(default_factory=Pace, repr=False, compare=False)
     # What each command of the turn that worked printed, whole. A link in the
     # answer or in a message to a person comes from here
-    # (`familiar.toolbox.printed_links`).
+    # (`familiar.toolbox.printed_links`). The reminders that the runtime read for the
+    # message are here too, because the claim check asks whether the turn read
+    # something (`familiar.loop.claims`).
     printed: list[str] = field(default_factory=list)
     # The calls of the model's reply that runs now (`familiar.loop.calls`). A typed
     # tool reads them when one call is only right without the others.
     calls: list[Any] = field(default_factory=list, repr=False, compare=False)
+    # The lines that looked at a picture. A turn has a limit of them (`familiar.toolbox.pictures`).
+    looks: list[str] = field(default_factory=list, repr=False, compare=False)
 
     @property
     def reminder(self) -> str:
@@ -317,7 +321,8 @@ class Turn:
         attaches reminders to tool results for the same reason."""
         if not self.language:
             return ""
-        return f"\n\n(Answer {self.person} in {LANGUAGE_NAMES.get(self.language, self.language)}.)"
+        answer = f"Answer {self.person}" if self.person else "Answer"  # a greeting answers no one
+        return f"\n\n({answer} in {LANGUAGE_NAMES.get(self.language, self.language)}.)"
 
     @property
     def whole(self) -> str:

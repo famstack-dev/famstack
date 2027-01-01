@@ -19,7 +19,8 @@ import itertools
 import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+
+from stack import clock
 
 __all__ = ["PREFERS", "Change", "Lists", "entries_of", "flag_of", "names_of", "text_of"]
 
@@ -191,7 +192,7 @@ class Lists:
 
     def _tick(self, change: Change, slug: str, item: Item) -> None:
         change.says("already" if item.ticked else "done", item.name)
-        item.ticked = item.ticked or datetime.now(timezone.utc).date().isoformat()
+        item.ticked = item.ticked or clock.today().isoformat()
         change.reach(slug, item)
 
     def _add(self, change: Change, slug: str, name: str, section: str, item: Item | None,

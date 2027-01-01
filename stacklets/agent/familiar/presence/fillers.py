@@ -102,9 +102,9 @@ def courtesy(text: str) -> bool:
 def thanks_language(text: str) -> str:
     """The language whose thank-you the message says, or "" when it says none.
 
-    A thank-you is often too short to tell its language ("Danke!"). The
-    household's language may also be another. On the test machine, a German
-    "danke!" got the answer "You're welcome".
+    The courtesy uses it only for a turn without a language, when no
+    household language is set. A thank-you is often too short for the
+    detector ("Danke!"), but its words tell the language.
 
     >>> thanks_language("Stacky, danke!"), thanks_language("Thanks a lot!")
     ('de', 'en')

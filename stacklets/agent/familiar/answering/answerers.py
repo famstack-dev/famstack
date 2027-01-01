@@ -126,9 +126,8 @@ class CourtesyAnswerer:
         conversation.append({"role": "assistant", "content": said},
                             details={"provider": conversation.namespace, "model": "courtesy"})
         result = TurnResult(answer="", told=[said], notes={"courtesy": self.courtesy.last})
-        # The reply is in the thank-you's language, which a bare "danke!" does not
-        # tell the detector: without this the house's English voice reads "Gern
-        # geschehen."
+        # A turn without a language gets the reply in the thank-you's. The voice
+        # must match it: else the English voice reads "Gern geschehen."
         turn = replace(turn, language=self.courtesy.last["language"])
         await self.plugins.agent_start(turn)
         await self.plugins.told(said, turn)

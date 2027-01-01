@@ -384,8 +384,8 @@ Three limits follow from the table:
 - The agent does not run `docs show`, because Paperless has one account for
   the stack. That account gives the document of any person in any room. The
   card of a document holds its text, and `memory card` reads the card for
-  the audience. `memory source` reads a document's pages, but only through a
-  card that the audience may read.
+  the audience. `memory source` reads a document's pages, and `memory look`
+  shows them. Both do so only through a card that the audience may read.
 - The API refuses `memory topic rename` with an audience, because its plan
   names every file that it moves.
 - A reminder runs no command of `AUDIENCE_COMMANDS`. The reason is that the

@@ -315,6 +315,11 @@ case "${1:-}" in
     shift || true
     use_rig
     seed_secrets
+    # The `agent` fixture stops the agent when its tests end, because the
+    # stand-in it last asked is gone then. An agent that ran before the run
+    # starts again at the end, in the instance's own AI mode, so the run
+    # leaves the instance's agent as it found it.
+    agent_ran=$(docker ps -q --filter "name=^stack-agent$" 2>/dev/null || true)
     for sid in "${REQUIRED_STACKLETS[@]}"; do
       stack_cli up "$sid" > /dev/null
     done
@@ -326,8 +331,12 @@ case "${1:-}" in
     for sid in "${AI_STACKLETS[@]}"; do
       stack_cli up "$sid" > /dev/null
     done
-    echo "  e2e: real model exit $real, stand-in exit $stubbed"
-    [ "$real" -eq 0 ] && [ "$stubbed" -eq 0 ]
+    back=0
+    if [ -n "$agent_ran" ]; then
+      stack_cli up agent --answer start_anyway=yes > /dev/null < /dev/null || back=$?
+    fi
+    echo "  e2e: real model exit $real, stand-in exit $stubbed, agent back exit $back"
+    [ "$real" -eq 0 ] && [ "$stubbed" -eq 0 ] && [ "$back" -eq 0 ]
     ;;
 
   e2e-stubbed)

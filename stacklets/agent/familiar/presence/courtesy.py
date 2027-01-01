@@ -57,10 +57,10 @@ class Courtesy:
     def reply(self, text: str, language: str) -> str | None:
         """The whole answer to a thank-you and nothing else, or None for any other message.
 
-        It answers in the language of the thank-you ("Danke!" is German),
-        else in `language`.
+        It answers in `language`, the turn's. A turn without one takes the
+        language of the thank-you ("Danke!" is German).
         """
-        return self._choose(thanks_language(text) or language) if courtesy(text) else None
+        return self._choose(language or thanks_language(text)) if courtesy(text) else None
 
     def preface(self, text: str, language: str) -> str | None:
         """The courtesy the runtime tells first, for a thank-you with more in it.
@@ -68,7 +68,7 @@ class Courtesy:
         None for any other message."""
         if kind_of(text) != THANKS_AND_MORE:
             return None
-        return self._choose(thanks_language(text) or language)
+        return self._choose(language or thanks_language(text))
 
     def _choose(self, language: str) -> str | None:
         candidates = self.book.matching(language, kind=THANKS)

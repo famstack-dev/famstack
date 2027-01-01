@@ -568,12 +568,13 @@ class TestAThankYou:
         assert courtesy.reply("Thanks, and tomorrow?", "en") is None
         assert courtesy.reply("What's on tomorrow?", "en") is None
 
-    def test_it_answers_in_the_language_of_the_thank_you(self):
-        """A German "danke!" in a household set to English was answered in English."""
+    def test_it_answers_in_the_language_of_the_turn(self):
+        """A turn without a language takes the one of the thank-you."""
         courtesy = Courtesy()
 
-        assert courtesy.reply("Stacky, danke!", "en") == PHRASES["thanks"]["de"][0]
-        assert courtesy.reply("Thanks a lot!", "de") == PHRASES["thanks"]["en"][0]
+        assert courtesy.reply("Stacky, danke!", "en") == PHRASES["thanks"]["en"][0]
+        assert courtesy.reply("Thanks a lot!", "de") == PHRASES["thanks"]["de"][0]
+        assert courtesy.reply("Stacky, danke!", "") == PHRASES["thanks"]["de"][1]
 
     def test_with_more_in_it_its_courtesy_is_told_first(self):
         courtesy = Courtesy()

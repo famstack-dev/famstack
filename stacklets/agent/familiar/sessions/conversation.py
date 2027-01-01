@@ -37,13 +37,16 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from .compaction import DIGEST_HEAD, digest, tokens_of, words_of
+from .picture_message import is_picture_message, picture_message
 from .session_format import (
     file_name,
     from_entry,
     header,
     key_of,
+    model_content,
     now_iso,
     now_ms,
+    stored_content,
     to_entry,
 )
 from .prompt import fingerprint
@@ -149,6 +152,21 @@ class Conversation:
                 {"type": "text", "text": content}]}, details=details)
         return self.append({"role": "user", "content": content}, details=details)
 
+    def show(self, picture: str, line: str, *, reminder: str = "") -> dict:
+        """Add the picture (a data URL) that the command `line` showed the model.
+
+        It goes after the results of the reply that asked for it. The record
+        tells it from a photo that a person sent.
+        """
+        return self.append(picture_message(picture, line, reminder), injected=f"{self.namespace}.look")
+
+    @staticmethod
+    def begins_turn(message: dict) -> bool:
+        """Whether a turn begins with `message`. The digest and a command's picture have
+        the same role as a person's message, but they begin none."""
+        return (message.get("role") == "user" and not is_picture_message(message)
+                and not words_of(message["content"]).startswith(DIGEST_HEAD))
+
     @property
     def last_event(self) -> str:
         """The channel's id of the last person's message added. "" when it had none."""
@@ -161,14 +179,14 @@ class Conversation:
         model, usage, stop reason and timing. For a tool's
         result they are `isError`.
 
-        `injected` names text that the system put in on a person's side,
-        for example a greeting's instruction or a command's output. It
+        `injected` names what the system put in on a person's side. That is
+        a greeting's instruction, a command's output or its picture. It
         becomes pi's `custom_message`, because the record must tell it from
         what someone typed.
         """
         if injected:
             entry = self._write({"type": "custom_message", "customType": injected,
-                                 "content": message["content"], "display": False})
+                                 "content": stored_content(message["content"]), "display": False})
         else:
             entry = self._write({"type": "message", "message": to_entry(message, details or {},
                                                                         self._tool_names())})
@@ -259,7 +277,7 @@ class Conversation:
                 messages = [("", {"role": "user", "content": entry["summary"]})] + \
                     (messages[kept[0]:] if kept else [])
             elif entry.get("type") == "custom_message":
-                messages.append((entry["id"], {"role": "user", "content": entry["content"]}))
+                messages.append((entry["id"], {"role": "user", "content": model_content(entry["content"])}))
             elif entry.get("type") == "message":
                 pi = entry["message"]
                 if pi.get("role") == "system":
@@ -305,8 +323,7 @@ class Conversation:
         """
         if self.tokens() <= budget_tokens:
             return False
-        starts = [i for i, m in enumerate(self.messages)
-                  if m["role"] == "user" and not words_of(m["content"]).startswith(DIGEST_HEAD)]
+        starts = [i for i, m in enumerate(self.messages) if self.begins_turn(m)]
         if len(starts) <= keep_turns:
             return False
         cut = starts[-keep_turns]

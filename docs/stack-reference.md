@@ -1980,7 +1980,8 @@ commands follow, in the order of `allow`:
 - `ai say` is allowed and not offered while nothing speaks: `[ai].speech = false`,
   `[ai].provider = "none"`, or `STACK_AI_NO_VOICE=1` (`stack up ai --no-voice`).
 - `docs show` is neither offered nor allowed, because Paperless has one
-  account for the stack.
+  account for the stack. `memory look` shows a page of a document, but only
+  through a card that the people in the room may read.
 - The start writes the file whole, through a temporary file and a rename.
   An unchanged stack gives the same bytes, because the agent's prompt cache
   needs a prompt that does not change.

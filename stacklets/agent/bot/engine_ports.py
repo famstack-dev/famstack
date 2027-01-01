@@ -11,6 +11,7 @@ The engine needs six ports and a model (`familiar.Ports`, ADR-025).
 | `Channel` | the bot's `MatrixChannel` |
 | `FindPeople` | `MemoryContext`, the memory's person cards |
 | `Speaker` | `MacSpeaker`, only when the stack offers `stack ai say` |
+| `now` | the household's clock (`stack.clock`) |
 
     ports = ports_for(bot, model, paths, speaks=True)
     ports.commands         # the StackAPI the speaker shares
@@ -21,6 +22,7 @@ nothing and a reminder arrives as text.
 
 from __future__ import annotations
 
+from stack import clock
 from stack.ai.language import written_in
 
 from ..familiar import CommandTable, OpenAIModel, Ports
@@ -48,5 +50,7 @@ def ports_for(bot, model: OpenAIModel, paths: BotPaths, *, speaks: bool) -> Port
     context = MemoryContext.from_env()
     return Ports(model=model, commands=api, lists=ListsClient.from_env(), context=context, find_people=context,
                  channel=bot.channel, speaker=MacSpeaker(api) if speaks else None,
-                 detect_language=written_in)
+                 detect_language=written_in, now=lambda: clock.now().timestamp(),
+                 # Asked per picture, because the bot has its vision reader only after its ports.
+                 sees_pictures=lambda: bot._vision.has_vision(model_override=model.model))
 

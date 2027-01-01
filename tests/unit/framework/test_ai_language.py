@@ -50,6 +50,15 @@ def test_a_german_message_is_german():
     assert written_in("Die Bananen hab ich gekauft und das Training fällt aus.") == "de"
 
 
+def test_a_german_message_with_names_is_german_without_any_one_of_its_words():
+    """A message full of names carries few common words. Each of them must count,
+    because the household-language rule leaves out one word at a time."""
+    message = ("Stacky, sag Bart und Lisa in einer halben Stunde Bescheid, dass sie ihre "
+               "Zimmer aufräumen sollen.")
+    words = message.split()
+    assert {written_in(" ".join(words[:i] + words[i + 1:])) for i in range(len(words))} == {"de"}
+
+
 def test_the_other_household_languages_are_told_apart():
     assert written_in("Qu'est-ce qu'il y a sur la liste des courses ?") == "fr"
     assert written_in("¿Qué hay en la lista de la compra para mañana?") == "es"

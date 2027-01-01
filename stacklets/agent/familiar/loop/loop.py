@@ -7,7 +7,9 @@ Claude and OpenAI agent SDKs and Qwen-Agent agree with:
 2. A reply without tool calls is the answer. The turn ends.
 3. Otherwise run every tool call in the reply. Append the results in call
    order, and go to 1. Calls that only read run at the same time. One
-   call that changes something makes them all run in order.
+   call that changes something makes them all run in order. A picture that a
+   command shows follows the last result, in a message of its own
+   (`Conversation.show`).
 4. A reply cut off by the output limit may carry truncated arguments.
    Because of this, `familiar.loop.calls` answers its tool calls with an
    error and runs none (pi: `failToolCallsFromTruncatedMessage`).
@@ -244,6 +246,9 @@ async def _round(reply: Reply, tools: Tools, calls: Calls, conversation: Convers
         conversation.append({"role": "tool", "tool_call_id": call.id,
                              "content": text + (turn.whole if whole else turn.reminder)},
                             details={"isError": ran.error})
+    # The pictures follow the last result, because the chat format wants the results together.
+    for picture in (picture for ran in results for picture in ran.pictures):
+        conversation.show(picture.url, picture.line, reminder=turn.reminder)
     if on_step:
         await on_step(reply, [r.text for r in results])
     return bool(changes) and (changes.asking

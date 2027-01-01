@@ -198,26 +198,30 @@ def remind_tool(api: CommandRunner, *, speak: bool = True) -> TypedTool:
     return TypedTool(SCHEMA, remind_line, run)
 
 
-def reminders_asked(api: CommandRunner) -> Callable[[Message], Awaitable[list[str]]]:
+def reminders_asked(api: CommandRunner) -> Callable[[Message], Awaitable[tuple[list[str], list[str]]]]:
     """The context of a message about a reminder or a timer: what the sender has set.
 
-    The returned call gives [] for any other message, and asks nothing then.
+    The returned call gives the context lines and then the list alone. The
+    list counts as read by the turn (`Turn.printed`). Both are [] for
+    any other message, and nothing is asked then.
     A scheduler that cannot be read gives its error in place of the list,
-    because the model would otherwise say that there are no reminders.
+    because the model would otherwise say that there are no reminders. An error
+    is no list.
 
         asked = reminders_asked(api)
         await asked(Message(..., sender="@homer:simpson", text="which reminders do I have?"))
-        # ["Their message is about a reminder ...\\nReminders for homer. ...\\nremind-homer-3f9a1c ..."]
-        await asked(Message(..., text="what's on the groceries list?"))      # []
+        # (["Their message is about a reminder ...\\nReminders for homer. ...\\nremind-homer-3f9a1c ..."],
+        #  ["Reminders for homer. ...\\nremind-homer-3f9a1c ..."])
+        await asked(Message(..., text="what's on the groceries list?"))      # ([], [])
     """
-    async def lines(message: Message) -> list[str]:
+    async def lines(message: Message) -> tuple[list[str], list[str]]:
         if not _REMINDER.search(message.text):
-            return []
+            return [], []
         try:
             listed = await _listed(api, "", message.person)
         except OSError as e:
             listed = f"Error: {e}"
-        return [f"{_ABOVE}\n{listed}\n{_BELOW}"]
+        return [f"{_ABOVE}\n{listed}\n{_BELOW}"], [] if listed.startswith("Error:") else [listed]
     return lines
 
 

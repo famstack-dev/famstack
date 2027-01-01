@@ -34,7 +34,7 @@ from pathlib import Path
 
 
 from ._graph import graph_for, take_audience
-from ._shared_bucket import shared_bucket
+from ._graph.shared_bucket import shared_bucket
 from .search import card_link
 from stack.cards.audience import readable
 

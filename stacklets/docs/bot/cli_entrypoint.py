@@ -46,6 +46,10 @@ Commands:
                                     Reached as `stack memory source`,
                                     which checks who may read it first.
                                     See cli/source.py.
+    page <id> <n>                   page n of one document as a picture,
+                                    JSON on stdout. Reached as
+                                    `stack memory look`, which checks
+                                    who may read it first. See cli/page.py.
     migrate-photos-to-notes [--trailer "<line>"]
                                     move the photos filed as bookmarks
                                     to notes; run by migration
@@ -87,7 +91,7 @@ import aiohttp  # noqa: E402
 from stacklets.docs.bot.pipeline import Classifier, PaperlessAPI  # noqa: E402
 
 from stacklets.docs.bot.cli import (  # noqa: E402
-    capture, classify, migrate_photos_to_notes, mirror, reformat, reprocess,
+    capture, classify, migrate_photos_to_notes, mirror, page, reformat, reprocess,
     reprocess_note, show, source, tags,
 )
 from stacklets.docs.bot.cli._shared import err  # noqa: E402
@@ -117,7 +121,7 @@ async def main(argv: list[str]) -> int:
         return await migrate_photos_to_notes.run(rest)
 
     fn = _HANDLERS.get(cmd)
-    if not fn and cmd != "source":
+    if not fn and cmd not in ("source", "page"):
         err(f"Unknown command: {cmd}")
         _usage()
         return 2
@@ -133,6 +137,8 @@ async def main(argv: list[str]) -> int:
         # It makes its own model client, because a stack can have no AI server.
         if cmd == "source":
             return await source.run(paperless)
+        if cmd == "page":
+            return await page.run(paperless, rest)
         classifier = Classifier.from_endpoint(
             os.environ.get("OPENAI_URL", ""),
             os.environ.get("OPENAI_KEY", ""),

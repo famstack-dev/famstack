@@ -30,7 +30,7 @@ PUBLIC = {
     "OpenAIModel", "as_data_url",
     "CommandTable", "StatusLines", "StatusLine",
     "TypedTool", "Result",
-    "Feedback",
+    "Feedback", "LANGUAGES",
 }
 
 
@@ -40,7 +40,7 @@ def test_the_package_names_exactly_its_public_api():
 
 def test_every_public_name_is_the_one_its_module_defines():
     from stacklets.agent.familiar.agent import agent, assembly, settings
-    from stacklets.agent.familiar.kernel import plugins, ports, types
+    from stacklets.agent.familiar.kernel import language, plugins, ports, types
     from stacklets.agent.familiar.model import images, model
     from stacklets.agent.familiar.presence import status_lines
     from stacklets.agent.familiar.sessions import feedback
@@ -51,7 +51,7 @@ def test_every_public_name_is_the_one_its_module_defines():
                                    "Channel", "FindPeople", "Lists", "Ports")},
              **{n: types for n in ("Message", "Turn", "TurnResult", "TurnFailed", "Change",
                                    "ThreadRoot")},
-             "Plugin": plugins, "Feedback": feedback, "CommandTable": commands,
+             "Plugin": plugins, "Feedback": feedback, "LANGUAGES": language, "CommandTable": commands,
              "TypedTool": tools, "Result": tools,
              **{n: status_lines for n in ("StatusLine", "StatusLines")}}
     for name, module in homes.items():

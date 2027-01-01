@@ -90,7 +90,7 @@ async def running_home(root: Path, files: dict[str, str], *, model_url: str,
     Everyone with a card in `family/people/` lives in it. Each of them has a
     direct chat with Stacky (`direct_room`), and all are in the family room.
     Stacky asks the model server at `model_url`, an address that ends in
-    `/v1`. The messages carry the time of now, because the prompt says which
+    `/v1`. The messages carry the household's time (`stack.clock`), because the prompt says which
     day it is. The household's zone is UTC, as in memory's test instance.
 
     `agent_token` is the token the agent sends to the memory.

@@ -7,8 +7,9 @@ restorable, as Manus puts it. It keeps who asked what and what was
 answered. It also keeps the id and version of each card a turn used
 (`list-groceries@9f8e7d6`), because then any card can be read again.
 
-What the tools returned is dropped. The reasoning and the markup a stored
-reply can hold are dropped too (`familiar.model.answer_in`).
+What the tools returned is dropped, and a command's picture with it. The
+reasoning and the markup a stored reply can hold are dropped too
+(`familiar.model.answer_in`).
 
     digest(messages, "stack")
     # [Earlier in this room, in short. Open any card again with `stack memory card <id>`; ...]
@@ -26,6 +27,7 @@ import json
 import re
 
 from ..model import answer_in
+from .picture_message import is_picture_message
 
 __all__ = ["CHARS_PER_TOKEN", "DIGEST_HEAD", "IMAGE_TOKENS", "digest", "tokens_of", "words_of"]
 
@@ -74,6 +76,8 @@ def digest(messages: list[dict], tool: str) -> str:
                 lines.append("  Cards: " + ", ".join(dict.fromkeys(cards)))
 
     for m in messages:
+        if is_picture_message(m):  # part of the tool's result before it
+            continue
         if m["role"] == "user":
             content = words_of(m["content"])
             if content.startswith(DIGEST_HEAD):

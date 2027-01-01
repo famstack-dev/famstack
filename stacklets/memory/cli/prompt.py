@@ -29,7 +29,7 @@ from ..lib import (
     persons_prompt_section,
     vault_path_for,
 )
-from ._shared_bucket import shared_bucket
+from ._graph.shared_bucket import shared_bucket
 from stack.people import load_people
 
 HELP = "Show the vocabulary the models are fed: topics, family, correspondents"

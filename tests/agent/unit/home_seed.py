@@ -1,4 +1,4 @@
-"""The pages a home starts with: its people, its lists and the dates of today's run.
+"""The pages a home starts with: its people, its lists and the dates around the household's day.
 
     files = {"family/people/homer.md": person_page("homer"),
              "family/lists/groceries.md": list_page("groceries", "Groceries", "Milch", "Brot")}
@@ -8,9 +8,10 @@
 """
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 from typing import Any
 
+from stack import clock
 from stack.lists import Item, format_item, list_path
 
 __all__ = ["list_page", "person_page", "with_dates"]
@@ -43,11 +44,12 @@ def list_page(slug: str, title: str, *items: str | Item, kind: str = "",
 
 
 def with_dates(value: Any) -> Any:
-    """`value` with the dates of today's run for {tomorrow}, {in3}, {in7}, {monday} and {wednesday}.
+    """`value` with the dates for {tomorrow}, {in3}, {in7}, {monday} and {wednesday}.
 
     `{in3_weekday}` is the German name of the day {in3}. A message can use it,
     because it never names today. It fills every text in a dict or a list. A weekday is the next one after
-    today. The day is the one in UTC, the household's zone.
+    today. Today is the household's day (`stack.clock`) in UTC,
+    the home's zone.
     """
     if isinstance(value, dict):
         return {key: with_dates(part) for key, part in value.items()}
@@ -55,7 +57,7 @@ def with_dates(value: Any) -> Any:
         return [with_dates(part) for part in value]
     if not isinstance(value, str):
         return value
-    today = datetime.now(timezone.utc).date()
+    today = clock.now().astimezone(timezone.utc).date()
     ahead = {"tomorrow": 1, "in3": 3, "in7": 7, "monday": 7 - today.weekday(),
              "wednesday": (2 - today.weekday()) % 7 or 7}
     value = value.replace("{in3_weekday}", WEEKDAYS[(today.weekday() + 3) % 7])

@@ -184,7 +184,8 @@ def _slow_agent(tmp_path, model, channel):
 async def test_the_line_goes_to_the_thread_in_the_questions_language(tmp_path):
     """The marker keeps the thread and the language, because the question is gone."""
     cut = _slow_agent(tmp_path, ScriptedModel(asyncio.Event()), Channel())
-    await cut.answer(_from_ann("Welche Versicherung zahlt ein kaputtes Handy?", thread="$root"))
+    await cut.answer(_from_ann(
+        "Welche Versicherung zahlt, wenn das Handy von Bart ins Wasser gefallen ist?", thread="$root"))
     await cut.stop()
 
     channel = Channel()

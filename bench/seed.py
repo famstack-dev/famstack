@@ -1,6 +1,6 @@
 """The home before a case: the pages its memory holds.
 
-    case = with_dates(job)      # {tomorrow} and the other dates, counted from today
+    case = with_dates(job)      # {tomorrow} and the other dates, counted from the run's fixed day
     files = pages(case)         # {"family/lists/groceries.md": "---\\ntype: list...", ...}
 
 `playing.py` starts the home with them. A design gets the lists as names
