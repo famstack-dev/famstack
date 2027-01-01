@@ -169,6 +169,30 @@ async def test_a_guests_long_german_message_is_answered_in_german(
     assert said == LANGUAGES.text("unmade", "de")
 
 
+# A message full of names carries few common words, and the household-language
+# rule leaves out one word at a time. Each common word must count.
+KIDS_TIDY = ("Stacky, sag Bart und Lisa in einer halben Stunde Bescheid, dass sie ihre "
+             "Zimmer aufräumen sollen.")
+BIKE = "Stacky, please tell Bart and Lisa that Oma Jutta comes to dinner tonight."
+
+
+@ENGLISH_HOUSEHOLD
+async def test_a_long_german_message_with_names_is_answered_in_german(
+        bot, host, homeserver, model_server):
+    said = await _nothing_changed(bot, homeserver, model_server, KIDS_TIDY)
+
+    assert "Answer in German." in _told_the_model(model_server)
+    assert said == LANGUAGES.text("unmade", "de")
+
+
+async def test_a_long_english_message_with_german_names_is_answered_in_english(
+        bot, host, homeserver, model_server):
+    said = await _nothing_changed(bot, homeserver, model_server, BIKE)
+
+    assert "Answer in English." in _told_the_model(model_server)
+    assert said == LANGUAGES.text("unmade", "en")
+
+
 @ENGLISH_HOUSEHOLD
 async def test_a_guests_german_caption_does_not_make_the_family_german(bot, model_server):
     """The channel adds an English note to a photo that the model cannot see."""

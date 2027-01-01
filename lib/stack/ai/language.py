@@ -47,7 +47,8 @@ _COMMON_WORDS = {
           "tomorrow week need s",
     "de": "der die das und oder ist sind war was wann wo wer wie auf im in an am zu für mit "
           "ein eine einen ich du wir mein unser mir bitte hab habe hat nicht noch schon steht "
-          "morgen heute woche gibt es den dem des aus",
+          "morgen heute woche gibt es den dem des aus dass sie ihr ihre ihren einer einem eines "
+          "sich soll sollen kann kannst wird werden sag",
     "fr": "le la les un une des et ou est sont qu que quoi quand où qui comment sur dans à au "
           "de du pour avec ce il y a je tu nous mon notre demain aujourd hui",
     "es": "el la los las un una y o es son qué que cuándo dónde quién cómo en a al de del para "
