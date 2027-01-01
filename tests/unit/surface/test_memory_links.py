@@ -449,14 +449,14 @@ def test_a_persons_chip_opens_their_memory_page(tools):
 
 
 def test_a_chip_of_a_person_whose_page_the_device_may_not_read_has_no_link(tools):
-    """Given a card Marge may read that names Grampa, whose person card is
-    in Homer's own folder, when Marge's phone opens it, then his chip shows
-    as the card writes him and without a link: his person card and his
-    page are ones she may not read."""
+    """Given a shared card that names Grampa, whose person card is in Homer's own folder.
+
+    Then Marge's phone shows his name without a link. Everyone knows who he
+    is, but his page is one she may not read."""
     page = opens(tools, f"/card/{SAXOPHONE}", person="marge")
 
-    assert "GGrampa" in page.texts("chip")
-    assert "Abe" not in page.text
+    assert "AAbe" in page.texts("chip")
+    assert "Abe Simpson" not in page.text
     assert [href for _, href in page.links("chip") if "/person/" in href] == ["/memory/person/lisa"]
 
 

@@ -941,6 +941,10 @@ The memory makes two tokens (`stacklets/memory/stacklet.toml`). A request sends 
   same for the cards, their media and the lists.
 - The shared folder's name asks for what the whole family shares: `Famstack-Audience: family`. A card in someone's own
   folder is not in that answer.
+- `GET /people` gives each audience the same answer, because no person is private. It names every person once, also one
+  whose card is in someone's own folder. The family's card counts before a personal card of the same person. A line
+  has the title and the profile (`meta`: `aliases`, `account`, `description`). The text of the card and every other
+  card in that folder keep the audience rule (`stacklets/memory/people/`).
 - The agent's token gets 401 without an audience. An audience that names nobody (empty or only commas) gets 401 with
   each token. An `audience` in the address gets 401 too.
 - One table says what each route needs (`_ACCESS` in `stacklets/memory/http_server.py`). A route that is not in the

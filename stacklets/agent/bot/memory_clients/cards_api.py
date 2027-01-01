@@ -8,6 +8,7 @@ Each read says who will see the answer (`audience=homer,marge`), and the API
 leaves out what they may not all read. The agent's token gets no answer
 without an audience. A read for the whole family names the shared folder
 (`Famstack-Audience: family`). The API then answers with that folder's cards alone.
+The people are the exception: every audience gets every person, wherever their card lies.
 
 Calibration fills the static part of the prompt with the shared context.
 These are stable facts the whole family shares: who is who, the family's lists, its topics. The model
@@ -17,14 +18,14 @@ by its name (`stack memory list show market`).
 
 They are read from famstack's memory through its cards API. The cards API
 is the read side of the card graph that memory's curator serves on the
-stack network (`stacklets/memory/cards_api.py` in famstack): `GET /people`,
-`GET /card/<id>` for a person's other names, `GET /find?type=` for the
+stack network (`stacklets/memory/cards_api.py` in famstack): `GET /people`
+for everyone with their other names, `GET /find?type=` for the
 lists and the topics. Memory can change how it keeps its cards, because
 familiar reads no file of memory's and imports none of its code.
 
-Only the family's own cards count, those in its shared folder. Nothing
-from one person's folder and no archived list goes in, because every room
-reads this prompt.
+Every person is named, because no person is private. Of the lists and topics,
+only those in the family's shared folder count. Nothing else from one person's
+folder and no archived list goes in, because every room reads this prompt.
 
     lines = shared_context(CardsAPI.from_env())
 
@@ -69,7 +70,7 @@ class CardsAPI:
     """The reads familiar makes of famstack memory's cards API.
 
         api = CardsAPI("http://stack-memory-curator:8090", token=token)
-        api.people()        # [{"id": "person-homer", "title": "Homer Simpson", ...}]
+        api.family()        # [{"id": "person-homer", "title": "Homer Simpson", "meta": {...}, ...}]
 
     `token` is the agent's token of the memory. `shared` is the family's shared
     folder in the memory (`[core] shared_bucket`), and the audience of every
@@ -90,22 +91,12 @@ class CardsAPI:
                    token=environ.get("MEMORY_AGENT_TOKEN", ""),
                    shared=environ.get("SHARED_BUCKET") or vault.DEFAULT_SHARED_BUCKET)
 
-    def people(self) -> list[dict]:
-        """`GET /people`: every person card in the shared folder, as `{"id", "title", "path", ...}`."""
-        return self.get("people")["people"]
+    def family(self, *, audience: str = "") -> list[dict]:
+        """`GET /people`: every person the memory has a card for, sorted by card id.
 
-    def family(self) -> list[dict]:
-        """Every person as `people()` gives them, with their card's `meta`, sorted by card id.
-
-        `meta` holds the `aliases` and the chat `account`. A person without an
-        account has none there. One request for each person, because
-        `GET /people` leaves `meta` out."""
-        return [{**card, "meta": self.card(card["id"]).get("meta") or {}}
-                for card in sorted(self.people(), key=lambda c: c["id"])]
-
-    def card(self, card_id: str) -> dict:
-        """`GET /card/<id>`: one card with its `meta`, such as its `aliases`."""
-        return self.get(f"card/{urllib.parse.quote(card_id)}")
+        `meta` holds the card's `aliases`, `account` and `description`.
+        It leaves out what the card does not have. The answer is the same for every `audience`."""
+        return sorted(self.get("people", audience=audience)["people"], key=lambda c: c["id"])
 
     def of_type(self, kind: str) -> list[dict]:
         """`GET /find?type=<kind>`: up to `EVERY` cards of a type, such as "list"."""
@@ -174,10 +165,9 @@ class RoomCards:
         return folder if topic_id == folder or topic_id in former else ""
 
     def person(self, name: str) -> dict | None:
-        """The person card of the account `name`, or None. A card whose name
-        only starts like it is another person's."""
-        card = self._card(f"person/{name}")
-        return card if card and card.get("person_page") == name.lower() else None
+        """The person with the account `name` as `CardsAPI.family` gives them, or None."""
+        everyone = self._api.family(audience=self._audience)
+        return next((card for card in everyone if card["person_page"] == name.lower()), None)
 
     def _card(self, ref: str) -> dict | None:
         """The card `ref` opens for the room, or None for one it has not."""
@@ -200,7 +190,7 @@ def shared_context(api: CardsAPI) -> list[str]:
     prompt from its cache only while it stays the same, byte for byte.
 
     A name that two people share is on neither person's line (`_person`).
-    Only cards under `api.shared` count, and none under an `archive/` folder.
+    Only lists and topics under `api.shared` count, and none under an `archive/` folder.
     A request the API does not answer raises `OSError`.
 
         shared_context(CardsAPI("http://stack-memory-curator:8090", token=token))

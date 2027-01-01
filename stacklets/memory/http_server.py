@@ -39,7 +39,7 @@ _ACCESS = {
     "links": AUDIENCE_BOUND,
     "history": AUDIENCE_BOUND,
     "overview": AUDIENCE_BOUND,
-    "people": AUDIENCE_BOUND,
+    "people": AUDIENCE_BOUND,  # the one answer that is the same for every audience (`people/`)
     "media": AUDIENCE_BOUND,
     "lists": AUDIENCE_BOUND,
 }

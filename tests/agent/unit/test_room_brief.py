@@ -238,13 +238,12 @@ async def test_the_list_titles_of_one_room_never_reach_another(bot, cards, model
 
 async def test_every_read_for_a_message_names_exactly_the_rooms_people(bot, room, cards):
     """SAFETY: a read without an audience is the admin's, who reads everything.
-    A message costs the lists, the room's topic and the speaker's card."""
+    A message costs the lists, the room's topic and the people."""
     cards.reads.clear()
     await room("Topic: Camping")
 
     assert [audience for _, audience in cards.reads] == ["homer,marge"] * len(cards.reads)
-    assert sorted(path for path, _ in cards.reads) == ["/card/person/homer", "/card/topic/camping",
-                                                       "/find"]
+    assert sorted(path for path, _ in cards.reads) == ["/card/topic/camping", "/find", "/people"]
 
 
 async def test_the_shared_prompt_reads_for_the_shared_folder_the_same_way_each_time(bot, cards):

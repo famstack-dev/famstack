@@ -39,9 +39,8 @@ NOBODYS = "note-ffffffffff"
 SQUIRREL = "bookmark-7d6e5f4a3b"
 # A photo on Homer's own grill note, kept by the media store.
 GRILL_PNG = "2026/11/grill.png"
-# A person only Homer keeps a card for, in his own folder, and a shared
-# note about him: the note's people chip names him by his card's title
-# only for a reader who may read that card.
+# A shared note about a person whose card lies in Homer's own folder. Its
+# people chip names him for every reader, because no person is private.
 GRAMPA_VISIT = "note-a1b2c3d4e5"
 # A person whose display name is not her slug: the owner notice must read
 # the name from the person card, not capitalise the folder's name.
@@ -371,14 +370,13 @@ def test_the_households_device_reads_only_the_shared_folder(tools):
     assert page.status == 403 and "This card belongs to Homer." in page.text
 
 
-def test_a_person_card_in_anothers_folder_lends_its_name_to_nobody_else(tools):
-    """Given a person card in Homer's own folder (Abe Simpson) and a shared
-    note about that person, when Marge's phone opens the note, then the
-    people chip does not carry the card's name: the name is the card's
-    text, which only Homer's phone and the Mac's address read."""
+def test_a_person_card_in_anothers_folder_lends_its_name_to_everyone(tools):
+    """Given Abe Simpson's card in Homer's own folder and a shared note about him.
+
+    Then the note's people chip says "Abe" on Marge's phone, as on Homer's."""
     path = f"/card/{GRAMPA_VISIT}"
 
-    assert phone(tools, person="marge").opens(path).texts("chip") == ["GGrampa"]
+    assert phone(tools, person="marge").opens(path).texts("chip") == ["AAbe"]
     assert phone(tools, person="homer").opens(path).texts("chip") == ["AAbe"]
 
 

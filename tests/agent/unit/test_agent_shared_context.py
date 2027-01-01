@@ -25,7 +25,7 @@ import pytest
 from .paths import BOT, FAMILIAR, FAMSTACK as _REPO, STACKY  # noqa: E402,F401
 
 from stack.stack import Stack  # noqa: E402
-from stacklets.agent.bot.memory_clients.cards_api import CardsAPI, shared_context  # noqa: E402
+from stacklets.agent.bot.memory_clients.cards_api import CardsAPI, match_person, shared_context  # noqa: E402
 from stacklets.agent.bot.memory_context import MemoryContext  # noqa: E402
 from stacklets.agent.familiar import Message  # noqa: E402
 from stack.stacklet_code import import_stacklets  # noqa: E402
@@ -130,17 +130,24 @@ def test_a_refused_token_is_an_error_and_never_an_empty_family(memory):
         shared_context(CardsAPI(memory.url, token="outdated"))
 
 
-def test_a_person_card_in_somebodys_own_folder_is_not_in_the_people_list(tmp_path):
+def test_a_person_card_in_somebodys_own_folder_is_in_the_people_list(tmp_path):
+    """Given Moe's card in Homer's folder, every room knows who Moe is and what else he is called."""
     vault = tmp_path / "vault"
     _card(vault, "family/people/homer.md", card_id="person-homer", type="person", title="Homer Simpson")
-    _card(vault, "homer/people/moe.md", card_id="person-moe", type="person", title="Moe Szyslak")
+    _card(vault, "homer/people/moe.md", card_id="person-moe", type="person", title="Moe Szyslak",
+          aliases="[Barkeeper]")
     server = serve(MemoryCards(vault=_committed(vault)), tokens=TOKENS, host="127.0.0.1", port=0)
+    api = CardsAPI(f"http://127.0.0.1:{server.server_address[1]}", token=AGENT_TOKEN)
     try:
-        people = CardsAPI(f"http://127.0.0.1:{server.server_address[1]}", token=AGENT_TOKEN).family()
+        people, lines = api.family(), shared_context(api)
+        speaker = api.for_room(("homer", "bart")).person("moe")
     finally:
         threading.Thread(target=server.shutdown, daemon=True).start()
 
-    assert [person["title"] for person in people] == ["Homer Simpson"]
+    assert [person["title"] for person in people] == ["Homer Simpson", "Moe Szyslak"]
+    assert [person["title"] for person in match_person("barkeeper", people)] == ["Moe Szyslak"]
+    assert lines == ["- person-homer: Homer Simpson", "- person-moe: Moe Szyslak, also Barkeeper"]
+    assert speaker["title"] == "Moe Szyslak"
 
 
 # ── A shared bucket of another name ──────────────────────────────────────

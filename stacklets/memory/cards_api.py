@@ -11,7 +11,7 @@ The routes are the read operations of the card graph (`graph.py`).
     GET /history?limit=    what changed lately, newest first (`stack.cards.activity`)
     GET /overview/<view>   the sections of a memory page for one person (`overview/`)
         &part=2                       the part of a page's long list (`kind/note`, `topic/<id>`, ...)
-    GET /people
+    GET /people            every person with their short profile, the same for every audience (`people/`)
     GET /report                where the memory does not meet its format yet
     GET /media/<path>      a photo or recording a card embeds
     GET /fonts/<file>          the famstack faces (`memory/fonts/`)
@@ -39,6 +39,7 @@ Only the curator's container has them.
 
 The audience is who will see the answer. The `Famstack-Audience` header names them (`bearer.py`).
 A card in a person's own bucket is shown only when that person is the whole audience.
+`GET /people` is the exception, because no person is private.
 No audience is the admin's view, for the write token alone.
 The report is the admin's and takes none (`format_check.py`, the same as `stack memory check-format`).
 
@@ -58,7 +59,6 @@ It is kept per version of the vault and built again only when the vault moved.
 from __future__ import annotations
 
 import json
-import mimetypes
 import subprocess
 import threading
 from collections import Counter
@@ -72,6 +72,7 @@ from .note_card import card_sources
 from .graph import Card, Graph, load_graph, media_of, person_slug, tags_of
 from .aibox import BoxStore
 from .overview import NoSuchPage, overview
+from .people import everyone
 from stack import clock
 from stack.cards import ARCHIVE, blob_id
 from stack.cards.activity import card_files, log_command, parse_log
@@ -128,6 +129,8 @@ class CardsAPI:
             return self._font(rest)
         if route == "report":
             return _json(format_report(self._graph(None)))
+        if route == "people":
+            return _json({"people": everyone(self._graph(None), shared_bucket=self.shared_bucket)})
         graph = self._graph(audience)
         if route == "media":
             return self._media(unquote(rest), graph, audience)
@@ -153,9 +156,6 @@ class CardsAPI:
                                       boxes=BoxStore.open, language=self.language))
             except NoSuchPage as e:
                 return 404, "application/json", json.dumps({"error": str(e)}).encode()
-        if route == "people":
-            return _json({"people": [_summary(c) for c in graph.cards.values()
-                                     if c.type == "person"]})
         return 404, "application/json", b'{"error": "no such route"}'
 
     def _graph(self, audience: frozenset[str] | None) -> Graph:
@@ -457,6 +457,3 @@ def route_of(path: str) -> tuple[str, str]:
     path is then open for the one and a card for the other."""
     route, _, rest = path.strip("/").partition("/")
     return route, rest
-
-
-mimetypes.add_type("font/woff2", ".woff2")

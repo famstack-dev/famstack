@@ -164,8 +164,8 @@ class Reads:
         return bucket.lower()
 
     async def names(self) -> dict[str, str]:
-        """Each person's id and the name a reader knows them by, from the
-        person cards the audience may read: `{"homer": "Homer"}` for
+        """Each person's id and the name a reader knows them by, from every
+        person card of the memory: `{"homer": "Homer"}` for
         `family/people/homer.md`, "Homer Simpson". Asked of the memory once
         per `Reads`, also when two parts of a page ask at the same time."""
         if self._names is None:
@@ -173,8 +173,6 @@ class Reads:
         return dict(await self._names)
 
     async def _read_names(self) -> dict[str, str]:
-        # SAFETY: a person card in someone's own folder is that person's
-        # text; its name reaches only the audience that may read the card.
         _, body = await self._get("people", audience=self.audience)
         names = {}
         for person in (body or {}).get("people", []):
