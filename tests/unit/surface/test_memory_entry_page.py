@@ -30,6 +30,9 @@ from tests.memory.unit.simpsons_cards import (DIARY_ENTRIES, ENTRY_MEDIA, GRANDM
 from .conftest import tools_server
 from .dsl import Browser, Page
 
+# The cards are dated in 2026 (`conftest.a_day_in_2026`).
+pytestmark = pytest.mark.usefixtures("a_day_in_2026")
+
 # The entries lie in Marge's, Homer's and Bart's own folders, which only
 # their person and the Mac's address read; these tests are about how an
 # entry looks, so they read it on the Mac's address, as the admin.
