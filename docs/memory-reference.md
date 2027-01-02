@@ -611,11 +611,18 @@ then names the items that stay as they are: `{"action": "tick", "list": "groceri
 Each name in `except` must fit exactly one item. Otherwise nothing changes, and the answer has the name in `ambiguous` or
 `not_found`. Only a `tick` and an `untick` take `all` and `except`.
 
+`ids` names the items by their handles: `{"action": "tick", "list": "groceries", "ids": ["3fa2c1d0"]}`. A handle is the `id`
+of a choice in `ambiguous`. [A handle means one item](#which-item-does-a-handle-mean). Only a `tick` and an `untick` take
+`ids`, and they need `list`.
+
+The API answers 422 `bad_request` when a request has both `ids` and another way to choose
+items (`items`, `words`, `all`, `except`). An empty handle gets the same answer.
+
 Without a list and without names, `all` means the one list that has items to change. Calendars do not count. With several
 such lists, the API answers `needs_list`.
 
-On a calendar, the API makes a tick of named entries and a move. It answers `on_calendar` to the other changes and writes
-nothing. The client then runs the command, which changes the calendar itself. When the request names no list, `items` in the
+On a calendar, the API makes a move. It also ticks entries by name or by handle. It answers `on_calendar` to the other
+changes and writes nothing. The client then runs the command, which changes the calendar itself. When the request names no list, `items` in the
 refusal names the dates. The command changes only these, and sends the other names to the API again.
 
 ### Where does an added item go?
@@ -703,13 +710,24 @@ ticked item when no open one has the name.
 | several items of one list, with `all` | Each of them changes. |
 | no item | Nothing changes, also for the other names. The answer has the name in `not_found`. |
 
+### Which item does a handle mean?
+
+A handle means the item with the same text, section, people and due day as when the API gave the handle. Case counts in
+the section only. The API looks for it on the named list alone, and never looks at similar names.
+
+| The handle fits | What happens |
+|---|---|
+| an item | The item changes. A tick and an untick keep the handle. Therefore the same request sent again writes nothing. |
+| an item that is written twice | A `tick` ticks each open line of it, and an `untick` opens each ticked one. |
+| no item, because someone edited, moved or removed it | Nothing changes, also for the other handles. The answer has the handle in `not_found`. |
+
 ### What does a change of a list answer?
 
 | Field | What it holds |
 |---|---|
 | `changes` | Each item with its `list` and `section`, and what it `was` and is `now`: `open`, `ticked` or `none`. `reason` is `already` for an item that was in the new state. `named` is the spoken name when the item reads otherwise. `from_section` is the section that an item left for another one of the same list. |
 | `ambiguous` | Each unclear name with its choices: `name`, `list`, `section` and `id`. `label` tells two choices of the same name apart. |
-| `not_found` | The names that fit no item |
+| `not_found` | The names or the handles that fit no item |
 | `without_section` | For an `add`: the new items that are under no heading, when the list has sections. One entry for each list, with `list`, `items` and its `sections`. |
 | `said` | The result in one sentence for each list. A move has one sentence for both lists. |
 | `after` | Each list that a name reached, as it is now: `list`, `title`, `kind` and `sections`. A calendar shows the days that the change touched. `said` is the list's sentence, and it is empty for the list that a move puts the items on. `path` is its file and `page` its page below `/go`. `changed` says whether it was written, and `pending` whether Forgejo still lacks the commit. |
@@ -719,7 +737,7 @@ An empty field is left out. Each list gets its own commit, and a move is one com
 `stack.cards.list_edit.change_subject`. When the list changed in between, the API reads it again and makes the same
 change once more. An `add` and a `move` run again from the start, for the names of that commit.
 
-The API never takes another item for one that is gone. Such a name is in `not_found`.
+The API never takes another item for one that is gone. Such a name or handle is in `not_found`.
 
 ### Who may use the lists API?
 

@@ -125,7 +125,9 @@ class Lists(Protocol):
     "add", "move", "untick" or "remove". An add and a move take a `section`, and a move takes the other list
     in `to_list`.
 
-    With `"all": True`, a name means every item it fits. Without items, it means the whole list. The request never
+    With `"all": True`, a name means every item it fits. Without items, it means the whole list. A tick or an
+    untick of a named list can have `ids` in place of `items`: the `id` of each choice that the person picked. It
+    reaches exactly these items. The request never
     names `person` or `audience`, because its words come from the model. The
     service decides which items the names mean, and which lists the audience may read.
 
@@ -134,9 +136,9 @@ class Lists(Protocol):
     - `action`: the one of the request;
     - `after`: each list that a name reached, as it is now. `changed` is False when nothing was written;
     - `said`: what happened, in a sentence;
-    - `ambiguous`: each unclear name with its choices, as `name`, `section` and a
+    - `ambiguous`: each unclear name with its choices, as `name`, `list`, `section`, `id` and a
       `label` that tells two of the same name apart. Nothing changed for that name;
-    - `not_found`: the names that fit no item. Nothing changed at all then;
+    - `not_found`: the names, or the `ids`, that fit no item. Nothing changed at all then;
     - `refused`: alone, a sentence that says how to correct the request;
     - `on_calendar`: alone, True when nothing ran, because the command makes this change.
 

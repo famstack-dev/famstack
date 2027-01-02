@@ -19,7 +19,10 @@ question before offered. A name that fits items on several lists stays unclear.
 `all` without a name means the whole list, but for the names in `excepted`. Each of those has to be
 clear first.
 
-A calendar takes only a tick of named entries here. Its other changes run in the command
+A handle in `ids` means its own item on the named list, and no name is looked up. A handle that fits no
+item holds the whole request back too.
+
+A calendar takes only a tick of named or chosen entries here. Its other changes run in the command
 (`stack memory list`), which also knows a person's own calendar.
 
 Pure: no I/O. The shell (`lists/__init__.py`) reads the lists and commits the edits. `shape.py` has the JSON.
@@ -33,7 +36,7 @@ from dataclasses import dataclass, field, replace
 from stack.list_items import in_reach, marked_said, nothing_in_reach, with_marked
 from stack.lists import Item
 
-from .matching import Found, ListFile, match, match_every
+from .matching import Found, ListFile, match, match_every, match_id
 from .request import ChangeRequest, Problem, bad_request, list_and_names, list_named, on_calendar
 
 __all__ = ["ChangeRequest", "Edit", "Found", "ListFile", "Outcome", "Problem", "Reached", "apply", "items_of",
@@ -94,10 +97,13 @@ class Outcome:
     def again(self, stale: Edit, fresh: ListFile, today: str) -> Outcome:
         """This outcome with the edit `stale` made once more, on the newer version `fresh` of its list.
 
-        It is the same request, for the names that `stale` was for.
+        It is the same request, for the names that `stale` was for. All handles are looked up again, because
+        they are on one list.
         """
         request = self.request
-        if request.items:
+        if request.ids:
+            new = _change_ids(request, fresh, today)
+        elif request.items:
             new = _change_named(request.only(stale.names), _still_there(stale, fresh, request.action),
                                 fresh, today)
         else:
@@ -125,14 +131,18 @@ def apply(request: ChangeRequest, lists: Sequence[ListFile], today: str) -> Outc
     so too for a date that only the command changes.
     """
     named, names = list_and_names(request, lists)
-    if not names and not request.every:
+    if not (names or request.ids or request.every):
         raise bad_request("name at least one item")
     if request.excepted and (names or not request.every):
         raise bad_request("`except` goes with `all` and without the names of items")
-    if named and named.is_calendar and (request.action != "tick" or not names):
+    if request.ids and not named:
+        raise bad_request("`ids` needs the `list` that the items are on")
+    if named and named.is_calendar and (request.action != "tick" or request.every and not names):
         raise on_calendar()
     request = replace(request, items=tuple(names), words=())
     files = [named] if named else lists
+    if request.ids:
+        return _change_ids(request, files[0], today)
     if names:
         return _change_named(request, items_of(files), named, today)
     return _change_everything(request, files, named, today)
@@ -154,6 +164,20 @@ def _change_named(request: ChangeRequest, pool: Sequence[Found], named: ListFile
     return Outcome(request, tuple(
         _edit(file, [(name, found.item) for name, found in clear if found.file is file], action, today)
         for file in files.values()), ambiguous)
+
+
+def _change_ids(request: ChangeRequest, file: ListFile, today: str) -> Outcome:
+    """The change of the items of `file` whose handles the request has.
+
+    The sentence for a missing item has no handle in it, because a person reads it.
+    """
+    pool = items_of([file])
+    lines = {handle: match_id(handle, pool, request.action) for handle in request.ids}
+    if missing := tuple(handle for handle, found in lines.items() if not found):
+        return Outcome(request, not_found=missing, said=f"a chosen item is not on {file.list.title} any more, "
+                                                        f"or it was edited. {_open_items(file)}")
+    chosen = [(found.item.text, found.item) for each in lines.values() for found in each]
+    return Outcome(request, (_edit(file, chosen, request.action, today),))
 
 
 def _change_everything(request: ChangeRequest, files: Sequence[ListFile], named: ListFile | None,
@@ -235,5 +259,8 @@ def no_item(missing: tuple[str, ...], file: ListFile | None) -> str:
     names = ", ".join(map(repr, missing))
     if file is None:
         return f"no item matching {names} on any list"
-    still_open = "; ".join(item.text for item in file.list.open_items) or "(none)"
-    return f"no item matching {names} on {file.list.title}. Open items: {still_open}"
+    return f"no item matching {names} on {file.list.title}. {_open_items(file)}"
+
+
+def _open_items(file: ListFile) -> str:
+    return f"Open items: {'; '.join(item.text for item in file.list.open_items) or '(none)'}"

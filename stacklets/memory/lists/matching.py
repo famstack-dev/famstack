@@ -7,6 +7,7 @@
 A tick or an untick means the items at the first level that fits (`name_levels.py`). A remove means
 only the items with exactly that name, because a removed item is gone. A move does the same.
 An add opens a ticked item again by its exact name or by whole words (`bought`).
+A handle means its own item and never another one (`match_id`).
 
 Of the items that fit, an untick means the ticked ones. The other actions mean the open ones.
 When none of them is in that state, a tick or an untick takes the first. It changes
@@ -25,7 +26,7 @@ from stack.lists import CALENDAR, FamilyList, Item, read_list
 
 from .name_levels import first_fits, whole_words
 
-__all__ = ["Found", "ListFile", "bought", "match", "match_every"]
+__all__ = ["Found", "ListFile", "bought", "match", "match_every", "match_id"]
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,16 @@ def match_every(name: str, pool: Sequence[Found], action: str) -> tuple[Found, .
     if not fits and (bare != name or action == "remove"):
         fits = first_fits(bare, [found for found in pool if found.file.is_calendar], _text)
     return tuple(found for found in fits if in_reach(found.item, action)) or tuple(fits)
+
+
+def match_id(handle: str, pool: Sequence[Found], action: str) -> tuple[Found, ...]:
+    """The lines of `pool` that are the item with this `handle`: those in reach of `action`, else the first.
+
+    An item written twice has one handle, and every line of it in reach counts. With the first line alone, the same
+    request sent again would change the second one. The old handle of an edited item fits nothing.
+    """
+    lines = [found for found in pool if item_id(found.item) == handle]
+    return tuple(found for found in lines if in_reach(found.item, action)) or tuple(lines[:1])
 
 
 def bought(lst: FamilyList, name: str) -> Item | None:

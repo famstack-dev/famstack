@@ -14,6 +14,9 @@ An add and a move take a `section`. `to_list` is the other list of a move, or a 
 With `"all": true`, a name means every item it fits on that list. `all` without a name means the
 whole list, and `"except": ["Bread"]` names what stays as it is. Only a tick and an untick take the two.
 
+`"ids"` takes the place of `items` in a tick or an untick of a named `list`. It holds the handles that the
+choices of an unclear name have (`id`), and the change reaches exactly those items.
+
 A command sends the words a person typed in place of both: `{"action": "tick", "words": ["groceries", "Milk"]}`.
 
 The headers say who asks (`bearer.py`). The body never does, because a model can write it.

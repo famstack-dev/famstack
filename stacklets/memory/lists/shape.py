@@ -27,12 +27,12 @@ from .request import ChangeRequest, bad_request
 __all__ = ["answer_of", "request_from"]
 
 # The fields of a request, and what each takes.
-_FIELDS = {"action": str, "list": str, "words": list, "items": list, "all": bool, "except": list,
+_FIELDS = {"action": str, "list": str, "words": list, "items": list, "ids": list, "all": bool, "except": list,
            "section": str, "topic": str, "to_list": str}
 _TAKES = {str: "a text", list: "a list of texts", bool: "true or false"}
 # The fields that each action takes, next to `action`, `list`, `words` and `items`.
 _ACTIONS = {"add": ("section", "topic"), "move": ("section", "to_list"),
-            "tick": ("all", "except"), "untick": ("all", "except"), "remove": ()}
+            "tick": ("ids", "all", "except"), "untick": ("ids", "all", "except"), "remove": ()}
 
 
 # ── The request ───────────────────────────────────────────────────────────
@@ -55,15 +55,30 @@ def request_from(body: object) -> ChangeRequest:
     action = body.get("action")
     if action not in _ACTIONS:
         raise bad_request(f"`action` must be one of {', '.join(_ACTIONS)}, not {action!r}")
-    for name in ("all", "except", "section", "topic", "to_list"):
+    for name in ("ids", "all", "except", "section", "topic", "to_list"):
         if body.get(name) and name not in _ACTIONS[action]:
             raise bad_request(f"{'an' if action == 'add' else 'a'} {action} takes no `{name}`")
     if body.get("words") and (body.get("list") or body.get("items")):
         raise bad_request("`words` takes the place of `list` and `items`")
+    _check_ids(body)
     _check_everything(body)
     return ChangeRequest(action, _text(body, "list"), _texts(body.get("items")), _texts(body.get("words")),
                          body.get("all", False), _texts(body.get("except")), section=_text(body, "section"),
-                         topic=_text(body, "topic"), to_list=_text(body, "to_list"))
+                         topic=_text(body, "topic"), to_list=_text(body, "to_list"), ids=_texts(body.get("ids")))
+
+
+def _check_ids(body: dict) -> None:
+    """Refuse handles next to another way to name items, and an empty handle.
+
+    SAFETY: `ids` counts as given when it is empty too. Left out, `all` next to it would mean the whole list.
+    """
+    if "ids" not in body:
+        return
+    for name in ("all", "except", "items", "words"):
+        if body.get(name):
+            raise bad_request(f"`ids` names the items alone, without `{name}`")
+    if not body["ids"] or not all(handle.strip() for handle in body["ids"]):
+        raise bad_request("`ids` needs the `id` of each chosen item, and none of them empty")
 
 
 def _check_everything(body: dict) -> None:

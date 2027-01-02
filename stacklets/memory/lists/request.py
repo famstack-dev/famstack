@@ -36,6 +36,8 @@ class ChangeRequest:
     field `all`: each name means every item it fits, and no name means the whole
     list. `excepted` is the field `except`: the items that stay as they are then.
 
+    `ids` are the handles of the items (`stack.list_items.item_id`), in place of their names. They go with `list`.
+
     `section` is where an add or a move puts the items. `topic` narrows the lists of an add
     that names none. `to_list` is the other list of a move.
     """
@@ -49,6 +51,7 @@ class ChangeRequest:
     section: str = ""
     topic: str = ""
     to_list: str = ""
+    ids: tuple[str, ...] = ()
 
     def only(self, names: tuple[str, ...]) -> ChangeRequest:
         """The same request for the items `names` alone."""
