@@ -9,6 +9,13 @@ de = "Trage die Erinnerung ein"
 done = {en = "The reminder is set.", de = "Die Erinnerung ist eingetragen."}
 failed = {en = "I could not set the reminder.", de = "Die Erinnerung konnte ich nicht eintragen."}
 
+["schedule move"]
+takes = "rest"
+en = "Moving the reminder"
+de = "Verschiebe die Erinnerung"
+done = {en = "The reminder is moved.", de = "Die Erinnerung ist verschoben."}
+failed = {en = "I could not move the reminder.", de = "Die Erinnerung konnte ich nicht verschieben."}
+
 ["schedule remove"]
 takes = "rest"
 en = "Removing the reminder"

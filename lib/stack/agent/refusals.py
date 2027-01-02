@@ -130,9 +130,9 @@ def _is_shared_folder(path, shared_bucket):
 
 # ── Reminders ─────────────────────────────────────────────────────────
 
-# The agent lists every scheduled entry. It adds and removes only its
+# The agent lists every scheduled entry. It adds, moves and removes only its
 # reminders, because the other entries are the family's.
-SCHEDULE_VERBS = {"list", "add", "remove"}
+SCHEDULE_VERBS = {"list", "add", "move", "remove"}
 REMINDER_PREFIX = "remind-"
 # `core schedule add <name> <when>` come first, then the options and the command.
 ADD_OPTIONS_START = 5
@@ -160,13 +160,14 @@ def schedule_refusal(args, domain_allow):
         return None
     verb = args[2] if len(args) > 2 else ""
     if verb not in SCHEDULE_VERBS:
-        return f"'core schedule {verb}' is not allowed; the agent lists, adds and removes reminders"
+        return f"'core schedule {verb}' is not allowed; the agent lists, adds, moves and removes reminders"
     if verb == "list":
         return None
     name = args[3] if len(args) > 3 else ""
     if not name.startswith(REMINDER_PREFIX):
-        return f"the agent adds and removes only its reminders, named {REMINDER_PREFIX}<...>"
-    if verb == "remove":
+        return f"the agent adds, moves and removes only its reminders, named {REMINDER_PREFIX}<...>"
+    # A move changes only the time. The command was checked when the reminder was added.
+    if verb in ("move", "remove"):
         return None
     _options, command = split_command(args[ADD_OPTIONS_START:])
     if hides_its_command(command):

@@ -461,7 +461,8 @@ Examples:
 ./stack core schedule add tea "in 10m" -- ai say "The tea is ready"
 ./stack core schedule add dentist "at 2026-11-04 18:00" --title "Lisa's dentist tomorrow" \
     --by homer --for lisa -- memory list show dates
-./stack core schedule list [--by <person>] [--for <person>] | run <name> | remove <name> | log [<name>]
+./stack core schedule list [--by <person>] [--for <person>] | move <name> "<when>" | \
+    run <name> | remove <name> | log [<name>]
 ```
 
 ### What does an entry hold?
@@ -485,6 +486,16 @@ time as an ISO time.
 | `weekly <day> HH:MM` | Every week |
 | `at YYYY-MM-DD HH:MM` | Once |
 | `in <duration>` | Once. It is stored as the `at` that it means. |
+
+**How to change the time.** `move` gives an entry another time and keeps everything else:
+
+```bash
+./stack core schedule move dates "18:30"
+```
+
+`move` takes the forms above, and `HH:MM` alone. A clock time alone keeps the day. A `daily` or `weekly` entry goes on
+repeating: from `at`, it takes the clock time, and a weekly one also takes the weekday. Only `daily` or `weekly`
+changes how it repeats. `move` refuses `in` for an entry that repeats, and a time that has passed.
 
 **What.** The command is a stacklet command, as typed after `stack`. The rule is the same as for `[agent] allow`. The
 scheduler refuses framework commands (`up`, `down`, `destroy`), when the entry is added and again when it runs. A

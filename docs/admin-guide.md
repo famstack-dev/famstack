@@ -1875,6 +1875,7 @@ A one-time entry (`at` or `in`) that fails runs again on the next check. The sch
 ./stack core schedule list              # what is due next, and the last result
 ./stack core schedule list --for lisa   # what is for Lisa; --by for what someone created
 ./stack core schedule log               # what ran, missed or failed
+./stack core schedule move dates "18:30"   # another time; the rest stays
 ./stack core schedule remove tea
 ```
 
