@@ -18,15 +18,17 @@ from __future__ import annotations
 
 import json
 import threading
-import urllib.request
 from datetime import datetime, timedelta
 
 import pytest
 
 from tests.memory.unit.dsl import Memory
+from tests.memory.unit.instance import fetch
+from tests.memory.unit.tokens import TOKENS
 
 
-from stacklets.memory.cards_api import CardsAPI, serve  # noqa: E402
+from stacklets.memory.cards_api import CardsAPI  # noqa: E402
+from stacklets.memory.http_server import serve  # noqa: E402
 
 NOW = datetime.now().astimezone().replace(microsecond=0)
 
@@ -77,12 +79,12 @@ def memory(tmp_path_factory) -> Memory:
 
 def reader(memory: Memory):
     """`GET /history` of a cards API serving `memory`, and the server to stop."""
-    server = serve(CardsAPI(vault=memory.repo), host="127.0.0.1", port=0)
+    server = serve(CardsAPI(vault=memory.repo), tokens=TOKENS, host="127.0.0.1", port=0)
     base = f"http://127.0.0.1:{server.server_address[1]}"
 
-    def read(**query) -> list[dict]:
+    def read(audience: str | None = None, **query) -> list[dict]:
         params = "&".join(f"{k}={v}" for k, v in query.items())
-        with urllib.request.urlopen(f"{base}/history?{params}") as r:
+        with fetch(f"{base}/history?{params}", audience=audience) as r:
             return json.loads(r.read())["changes"]
 
     return read, server

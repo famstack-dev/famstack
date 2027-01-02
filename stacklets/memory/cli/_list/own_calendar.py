@@ -1,4 +1,4 @@
-"""_own_calendar: a person's own calendar, for `stack memory list`.
+"""A person's own calendar, for `stack memory list`.
 
     keeper = keeper_of(vault, actor="homer", audience=frozenset({"homer"}), shared_bucket="family")
     own = OwnCalendar.of(vault, keeper, language="en")   # homer/lists/dates-homer.md
@@ -6,26 +6,23 @@
     shown = shown_to(vault, audience, language="en", shared_bucket="family")
 
 A date a person asks for just for themselves goes on their own calendar,
-in their own bucket (`own_calendar_path`). Only that person
-reads their own bucket (`stack.cards.audience`), so their pages show the
-date next to the family's dates and nobody else's pages do. The command's
+in their own bucket (`own_calendar_path`). Their pages show the date next
+to the family's dates. Nobody else's pages show it, because only that person
+reads their own bucket (`stack.cards.audience`). The command's
 `--private` is the way in: `list.py` hands the add, tick, untick or remove
 to `OwnCalendar` and writes it the way it writes any list.
 
 SAFETY: the family's calendar is never read or written on this path. A
-write that fails saves nothing, and is never turned into a write to the
-shared list, because a private date there reaches everyone. Dates already
+write that fails saves nothing. It never becomes a write to the shared
+list, because a private date there reaches everyone. Dates already
 on the shared list stay there: nothing moves on its own.
 
-Debt (2026-11-23, known since the own calendar was added): the own calendar is found by its path,
+Debt: the own calendar is found by its path,
 which comes from the household language (`dates-homer`, `termine-homer`).
 After a change of `[core] language` the old one is not found, and a new
 one is made with the next private date. Trigger: the first install that
-changes its language after private dates exist; then find it by
+changes its language after private dates exist. Then find it by
 `kind: calendar` in the person's bucket.
-
-The underscore keeps the CLI loader from registering this module as a
-command.
 """
 
 from __future__ import annotations
@@ -58,9 +55,9 @@ class NotKept(ValueError):
 # A person's own calendar: the dates they keep for themselves, in their own
 # bucket, which only they read (`stack.cards.audience`). Its slug names the
 # person as well as the calendar ("dates-homer"), because a list's slug is
-# its name across the vault and its card id: the family calendar's slug in
-# a second bucket would make "the calendar" name two lists in that person's
-# own chat, and give two cards one id.
+# its name across the vault and its card id. With the family calendar's slug
+# in a second bucket, "the calendar" would name two lists in that person's
+# own chat. Two cards would also have one id.
 _OWN_CALENDAR_TITLE = {"de": "{title} von {name}", "en": "{name}'s {title}"}
 _OWN_CALENDAR_DESCRIPTION = {
     "de": "Termine nur für {name}, für niemanden sonst sichtbar",
@@ -90,12 +87,14 @@ def own_calendar(name: str, *, path: str, language: str) -> str:
 
 def keeper_of(vault: Path, *, actor: str, audience: frozenset[str] | None,
               shared_bucket: str) -> Person:
-    """The declared person `actor` names, whose own calendar is written; or NotKept.
+    """The declared person that `actor` names, whose own calendar is written.
 
-    SAFETY: the actor names the bucket that is written, so the actor must be
-    a person of the family (never the shared bucket or a made-up name), and,
-    with an audience, one of the people the answer is for: in Bart's chat
-    nobody writes into Homer's folder.
+    Raises NotKept for anyone else.
+
+    SAFETY: the actor must be a person of the family, because the actor names
+    the bucket that is written. The shared bucket or a made-up name is refused.
+    With an audience, the actor must also be in it. Nobody in Bart's chat may
+    write into Homer's folder.
     """
     known = load_people(vault, shared_bucket) or []
     person = next((p for p in known if p.id == actor), None)
@@ -116,8 +115,9 @@ class OwnCalendar:
 
         own = OwnCalendar.of(vault, homer, language="en")
         own.path      # "homer/lists/dates-homer.md"
-        own.list      # its entries, empty until the first date
-        own.start     # the text a first date starts it with; "" once it exists
+
+    `list` has its entries. It is empty until the first date. `start` is the
+    text that the first date starts it with, "" once the calendar exists.
     """
 
     path: str
@@ -169,8 +169,8 @@ def shown_to(vault: Path, audience: frozenset[str] | None, *, language: str,
 
     Only for an audience of exactly one: the admin's view (no audience) and
     a room with others in it never show a person's own dates. A file that is
-    there and does not read comes back as `hint`, so the person hears why
-    their dates are missing.
+    there and does not read comes back as `hint`, because the person must hear
+    why their dates are missing.
     """
     if audience is None or len(audience) != 1:
         return Shown()

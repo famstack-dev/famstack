@@ -43,6 +43,8 @@ from tests.memory.unit.dsl import Commit, Memory, Person
 _REPO = Path(__file__).resolve().parents[3]
 # The card write token the curator and the host share in these tests.
 TOKEN = "cards-write-token"
+# The agent's token for the lists and the reads of cards, which the curator and the agent share.
+AGENT_TOKEN = "memory-agent-token"
 
 # How many curator cycles `wait_until_pushed` runs before it leaves a write
 # waiting. One cycle pushes what waits; the others leave room for a push
@@ -53,6 +55,19 @@ PUSH_CYCLES = 5
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True,
                           text=True).stdout.strip()
+
+
+def fetch(url: str, *, token: str = TOKEN, audience: str | None = None):
+    """A GET of the curator's API at `url` with `token`, the write token by default: the open answer.
+
+    `audience` names the people it reads for (`Famstack-Audience`). None sends no header.
+
+        with fetch(f"{memory.curator}/people") as answer:
+            json.load(answer)
+    """
+    seen_by = {} if audience is None else {"Famstack-Audience": audience}
+    return urllib.request.urlopen(
+        urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", **seen_by}))
 
 
 def version_of(text: str) -> str:
@@ -185,19 +200,16 @@ def curator_serving(store, token: str, *,
                     sync: Callable | None = None,
                     media: Path | None = None, language: str = "en") -> Iterator[str]:
     """The curator's HTTP API over `store` on a free port, as the curator
-    serves it. It has the cards, the card editor and the card store's routes.
+    serves it. It has the cards, the card editor, the card store's routes and the lists.
     Yields its address.
 
     `sync` is what `POST /sync` runs, the store's own by default. `media` is
     the media store it serves files from. `language` is the household's, for
     the labels of tags."""
-    from stacklets.memory.card_edit import CardEditor
-    from stacklets.memory.cards import StoreAPI
-    from stacklets.memory.cards_api import CardsAPI, serve
+    from stacklets.memory.serving import serve_memory
 
-    server = serve(CardsAPI(vault=store.repo, media=media, language=language), host="127.0.0.1", port=0,
-                   editor=CardEditor(store=store, token=token),
-                   store_api=StoreAPI(store, token=token, sync=sync))
+    server = serve_memory(store, write_token=token, agent_token=AGENT_TOKEN, sync=sync,
+                          media=media, language=language, host="127.0.0.1", port=0)
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}"
     finally:

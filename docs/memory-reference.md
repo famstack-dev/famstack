@@ -411,15 +411,19 @@ The line of a list in `/find` has two more fields than the line of another card:
 | `open_items` | How many of its items are open |
 
 The agent reads them for its brief. The brief names the topic of a room and the topic's lists with open items. Each of
-these requests carries the people in the room as `audience`. The API leaves out what they may not all read.
+these requests carries the people in the room as its audience. The API leaves out what they may not all read.
 
 ### How does the cards API serve media?
 
 The cards API serves the media archive (`<data>/memory/media`) at `/media/<path>`. The archive holds the photos and
 recordings that cards embed (`![[/media/2026/10/<event id>.png]]`).
 
+- A request needs a token ([the tokens](#which-token-does-a-request-need)). Without one it gets 401, also for a file
+  that does not exist.
 - A file goes only to an audience that may read a card that embeds or links it.
-- With no audience, the admin reads every file.
+- With the write token and no audience, the admin reads every file.
+- A browser has no token. Core reads the file for the paired device
+  ([how the pages read the memory](core-reference.md#how-do-the-pages-read-the-memory)).
 - Paths with `..` and anything outside the archive are refused.
 - Images, audio, video and PDFs are sent as what they are. Any other file is sent as a download.
 
@@ -477,8 +481,8 @@ a client of it: `stack memory card edit`, the card browser later, and the agent 
 validates or commits on its own.
 
 The memory stacklet serves the endpoint on the cards API. Core passes it on at `/cards/api/cards/<card_id>` on
-`127.0.0.1:42002`. Core forwards the request's `Authorization`, `Content-Type`, `If-Match`, `Famstack-Actor` and
-`Accept` headers. Core holds no token of its own (the bot runner gets core's settings).
+`127.0.0.1:42002`. Core forwards the request's `Authorization`, `Content-Type`, `If-Match`, `Famstack-Actor`,
+`Famstack-Audience` and `Accept` headers. Core adds no token to these requests.
 
 | Request | What it does |
 |---|---|
@@ -499,9 +503,17 @@ The commit's subject comes from `stack.cards.list_edit.change_subject`, the same
 
 A change that changes nothing makes no commit. An `index` outside the list answers 422. A card that is not a list answers 409. An `add` of an item that is open already answers 409, and nothing is written.
 
-`stack memory list` names an item by its words instead (`stack.cards.list_pick`). A `tick` or an `untick` changes the items that are named clearly. The answer names the choices for a name that fits several items. With `--json`, the message is in `unclear`. When every name is unclear, the command fails and nothing changes. A `remove` with an unclear name removes nothing.
+`stack memory list` names an item by its words instead. The [lists API](#how-does-a-list-change-through-the-lists-api) changes the items: `add`, `move`, `tick`, `untick` and `remove`. The command chooses the items itself (`stack.cards.list_pick`) for a `reset` and for `--private`. It also does so for an `untick`, a `remove` and a whole-list `tick` on a calendar. It makes an `add` itself with `--due`, `--for` or `--private`, and every `add` to a calendar.
+
+A `tick` or an `untick` changes the items that are named clearly. The answer names the choices for a name that fits several items. With `--json`, the message is in `unclear`. When every name is unclear, the command fails and nothing changes.
+
+A `remove` takes only the exact name of an item, in any case. With an unclear or an unknown name, it removes nothing.
+
+A calendar entry needs no exact name. When the command names the calendar, any part of the entry's name is enough: `stack memory list remove calendar Dent`. Without the calendar, the name needs at least a whole word of the entry or the end of one: `stack memory list remove Dentist`.
 
 With `--all`, a name means every item it fits: `stack memory list tick groceries yogurt --all`. A list without items means every open item: `stack memory list tick groceries --all`. For `untick`, it means every ticked item.
+
+Without a list, `stack memory list tick --all` works only when one list has open items. Calendars do not count. Otherwise the command names the lists and changes nothing.
 
 The endpoint turns the patch into one change of the card's record (ADR-027). It writes the card and the sidecar in one commit.
 
@@ -536,7 +548,7 @@ writes the card and the sidecar in one commit. It writes through the curator's A
 | Status | Meaning |
 |---|---|
 | `200` | The card and its new `ETag` |
-| `401` | No write token |
+| `401` | No write token. A read needs it too, and a card that does not exist gets the same answer. |
 | `404` | No such card |
 | `409` | The card is a bookmark, a document or an email. Its record keeps no changes yet: "This card cannot be edited yet." Nothing is written. |
 | `412` | The card changed since `If-Match`. Nothing is written. |
@@ -576,6 +588,184 @@ refused field with what it may hold.
 
 ---
 
+## How does a list change through the lists API?
+
+The lists API (`stacklets/memory/lists/`) is a part of the curator. It decides which list and which items a name means,
+and it commits the change. Its clients are `stack memory list` and the agent's `change_list` tool. They send
+one request for each `add`, `move`, `tick`, `untick` or `remove` and show the answer. `stack memory list show` reads the lists from it too.
+
+| Request | What it does |
+|---|---|
+| `GET /lists` | Every list, with the names of its open items |
+| `GET /lists/<name>` | One list: its sections with the open and the ticked items |
+| `GET /lists/<name>?history=14` | The same, with what was ticked in the last 14 days |
+| `POST /lists/changes` | Changes the named items: `{"action": "tick", "list": "groceries", "items": ["Milk"]}`. `action` is `add`, `move`, `tick`, `untick` or `remove`. |
+
+`<name>` and `list` take a list's slug, its title or `calendar`. Without `list`, the API looks for the items on every
+list. The command sends `words` in place of `list` and `items`: `["groceries", "Milk"]`. The API then decides whether the
+first word names a list. A field that the API does not know answers 422.
+
+With `"all": true`, a name means every item that it fits on one list. Without names, `all` means the whole list. `except`
+then names the items that stay as they are: `{"action": "tick", "list": "groceries", "all": true, "except": ["Bread"]}`.
+
+Each name in `except` must fit exactly one item. Otherwise nothing changes, and the answer has the name in `ambiguous` or
+`not_found`. Only a `tick` and an `untick` take `all` and `except`.
+
+`ids` names the items by their handles: `{"action": "tick", "list": "groceries", "ids": ["3fa2c1d0"]}`. A handle is the `id`
+of a choice in `ambiguous`. [A handle means one item](#which-item-does-a-handle-mean). Only a `tick` and an `untick` take
+`ids`, and they need `list`.
+
+The API answers 422 `bad_request` when a request has both `ids` and another way to choose
+items (`items`, `words`, `all`, `except`). An empty handle gets the same answer.
+
+Without a list and without names, `all` means the one list that has items to change. Calendars do not count. With several
+such lists, the API answers `needs_list`.
+
+On a calendar, the API makes a move. It also ticks entries by name or by handle. It answers `on_calendar` to the other
+changes and writes nothing. The client then runs the command, which changes the calendar itself. When the request names no list, `items` in the
+refusal names the dates. The command changes only these, and sends the other names to the API again.
+
+### Where does an added item go?
+
+`{"action": "add", "items": ["Batteries"]}` names no list. The item then goes on the list where it was last bought. The API
+looks at the lists that the audience may read, and at their archives. `topic` narrows them to the lists of one topic. An
+item that none of these lists has had answers 422 `bad_request`, and nothing is added.
+
+An item keeps the section and the spelling that it had on that list. `section` names another section. A section
+that the list does not have answers 422 `bad_request`. A list without sections gets the new heading.
+
+| The name fits | What happens |
+|---|---|
+| an open item, exactly | The item stays as it is. With `section`, it moves there. |
+| a ticked item, exactly or by whole words | The item is open again. "Yogurt" opens "Yogurt plain". |
+| several ticked items with different names | None of them opens. The name gets a line of its own. |
+| no item | The name gets a line of its own. "Milk" never opens "Buttermilk". |
+
+An item with a day or a person is added by the command, and it always gets a line of its own.
+
+### What does a move do?
+
+`{"action": "move", "list": "groceries", "items": ["Batteries"], "to_list": "hardware"}` moves the item in one commit of both
+lists. The item keeps its tick, people, day and links, and the lines indented under it. `section` is its section on the other
+list. Without it, the item keeps its own section when the other list has it.
+
+When the other list has an item of that name, the two become one line there. It is open when one of the two was
+open. It has the people, links and sub-items of both.
+
+Without `to_list`, the item moves to `section` on its own list. `to_list` can also name a section of that list. A name that is
+neither a list nor a section answers 404 `no_list`.
+
+### What does a read of a list answer?
+
+Each list has these fields: `list` (its slug), `title`, `kind`, `path`, `description` and `topics`. In `GET /lists`, a list
+also has the names of its open items (`open`) and of its sections (`sections`).
+
+In `GET /lists/<name>`, each of the `sections` has its `open` and its `ticked` items:
+
+| Field of an item | What it holds |
+|---|---|
+| `name` | The text of the item. It is empty for a checkbox without words. |
+| `people`, `called` | The ids of the people it is for, and their names as the list writes them |
+| `sources` | The paths of the records that it came from |
+| `due`, `on` | The day it is due, and the day it was ticked |
+| `line` | Its line in the file. Sort by it to get the order of the file. |
+
+An empty field of an item is left out, except `name`.
+
+`history` takes a number of days from 1 to 9999. Today is the last of these days. The answer then has the ticked items in
+`history`. The newest comes first. Each has its `section`. They come from the list and from its archive, because a ticked
+item moves to the archive at night.
+
+An item that was ticked by hand can have no day. It is in the history while it is on the list. A calendar has no history.
+
+`sync` says how the curator's clone stands against Forgejo, as `POST /sync` does. A read writes nothing.
+
+To see the history in a terminal, run `stack memory list show groceries --history`, or `--history 30` for 30 days. Without
+the option, `show` prints no archived item. The command reads a calendar from the vault itself, and for any other list it
+needs core and the curator.
+
+### Which item does a name mean?
+
+For a `remove` and a `move`, a name means only the item with exactly that text. A removed item is gone. Case does not count.
+"Milk" never removes "Buttermilk". [An `add` has its own rule](#where-does-an-added-item-go).
+
+For a `tick` and an `untick`, a name means the items at the first level that fits:
+
+1. The exact words. "Milk" is "Milk", also when "Milk 1.5 %" is on the list.
+2. Whole words of the item, side by side. "Ice" fits "Ice cream" and never "Rice".
+3. The end of a word of the item, for a name of one word with 4 letters or more. "Melon" fits "Watermelon".
+4. A near spelling. The words stand side by side as at level 2, but a word of 4 letters or more can be misspelled.
+   "Bananna" fits "Bananas". The two words must be alike at a ratio of 0.85 or more, and the item's word also needs
+   4 letters. Only the nearest items count.
+
+Case, umlaut spelling and punctuation do not count at these levels.
+
+An `untick` means the ticked items among those that fit. A `tick` and a `remove` mean the open ones. A `remove` takes a
+ticked item when no open one has the name.
+
+| The name fits | What happens |
+|---|---|
+| one item | The item changes. An item that is in the new state already stays as it is, and there is no commit. |
+| several items | None of them changes. The answer names them in `ambiguous`. A `tick` or an `untick` still changes the other names. A `remove` or a `move` changes nothing. |
+| several items of one list, with `all` | Each of them changes. |
+| no item | Nothing changes, also for the other names. The answer has the name in `not_found`. |
+
+### Which item does a handle mean?
+
+A handle means the item with the same text, section, people and due day as when the API gave the handle. Case counts in
+the section only. The API looks for it on the named list alone, and never looks at similar names.
+
+| The handle fits | What happens |
+|---|---|
+| an item | The item changes. A tick and an untick keep the handle. Therefore the same request sent again writes nothing. |
+| an item that is written twice | A `tick` ticks each open line of it, and an `untick` opens each ticked one. |
+| no item, because someone edited, moved or removed it | Nothing changes, also for the other handles. The answer has the handle in `not_found`. |
+
+### What does a change of a list answer?
+
+| Field | What it holds |
+|---|---|
+| `changes` | Each item with its `list` and `section`, and what it `was` and is `now`: `open`, `ticked` or `none`. `reason` is `already` for an item that was in the new state. `named` is the spoken name when the item reads otherwise. `from_section` is the section that an item left for another one of the same list. |
+| `ambiguous` | Each unclear name with its choices: `name`, `list`, `section` and `id`. `label` tells two choices of the same name apart. |
+| `not_found` | The names or the handles that fit no item |
+| `without_section` | For an `add`: the new items that are under no heading, when the list has sections. One entry for each list, with `list`, `items` and its `sections`. |
+| `said` | The result in one sentence for each list. A move has one sentence for both lists. |
+| `after` | Each list that a name reached, as it is now: `list`, `title`, `kind` and `sections`. A calendar shows the days that the change touched. `said` is the list's sentence, and it is empty for the list that a move puts the items on. `path` is its file and `page` its page below `/go`. `changed` says whether it was written, and `pending` whether Forgejo still lacks the commit. |
+| `pending` | `true` while Forgejo does not have the commit yet |
+
+An empty field is left out. Each list gets its own commit, and a move is one commit of both lists. The commit is by the person, with the subject from
+`stack.cards.list_edit.change_subject`. When the list changed in between, the API reads it again and makes the same
+change once more. An `add` and a `move` run again from the start, for the names of that commit.
+
+The API never takes another item for one that is gone. Such a name or handle is in `not_found`.
+
+### Who may use the lists API?
+
+Every request needs a token. The headers say who asks, because a model can write the body.
+
+| Caller | Token | `Famstack-Actor` | `Famstack-Audience` |
+|---|---|---|---|
+| `stack memory list` | `memory__CARDS_WRITE_TOKEN` | `--as` | `--audience`. Without the option there is no header, and the admin sees every list. |
+| the agent | `memory__MEMORY_AGENT_TOKEN` | the person who wrote the message | the people in the room, always |
+
+The agent's token also reads cards ([the tokens](#which-token-does-a-request-need)). The agent gets it only while its
+command table has `memory list` (`stacklets/agent/env.py`). A list that the audience may not read does not exist for the caller, and no answer names it.
+
+A refusal is a problem document (RFC 9457) with a `code`:
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `unauthorised` | No token, or a change without a person. Also an audience that names nobody, and the agent's token without one. |
+| 403 | `not_in_room` | The person is not in the audience |
+| 404 | `no_list` | No list has that name, or `to_list` is neither a list nor a section. `lists` names the lists to choose from. |
+| 412 | `changed` | The list changed twice while the change was made |
+| 422 | `bad_request`, `refused` | A field does not fit, or the card store refused the write |
+| 422 | `broken_list` | The file with this name is no list. `detail` says what is wrong. |
+| 422 | `needs_list` | `all` names no list, and several lists have items to change. `lists` names them. |
+| 422 | `on_calendar` | The command makes this change of a calendar. Without `list`, `items` names the dates. |
+| 500 | `failed` | Git failed in the memory's clone. Nothing is written. |
+| 503 | `no_clone`, `migrating` | There is no clone yet, or the agent has to wait for a migration |
+
 ## What do `/history` and `/overview` answer?
 
 ### `/history`
@@ -598,7 +788,7 @@ The kind comes from the subject prefix and the `Migration:` trailer, by the clos
 
 ### `/overview/<view>`
 
-`/overview/<view>?audience=<person>` gives the sections of one page of the memory. It builds them from the cards, with
+`/overview/<view>` gives the sections of one page of the memory. It builds them from the cards, with
 no model call (`stacklets/memory/overview/`). These are the views:
 
 - `me`, `family`, `person/<id>`;
@@ -849,14 +1039,42 @@ The API is on the curator, and through core's door at `http://127.0.0.1:42002/ca
 
 | Request | What it does |
 |---|---|
-| `POST /commits` | one commit of the changes, with the write token |
-| `POST /sync` | Pulls Forgejo's latest and pushes what waits, now, with the write token. It answers the commit that the clone stands at afterwards (`head`). |
+| `POST /commits` | one commit of the changes |
+| `POST /sync` | Pulls Forgejo's latest and pushes what waits, now. It answers the commit that the clone stands at afterwards (`head`). |
 | `GET /files/<path>` | a file and the version to write it on |
 | `GET /tree/<dir>` | every file under a directory, likewise |
 | `GET /paths[/<dir>]` | the paths alone, of a directory or of the whole memory |
 | `GET /filed-from/<id>/<dir>` | the note filed from the message `<id>`, under the directory `<dir>` at any depth; 404 when none was |
 | `GET /pending` | the commits Forgejo does not have yet, and how the last cycle went |
 | `GET /cards/<card_id>/versions` | the card's history, followed across its moves |
+| `GET /lists[/<name>]` | every list, or one with its items and its history ([the lists API](#what-does-a-read-of-a-list-answer)) |
+| `POST /lists/changes` | one change of items on the family's lists ([the lists API](#how-does-a-list-change-through-the-lists-api)) |
+
+### Which token does a request need?
+
+The memory makes two tokens (`stacklets/memory/stacklet.toml`). A request sends one as `Authorization: Bearer <token>`.
+
+| Token | Who sends it | What it opens |
+|---|---|---|
+| `memory__CARDS_WRITE_TOKEN` | the host's commands, core's pages, the bot runner | Every route. Without an audience, a read is the admin's view. |
+| `memory__MEMORY_AGENT_TOKEN` | the agent | The lists API, and `/find`, `/card`, `/links`, `/history`, `/overview`, `/people` and `/media`. Each request has to name an audience. |
+| none | anyone on the stack network | `POST /push` and `/fonts/<file>` |
+
+- A request without its token gets 401 before the curator reads the memory. A card that does not exist gets 401 too.
+- The `Famstack-Audience` header names the people who will see the answer: `Famstack-Audience: homer,marge`. It is the
+  same for the cards, their media and the lists.
+- The shared folder's name asks for what the whole family shares: `Famstack-Audience: family`. A card in someone's own
+  folder is not in that answer.
+- `GET /people` gives each audience the same answer, because no person is private. It names every person once, also one
+  whose card is in someone's own folder. The family's card counts before a personal card of the same person. A line
+  has the title and the profile (`meta`: `aliases`, `account`, `description`). The text of the card and every other
+  card in that folder keep the audience rule (`stacklets/memory/people/`).
+- The agent's token gets 401 without an audience. An audience that names nobody (empty or only commas) gets 401 with
+  each token. An `audience` in the address gets 401 too.
+- One table says what each route needs (`_ACCESS` in `stacklets/memory/http_server.py`). A route that is not in the
+  table needs the write token.
+- An extension that reads the curator itself has to send a token. Use `MemoryAPI` in the bot runner, because it sends
+  the write token.
 
 ### How is a capture found again?
 
@@ -935,7 +1153,7 @@ The curator pushes before it answers.
 | `reason` | Status | Meaning |
 |---|---|---|
 | `malformed` | 400 | The request is malformed. |
-| `unauthorised` | 401 | No valid write token |
+| `unauthorised` | 401 | No valid write token. The reads of files and commits need it too. |
 | `changed` | 409 | A file changed since it was read. The answer names the `paths`. |
 | `refused` | 422 | The write is refused. |
 | `invalid` | 422 | A check failed. `errors` holds one `{"path", "field", "message"}` per field. |
@@ -956,5 +1174,5 @@ The archivist uses the client too, with its own account as `via`. The reason: th
 memory's code.
 
 **The first start.** The curator clones the memory itself. It gives a memory with no commit its seed as the first
-commit. Its API answers from its first moment, before there is a clone. `stack up memory` waits for `GET /pending`
-through core's door. The install asks the curator to sync once Forgejo has the repository.
+commit. Its API answers from its first moment, before there is a clone. `stack up memory` waits for a font
+(`GET /fonts/<file>`) through core's door, because a font needs no token. The install asks the curator to sync once Forgejo has the repository.

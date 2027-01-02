@@ -1,8 +1,8 @@
 """Stacky changes list items with the `change_list` tool, whose `items` are whole names.
 
 The bot is loaded as the bot runner loads it. A scripted model makes the calls.
-Each command goes through the host API's own checks and runs on memory's
-test instance. A test reads the family's lists as Forgejo holds them.
+A tick, an untick and a remove go to the lists API of memory's test instance. Each other
+command goes through the host API's own checks and runs on that memory. A test reads the family's lists as Forgejo holds them.
 
 - A name of several words is one item, on a list and on the calendar.
 - A name that fits several items changes nothing and asks. `all` takes them all.
@@ -17,6 +17,9 @@ import json
 from datetime import date, timedelta
 
 import pytest
+
+from stack.memory import MemoryAPI
+from tests.memory.unit.instance import AGENT_TOKEN
 
 from .home import running_home
 from .home_seed import list_page, person_page
@@ -123,6 +126,60 @@ async def test_a_name_that_fits_two_items_changes_nothing_and_asks_once(
     assert _ticked(memory) == ["Pizza Käse", "Pizza Teig"]
 
 
+async def test_a_name_ticks_the_item_with_that_word_and_never_one_that_holds_it(stacky, memory, model_server):
+    """"Eis" is a word of "Eis am Stiel". It is only the end of "Reis"."""
+    memory.edited_in_forgejo({GROCERIES: list_page("groceries", "Groceries", "Reis", "Eis am Stiel")})
+
+    await _asks(stacky, model_server, ("change_list", {"action": "tick", "list": "groceries", "items": ["Eis"]}),
+                text="Eis hab ich")
+
+    assert _ticked(memory) == ["Eis am Stiel"] and _open(memory) == ["Reis"]
+
+
+async def test_an_item_that_is_ticked_already_is_no_failure_and_nobodys_change(stacky, memory, model_server):
+    """The model reads who ticked only for a tick that was written."""
+    tick = ("change_list", {"action": "tick", "list": "groceries", "items": ["Pizza Teig"]})
+    await _asks(stacky, model_server, tick)
+    assert "ticked off Pizza Teig on Groceries (by homer)" in _read_back(model_server)
+
+    turn = await _asks(stacky, model_server, tick)
+
+    assert "'Pizza Teig' is already ticked" in _read_back(model_server)
+    assert "already ticked (by" not in _read_back(model_server)
+    assert [c["ok"] for c in turn["changes"]] == [True] and len(memory.new_commits()) == 1
+
+
+async def test_both_ticks_what_the_question_offered_and_no_more(stacky, memory, model_server):
+    """The question offers the two ice creams. "Beide" never means the rice."""
+    memory.edited_in_forgejo({GROCERIES: list_page("groceries", "Groceries", "Reis", "Eis am Stiel", "Eis Vanille")})
+    eis = {"action": "tick", "list": "groceries", "items": ["Eis"]}
+    model_server.calls(("change_list", eis))
+    await stacky.types("Eis hab ich")
+    assert _ticked(memory) == []
+
+    await _asks(stacky, model_server, ("change_list", {**eis, "all": True}), text="beide")
+
+    assert _ticked(memory) == ["Eis am Stiel", "Eis Vanille"] and _open(memory) == ["Reis"]
+
+
+async def test_the_model_reads_the_sections_of_the_choices_and_no_id(stacky, memory, model_server, homeserver):
+    """The person reads the names alone, because they tell the two apart."""
+    memory.edited_in_forgejo({GROCERIES: list_page("groceries", "Groceries", sections={
+        "Kühlregal": ["Pizza Käse"], "Backen": ["Pizza Teig"]})})
+    await _asks(stacky, model_server, ("change_list", {"action": "tick", "list": "groceries", "items": ["Pizza"]}),
+                text="Pizza gekauft")
+    assert homeserver.sent[-1]["body"] == "Was genau meinst du mit Pizza: Pizza Käse oder Pizza Teig?"
+
+    model_server.answers("Gern.")
+    await stacky.types("Danke")
+    [read] = [m["content"] for m in model_server.requests[-1]["messages"] if m["role"] == "tool"]
+    assert '"Pizza Käse" in "Kühlregal"; "Pizza Teig" in "Backen"' in read
+    pizza = {"action": "tick", "items": ["Pizza"]}
+    [choices] = MemoryAPI(memory.curator, token=AGENT_TOKEN, where="the curator").change_list(
+        pizza, by="homer", audience=["homer"])["ambiguous"].values()
+    assert len(choices) == 2 and not any(choice["id"] in read for choice in choices)
+
+
 async def test_a_calendar_title_of_several_words_is_one_entry(stacky, memory, model_server, homeserver):
     await _asks(stacky, model_server, ("change_list", {
         "action": "add", "list": "calendar", "items": ["Wandertag für Bart"], "due": SOON}))
@@ -145,6 +202,51 @@ async def test_untick_and_remove_take_whole_names_too(stacky, memory, model_serv
                 ("change_list", {"action": "remove", "list": "groceries", "items": ["Pizza Teig"]}))
 
     assert _ticked(memory) == ["Pizza Käse", "Milch", "Lisa's Tofu"] and _open(memory) == []
+
+
+async def test_a_part_of_a_name_removes_nothing_and_the_model_reads_what_is_open(stacky, memory, model_server):
+    memory.edited_in_forgejo({GROCERIES: list_page("groceries", "Groceries", "Buttermilch")})
+
+    turn = await _asks(stacky, model_server,
+                       ("change_list", {"action": "remove", "list": "groceries", "items": ["Milch"]}))
+
+    assert _open(memory) == ["Buttermilch"]
+    assert "no item matching 'Milch' on Groceries. Open items: Buttermilch" in _read_back(model_server)
+    assert [(c["line"], c["ok"]) for c in turn["changes"]] == [("memory list remove groceries Milch", False)]
+
+
+@pytest.mark.parametrize("action, box, hint", [
+    ("untick", "x", " If every one is meant, set all to untick every one."), ("remove", " ", "")])
+async def test_a_name_on_the_list_twice_is_asked_for_and_the_model_reads_both_places(
+        stacky, memory, model_server, homeserver, action, box, hint):
+    page = list_page("groceries", "Groceries", sections={"Kühlregal": ["Pizza"], "Backen": ["Pizza"]})
+    memory.edited_in_forgejo({GROCERIES: page.replace("- [ ]", f"- [{box}]")})
+    model_server.calls(("change_list", {"action": action, "list": "groceries", "items": ["Pizza"]}))
+    await stacky.types("Kümmer dich um die Listen")
+
+    assert len(memory.new_commits()) == 1, "only the edit in Forgejo"
+    assert homeserver.sent[-1]["body"] == \
+        "Was genau meinst du mit Pizza: Pizza (Kühlregal) oder Pizza (Backen)?"
+    [asked] = stacky.turns()[-1]["changes"]
+    assert asked["reason"] == ("'Pizza' matches several items: \"Pizza (Kühlregal)\"; \"Pizza (Backen)\". "
+                               f"Name the item more exactly.{hint}")
+
+
+@pytest.mark.parametrize("name", ["calendar", "Dates"])
+async def test_a_date_is_removed_by_a_part_of_its_name_as_before(stacky, memory, model_server, name):
+    memory.edited_in_forgejo({DATES: list_page("dates", "Dates", f"Zahnarzt Bart 📅 {SOON}", kind="calendar")})
+
+    await _asks(stacky, model_server, ("change_list", {"action": "remove", "list": name, "items": ["Zahnarzt"]}))
+
+    assert _open(memory, DATES) == [] and "removed Zahnarzt Bart from Dates" in _read_back(model_server)
+
+
+async def test_a_private_date_is_removed_and_the_familys_date_of_that_name_stays(stacky, memory, model_server):
+    private = {"list": "calendar", "items": ["Zahnarzt"], "private": True}
+    await _asks(stacky, model_server, ("change_list", {"action": "add", "due": SOON, **private}),
+                ("change_list", {"action": "remove", **private}))
+
+    assert _open(memory, HOMERS_DATES) == [] and _open(memory, DATES) == [f"Zahnarzt 📅 {SOON}"]
 
 
 async def test_the_clear_names_are_ticked_and_the_question_names_the_rest(
@@ -276,6 +378,28 @@ async def test_another_persons_own_list_stays_out_of_reach(stacky, memory, model
                 ("change_list", {"action": "tick", "list": "gifts", "items": ["Bowling ball"]}))
 
     assert memory.new_commits() == [] and "Bowling ball" not in _read_back(model_server)
+
+
+@pytest.mark.parametrize("field", ["as", "audience"])
+async def test_a_model_never_says_who_ticks(stacky, memory, model_server, field):
+    """The tick is by the person who wrote the message, whatever the model fills in."""
+    await _asks(stacky, model_server, ("change_list", {
+        "action": "tick", "list": "groceries", "items": ["Milch"], field: "marge"}))
+    assert _ticked(memory) == ["Milch"] and memory.authors() == ["homer <homer@simpson>"]
+
+    await _asks(stacky, model_server, ("change_list", {
+        "action": "tick", "list": "gifts", "items": ["Bowling ball"], field: "marge"}))
+    assert _ticked(memory, MARGES) == []
+
+
+async def test_a_tick_that_the_memory_refuses_is_told_and_the_claim_is_not(tmp_path, model_server):
+    """The person reads one sentence, without an error text. The model claims the tick all the same."""
+    async with running_home(tmp_path, SEED, model_url=model_server.url, agent_token="outdated") as home:
+        await _asks(home.bot, model_server, (
+            "change_list", {"action": "tick", "list": "groceries", "items": ["Milch"]}), text="Milch gekauft")
+
+        assert home.homeserver.sent[-1]["body"] == "Milch konnte ich nicht abhaken."
+        assert home.memory.new_commits() == []
 
 
 async def test_a_private_date_is_on_the_persons_own_calendar(stacky, memory, model_server):

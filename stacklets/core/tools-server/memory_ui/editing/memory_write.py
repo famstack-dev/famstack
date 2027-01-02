@@ -1,7 +1,7 @@
 """One change, sent to the memory with its write token.
 
-The only place the tools server reads `CARDS_WRITE_TOKEN`. The memory checks
-the token, the version in `If-Match` and the person in `Famstack-Actor`.
+The memory checks the token (`memory_ui/memory_api`), the version in
+`If-Match` and the person in `Famstack-Actor`.
 This module sends only what the card door (`routes.py`) let through:
 
     await send(request, "http://stack-memory-curator:8090", "note-0b6e2d91aa", "marge",
@@ -11,7 +11,6 @@ This module sends only what the card door (`routes.py`) let through:
 from __future__ import annotations
 
 import json
-import os
 from urllib.parse import quote
 
 import httpx
@@ -19,6 +18,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
 from memory_ui.editing import door
+from memory_ui.memory_api import write_token
 
 __all__ = ["send"]
 
@@ -34,7 +34,7 @@ async def send(request: Request, base: str, card_id: str, editor: str, body: dic
 
     The memory's answer goes back to the page as it came.
     """
-    token = os.environ.get("CARDS_WRITE_TOKEN", "")
+    token = write_token()
     if not token:
         return _failed(503, "Changes are not set up: the memory's write token is missing.")
     url = f"{base}/cards/{quote(card_id, safe='')}" + ("/items" if what == door.ITEMS else "")

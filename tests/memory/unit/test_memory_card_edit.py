@@ -2,20 +2,22 @@
 
 Marge runs the command as `./stack memory card edit` does, through
 `Stack.run_cli_command`. It reaches the card write endpoint the way it
-does on an instance: through core's card door on this Mac, then the
-memory stacklet's endpoint in the curator, which checks the change
-against the card type's schema and commits it as her through the card
-store, which pushes it to Forgejo.
+does on an instance: through core's card door on this Mac. The endpoint in
+the curator checks the change against the card type's schema. It commits the
+change as her through the card store, which pushes it to Forgejo.
 
-What is real, from memory's test instance (`running_memory`): the command
-and its loader, the memory stacklet's endpoint (`card_edit.CardEditor`
-served by `cards_api.serve`, as the curator serves it), its schemas, the
-card store and its clone, and core's routing of the door (`cards_page`:
-which paths go through and which headers go with them). What stands in:
-Forgejo, a bare git repository the store pushes to, and the door's
-transport, which is a small server in the test instead of core's
-container. The instance names its port as `[core] cards_port`, so nothing
-reaches the card door a running instance publishes on this Mac.
+These parts are real, from memory's test instance (`running_memory`):
+
+- the command and its loader
+- the endpoint (`card_edit.CardEditor`) and its schemas, served by
+  `http_server.serve` as the curator serves it
+- the card store and its clone
+- core's routing of the door (`cards_page`): which paths and headers go through
+
+Two parts stand in. Forgejo is a bare git repository the store pushes to. The
+door's transport is a small server in the test instead of core's container.
+The instance names its port as `[core] cards_port`, because the test must not
+reach the card door that a running instance publishes on this Mac.
 
 What to assert: what Marge was told, and the commits and pages of the
 memory repo afterwards (`dsl`). The data is the Simpsons'.

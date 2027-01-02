@@ -17,6 +17,8 @@ memory's own code on the host and in the bot runner:
     written.commit, written.pending
 
     memory.sync()                       # the curator pulls Forgejo now: an edit made there
+    memory.change_list({"action": "tick", "items": ["Milk"]}, by="homer")["said"]
+    memory.show_list("groceries", history=14)["history"]   # the ticks of 14 days, from the archive too
     memory.card("person-bart")          # (the card as the editor shows it, its version)
     memory.edit("person-bart", {"description": "Rides a skateboard."}, version=v, by="marge")
     memory.versions("note-3f2a1b9c0d")  # its id now, its path, every version, oldest first
@@ -57,7 +59,7 @@ another's code (ADR-019 §2).
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from urllib.parse import quote
 
@@ -125,11 +127,14 @@ class Synced:
 
 
 class Refused(Exception):
-    """The curator answered, and did not do what was asked."""
+    """The curator answered, and did not do what was asked.
 
-    def __init__(self, status: int, reason: str, detail: str, *,
-                 paths: tuple[str, ...] = (), errors: tuple[dict, ...] = ()):
-        self.status, self.reason, self.paths, self.errors = status, reason, paths, errors
+    `items` are the names in a change of the lists that are dates (`on_calendar`).
+    """
+
+    def __init__(self, status: int, reason: str, detail: str, *, paths: tuple[str, ...] = (),
+                 errors: tuple[dict, ...] = (), items: tuple[str, ...] = ()):
+        self.status, self.reason, self.paths, self.errors, self.items = status, reason, paths, errors, items
         super().__init__(detail)
 
 
@@ -284,6 +289,34 @@ class MemoryAPI:
                            headers={"If-Match": version, "Famstack-Actor": by})
         return self._ok(answer)
 
+    # ── The family's lists ──
+    #
+    # `audience` names the people who will see the answer. None is the admin, who sees every
+    # list. The JSON is the one of the curator's routes (`stacklets/memory/lists/routes.py`).
+    # Each call raises `Refused` with the API's `code` as its `reason`.
+
+    def lists(self, *, audience: Collection[str] | None = None) -> dict:
+        """Every list, with the names of its open items."""
+        return self._ok(self._ask("GET", "/lists", headers=_seen_by(audience)))
+
+    def show_list(self, name: str, *, history: int | None = None, audience: Collection[str] | None = None) -> dict:
+        """The list `name`. `history` adds what was ticked in that many days."""
+        days = "" if history is None else f"?history={history}"
+        return self._ok(self._ask("GET", f"/lists/{quote(name, safe='')}{days}", headers=_seen_by(audience)))
+
+    def change_list(self, change: Mapping[str, object], *, by: str,
+                    audience: Collection[str] | None = None) -> dict:
+        """Change items of the family's lists as `by`, and answer what that did.
+
+        `change` and the answer are those of `POST /lists/changes`.
+
+            memory.change_list({"action": "tick", "list": "groceries", "items": ["Milk"]},
+                               by="homer", audience=["homer", "marge"])["said"]
+            # "ticked off Milk on Groceries"
+        """
+        return self._ok(self._ask("POST", "/lists/changes", dict(change),
+                                  headers={"Famstack-Actor": by, **_seen_by(audience)}, timeout=COMMIT_TIMEOUT_S))
+
     # ── Asking ──
 
     def _ask(self, method: str, path: str, body: object = None, *,
@@ -299,9 +332,16 @@ class MemoryAPI:
         if answer.status == 401 and not self.token:
             raise Refused(401, "unauthorised", "there is no card write token here yet: "
                                                "`stack up memory` makes it")
-        raise Refused(answer.status, str(answer.body.get("reason") or ""), answer.detail,
+        raise Refused(answer.status, str(answer.body.get("reason") or answer.body.get("code") or ""), answer.detail,
                       paths=tuple(answer.body.get("paths") or ()),
-                      errors=tuple(answer.body.get("errors") or ()))
+                      errors=tuple(answer.body.get("errors") or ()),
+                      items=tuple(answer.body.get("items") or ()))
+
+
+def _seen_by(audience: Collection[str] | None) -> dict[str, str]:
+    """The header that names the people who will see the answer, none for the admin."""
+    # SAFETY: an empty audience is sent too, because a request without one is the admin's.
+    return {} if audience is None else {"Famstack-Audience": ",".join(sorted(audience))}
 
 
 def _synced(body: dict) -> Synced:

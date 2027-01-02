@@ -556,18 +556,6 @@ async def test_without_voice_mode_a_thank_you_goes_to_the_model(bot, homeserver,
 
 # ── What a change did, told by the runtime ────────────────────────────────
 
-def _list_store(argv: list[str]) -> str:
-    """The core API for list adds: a list named `shopping` does not
-    exist, `groceries` does, and the store is down for `--down`."""
-    if argv[:3] == ["memory", "list", "add"]:
-        if "Batteries" in argv:
-            return "  ✗  core's card door does not answer\nstack-exit: 1\n"
-        if argv[3] == "shopping":
-            return "  ✗  no list has had 'shopping' before\nstack-exit: 1\n"
-        return f"added {argv[4]} to Groceries (by homer)\n"
-    return "ok\n"
-
-
 @pytest.mark.parametrize("voice", ["off", "on"], ids=["voice off", "voice on"])
 @pytest.mark.parametrize("bot", [{"language": "en"}], indirect=True)
 class TestTheRuntimeTellsAFailureAndTheModelConfirmsTheRest:
@@ -580,8 +568,10 @@ class TestTheRuntimeTellsAFailureAndTheModelConfirmsTheRest:
         homeserver.config[DIRECT] = {"voice": voice}
 
     @pytest.fixture
-    def stack_api(self, bot):
-        server = StackServer(reply=_list_store)
+    def stack_api(self, bot, cards):
+        """The lists have no `shopping`, and no change of the batteries works."""
+        cards.missing_lists, cards.failing_items = {"shopping"}, {"Batteries"}
+        server = StackServer(reply="ok\n")
         bot.bot.api.host, bot.bot.api.port = "127.0.0.1", server.port
         yield server
         server.close()
@@ -612,8 +602,7 @@ class TestTheRuntimeTellsAFailureAndTheModelConfirmsTheRest:
         await asyncio.sleep(0.2)
 
         assert homeserver.sent[-1]["body"].removeprefix("🔊 ") == (
-            "I could not put Batteries on the groceries list.\n"
-            "✗  core's card door does not answer")
+            "I could not put Batteries on the groceries list.")
         assert not [s for s in homeserver.sent if "are on it" in s["body"]]
         assert not [t for t in self._spoken(stack_api) if "are on it" in t]
         if voice == "on":

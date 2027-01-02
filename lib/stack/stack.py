@@ -16,6 +16,7 @@ import functools
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import tomllib
@@ -713,16 +714,14 @@ class Stack:
 
         # Generate declared secrets before rendering — templates may
         # reference them (e.g. DB_PASSWORD = "{with_secrets__DB_PASSWORD}")
-        for key in manifest.get("env", {}).get("generate", []):
-            self.secrets.ensure(stacklet_id, key)
+        self.secrets.ensure_declared(stacklet_id, {id: s.get("manifest", {}) for id, s in stacklets.items()})
 
         template_vars = self._build_template_vars()
         template_vars["stacklet_id"] = stacklet_id
         template_vars.update(self._own_template_vars(stacklet_id, s.get("port", 0)))
         template_vars.update(self._oidc_template_vars(s))
 
-        # Render templates — warn on missing vars (typos cause silent failures)
-        import re
+        # Render templates and warn on missing vars, because a typo would fail silently
         rendered = {}
         for k, v in env_defaults.items():
             if not isinstance(v, str):

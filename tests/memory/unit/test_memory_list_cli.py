@@ -396,18 +396,19 @@ class TestTickingOff:
         assert result["summary"] == "'Milch' is already ticked" and len(store.commits) == commits
 
     def test_a_name_that_fits_several_items_names_them_all(self, run, store, stocked):
+        run("add", "einkaufsliste", "Milch 1,5%", "Joghurt natur", "Joghurt Erdbeer", "--as", "marge")
         before = store.text(stocked)
-        result = run("tick", "einkaufsliste", "hafer", "--as", "homer")
-        assert result["error"] == ("'hafer' matches several items: \"Hafermilch\"; \"Haferflocken\". "
+        result = run("tick", "einkaufsliste", "joghurt", "--as", "homer")
+        assert result["error"] == ("'joghurt' matches several items: \"Joghurt natur\"; \"Joghurt Erdbeer\". "
                                    "Name the item more exactly. " + ALL)
         assert store.text(stocked) == before
 
-    def test_a_name_inside_one_item_and_at_the_start_of_another_asks_which(self, run, store, groceries):
+    def test_only_items_with_the_whole_word_are_choices(self, run, store, groceries):
         run("add", "einkaufsliste", "Hafermilch", "Mandel Milch", "Milch 1,5%", "--as", "marge")
         before = store.text(groceries)
         result = run("tick", "einkaufsliste", "Milch", "--as", "homer")
-        assert result["error"] == ("'Milch' matches several items: \"Hafermilch\"; \"Mandel Milch\"; "
-                                   "\"Milch 1,5%\". Name the item more exactly. " + ALL)
+        assert result["error"] == ("'Milch' matches several items: \"Mandel Milch\"; \"Milch 1,5%\". "
+                                   "Name the item more exactly. " + ALL)
         assert store.text(groceries) == before
 
     def test_an_exact_name_wins_over_longer_items(self, run, store, groceries):
@@ -480,7 +481,7 @@ class TestTickingOff:
         run("tick", "einkaufsliste", "Milch", "--as", "homer")
         run("add", "einkaufsliste", "Milch", "--as", "marge")
         assert run("tick", "einkaufsliste", "Milch", "--as", "homer")["committed"] is True
-        assert store.text(stocked).count("- [x] Milch") == 2
+        assert store.text(stocked).count("- [x] Milch") == 1, "the add opened the ticked line again"
         assert run("untick", "einkaufsliste", "Milch", "--as", "homer")["committed"] is True
 
     def test_reset_reopens_everything_ticked(self, run, store, stocked):
@@ -527,10 +528,12 @@ class TestTickingSeveralAtOnce:
         assert result["unclear"] == [self.ASKED.replace("to tick", "to untick")]
         assert self._ticked(store, yoghurts) == ["Brot", "Joghurt natur", "Joghurt Erdbeer"]
 
-    def test_a_remove_with_an_unclear_name_removes_nothing(self, run, store, yoghurts):
+    def test_a_remove_with_a_part_of_a_name_removes_nothing(self, run, store, yoghurts):
+        """"Joghurt" is only a part of two names. A remove takes a whole name, because a removed item is gone."""
         before = store.text(yoghurts)
         result = run("remove", "einkaufsliste", "Milch", "Joghurt", "--as", "homer")
-        assert result["error"] == self.ASKED.removesuffix(f" {ALL}")  # it names no way to remove all
+        assert result["error"] == ("no item matching 'Joghurt' on Einkaufsliste. "
+                                   "Open items: Milch; Brot; Joghurt natur; Joghurt Erdbeer")
         assert store.text(yoghurts) == before
 
     def test_only_unclear_names_change_nothing_and_are_each_asked_once(self, run, store, yoghurts):
@@ -627,6 +630,18 @@ class TestTickingWithoutNamingTheList:
         result = run("tick", "trip fee", "Milch", "--as", "homer")
         assert [r["summary"] for r in result["lists"]] == [
             "ticked off Pay the trip fee on Education", "ticked off Milch on Einkaufsliste"]
+
+    def test_a_list_that_was_ticked_already_is_told_and_not_committed(self, run, school, capsys):
+        run("tick", "education", "trip fee", "--as", "marge")
+        capsys.readouterr()
+
+        result = run("tick", "trip fee", "Milch", "--as", "homer")
+
+        assert [(r["summary"], r["committed"]) for r in result["lists"]] == [
+            ("'Pay the trip fee' is already ticked", False), ("ticked off Milch on Einkaufsliste", True)]
+        said = capsys.readouterr().out
+        assert "'Pay the trip fee' is already ticked\n" in said
+        assert "ticked off Milch on Einkaufsliste (by homer)" in said
 
     def test_the_open_one_is_ticked_when_another_list_has_it_ticked(self, run, store, school):
         run("add", "education", "Milch", "--as", "marge")
@@ -771,9 +786,11 @@ class TestMovingWithinAList:
         assert store.text(GROCERIES) == before
 
     def test_only_the_open_item_moves_when_a_ticked_one_has_its_name(self, run, store, groceries):
+        """A person wrote the second line in Obsidian, because an add opens the ticked one again."""
         run("add", "einkaufsliste", "Eier", "--section", "Gemüse & Obst", "--as", "marge")
         run("tick", "einkaufsliste", "Eier", "--as", "homer")
-        run("add", "einkaufsliste", "Eier", "--as", "marge")
+        store.edited_in_forgejo({GROCERIES: store.text(GROCERIES).replace(
+            "## Gemüse & Obst\n", "- [ ] Eier\n\n## Gemüse & Obst\n")})
         run("add", "einkaufsliste", "Eier", "--section", self.DAIRY, "--as", "marge")
         body = self._body(store)
         assert f"## Gemüse & Obst\n- [x] Eier ✅ {TODAY}\n" in body
@@ -981,9 +998,15 @@ class TestDeletingAList:
         assert result["committed"] and not store.text(groceries)
         assert store.commits[-1][1:] == ("marge", "chore(lists): marge deleted the list Einkaufsliste")
 
-    def test_the_answer_links_no_page_that_is_gone(self, run, groceries, capsys, monkeypatch):
-        monkeypatch.setattr(list_cli, "public", lambda page, base: f"https://home.example/go/{page}")
-        run("delete", "einkaufsliste", "--as", "marge")
+    def test_the_answer_links_no_page_that_is_gone(self, store, groceries, capsys):
+        at_home = {**store.config, "home_url": "https://home.example"}
+        list_cli.run(["add", "einkaufsliste", "Milch", "--as", "marge"], None, at_home)
+        list_cli.run(["tick", "einkaufsliste", "Milch", "--as", "marge"], None, at_home)
+        *_, ticked, link = capsys.readouterr().out.splitlines()
+        assert ticked == "ticked off Milch on Einkaufsliste (by marge)"
+        assert link.strip().startswith("https://home.example/go/")
+
+        list_cli.run(["delete", "einkaufsliste", "--as", "marge"], None, at_home)
         assert capsys.readouterr().out.splitlines()[-1] == \
             "deleted the list Einkaufsliste (by marge)"
 

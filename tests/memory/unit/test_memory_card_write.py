@@ -27,14 +27,15 @@ import pytest
 _REPO = Path(__file__).resolve().parents[3]
 
 from stacklets.memory.card_edit import CardEditor  # noqa: E402
-from stacklets.memory.cards_api import CardsAPI, serve  # noqa: E402
-from tests.memory.unit.instance import Forgejo, clone_of, commit_as, version_of  # noqa: E402
+from stacklets.memory.cards_api import CardsAPI  # noqa: E402
+from stacklets.memory.http_server import serve  # noqa: E402
+from tests.memory.unit.instance import TOKEN, Forgejo, clone_of, commit_as, version_of  # noqa: E402
+from tests.memory.unit.tokens import TOKENS  # noqa: E402
 from tests.memory.unit.simpsons_cards import ONTOLOGY, VAULT  # noqa: E402
 
 from stacklets.memory.cards import CardStore  # noqa: E402
 from stack.frontmatter import parse  # noqa: E402
 
-TOKEN = "write-token-for-tests"
 BART = "family/people/bart.md"
 NOTE = "marge/notes/2026/10/art-supplies.md"
 SIDECAR = "marge/notes/2026/10/art-supplies.json"
@@ -56,8 +57,8 @@ def endpoint(forgejo, tmp_path):
     (tmp_path / "curator").mkdir()
     store = CardStore(clone_of(forgejo, tmp_path / "curator" / "vault"), remote="origin",
                       server_name="simpson")
-    server = serve(CardsAPI(vault=store.repo), host="127.0.0.1", port=0,
-                   editor=CardEditor(store=store, token=TOKEN))
+    server = serve(CardsAPI(vault=store.repo), tokens=TOKENS, host="127.0.0.1", port=0,
+                   editor=CardEditor(store=store))
     yield f"http://127.0.0.1:{server.server_address[1]}"
     # `shutdown` returns at the server's next poll, half a second away, and
     # nothing after a test waits for it.
@@ -66,8 +67,9 @@ def endpoint(forgejo, tmp_path):
 
 def _send(base: str, method: str, card_id: str, *, body: bytes | None = None,
           headers: dict | None = None) -> tuple[int, dict, dict | str]:
+    """A request with the write token, unless `headers` name another `Authorization`."""
     request = urllib.request.Request(f"{base}/cards/{card_id}", data=body, method=method,
-                                     headers=headers or {})
+                                     headers={"Authorization": f"Bearer {TOKEN}", **(headers or {})})
     try:
         with urllib.request.urlopen(request) as r:
             status, sent, raw = r.status, dict(r.headers), r.read()
@@ -88,15 +90,13 @@ def _patch(base: str, card_id: str, fields: dict, *, etag: str, actor: str = "ma
     headers = {"Content-Type": kind, "Famstack-Actor": actor}
     if etag:
         headers["If-Match"] = etag
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+    headers["Authorization"] = f"Bearer {token}"
     return _send(base, "PATCH", card_id, body=json.dumps({"fields": fields}).encode(), headers=headers)
 
 
 def _put(base: str, card_id: str, text: str, *, etag: str, actor: str = "memory-bot"):
     return _send(base, "PUT", card_id, body=text.encode(), headers={
-        "Content-Type": "text/markdown", "If-Match": etag, "Famstack-Actor": actor,
-        "Authorization": f"Bearer {TOKEN}"})
+        "Content-Type": "text/markdown", "If-Match": etag, "Famstack-Actor": actor})
 
 
 class TestReadingACard:
@@ -307,9 +307,9 @@ def test_before_the_clone_is_there_the_endpoint_says_so(tmp_path):
     """The curator's clone is made by `stack up memory`; until then a card
     is not missing, the curator cannot see it yet, and says how to fix it."""
     store = CardStore(tmp_path / "nowhere", remote="origin", server_name="simpson")
-    editor = CardEditor(store=store, token=TOKEN)
+    editor = CardEditor(store=store)
 
-    status, _, body = editor.answer("GET", "person-bart", {}, b"")
+    status, _, body = editor.answer("GET", "person-bart", "homer", {}, b"")
 
     assert status == 503 and b"stack up memory" in body
 
@@ -325,4 +325,13 @@ def test_the_write_token_reaches_the_curator_core_and_no_other_stacklet():
                if p.suffix in (".yml", ".toml") and "CARDS_WRITE_TOKEN" in p.read_text()]
 
     assert sorted(holders) == ["stacklets/core/docker-compose.yml", "stacklets/core/stacklet.toml",
+                               "stacklets/memory/docker-compose.yml", "stacklets/memory/stacklet.toml"]
+
+
+def test_the_agents_token_reaches_the_curator_and_the_agent_alone():
+    """The curator checks it and the agent sends it."""
+    holders = [p.relative_to(_REPO).as_posix() for p in (_REPO / "stacklets").rglob("*")
+               if p.suffix in (".yml", ".toml") and "MEMORY_AGENT_TOKEN" in p.read_text()]
+
+    assert sorted(holders) == ["stacklets/agent/docker-compose.yml", "stacklets/agent/stacklet.toml",
                                "stacklets/memory/docker-compose.yml", "stacklets/memory/stacklet.toml"]

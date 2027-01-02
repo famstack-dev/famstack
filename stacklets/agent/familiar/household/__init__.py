@@ -3,11 +3,12 @@
 This package schedules or removes chat and spoken reminders (`remind`,
 `remind_tool`). It reads them for a message about one (`reminders_asked`).
 It changes list items (`list_tool`) and sends a note to one person of the
-family (`send_tool`). All of them use a `CommandRunner`.
+family (`send_tool`). All of them use a `CommandRunner`. A tick of list
+items goes through the `Lists` port.
 
     from familiar.household import list_tool, remind_tool
 
-    typed = [remind_tool(runner), list_tool(runner, tool)]
+    typed = [remind_tool(runner), list_tool(runner, lists, tool)]
 
 This package exists because these are household domain tools
 above the generic command layer. It depends only on
@@ -17,9 +18,10 @@ listed in `__all__`.
 
 from __future__ import annotations
 
+from .list_fields import list_line
 from .lists import HELP as LIST_HELP
 from .lists import USAGE as LIST_USAGE
-from .lists import list_line, list_tool
+from .lists import list_tool
 from .reminders import (
     HELP as REMIND_HELP,
 )

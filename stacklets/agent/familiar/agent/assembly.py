@@ -9,8 +9,8 @@ builds an Agent the same way, with fake ports and a scripted model.
                         name="Stacky", tool="stack", namespace="famstack", language="en",
                         plugins=("personality", "aloud"),
                         commands=(("stack memory list show|add ...", "Show and change the lists"),))
-    agent = build_agent(settings, Ports(model=model, commands=StackAPI(token=token), context=cards,
-                                        channel=matrix, speaker=speaker),
+    agent = build_agent(settings, Ports(model=model, commands=StackAPI(token=token), lists=lists,
+                                        context=cards, channel=matrix, speaker=speaker),
                         plugins=[status_notice], local_commands={"voice": voice_command})
     await agent.start()
 
@@ -20,7 +20,7 @@ What it makes, from the settings and the ports, and where:
 |---|---|---|
 | activation | the triggers (direct chat, a voice room, the bot's name, "!", its threads, replies) with the `Channel`, `Ports.now` and the conversations | here |
 | conversations | `Settings.records / "conversations"` | here |
-| tools | the command lines and the bot's own commands. The skills. `remind`, `change_list` and `send` (with `Ports.find_people`). `typed_tools=` | `familiar.agent.capabilities` |
+| tools | the command lines, the bot's own commands and the skills. The typed tools `remind`, `change_list` and `send` (with `Ports.find_people`). Those of `typed_tools=` | `familiar.agent.capabilities` |
 | plugins | `Settings.plugins` (personality, aloud with the `Speaker`) and voice mode with the `Speaker`, then the bot's own (`plugins=`) | `familiar.agent.capabilities` |
 | prompt cache | the `Model` and the budgets, the rules (the profile's, its skills, the command docs, the typed tools' lines, the plugins' sections) and the `ContextSource` | `familiar.agent.shared_prompt` |
 | turns | the `ContextSource` (a message's context, the list titles), `Settings.timezone`, `Ports.detect_language` | `familiar.agent.turn_answering` |

@@ -25,14 +25,17 @@ import pytest
 from .paths import BOT, FAMILIAR, FAMSTACK as _REPO, STACKY  # noqa: E402,F401
 
 from stack.stack import Stack  # noqa: E402
-from stacklets.agent.bot.cards_api import CardsAPI, shared_context  # noqa: E402
+from stacklets.agent.bot.memory_clients.cards_api import CardsAPI, match_person, shared_context  # noqa: E402
 from stacklets.agent.bot.memory_context import MemoryContext  # noqa: E402
 from stacklets.agent.familiar import Message  # noqa: E402
 from stack.stacklet_code import import_stacklets  # noqa: E402
 
 import_stacklets([_REPO / "stacklets"])
 
-from stacklets.memory.cards_api import CardsAPI as MemoryCards, serve  # noqa: E402
+from stacklets.memory.cards_api import CardsAPI as MemoryCards  # noqa: E402
+from stacklets.memory.http_server import serve  # noqa: E402
+from tests.memory.unit.instance import AGENT_TOKEN  # noqa: E402
+from tests.memory.unit.tokens import TOKENS  # noqa: E402
 
 
 def _card(vault: Path, rel: str, **fields) -> None:
@@ -63,8 +66,8 @@ def memory(tmp_path):
           title="Fasching")
     _card(vault, "homer/lists/donuts.md", card_id="list-donuts", type="list", title="Donuts")
     _card(vault, "family/camping/topic.md", card_id="topic-camping", type="topic", title="Camping")
-    server = serve(MemoryCards(vault=_committed(vault)), host="127.0.0.1", port=0)
-    yield CardsAPI(f"http://127.0.0.1:{server.server_address[1]}")
+    server = serve(MemoryCards(vault=_committed(vault)), tokens=TOKENS, host="127.0.0.1", port=0)
+    yield CardsAPI(f"http://127.0.0.1:{server.server_address[1]}", token=AGENT_TOKEN)
     # `shutdown` waits out the server's half-second poll, and nothing needs to wait for it.
     threading.Thread(target=server.shutdown, daemon=True).start()
 
@@ -105,9 +108,9 @@ def test_a_name_two_people_share_is_on_nobodys_line(tmp_path):
           title="Jacqueline Bouvier", aliases="[mama]")
     _card(vault, "family/people/marge.md", card_id="person-marge", type="person",
           title="Marge Simpson", aliases="[Mama, Midge]")
-    server = serve(MemoryCards(vault=_committed(vault)), host="127.0.0.1", port=0)
+    server = serve(MemoryCards(vault=_committed(vault)), tokens=TOKENS, host="127.0.0.1", port=0)
     try:
-        lines = shared_context(CardsAPI(f"http://127.0.0.1:{server.server_address[1]}"))
+        lines = shared_context(CardsAPI(f"http://127.0.0.1:{server.server_address[1]}", token=AGENT_TOKEN))
     finally:
         threading.Thread(target=server.shutdown, daemon=True).start()
 
@@ -118,7 +121,33 @@ def test_a_name_two_people_share_is_on_nobodys_line(tmp_path):
 def test_without_an_answer_from_memory_there_are_no_facts_to_read():
     """The curator may still be starting when the agent does."""
     with pytest.raises(OSError):
-        shared_context(CardsAPI("http://127.0.0.1:9", timeout=1))
+        shared_context(CardsAPI("http://127.0.0.1:9", token=AGENT_TOKEN, timeout=1))
+
+
+def test_a_refused_token_is_an_error_and_never_an_empty_family(memory):
+    """A caller that got `[]` would fill the prompt with a family of nobody."""
+    with pytest.raises(OSError):
+        shared_context(CardsAPI(memory.url, token="outdated"))
+
+
+def test_a_person_card_in_somebodys_own_folder_is_in_the_people_list(tmp_path):
+    """Given Moe's card in Homer's folder, every room knows who Moe is and what else he is called."""
+    vault = tmp_path / "vault"
+    _card(vault, "family/people/homer.md", card_id="person-homer", type="person", title="Homer Simpson")
+    _card(vault, "homer/people/moe.md", card_id="person-moe", type="person", title="Moe Szyslak",
+          aliases="[Barkeeper]")
+    server = serve(MemoryCards(vault=_committed(vault)), tokens=TOKENS, host="127.0.0.1", port=0)
+    api = CardsAPI(f"http://127.0.0.1:{server.server_address[1]}", token=AGENT_TOKEN)
+    try:
+        people, lines = api.family(), shared_context(api)
+        speaker = api.for_room(("homer", "bart")).person("moe")
+    finally:
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    assert [person["title"] for person in people] == ["Homer Simpson", "Moe Szyslak"]
+    assert [person["title"] for person in match_person("barkeeper", people)] == ["Moe Szyslak"]
+    assert lines == ["- person-homer: Homer Simpson", "- person-moe: Moe Szyslak, also Barkeeper"]
+    assert speaker["title"] == "Moe Szyslak"
 
 
 # ── A shared bucket of another name ──────────────────────────────────────
@@ -135,7 +164,7 @@ def simpsons_bucket(tmp_path):
         page.write("\n- [ ] Tent\n")
     _card(vault, "simpsons/camping/topic.md", card_id="topic-camping", type="topic", title="Camping")
     _card(vault, "homer/lists/donuts.md", card_id="list-donuts", type="list", title="Donuts")
-    server = serve(MemoryCards(vault=_committed(vault), shared_bucket="simpsons"),
+    server = serve(MemoryCards(vault=_committed(vault), shared_bucket="simpsons"), tokens=TOKENS,
                    host="127.0.0.1", port=0)
     yield f"http://127.0.0.1:{server.server_address[1]}"
     threading.Thread(target=server.shutdown, daemon=True).start()
@@ -147,6 +176,7 @@ async def test_the_lists_and_topics_of_a_bucket_of_another_name_are_known(
 
     A room's brief names them too. Homer's own list stays out."""
     monkeypatch.setenv("MEMORY_API_URL", simpsons_bucket)
+    monkeypatch.setenv("MEMORY_AGENT_TOKEN", AGENT_TOKEN)
     monkeypatch.setenv("SHARED_BUCKET", "simpsons")
     context = MemoryContext.from_env()
     message = Message(room="!camping:simpson", sender="@homer:simpson", text="hi",

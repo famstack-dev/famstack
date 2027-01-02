@@ -36,6 +36,7 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 
+import re
 import pytest
 
 from stack.agent.refusals import REMINDER_READS
@@ -417,10 +418,10 @@ def test_the_mount_check_refuses_a_mount_that_reaches_the_memory_or_the_stack(vo
 
 def test_the_agents_container_gets_no_memory_path_in_its_environment():
     """Given the agent's compose file, then no variable hands its container a
-    path into the memory."""
+    path into the memory. The one variable of the memory is the agent's token."""
     compose = (AGENT_DIR / "docker-compose.yml").read_text()
 
-    assert "MEMORY_" not in compose
+    assert set(re.findall(r"\w*MEMORY_\w*", compose)) == {"MEMORY_AGENT_TOKEN"}
 
 
 PATHS_TO_MARGES = {

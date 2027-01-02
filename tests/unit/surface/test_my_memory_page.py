@@ -224,15 +224,14 @@ def test_a_sender_and_a_person_link_to_their_memory_pages(tools):
 
 
 def test_a_person_whose_page_the_device_may_not_read_has_no_link(tools):
-    """Given a family note that names Grampa, whose person card is in
-    Homer's own folder, when Marge's phone opens /memory, then the note's
-    row names him as the note writes him, without a link: his person card
-    and his page are ones she may not read, so neither its title nor a
-    link shows."""
+    """Given a family note that names Grampa, whose person card is in Homer's own folder.
+
+    Then the note's row on Marge's phone names him without a link. Everyone
+    knows who he is, but his page is one she may not read."""
     page = opens(phone(tools, person="marge"), "/memory")
 
-    assert "Grampa" in page.text
-    assert "Abe" not in page.text
+    assert "Abe" in page.text
+    assert "Abe Simpson" not in page.text
     assert not [href for href in hrefs(page) if href.startswith("/memory/person/grampa")]
 
 

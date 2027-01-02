@@ -119,12 +119,25 @@ Therefore they learn nothing about a body or about which cards exist.
 
 Core reads the card for the device before it writes. A card the device cannot read answers 404, with the body of a
 card that does not exist. Core then writes with the `card_id` of that read, with the memory's write token
-(`CARDS_WRITE_TOKEN`, only `memory_ui/editing/memory_write.py` reads it) and the editor as `Famstack-Actor`. Any
+(`CARDS_WRITE_TOKEN`, only `memory_ui/memory_api/write_token.py` reads it) and the editor as `Famstack-Actor`. Any
 `Famstack-Actor` header of the browser is ignored. A bookmark or a document answers 409: "This card cannot be edited
 yet."
 
 The host's commands change a card through `127.0.0.1:42002/cards/api` as before
 (see [A card changes through one endpoint](memory-reference.md#how-does-a-card-change)).
+
+### How do the pages read the memory?
+
+The memory answers no read of a card without a token. Core's pages send the memory's write token with each read, and
+the audience of the device that asks. Core gets the token when it starts. A memory that you set up again has a new
+token. Run `./stack up core` then. Until you do, each page says that the memory does not answer.
+
+A browser has no token. For a photo or a recording (`/card/api/media/<path>`), core sends its own token and the
+audience of the device. It ignores the token, the audience and the query that the browser sends. A paired device and
+the Mac with the admin key get a file only when they may read a card with it. Core adds no token to any other request, for example from a container.
+The memory refuses such a request.
+
+Core never adds its token to a request at the Mac's card door (`/cards/api`).
 
 ### What do the memory's pages show?
 

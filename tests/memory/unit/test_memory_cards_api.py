@@ -19,7 +19,10 @@ import pytest
 
 _REPO = Path(__file__).resolve().parents[3]
 
-from stacklets.memory.cards_api import CardsAPI, serve  # noqa: E402
+from stacklets.memory.cards_api import CardsAPI  # noqa: E402
+from stacklets.memory.http_server import serve  # noqa: E402
+from tests.memory.unit.instance import fetch  # noqa: E402
+from tests.memory.unit.tokens import TOKENS  # noqa: E402
 from .test_memory_graph_cli import RECENT, Memory, _note  # noqa: E402
 
 
@@ -57,15 +60,15 @@ def api(memory, tmp_path):
     (media / "2026" / "10" / "Marge000000001.png").write_bytes(PHOTO)
     (media / "2026" / "10" / "Abc123Def456XYZ.m4a").write_bytes(RECORDING)
     (tmp_path / "memory" / "secrets.toml").write_text("password = 'not for the page'\n")
-    server = serve(CardsAPI(vault=memory.vault, fonts=fonts, media=media),
+    server = serve(CardsAPI(vault=memory.vault, fonts=fonts, media=media), tokens=TOKENS,
                    host="127.0.0.1", port=0)
     yield f"http://127.0.0.1:{server.server_address[1]}"
     server.shutdown()
 
 
-def _get(base: str, path: str) -> tuple[int, dict | bytes]:
+def _get(base: str, path: str, audience: str | None = None) -> tuple[int, dict | bytes]:
     try:
-        with urllib.request.urlopen(base + path) as r:
+        with fetch(base + path, audience=audience) as r:
             body = r.read()
             return r.status, json.loads(body) if "json" in r.headers["Content-Type"] else body
     except urllib.error.HTTPError as e:
@@ -73,7 +76,7 @@ def _get(base: str, path: str) -> tuple[int, dict | bytes]:
 
 
 def _answered(cards: CardsAPI, path: str) -> tuple[int, dict]:
-    status, _, body = cards.answer(path, {})
+    status, _, body = cards.answer(path, {}, None)
     return status, json.loads(body)
 
 
@@ -151,7 +154,7 @@ class TestOpeningACard:
                          "channel": "chat", "kind": "text", "id": "$m1"}],
             "made": {"at": "2026-10-21T08:00:05+00:00", "code_commit": "9a5bdc9"}}),
             by="marge", message="capture: Milk")
-        status, _, body = CardsAPI(vault=m.vault).answer("/card/note-1a2b3c4d5e", {})
+        status, _, body = CardsAPI(vault=m.vault).answer("/card/note-1a2b3c4d5e", {}, None)
         card = json.loads(body)
         assert status == 200
         assert card["sources"] == [{"role": "original", "person": "marge",
@@ -314,13 +317,13 @@ class TestWalkingTheLinks:
 class TestWhoIsLooking:
 
     def test_a_persons_own_card_is_not_for_others(self, api):
-        _, found = _get(api, "/find?q=aquarell&audience=bart,homer")
+        _, found = _get(api, "/find?q=aquarell", "bart,homer")
 
         assert found["cards"] == []
-        assert _get(api, "/card/capture/Marge00000?audience=bart")[0] == 404
+        assert _get(api, "/card/capture/Marge00000", "bart")[0] == 404
 
     def test_it_is_for_them_alone(self, api):
-        _, found = _get(api, "/find?q=aquarell&audience=marge")
+        _, found = _get(api, "/find?q=aquarell", "marge")
 
         assert [c["title"] for c in found["cards"]] == ["Barts Aquarell"]
 
@@ -328,7 +331,7 @@ class TestWhoIsLooking:
         """It says what needs fixing in the whole memory; Marge's own note
         counts in it even when the page is viewed as Bart."""
         _, as_admin = _get(api, "/report")
-        _, as_bart = _get(api, "/report?audience=bart")
+        _, as_bart = _get(api, "/report", "bart")
 
         assert as_bart == as_admin and as_admin["cards"] == 5
 
@@ -355,9 +358,9 @@ class TestTheMediaACardEmbeds:
     """A record embeds its photo or recording from the media archive
     (`![[/media/...]]`); the page shows it from here."""
 
-    def _file(self, base: str, path: str) -> tuple[int, str, bytes]:
+    def _file(self, base: str, path: str, audience: str | None = None) -> tuple[int, str, bytes]:
         try:
-            with urllib.request.urlopen(base + path) as r:
+            with fetch(base + path, audience=audience) as r:
                 return r.status, r.headers["Content-Type"], r.read()
         except urllib.error.HTTPError as e:
             return e.code, e.headers["Content-Type"], e.read()
@@ -366,7 +369,7 @@ class TestTheMediaACardEmbeds:
         assert self._file(api, "/media/2026/10/Marge000000001.png") == (200, "image/png", PHOTO)
 
     def test_a_recording_is_served_as_audio(self, api):
-        status, kind, body = self._file(api, "/media/2026/10/Abc123Def456XYZ.m4a?audience=bart")
+        status, kind, body = self._file(api, "/media/2026/10/Abc123Def456XYZ.m4a", "bart")
 
         assert (status, kind, body) == (200, "audio/mp4", RECORDING)
 
@@ -380,13 +383,13 @@ class TestTheMediaACardEmbeds:
     def test_another_persons_photo_is_not_served_when_viewing_as_someone_else(self, api):
         """Marge's note is hers, so its photo is too: viewing as Bart must
         not open it, and does not say it exists."""
-        assert self._file(api, "/media/2026/10/Marge000000001.png?audience=bart")[0] == 404
-        assert self._file(api, "/media/2026/10/Marge000000001.png?audience=marge")[0] == 200
+        assert self._file(api, "/media/2026/10/Marge000000001.png", "bart")[0] == 404
+        assert self._file(api, "/media/2026/10/Marge000000001.png", "marge")[0] == 200
 
     def test_a_file_no_card_embeds_is_the_admins_alone(self, api, tmp_path):
         (tmp_path / "memory" / "media" / "2026" / "10" / "Orphan0001.png").write_bytes(PHOTO)
 
-        assert self._file(api, "/media/2026/10/Orphan0001.png?audience=homer")[0] == 404
+        assert self._file(api, "/media/2026/10/Orphan0001.png", "homer")[0] == 404
         assert self._file(api, "/media/2026/10/Orphan0001.png")[0] == 200
 
 

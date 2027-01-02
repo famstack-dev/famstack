@@ -451,7 +451,7 @@ def test_every_table_of_texts_has_a_german_side_for_each_english_text():
 # under test.
 
 from stack.memory import MemoryAPI  # noqa: E402
-from tests.memory.unit.instance import running_memory  # noqa: E402
+from tests.memory.unit.instance import fetch, running_memory  # noqa: E402
 
 _PEOPLE = {f"family/people/{pid}.md": f"---\ntype: person\ncard_id: person-{pid}\ntitle: {name}\n---\n"
            for pid, name in (("homer", "Homer Simpson"), ("marge", "Marge Simpson"))}
@@ -565,14 +565,13 @@ async def test_a_refused_filing_adds_no_line_to_the_dashboards_activity(
     by the archivist: the feed has no line for a failed filing, in any
     language. The reason reaches the family through the chat only."""
     import json
-    import urllib.request
     api = MemoryAPI.from_container(family_memory.environ)
     filed = await _capture_pipeline(tmp_path, api).capture_text(
         text="Pack sunscreen for the trip", sender_mxid=_MARGE)
 
     def history() -> list[dict]:
         url = family_memory.environ["MEMORY_API_URL"] + "/history"
-        with urllib.request.urlopen(url, timeout=5) as answer:
+        with fetch(url) as answer:
             return json.load(answer)["changes"]
     before = len(history())
 

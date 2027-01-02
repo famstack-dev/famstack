@@ -249,6 +249,11 @@ when it compiles a view: a view is made only from the cards its readers may
 read, and its `derived_from` says which those were. The CLI without an
 audience is the admin's and reads everything.
 
+**Who a person is, is not private.** `GET /people` names every person card
+and its short profile (other names, account, description) to each audience,
+wherever the card lies. A room has to know who a name means. The card's text
+and every other card in a person's own bucket keep the rule above.
+
 **The agent never chooses its audience.** The agent's runtime sets it from
 the room the turn belongs to: the room's members, bots excluded. The model
 cannot leave it out or change it, and a read the agent makes never goes out

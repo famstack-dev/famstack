@@ -1,29 +1,21 @@
 """Which list item a spoken name means.
 
-Used by `lists.find`. A name is compared with item texts in two
-levels, and the first level with any match wins: the exact text, then
-every item whose words start with the name or contain it. A name that
+Used by `list_pick.find`. A name is compared with item texts in two
+levels, and the first level with any match wins. They are the exact text,
+then every item whose words start with the name or contain it. A name that
 fits several items ("Milch" in "Hafermilch" and "Milch 1,5 %") is
-ambiguous, so the caller asks which one. Case, umlaut spelling and
-punctuation do not count. It lives in `cards`, apart from `lists`, so the list
-format and the name matching each stay small.
+ambiguous, and the caller asks which one. Case, umlaut spelling and
+punctuation do not count. The lists API has its
+own levels (`stacklets/memory/lists/name_levels.py`).
 """
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Sequence
 from typing import TypeVar
 
+from ..list_items import words
+
 T = TypeVar("T")
-
-# Umlauts and ß spelled out, so "Brötchen" and "Broetchen" fold to one form.
-_TRANSLITERATE = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
-
-
-def words(text: str) -> list[str]:
-    """The words of `text`, folded: lower case, umlauts spelled out, no punctuation."""
-    return re.findall(r"\w+", text.casefold().translate(_TRANSLITERATE))
-
 
 def _starts_with_words(item_words: list[str], wanted: list[str]) -> bool:
     """Whether the item's first words are `wanted`; the last one may be cut short."""

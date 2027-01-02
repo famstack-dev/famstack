@@ -20,10 +20,11 @@ item's place in the list (`data-index`) and its words.
 
 from __future__ import annotations
 
-import httpx
+import json
+
 import pytest
 
-from tests.memory.unit.instance import running_memory
+from tests.memory.unit.instance import fetch, running_memory
 from tests.memory.unit.simpsons_cards import VAULT
 
 from .conftest import tools_server
@@ -69,7 +70,7 @@ def phone(app, person: str) -> Browser:
 
 def taps(memory, browser: Browser, card_id: str, change: dict):
     """What the page's script sends: a JSON change on the version the page read."""
-    etag = httpx.get(f"{memory.curator}/card/{card_id}").json()["etag"]
+    etag = json.load(fetch(f"{memory.curator}/card/{card_id}"))["etag"]
     headers = {"host": browser.host, "origin": f"http://{browser.host}", "if-match": etag,
                "content-type": "application/json", "sec-fetch-site": "same-origin"}
     return browser.client.request("POST", f"/card/{card_id}/items", json=change, headers=headers)

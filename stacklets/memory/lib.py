@@ -464,7 +464,7 @@ def ensure_memory_repo(client: ForgejoClient) -> dict:
 
 
 # Where Forgejo tells the curator of a push to the memory repo: the curator's
-# cards API (`memory/cards_api.py`, `PORT`), on the stack network.
+# HTTP server (`memory/http_server.py`, `PORT`), on the stack network.
 CURATOR_PUSH_URL = f"{CURATOR_URL}/push"
 
 

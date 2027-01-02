@@ -19,7 +19,7 @@ commits.
 
 A change names the version it was made on (`If-Match`, the ETag). It
 names the person it is by (`Famstack-Actor`, a declared person with an
-account). It carries the write token (`Authorization: Bearer ...`).
+account). The HTTP server checks the write token before it asks here.
 
 The change is applied to the file as the memory's clone holds it now. Each field it names is checked
 against the type's schema (`card_schema.py`). The change is applied by
@@ -54,7 +54,7 @@ of a version to keep in step.
 Answers:
 
 - `200`: the card and its new ETag.
-- `401`: no write token.
+- `401`: no write token, also for a read and for a card that does not exist.
 - `404`: no such card.
 - `405`: a method other than GET and PATCH, or POST to `/items`.
 - `409`: the card has no record to keep the change in.
@@ -73,7 +73,6 @@ Runs in the curator's container: it imports `card_schema`, which needs
 
 from __future__ import annotations
 
-import hmac
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -95,7 +94,6 @@ from .list_edit import ItemsRefused, change_items
 MERGE_PATCH = "application/merge-patch+json"
 MARKDOWN = "text/markdown"
 PROBLEM = "application/problem+json"
-ACTOR = "famstack-actor"
 # A card without a record cannot keep a change (`stack.cards.record.KEEPS_CHANGES`).
 CANNOT_BE_EDITED = "This card cannot be edited yet."
 
@@ -110,46 +108,46 @@ SURFACES = ("page", "command")
 class CardEditor:
     """Answers the two routes above for the memory repo.
 
-        editor = CardEditor(store=vault.store, token=token)
-        status, headers, body = editor.answer("PATCH", "person-bart", headers, body)
+        editor = CardEditor(store=vault.store)
+        status, headers, body = editor.answer("PATCH", "person-bart", "marge", headers, body)
 
-    `store` is the curator's card store: its clone says where a card's
-    file is, who the people are and which topics there are, and a change
+    `store` is the curator's card store. Its clone says where a card's
+    file is, who the people are and which topics there are. A change
     is committed through it.
     """
 
     store: CardStore
-    token: str
     shared_bucket: str = "family"
     language: str = "en"
     schemas: CardSchemas = field(default_factory=CardSchemas.load)
 
-    def answer(self, method: str, card_id: str, headers: Mapping[str, str], body: bytes) -> Reply:
-        """(status, headers, body) for `method` on the card `card_id`.
+    def unauthorised(self, detail: str) -> Reply:
+        return _error(401, detail, {"WWW-Authenticate": "Bearer"})
+
+    def answer(self, method: str, card_id: str, actor: str, headers: Mapping[str, str], body: bytes) -> Reply:
+        """(status, headers, body) for `method` on the card `card_id`, changed as `actor`.
 
         `headers` are looked up by lower-case name."""
         try:
-            return self._answer(method, card_id, headers, body)
+            return self._answer(method, card_id, actor, headers, body)
         except CloneMissing as e:
             return _error(503, str(e))
 
-    def _answer(self, method: str, card_id: str, headers: Mapping[str, str], body: bytes) -> Reply:
+    def _answer(self, method: str, card_id: str, actor: str, headers: Mapping[str, str], body: bytes) -> Reply:
         if method == "GET":
             return self._get(card_id, markdown=MARKDOWN in headers.get("accept", ""))
         items = method == "POST" and card_id.endswith(ITEMS)
         if method != "PATCH" and not items:
             return _error(405, "a card is read with GET, changed with PATCH, its items with POST /items",
                           {"Allow": "GET, PATCH"})
-        if not self._authorised(headers.get("authorization", "")):
-            return _error(401, "a change to a card needs the write token", {"WWW-Authenticate": "Bearer"})
         if not items and _media_type(headers.get("content-type", "")) != MERGE_PATCH:
             return _error(415, f"PATCH takes {MERGE_PATCH}", {"Accept-Patch": MERGE_PATCH})
         if_match = _etag_value(headers.get("if-match", ""))
         if not if_match:
             return _error(428, "a change names the version it was made on: send If-Match with the ETag")
         if items:
-            return self._items(card_id.removesuffix(ITEMS), headers, if_match, body)
-        return self._change(card_id, headers, if_match, body)
+            return self._items(card_id.removesuffix(ITEMS), actor, if_match, body)
+        return self._change(card_id, actor, if_match, body)
 
     # ── Reading ───────────────────────────────────────────────────────────
 
@@ -180,13 +178,12 @@ class CardEditor:
 
     # ── Changing the items of a list ──────────────────────────────────────
 
-    def _items(self, card_id: str, headers: Mapping[str, str], if_match: str, body: bytes) -> Reply:
+    def _items(self, card_id: str, actor: str, if_match: str, body: bytes) -> Reply:
         """One tap on a list: tick, untick, rename or add an item (`list_edit.py`).
 
         `if_match` is the version the page read. An item keeps its place
         on a newer version only when it still reads the same, else the
-        answer is 412. `_answer` checked the token."""
-        actor = headers.get(ACTOR, "").strip()
+        answer is 412."""
         if refused := _actor_refused(actor, load_people(self.store.repo, self.shared_bucket) or []):
             return refused
         try:
@@ -203,14 +200,13 @@ class CardEditor:
 
     # ── Changing ──────────────────────────────────────────────────────────
 
-    def _change(self, card_id: str, headers: Mapping[str, str], if_match: str, body: bytes) -> Reply:
+    def _change(self, card_id: str, actor: str, if_match: str, body: bytes) -> Reply:
         found = self._file(card_id)
         if found is None:
             return _error(404, f"no card {card_id!r}")
         path, text, sha = found
         if if_match != sha:
             return _error(412, "the card changed since that version; read it again", {"ETag": _etag(sha)})
-        actor = headers.get(ACTOR, "").strip()
         people = load_people(self.store.repo, self.shared_bucket) or []
         if refused := _actor_refused(actor, people):
             return refused
@@ -280,11 +276,6 @@ class CardEditor:
             return _error(500, str(e))
         written = self.store.read(path)
         return self._card_reply(path, puts[0].text, written.version if written else "")
-
-    def _authorised(self, header: str) -> bool:
-        scheme, _, given = header.partition(" ")
-        return bool(self.token) and scheme.lower() == "bearer" \
-            and hmac.compare_digest(given.strip().encode(), self.token.encode())
 
 
 # ── What a change makes of the card ───────────────────────────────────────

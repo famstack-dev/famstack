@@ -10,7 +10,7 @@ builds an Agent with fake ports. A new channel or engine is a new adapter,
 not a change to the Agent.
 
     ports = Ports(model=OpenAIModel(client, "Qwen3.6-35B-A3B"), commands=StackAPI(token=token),
-                  context=MemoryContext.from_env(), channel=MatrixChannel(bot),
+                  lists=ListsClient.from_env(), context=MemoryContext.from_env(), channel=MatrixChannel(bot),
                   speaker=MacSpeaker(api))
     agent = build_agent(settings, ports)
 
@@ -18,6 +18,7 @@ not a change to the Agent.
 |---|---|---|
 | `Model` | streams a reply from the language model, and probes a prompt | `familiar.OpenAIModel` (`familiar.model.model`), the client of an OpenAI-compatible server |
 | `CommandRunner` | runs one command line as a person and returns its output and exit code | `StackAPI` (`bot.stack_api`), famstack's `stack` command line through its host API |
+| `Lists` | changes items of the household's lists and answers with data | `ListsClient` (`bot.memory_clients.lists_client`), the lists API of famstack's memory |
 | `Speaker` | says a sentence aloud, back once it starts playing | `MacSpeaker` (`bot.mac_speaker`), `stack ai say --no-wait` on the Mac's speaker |
 | `ContextSource` | gives the facts that are not in the conversation: shared, about one message, the list titles, a room's greeting | `MemoryContext` (`bot.memory_context`), the cards of famstack's memory |
 | `FindPeople` | tells the `send` tool who of the family a name or a text means | `MemoryContext` (`bot.memory_context`), the person cards |
@@ -54,7 +55,7 @@ from ..model import Event, ModelProfile, Reply
 if TYPE_CHECKING:
     from .types import Message, TurnResult
 
-__all__ = ["Channel", "CommandRunner", "ContextSource", "FindPeople", "Model", "Ports", "Speaker"]
+__all__ = ["Channel", "CommandRunner", "ContextSource", "FindPeople", "Lists", "Model", "Ports", "Speaker"]
 
 
 class Model(Protocol):
@@ -114,6 +115,43 @@ class CommandRunner(Protocol):
     async def run(self, argv: list[str], *, person: str = "",
                   audience: Sequence[str] = ()) -> tuple[str, int]:
         """(the command's text, its exit code)."""
+        ...
+
+
+class Lists(Protocol):
+    """Changes items of the household's lists, as a person and for the people in the room.
+
+    `request` is `{"action": "tick", "list": ..., "items": [...]}`. The action can also be
+    "add", "move", "untick" or "remove". An add and a move take a `section`, and a move takes the other list
+    in `to_list`.
+
+    With `"all": True`, a name means every item it fits. Without items, it means the whole list. A tick or an
+    untick of a named list can have `ids` in place of `items`: the `id` of each choice that the person picked. It
+    reaches exactly these items. The request never
+    names `person` or `audience`, because its words come from the model. The
+    service decides which items the names mean, and which lists the audience may read.
+
+    The answer is data. An empty field is left out:
+
+    - `action`: the one of the request;
+    - `after`: each list that a name reached, as it is now. `changed` is False when nothing was written;
+    - `said`: what happened, in a sentence;
+    - `ambiguous`: each unclear name with its choices, as `name`, `list`, `section`, `id` and a
+      `label` that tells two of the same name apart. Nothing changed for that name;
+    - `not_found`: the names, or the `ids`, that fit no item. Nothing changed at all then;
+    - `refused`: alone, a sentence that says how to correct the request;
+    - `on_calendar`: alone, True when nothing ran, because the command makes this change.
+
+    A service that cannot be reached, or that refuses the caller, raises `OSError`.
+
+        await lists.change({"action": "tick", "list": "groceries", "items": ["Milk"]},
+                           person="marge", audience=("marge", "bart"))
+        # {"said": "ticked off Milk on Groceries", "after": [{"list": "groceries", "changed": True, ...}], ...}
+    """
+
+    async def change(self, request: Mapping[str, object], *, person: str,
+                     audience: Sequence[str]) -> dict:
+        """The answer to one change."""
         ...
 
 
@@ -273,12 +311,13 @@ class Ports:
     `sees_pictures` tells whether the model sees pictures, which only its
     server knows. When it is None, the model gets no picture from a command.
 
-        Ports(model=model, commands=StackAPI(token=token), context=cards, channel=matrix,
+        Ports(model=model, commands=StackAPI(token=token), lists=lists, context=cards, channel=matrix,
               detect_language=written_in)
     """
 
     model: Model
     commands: CommandRunner
+    lists: Lists
     context: ContextSource
     channel: Channel
     speaker: Speaker | None = None

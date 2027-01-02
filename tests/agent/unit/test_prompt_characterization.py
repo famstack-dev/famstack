@@ -28,6 +28,7 @@ from .test_agent_contract import (
     KITCHEN,
     Channel,
     Context,
+    NoLists,
     Runner,
     ScriptedModel,
     Speaker,
@@ -90,6 +91,7 @@ async def _record_requests(tmp_path: Path) -> dict:
     ports = Ports(
         model=model,
         commands=runner,
+        lists=NoLists(),
         context=context,
         channel=channel,
         speaker=speaker,

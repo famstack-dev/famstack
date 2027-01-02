@@ -158,7 +158,7 @@ class TestReadersFindATopicByItsLabel:
         api = CardsAPI(vault=memory.vault, language="de")
         card_id = parse(VAULT[VACCINATION])["card_id"]
 
-        status, _, body = api.answer(f"/card/{card_id}", {})
+        status, _, body = api.answer(f"/card/{card_id}", {}, None)
         assert status == 200
         assert json.loads(body)["tag_labels"] == {"medical": "Gesundheit", "impfung": "impfung"}
 

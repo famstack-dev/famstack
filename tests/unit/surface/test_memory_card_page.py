@@ -18,17 +18,19 @@ Simpsons' cards, which core reaches over HTTP on localhost.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 
 import pytest
 
-from tests.memory.unit.instance import running_memory
-from tests.memory.unit.simpsons_cards import VAULT
+from tests.memory.unit.instance import TOKEN, running_memory
+from tests.memory.unit.simpsons_cards import BENCH_PNG, FILE_NOTES, VAULT
 
 from .conftest import app_over, tools_server
 from .dsl import Browser, Page
 
 PUBLIC_PORT = tools_server("access").PUBLIC_PORT
 CARDS_PORT = tools_server("access").CARDS_PORT
+INTERNAL_PORT = tools_server("access").INTERNAL_PORT
 
 POLICY = "document-3f9a0c1b2d"
 MENU = "bookmark-5c4d3e2f1a"
@@ -37,14 +39,13 @@ NOBODYS = "note-ffffffffff"
 SQUIRREL = "bookmark-7d6e5f4a3b"
 # A photo on Homer's own grill note, kept by the media store.
 GRILL_PNG = "2026/11/grill.png"
-# A person only Homer keeps a card for, in his own folder, and a shared
-# note about him: the note's people chip names him by his card's title
-# only for a reader who may read that card.
+# A shared note about a person whose card lies in Homer's own folder. Its
+# people chip names him for every reader, because no person is private.
 GRAMPA_VISIT = "note-a1b2c3d4e5"
 # A person whose display name is not her slug: the owner notice must read
 # the name from the person card, not capitalise the folder's name.
 GRANDMA_NOTE = "note-9a8b7c6d5e"
-CARDS = {**VAULT,
+CARDS = {**VAULT, **FILE_NOTES,
     "family/bookmarks/squirrel.md": ("---\ntype: bookmark\ncard_id: " + SQUIRREL + "\ntitle: Chipmunk\n"
         "resource: \"https://de.wikipedia.org/wiki/Streifenh%C3%B6rnchen\"\n---\n\n# Chipmunk\n"),
     "family/people/mona.md": ("---\ntype: person\ncard_id: person-mona\ntitle: Grandma Simpson\n"
@@ -66,6 +67,8 @@ def memory(tmp_path_factory):
     with running_memory(tmp_path_factory.mktemp("card-page"), CARDS) as running:
         running.keeps_file(GRILL_PNG, b"\x89PNG not really", filename="grill.png",
                            mime="image/png", size=16)
+        running.keeps_file(BENCH_PNG, b"\x89PNG not really", filename="bench.png",
+                           mime="image/png", size=16)
         yield running
 
 
@@ -73,6 +76,14 @@ def memory(tmp_path_factory):
 def tools(memory, monkeypatch):
     """Core's tools server, reaching the memory's curator, in UTC."""
     return app_over(memory, monkeypatch, paperless="http://localhost:42020")
+
+
+@pytest.fixture
+def in_the_cards_year(tools):
+    """Sets the clock to the year of the cards, because a page names any other year."""
+    tools.state.clock = lambda: datetime(2026, 11, 20, 12, tzinfo=timezone.utc)
+    yield
+    del tools.state.clock
 
 
 def phone(app, language: str = "en", *, person: str = "") -> Browser:
@@ -94,8 +105,7 @@ def opens(app, path: str, language: str = "en") -> Page:
 
 # ── A card's page ─────────────────────────────────────────────────────────
 
-@pytest.mark.usefixtures("a_day_in_2026")  # its card is dated in 2026
-def test_a_document_shows_what_it_is_its_facts_and_where_it_lives_outside(tools):
+def test_a_document_shows_what_it_is_its_facts_and_where_it_lives_outside(tools, in_the_cards_year):
     """Given a document card, when a phone opens its page, then the page
     says it is a document, gives its facts line, and links Paperless."""
     page = opens(tools, f"/card/{POLICY}")
@@ -162,8 +172,7 @@ def test_the_creation_date_says_the_day_and_the_time_on_hover(tools):
     assert page.attribute("time", "aria-label") == "Created 2 October 2026, 09:14"
 
 
-@pytest.mark.usefixtures("a_day_in_2026")  # its card is dated in 2026
-def test_a_bookmark_opens_its_page(tools):
+def test_a_bookmark_opens_its_page(tools, in_the_cards_year):
     page = opens(tools, f"/card/{MENU}")
 
     assert page.texts("kicker") == ["Bookmark"]
@@ -361,14 +370,13 @@ def test_the_households_device_reads_only_the_shared_folder(tools):
     assert page.status == 403 and "This card belongs to Homer." in page.text
 
 
-def test_a_person_card_in_anothers_folder_lends_its_name_to_nobody_else(tools):
-    """Given a person card in Homer's own folder (Abe Simpson) and a shared
-    note about that person, when Marge's phone opens the note, then the
-    people chip does not carry the card's name: the name is the card's
-    text, which only Homer's phone and the Mac's address read."""
+def test_a_person_card_in_anothers_folder_lends_its_name_to_everyone(tools):
+    """Given Abe Simpson's card in Homer's own folder and a shared note about him.
+
+    Then the note's people chip says "Abe" on Marge's phone, as on Homer's."""
     path = f"/card/{GRAMPA_VISIT}"
 
-    assert phone(tools, person="marge").opens(path).texts("chip") == ["GGrampa"]
+    assert phone(tools, person="marge").opens(path).texts("chip") == ["AAbe"]
     assert phone(tools, person="homer").opens(path).texts("chip") == ["AAbe"]
 
 
@@ -422,19 +430,51 @@ def test_another_persons_phone_gets_no_photo_of_the_card(tools, query):
     the media store does not have: the device decides who reads, never the
     address."""
     assert status_of(phone(tools, person="marge"), f"/card/api/media/{GRILL_PNG}{query}") == 404
+    assert status_of(phone(tools), f"/card/api/media/{GRILL_PNG}{query}") == 404
     assert status_of(phone(tools, person="homer"), f"/card/api/media/{GRILL_PNG}") == 200
+    assert status_of(this_mac(tools), f"/card/api/media/{GRILL_PNG}") == 200
 
 
-def status_of(browser: Browser, path: str) -> int:
+@pytest.mark.parametrize("sent", [{"famstack-audience": "homer"}, {"authorization": f"Bearer {TOKEN}"},
+                                  {"authorization": "Bearer guessed", "famstack-audience": ""}])
+def test_a_browsers_own_headers_change_nothing_about_a_photo(tools, sent):
+    """Core asks with its own token and the device's person, whatever the browser sends."""
+    photo = f"/card/api/media/{GRILL_PNG}"
+
+    assert status_of(phone(tools, person="marge"), photo, **sent) == 404
+    assert status_of(phone(tools, person="homer"), photo, **sent) == 200
+
+
+def test_core_lends_a_container_no_token_for_a_photo(tools):
+    """A request for a photo that comes from no paired device gets no token of core's.
+
+    A container reaches the internal listener, and the Mac's card door without the admin key.
+    """
+    inside = Browser(tools, listener=INTERNAL_PORT, host="stack-core-tools:8000")
+    no_key = Browser(tools, listener=CARDS_PORT, host="127.0.0.1:42002", admin_key=False)
+
+    for photo in (GRILL_PNG, BENCH_PNG):
+        assert status_of(inside, f"/card/api/media/{photo}", **{"famstack-audience": "homer"}) == 401
+        assert status_of(no_key, f"/card/api/media/{photo}") == 401
+        assert status_of(no_key, f"/cards/api/media/{photo}") == 401
+        assert status_of(this_mac(tools), f"/cards/api/media/{photo}") == 401
+    assert status_of(phone(tools), f"/card/api/media/{BENCH_PNG}") == 200
+
+
+@pytest.mark.parametrize("path", ["media/../report", "media/%2e%2e/report", "media/%252e%252e/report", "media//../find",
+                                  "media/x%0a", "media/x%3faudience=homer", "media/./../people", "media"])
+def test_no_spelling_of_a_photos_address_reads_anything_else(tools, path):
+    assert status_of(phone(tools, person="marge"), f"/card/api/{path}") == 404
+
+
+def status_of(browser: Browser, path: str, **headers: str) -> int:
     """The status a page's own read of `path` answers with, as the browser gets it."""
-    return browser.client.get(path, headers={"host": browser.host}).status_code
+    return browser.client.get(path, headers={"host": browser.host, **headers}).status_code
 
 
 def test_a_request_from_nobody_reads_the_shared_folder_at_most(tools):
-    """Given the internal listener, which knows no device and no admin key,
-    when a container asks for Homer's own card, then it gets the owner
-    notice, not the card: only the Mac's address reads as the admin."""
-    INTERNAL_PORT = tools_server("access").INTERNAL_PORT
+    """A container on the internal listener that asks for Homer's own card gets the
+    owner notice. Only the Mac's address reads as the admin."""
     container = Browser(tools, listener=INTERNAL_PORT, host="stack-core-tools:8000")
 
     assert container.opens(f"/card/{POLICY}").status == 200

@@ -7,7 +7,8 @@ the runtime's sentence that nothing changed.
 
 The bot runs as the bot runner loads it. The model is scripted, its verdict
 on an answer too (`ModelServer.verdict`). The host API is the stand-in
-`StackServer`: the lines it records are what `stack` would run.
+`StackServer`: the lines it records are what `stack` would run. A tick goes to
+the stand-in of the memory's API (`MemoryCards`).
 """
 
 from __future__ import annotations
@@ -75,14 +76,14 @@ async def test_a_reminder_claimed_twice_is_told_as_not_set(bot, host, homeserver
     assert len(model_server.requests) == 2, "one more try, never a third"
 
 
-async def test_a_claimed_tick_is_made_on_the_second_try(bot, host, homeserver, model_server):
+async def test_a_claimed_tick_is_made_on_the_second_try(bot, host, cards, homeserver, model_server):
     """The second try may read the list again before it ticks."""
     model_server.verdict = "report"
     model_server.calls(SHOW).answers(PIZZA_CLAIMED).calls(SHOW).calls(TICK).answers("Abgehakt.")
 
     await bot.types("Pizza gekauft")
 
-    assert len(_ran(host, "memory", "list", "tick")) == 1
+    assert cards.ticked == [["Pizza Käse", "Pizza Teig"]]
     assert homeserver.sent[-1]["body"].startswith("Abgehakt.\n\n✓ ")
 
 
@@ -129,7 +130,7 @@ async def test_the_turn_record_keeps_the_claim_and_the_time_of_the_check(bot, ho
      "Ich habe notiert, dass Nudeln, Käse, Zwiebeln und Klopapier schon im Wagen sind."),
 ], ids=["with an offer", "with the new state"])
 async def test_an_answer_that_only_says_it_noted_something_gets_one_more_try(
-        bot, host, homeserver, model_server, message, answer):
+        bot, host, cards, homeserver, model_server, message, answer):
     """The scripted verdict cannot prove how a real model sorts the answer. Therefore
     the test also reads the question: noting something has to be named as a report."""
     model_server.verdict = "report"
@@ -137,7 +138,7 @@ async def test_an_answer_that_only_says_it_noted_something_gets_one_more_try(
 
     await bot.types(message)
 
-    assert len(_ran(host, "memory", "list", "tick")) == 1
+    assert cards.ticked == [["Pizza Käse", "Pizza Teig"]]
     assert "notiert" not in _posted(homeserver)
     [check] = model_server.claim_checks
     question, asked = (m["content"] for m in check["messages"])

@@ -11,7 +11,7 @@
     "stacklets/memory/graph.py",
     "stacklets/memory/lib.py",
 ]
-"stacklets/memory/cli/_own_calendar.py" = [
+"stacklets/memory/cli/_list/own_calendar.py" = [
     "lib/stack/cards",
     "lib/stack/lists.py",
     "lib/stack/people",

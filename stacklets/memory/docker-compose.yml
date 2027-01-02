@@ -52,6 +52,8 @@ services:
       # core's door, the bot runner and the host CLI hold, and no other
       # container does.
       CARDS_WRITE_TOKEN: ${CARDS_WRITE_TOKEN}
+      # The agent's token, which opens the lists routes and the reads of cards.
+      MEMORY_AGENT_TOKEN: ${MEMORY_AGENT_TOKEN}
       # LLM endpoint (docker-side URL) + model config for the diary and
       # the AI boxes.
       OPENAI_URL: ${OPENAI_URL}

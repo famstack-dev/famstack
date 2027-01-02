@@ -4,22 +4,26 @@ The memory stacklet owns the cards and serves them, and core's pages render them
 The routes are the read operations of the card graph (`graph.py`).
 `stack memory find`, `card` and `links` print the same ones, which keeps a page and the CLI in agreement.
 
-    GET /find?q=<words>&type=&person=&since=&until=&sort=newest&limit=&audience=
+    GET /find?q=<words>&type=&person=&since=&until=&sort=newest&limit=
                                a list's line names its `topics` and counts its `open_items`
-    GET /card/<id>?audience=       also `topic/<id>`, by the id a topic has or had
-    GET /links/<id>?depth=2&audience=
-    GET /history?limit=&audience=  what changed lately, newest first (`stack.cards.activity`)
-    GET /overview/<view>?audience= the sections of a memory page for one person (`overview/`)
+    GET /card/<id>         also `topic/<id>`, by the id a topic has or had
+    GET /links/<id>?depth=2
+    GET /history?limit=    what changed lately, newest first (`stack.cards.activity`)
+    GET /overview/<view>   the sections of a memory page for one person (`overview/`)
         &part=2                       the part of a page's long list (`kind/note`, `topic/<id>`, ...)
-    GET /people
+    GET /people            every person with their short profile, the same for every audience (`people/`)
     GET /report                where the memory does not meet its format yet
-    GET /media/<path>?audience= a photo or recording a card embeds
+    GET /media/<path>      a photo or recording a card embeds
     GET /fonts/<file>          the famstack faces (`memory/fonts/`)
     POST /push                 Forgejo's notice of a push to the memory repo
     GET|PATCH /cards/<id>  one card to change, and the change (`card_edit.py`)
     POST /commits, GET /pending, GET /cards/<id>/versions
                            the card store: writes, what waits, a card's history
                            (`memory.cards.StoreAPI`)
+    GET /lists/<name>, POST /lists/changes
+                           the family's lists (`memory.lists`)
+
+The HTTP server checks the token of each request before it asks here (`http_server.py`).
 
 The cards are the files of the vault.
 A card comes as its type's renderer writes it (`rendered`, ADR-016 §4).
@@ -30,12 +34,13 @@ The memory repo's webhook calls it on every push, and the curator then pulls at 
 It carries no secret, because all it can do is make the curator look sooner.
 
 `/cards/<id>` is the card write endpoint, the one way to change a card.
-`serve` takes it as `editor`, because it needs `jsonschema` and a Forgejo token.
+`http_server.serve` takes it as `editor`, because it needs `jsonschema` and a Forgejo token.
 Only the curator's container has them.
 
-`audience` is who will see the answer, as person ids with commas between them.
+The audience is who will see the answer. The `Famstack-Audience` header names them (`bearer.py`).
 A card in a person's own bucket is shown only when that person is the whole audience.
-No audience is the admin's view.
+`GET /people` is the exception, because no person is private.
+No audience is the admin's view, for the write token alone.
 The report is the admin's and takes none (`format_check.py`, the same as `stack memory check-format`).
 
 A file of the media archive is served only to an audience that may read a card with the file.
@@ -44,7 +49,7 @@ The admin reads every file, and nothing outside the archive is served.
 
 The API listens on the stack's network only and is never published.
 A browser reaches it only through core's card page, which passes reads through.
-The curator starts it (`serve`).
+The curator starts it (`http_server.serve`).
 It uses the standard library only, like the curator.
 
 The graph is built from the files and the git log.
@@ -54,17 +59,12 @@ It is kept per version of the vault and built again only when the vault moved.
 from __future__ import annotations
 
 import json
-import mimetypes
 import subprocess
 import threading
 from collections import Counter
-from collections.abc import Callable
 from dataclasses import dataclass, field
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Protocol
-from urllib.parse import parse_qs, unquote, urlparse
-
+from urllib.parse import unquote
 
 from .format_check import format_report
 from .bot.diary.card import DIARY_TYPE, diary_sources
@@ -72,17 +72,16 @@ from .note_card import card_sources
 from .graph import PICTURE_TYPES, Card, Graph, load_graph, media_file, media_of, person_slug, tags_of
 from .aibox import BoxStore
 from .overview import NoSuchPage, overview
+from .people import everyone
 from stack import clock
 from stack.cards import ARCHIVE, blob_id
-from stack.cards.audience import audience_of
 from stack.cards.activity import card_files, log_command, parse_log
 from stack.cards.sources import SourcesMismatch
 from stack.links import go_page
 from stack.lists import FamilyList, ListError, read_list
 from stack.tags import tag_label
 
-PORT = 8090
-# What a result page lists at most; a page asks for more by narrowing.
+# What a result page lists at most. A reader narrows the search to see more.
 FIND_LIMIT = 60
 HISTORY_LIMIT = 40
 # How many commits a history page reads per change it answers: commits that
@@ -102,23 +101,6 @@ _MEDIA_TYPES = {
     ".pdf": "application/pdf",
 }
 _NOT_FOUND = (404, "application/json", b'{"error": "no such file"}')
-_CARDS = "/cards/"
-
-
-class Editor(Protocol):
-    """What answers `/cards/<id>`: `card_edit.CardEditor`."""
-
-    def answer(self, method: str, card_id: str, headers: dict[str, str],
-               body: bytes) -> tuple[int, dict[str, str], bytes]: ...
-
-
-class Store(Protocol):
-    """What answers the card store's routes: `memory.cards.StoreAPI`."""
-
-    def serves(self, path: str) -> bool: ...
-
-    def answer(self, method: str, path: str, headers: dict[str, str],
-               body: bytes) -> tuple[int, dict[str, str], bytes]: ...
 
 
 @dataclass
@@ -126,7 +108,7 @@ class CardsAPI:
     """Answers the routes above for one copy of the family memory.
 
         api = CardsAPI(vault=Path("/data/memory/vault"))
-        status, kind, body = api.answer("/card/person/homer", {})
+        status, kind, body = api.answer("/card/person/homer", {}, frozenset({"homer"}))
     """
 
     vault: Path
@@ -138,14 +120,16 @@ class CardsAPI:
     _graphs: dict = field(default_factory=dict, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
-    def answer(self, path: str, query: dict[str, str]) -> tuple[int, str, bytes]:
-        """(status, content type, body) for a GET of `path` with `query`."""
-        route, _, rest = path.strip("/").partition("/")
+    def answer(self, path: str, query: dict[str, str],
+               audience: frozenset[str] | None) -> tuple[int, str, bytes]:
+        """(status, content type, body) for a GET of `path` with `query`, for `audience`. None is the admin."""
+        route, rest = route_of(path)
         if route == "fonts":
             return self._font(rest)
         if route == "report":
             return _json(format_report(self._graph(None)))
-        audience = audience_of(query.get("audience"))
+        if route == "people":
+            return _json({"people": everyone(self._graph(None), shared_bucket=self.shared_bucket)})
         graph = self._graph(audience)
         if route == "media":
             return self._media(unquote(rest), graph, audience)
@@ -171,9 +155,6 @@ class CardsAPI:
                                       boxes=BoxStore.open, language=self.language))
             except NoSuchPage as e:
                 return 404, "application/json", json.dumps({"error": str(e)}).encode()
-        if route == "people":
-            return _json({"people": [_summary(c) for c in graph.cards.values()
-                                     if c.type == "person"]})
         return 404, "application/json", b'{"error": "no such route"}'
 
     def _graph(self, audience: frozenset[str] | None) -> Graph:
@@ -464,106 +445,10 @@ def _missing(ref: str) -> tuple[int, str, bytes]:
     return 404, "application/json", json.dumps({"error": f"no card {unquote(ref)!r}"}).encode()
 
 
-# ── Serving ───────────────────────────────────────────────────────────────
+def route_of(path: str) -> tuple[str, str]:
+    """A read's route and the rest of its path: `/card/person/homer` is `("card", "person/homer")`.
 
-def serve(api: CardsAPI, *, host: str = "0.0.0.0", port: int = PORT,
-          on_push: Callable[[], None] | None = None,
-          editor: Editor | None = None, store_api: Store | None = None) -> ThreadingHTTPServer:
-    """Start answering on `host:port` in a background thread; returns the server.
-
-    `on_push` is called for each `POST /push`, `editor` answers
-    `/cards/<id>` (`card_edit.CardEditor`) and `store_api` the card store's
-    routes (`memory.cards.StoreAPI`); without one, its routes are not there.
-    """
-
-    class Handler(BaseHTTPRequestHandler):
-        def _store(self, method: str) -> bool:
-            """Answer a request for one of the store's routes; False for any other."""
-            path = urlparse(self.path).path
-            if store_api is None or not store_api.serves(path):
-                return False
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            headers = {k.lower(): v for k, v in self.headers.items()}
-            try:
-                status, sent, answer = store_api.answer(method, path, headers, body)
-            except Exception as e:  # a failing write must not take the API down
-                status, sent = 500, {"Content-Type": "application/json"}
-                answer = json.dumps({"error": str(e)}).encode()
-            self._reply(status, sent, answer)
-            return True
-
-        def _reply(self, status: int, sent: dict[str, str], answer: bytes) -> None:
-            self.send_response(status)
-            for name, value in sent.items():
-                self.send_header(name, value)
-            self.send_header("Content-Length", str(len(answer)))
-            self.end_headers()
-            self.wfile.write(answer)
-
-        def _card(self, method: str) -> bool:
-            """Answer a request for `/cards/<id>`; False for any other path."""
-            path = urlparse(self.path).path
-            if editor is None or not path.startswith(_CARDS):
-                return False
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            headers = {k.lower(): v for k, v in self.headers.items()}
-            try:
-                status, sent, answer = editor.answer(method, unquote(path[len(_CARDS):]), headers, body)
-            except Exception as e:  # one bad card must not take the API down
-                status, sent = 500, {"Content-Type": "application/json"}
-                answer = json.dumps({"error": str(e)}).encode()
-            self._reply(status, sent, answer)
-            return True
-
-        def do_PATCH(self):
-            if not (self._store("PATCH") or self._card("PATCH")):
-                self._not_found()
-
-        def _not_found(self):
-            self.send_response(404)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-
-        def do_POST(self):
-            if self._store("POST") or self._card("POST"):
-                return
-            # Forgejo sends the push as JSON; its content is not needed,
-            # the curator reads what changed from git.
-            self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            found = urlparse(self.path).path == "/push" and on_push is not None
-            if found and on_push is not None:
-                on_push()
-            self.send_response(204 if found else 404)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-
-        def do_GET(self):
-            if self._store("GET") or self._card("GET"):
-                return
-            url = urlparse(self.path)
-            query = {k: v[0] for k, v in parse_qs(url.query).items()}
-            try:
-                status, kind, body = api.answer(url.path, query)
-            except Exception as e:  # one bad card must not take the API down
-                status, kind = 500, "application/json"
-                body = json.dumps({"error": str(e)}).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", kind + ("; charset=utf-8" if "json" in kind else ""))
-            self.send_header("Content-Length", str(len(body)))
-            if kind.startswith("font/"):
-                self.send_header("Cache-Control", "max-age=604800")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            if kind == "application/octet-stream":
-                self.send_header("Content-Disposition", "attachment")
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, format, *args):
-            pass
-
-    server = ThreadingHTTPServer((host, port), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True, name="cards-api").start()
-    return server
-
-
-mimetypes.add_type("font/woff2", ".woff2")
+    The token check and `CardsAPI.answer` both use it. No spelling of a
+    path is then open for the one and a card for the other."""
+    route, _, rest = path.strip("/").partition("/")
+    return route, rest

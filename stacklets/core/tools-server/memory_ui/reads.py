@@ -4,7 +4,7 @@ and its repository's history for a removed card.
 The memory stacklet owns the cards and serves them through its cards API
 (`stacklets/memory/cards_api.py`). Core's pages only read. Every read here
 goes through the route check of `cards_page.upstream`. The pages have their own
-list of routes for it (`PAGE_ROUTES`), on the stack network. A browser's list
+list of routes for it (`memory_api/read.py`), on the stack network. A browser's list
 (`cards_page.BROWSER_ROUTES`) is narrower, because the pages render here and a
 browser reads only their media and fonts.
 
@@ -30,8 +30,14 @@ The memory answers a card outside the audience as missing
 another person. The page says only whose card it is (`owner`), from the
 folder's name. Reads are made per request for that reason.
 
+Every read carries the memory's write token (`memory_api`), because the
+memory answers no read without a token. The audience of
+the request goes with each read of a card, because the token alone reads as the admin.
+
 A memory that does not answer is not an error here. Each read then gives None,
-and the page says that the memory does not answer.
+and the page says that the memory does not answer. A memory that refuses the
+token is the same to a page, which then never says that a card is missing. It
+refuses when core started before the memory was set up, or set up again.
 
 Two reads do not go through the cards API, because only the memory's git history
 knows the answer. Core reads it from its read-only mount of the memory's repository:
@@ -50,25 +56,18 @@ pages themselves are pure (`card_page.py`, `home.py`, `history.py`), and
 from __future__ import annotations
 
 import asyncio
-import re
 import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
-import httpx
-
-import cards_page
+from memory_ui.memory_api import read
 from stack.cards.audience import audience_of, readable
 from stack.cards.lookup import Removal, document_of, find_by_card_id, removal_of
 
 __all__ = ["Reads"]
 
-# The cards API's routes the pages read, one per method of `Reads` below.
-# A route no method uses stays off it, so a page never asks for more than
-# it shows.
-PAGE_ROUTES = re.compile(r"^(card/.+|people|history|find|cards/[^/]+/versions"
-                         r"|media/[\w./-]+\.json|overview/.+)$")
-# A read of one card or a list waits this long; the history, git, longer.
+# A read of one card or a list waits this long. The history waits longer,
+# because it runs git.
 TIMEOUT_SECS = 10
 HISTORY_TIMEOUT_SECS = 30
 # How many cards a search or a filter lists, and how many changes the home shows.
@@ -109,7 +108,7 @@ class Reads:
     async def card(self, ref: str) -> tuple[int | None, dict | None]:
         """The status the memory answers `card/<ref>` with for the audience,
         and the card; (None, None) when it does not answer."""
-        status, body = await self._get(f"card/{quote(ref)}", self._for_audience())
+        status, body = await self._get(f"card/{quote(ref)}", audience=self.audience)
         return status, (body if status == 200 else None)
 
     async def removal(self, card_id: str) -> Removal | None:
@@ -165,8 +164,8 @@ class Reads:
         return bucket.lower()
 
     async def names(self) -> dict[str, str]:
-        """Each person's id and the name a reader knows them by, from the
-        person cards the audience may read: `{"homer": "Homer"}` for
+        """Each person's id and the name a reader knows them by, from every
+        person card of the memory: `{"homer": "Homer"}` for
         `family/people/homer.md`, "Homer Simpson". Asked of the memory once
         per `Reads`, also when two parts of a page ask at the same time."""
         if self._names is None:
@@ -174,9 +173,7 @@ class Reads:
         return dict(await self._names)
 
     async def _read_names(self) -> dict[str, str]:
-        # SAFETY: a person card in someone's own folder is that person's
-        # text; its name reaches only the audience that may read the card.
-        _, body = await self._get("people", self._for_audience())
+        _, body = await self._get("people", audience=self.audience)
         names = {}
         for person in (body or {}).get("people", []):
             slug = str(person.get("path") or "").rsplit("/", 1)[-1].removesuffix(".md")
@@ -194,8 +191,8 @@ class Reads:
 
             await memory.history(limit=5)   # {"changes": [...]}
         """
-        params = {"limit": str(limit + 1), **self._for_audience()}
-        status, body = await self._get("history", params, timeout=HISTORY_TIMEOUT_SECS)
+        status, body = await self._get("history", {"limit": str(limit + 1)}, audience=self.audience,
+                                       timeout=HISTORY_TIMEOUT_SECS)
         return body if status == 200 else None
 
     async def overview(self, view: str, part: int = 1) -> tuple[int | None, dict | None]:
@@ -209,8 +206,8 @@ class Reads:
             await memory.overview("me")              # (200, {"view": "me", "lists": [...], ...})
             await memory.overview("person/homer")    # the admin's view, on the Mac
         """
-        query = {**self._for_audience(), **({"part": str(part)} if part != 1 else {})}
-        status, body = await self._get(f"overview/{quote(view, safe='/')}", query)
+        query = {"part": str(part)} if part != 1 else {}
+        status, body = await self._get(f"overview/{quote(view, safe='/')}", query, audience=self.audience)
         return status, (body if status == 200 else None)
 
     async def find(self, query: str, kind: str) -> list[dict] | None:
@@ -228,8 +225,7 @@ class Reads:
         """
         params = {k: v for k, v in {"q": query, "type": kind, "limit": str(FOUND_LIMIT),
                                     "sort": "" if query else "newest"}.items() if v}
-        params.update(self._for_audience())
-        status, body = await self._get("find", params)
+        status, body = await self._get("find", params, audience=self.audience)
         if status != 200:
             return None
         cards = (body or {}).get("cards", [])
@@ -248,7 +244,7 @@ class Reads:
         # itself is read for the audience first.
         if self.audience and (await self.card(card_id))[0] != 200:
             return None
-        status, body = await self._get(f"cards/{quote(card_id, safe='')}/versions",
+        status, body = await self._get(f"cards/{quote(card_id, safe='')}/versions", audience="",
                                        timeout=HISTORY_TIMEOUT_SECS)
         return (body or {}).get("versions", []) if status == 200 else None
 
@@ -264,24 +260,9 @@ class Reads:
         stem, dot, _ = path.rpartition(".")
         if not dot:
             return None
-        status, body = await self._get(f"media/{stem}.json")
+        status, body = await self._get(f"media/{stem}.json", audience="")
         return body if status == 200 and isinstance(body, dict) else None
 
-    def _for_audience(self) -> dict[str, str]:
-        """The query that narrows a read to the audience; none for the admin."""
-        return {"audience": self.audience} if self.audience else {}
-
-    async def _get(self, path: str, params: dict | None = None, *,
+    async def _get(self, path: str, params: dict | None = None, *, audience: str,
                    timeout: float = TIMEOUT_SECS) -> tuple[int | None, dict | None]:
-        url = cards_page.upstream(path, params or {}, self.base, routes=PAGE_ROUTES)
-        if url is None:
-            return 404, None
-        try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                r = await client.get(url)
-        except httpx.HTTPError:
-            return None, None
-        try:
-            return r.status_code, r.json()
-        except ValueError:
-            return r.status_code, None
+        return await read(self.base, path, params or {}, audience=audience, timeout=timeout)

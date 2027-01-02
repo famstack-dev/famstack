@@ -19,7 +19,7 @@ That is what **lists** are for. A **list** is a checklist that **Stacky** keeps 
 
    Say what goes on a list when you start it, for example "the farmers' market on Saturday: vegetables, cheese, eggs". Stacky then knows where new items belong.
 2. Add items by typing, speaking or sending a photo:
-   - **Text:** "Stacky, we need milk, eggs and toothpaste." An item you bought before goes back to its old list and section.
+   - **Text:** "Stacky, we need milk, eggs and toothpaste." An item you bought before goes back to its old list and section. An item that is still ticked on the list is open again. "Yogurt" also opens "Yogurt plain" again, when no other ticked item has that word.
    - **Voice:** hold the mic button and say "Stacky, we need milk and eggs." Stacky's answer starts with what it heard. You spot a wrong word at once.
    - **A photo of a handwritten list:** send it with a caption starting with "Stacky,", for example "Stacky, put this on the shopping list". You can also send the photo first and write the caption within five minutes. Stacky takes only your own last photo in that room.
 3. Tick off items when you have them: "Stacky, I got the milk and the bread." You do not have to name the list. A ticked item stays on the list for the rest of the day, because "did we get eggs?" then still has an answer. Overnight, it moves to the list's archive.

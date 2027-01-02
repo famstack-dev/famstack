@@ -19,12 +19,11 @@ from __future__ import annotations
 
 import json
 import urllib.error
-import urllib.request
 from collections.abc import Iterator
 
 import pytest
 
-from tests.memory.unit.instance import RunningMemory, running_memory
+from tests.memory.unit.instance import RunningMemory, fetch, running_memory
 
 TODAY = "2026-10-01"
 SEEDED = "2026-09-01T10:00:00"
@@ -134,12 +133,10 @@ def simpsons(tmp_path_factory) -> Iterator[RunningMemory]:
 
 
 def ask(memory: RunningMemory, view: str, audience: str = "marge") -> tuple[int, dict]:
-    """(status, answer) of `GET /overview/<view>?audience=<audience>`;
+    """(status, answer) of `GET /overview/<view>` for `audience`.
     `view` may carry its own query (`kind/note?part=2`)."""
-    joined = "&" if "?" in view else "?"
-    url = f"{memory.curator}/overview/{view}" + (f"{joined}audience={audience}" if audience else "")
     try:
-        with urllib.request.urlopen(url) as r:
+        with fetch(f"{memory.curator}/overview/{view}", audience=audience or None) as r:
             return r.status, json.loads(r.read())
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"{}")

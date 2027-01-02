@@ -15,8 +15,11 @@ import threading
 
 import pytest
 
-from stacklets.agent.bot.cards_api import CardsAPI, match_person
-from stacklets.memory.cards_api import CardsAPI as MemoryCards, serve
+from stacklets.agent.bot.memory_clients.cards_api import CardsAPI, match_person
+from stacklets.memory.cards_api import CardsAPI as MemoryCards
+from stacklets.memory.http_server import serve
+from tests.memory.unit.instance import AGENT_TOKEN
+from tests.memory.unit.tokens import TOKENS
 
 from .test_agent_shared_context import _card, _committed
 
@@ -34,8 +37,8 @@ def family(tmp_path_factory):
           title="Jacqueline Bouvier", aliases="[Mama]", account="grandma")
     _card(vault, "family/people/maggie.md", card_id="person-maggie", type="person",
           title="Maggie Simpson")
-    server = serve(MemoryCards(vault=_committed(vault)), host="127.0.0.1", port=0)
-    yield CardsAPI(f"http://127.0.0.1:{server.server_address[1]}").family()
+    server = serve(MemoryCards(vault=_committed(vault)), tokens=TOKENS, host="127.0.0.1", port=0)
+    yield CardsAPI(f"http://127.0.0.1:{server.server_address[1]}", token=AGENT_TOKEN).family()
     threading.Thread(target=server.shutdown, daemon=True).start()
 
 

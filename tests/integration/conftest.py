@@ -58,7 +58,8 @@ def pages(memory):
     uvicorn = pytest.importorskip("uvicorn")
     from tests.unit.surface.conftest import tools_server
 
-    with _environment(MEMORY_CARDS_URL=memory.curator, TIMEZONE="UTC"):
+    with _environment(MEMORY_CARDS_URL=memory.curator, CARDS_WRITE_TOKEN=memory.environ["CARDS_WRITE_TOKEN"],
+                      TIMEZONE="UTC"):
         server = tools_server("server")
         port = _free_port()
         running = uvicorn.Server(uvicorn.Config(server.app, host="127.0.0.1", port=port, log_level="warning"))

@@ -13,7 +13,14 @@ section or person. The caller picks one instead of guessing. A tick or an
 untick still changes the items named clearly, and names the choices for
 the rest (`stack.cards.list_pick.mark`).
 
-Reads come off the vault on disk. Writes commit to Forgejo through
+The curator's lists API changes the items: add, move, tick, untick and remove
+(`_list/marks.py`). It also reads the lists for `show` (`_list/reads.py`).
+The other verbs still edit the list here. An add with
+a day or a person is made here too, and every add to a calendar (`add`). A change of a
+calendar that the API leaves to the command is made here too (`change`).
+A calendar is also read here, off the vault on disk.
+
+Writes commit to Forgejo through
 `update_memory`, against the current file there. The author is the
 person named by `--as`.
 
@@ -35,48 +42,43 @@ HELP = "Show and change the family's lists"
 
 import argparse
 import re
-import shlex
 import sys
-from datetime import date
 from pathlib import Path
-from typing import Callable, NamedTuple
+from typing import Callable
 
 from ..lib import vault_path_for
 from ._curator import pull_now
 from ._graph import may_read, take_audience
-from ._own_calendar import NotKept, OwnCalendar, Shown, keeper_of, shown_to
 from ._graph.shared_bucket import shared_bucket
-from ._curator.update import still_to_follow, update_memory
+from ._list import (
+    HISTORY_DAYS, NotKept, OwnCalendar, combined, every_list, keeper_of, mark_items, one_list, place_items,
+    print_list, print_lists, shown_to, told)
+from ._curator.update import update_memory
 
 from stack import clock
-from stack.cards.list_edit import KEPT_OWN, KIND, change_subject, count as _count
+from stack.cards.list_add import Entry, plan_add, with_added
+from stack.cards.list_edit import KIND, change_subject, count as _count
 from stack.cards.list_names import list_name, name_by_title
-from stack.cards.list_pick import NotOneItem, arriving, item_for, mark, section_named, section_of
-from stack.links import go_page, public
+from stack.cards.list_pick import NotOneItem, SeveralItems, find, mark
+from stack.links import go_page
 from stack.lists import (
     ARCHIVE_DIR,
     CALENDAR,
     KINDS,
-    TODO,
     LISTS_DIR,
     calendar_description,
     calendar_slug,
     calendar_title,
     FamilyList,
-    Item,
     ListError,
-    find,
-    insert_item,
-    known_items,
     left_out,
     list_path,
-    move_item,
     new_list,
     person_link,
     read_list,
-    remove_item,
     set_details,
 )
+from stack.memory import CuratorDown, Refused
 from stack.people import load_people, resolve
 from stack.vault import slug as vault_slug
 
@@ -84,6 +86,7 @@ USAGE = """\
     stack memory list show                          every list, with its open items counted
     stack memory list show --topic camping          only the lists that belong to that topic
     stack memory list show groceries [--all]        the open items (--all: the ticked ones too)
+    stack memory list show groceries --history [30] what was ticked in the last 14 (30) days too
     stack memory list show calendar --days 7        the family calendar's next 7 days, each
                                                     entry with its weekday (2: today, tomorrow)
     stack memory list create groceries --title Groceries \\
@@ -104,7 +107,7 @@ USAGE = """\
                                                     made with its first date; remove, tick and
                                                     untick take --private too. `show calendar`
                                                     for --audience homer shows his dates as well
-    stack memory list tick|untick|remove groceries yogurt --as homer
+    stack memory list tick|untick|remove groceries yogurt --as homer   remove: its whole name
     stack memory list tick "Field trip form" --as marge   on whichever list it is
     stack memory list tick groceries --all --as homer    every open item (untick: every
                                                     ticked one)
@@ -159,6 +162,7 @@ def _parser() -> argparse.ArgumentParser:
     show.add_argument("--all", action="store_true")
     show.add_argument("--days", type=int, default=None)
     show.add_argument("--topic", default="")
+    show.add_argument("--history", type=int, nargs="?", const=HISTORY_DAYS, default=None)
 
     create = verbs.add_parser("create", add_help=False)
     # The slug is optional: a family names a list, and `Baumarkt` makes
@@ -219,9 +223,10 @@ def _add_item_verbs(verbs) -> list[argparse.ArgumentParser]:
     list. Without one, the item is looked up on every list.
     """
     subs = [verbs.add_parser(verb, add_help=False) for verb in ("move", "tick", "untick", "remove")]
-    for one in subs:
-        one.add_argument("items", nargs="+")
     move, tick, untick, remove = subs
+    for one in subs:
+        # `tick --all` names nothing. The lists API then finds the list, or names several to choose from.
+        one.add_argument("items", nargs="*" if one in (tick, untick) else "+")
     # Without `--to` the items stay on their list, and `--section` says
     # where on it they go. A `--to` naming no list but a section of the
     # list is that section: it is the form a model writes.
@@ -252,44 +257,93 @@ def run(args, stacklet, config):
     vault = _vault(config)
     if vault is None:
         return {"error": "no vault found; is the memory stacklet installed?"}
-    if behind := pull_now(config):
-        print(behind, file=sys.stderr)
-    def readable(path: str) -> bool:
-        return may_read(path, audience, config)
-
     try:
         if ns.verb == "show":
-            own = shown_to(vault, audience, language=_language(config),
-                           shared_bucket=shared_bucket(config)) \
-                if ns.slug == CALENDAR_NAME else None
-            _name_the_calendar(ns, _all_lists_at(vault, readable), config)
-            name_by_title(ns, _all_lists_at(vault, readable))
-            return show(vault, ns.slug, show_all=ns.all, days=ns.days, topic=ns.topic,
-                        language=_language(config), readable=readable, own=own)
+            return _run_show(vault, config, ns, audience)
         if not ns.actor.strip():
             # Every change is a commit with a person's name on it; one
             # without a name cannot be told apart from anybody else's.
             raise Refusal(f"say who {ns.verb}s: add --as <person>, the family member it is for")
-        actor = _actor(ns.actor)
-        if getattr(ns, "private", False):
-            return private(vault, config, ns, actor, audience)
-        if ns.verb != "create":
-            _name_the_calendar(ns, _all_lists_at(vault, readable), config)
-            name_by_title(ns, _all_lists_at(vault, readable))
-        if ns.verb == "create":
-            return create(vault, config, ns, actor)
-        if ns.verb == "set":
-            return change_details(vault, config, ns, actor, readable=readable)
-        if ns.verb == "move":
-            return move(vault, config, ns.items, ns.to, actor, section=ns.section,
-                        readable=readable)
-        if ns.verb == "delete":
-            return delete(vault, config, ns.slug, actor, even_open=ns.yes, readable=readable)
-        if ns.verb == "add":
-            return add(vault, config, ns, actor, readable=readable)
-        return change(vault, config, ns, actor, readable=readable)
-    except (Refusal, NotKept, NotOneItem) as e:
+        if ns.verb in ("tick", "untick", "remove") and not ns.private:
+            # The curator's lists API decides these. It pulls Forgejo's latest itself.
+            answer = mark_items(config, {"action": ns.verb, "words": ns.items, "all": ns.all}, _actor(ns.actor),
+                                audience, several=SeveralItems, change_dates=lambda dates: _change_dates(
+                                    vault, config, ns, dates, _actor(ns.actor), audience))
+            if answer is not None:
+                return answer
+        if _places_in_the_api(ns):
+            fields = {"section": ns.section, **({"to_list": ns.to} if ns.verb == "move" else {"topic": ns.topic})}
+            answer = place_items(config, {"action": ns.verb, "words": ns.items, **fields}, _actor(ns.actor),
+                                 audience, several=SeveralItems)
+            if answer is not None:
+                return answer
+        return _run_change(vault, config, ns, _actor(ns.actor), audience)
+    except (Refusal, NotKept, NotOneItem, Refused, CuratorDown) as e:
         return {"error": str(e)}
+
+
+def _places_in_the_api(ns) -> bool:
+    """Whether the curator's lists API makes this add or move. An add to the calendar, or with a day or
+    a person, is made here (`add`)."""
+    if ns.verb == "add":
+        return not (ns.private or ns.due or ns.people or ns.items[0].strip().casefold() == CALENDAR_NAME)
+    return ns.verb == "move"
+
+
+def _run_show(vault: Path, config, ns, audience) -> dict:
+    """`show`, as the curator's lists API reads the lists. A calendar is read and printed here."""
+    name = " ".join((ns.slug or "").split())
+    if not name:
+        if ns.history is not None:
+            raise Refusal("name the list whose history to show: stack memory list show <list> --history")
+        return print_lists(every_list(config, audience), topic=ns.topic)
+    if name != CALENDAR_NAME or ns.history is not None:
+        if name in (".", ".."):
+            raise Refusal(f"no list {name!r}")
+        # An address cannot hold "..", because it then names another route. No list's name is a path.
+        asked = list_name(name) if {".", ".."} & set(name.split("/")) else name
+        read = one_list(config, asked, audience, history=ns.history)
+        if read.list.kind != CALENDAR:
+            return print_list(read.path, read.list, show_all=ns.all, history=read.history, history_days=ns.history)
+    return _show_calendar(vault, config, ns, audience)
+
+
+def _show_calendar(vault: Path, config, ns, audience) -> dict:
+    """The calendar `ns` names, with the listener's own dates, on the memory as Forgejo has it now."""
+    readable = _pulled_for(audience, config)
+    own = shown_to(vault, audience, language=_language(config), shared_bucket=shared_bucket(config)) \
+        if ns.slug == CALENDAR_NAME else None
+    _name_the_calendar(ns, _all_lists_at(vault, readable), config)
+    name_by_title(ns, _all_lists_at(vault, readable))
+    return print_list(*_find_list(vault, ns.slug, readable), show_all=ns.all, days=ns.days,
+                      language=_language(config), own=own)
+
+
+def _run_change(vault: Path, config, ns, actor: str, audience) -> dict:
+    """A verb that edits a list here, as `actor`, on the memory as Forgejo has it now."""
+    readable = _pulled_for(audience, config)
+    if getattr(ns, "private", False):
+        return private(vault, config, ns, actor, audience)
+    if ns.verb == "create":
+        return create(vault, config, ns, actor)
+    _name_the_calendar(ns, _all_lists_at(vault, readable), config)
+    name_by_title(ns, _all_lists_at(vault, readable))
+    if ns.verb == "set":
+        return change_details(vault, config, ns, actor, readable=readable)
+    if ns.verb == "delete":
+        return delete(vault, config, ns.slug, actor, even_open=ns.yes, readable=readable)
+    if ns.verb == "add":
+        return add(vault, config, ns, actor, readable=readable)
+    return change(vault, config, ns, actor, readable=readable)
+
+
+def _pulled_for(audience, config) -> Callable[[str], bool]:
+    """Have the curator pull Forgejo's latest, and return which paths `audience` may read.
+
+    A line on stderr says when it could not pull."""
+    if behind := pull_now(config):
+        print(behind, file=sys.stderr)
+    return lambda path: may_read(path, audience, config)
 
 
 def _one_place(ns) -> None:
@@ -321,121 +375,6 @@ def _every_list(path: str) -> bool:
     return True
 
 
-def show(vault: Path, slug: str | None, *, show_all: bool, days: int | None = None,
-         topic: str = "", language: str = "",
-         readable: Callable[[str], bool] = _every_list,
-         own: Shown | None = None) -> dict:
-    """Print every list `readable` keeps, or one of their items under their sections.
-
-    Without a `slug`, `topic` keeps only the lists whose `topics:` name it:
-    the agent's brief asks which lists belong to a topic room this way.
-
-    A calendar's entries carry their weekday and how far away they are,
-    worked out here: a model asked for the week counts weekdays instead,
-    and gets some wrong. `days` keeps the entries from today on that fall
-    within that many days.
-
-    `own` is the listener's own calendar (`_own_calendar.shown_to`): its
-    entries are shown among the family calendar's, by day, each marked
-    `private`, so a person asking what is planned hears their own dates
-    next to the family's and the agent knows which ones are theirs alone.
-    The family calendar's count stays its own.
-    """
-    if not slug:
-        lists = [lst for lst in _all_lists(vault, readable) if not topic or topic in lst.topics]
-        if not lists:
-            print(f"No list belongs to the topic {topic!r}." if topic else
-                  "No lists yet. Start one with `stack memory list create`.")
-        for lst in lists:
-            about = f"  ({lst.description})" if lst.description else ""
-            kind = f" ({lst.kind})" if lst.kind != TODO else ""
-            print(f"{lst.slug}: {lst.title}{kind}, {len(lst.open_items)} open{about}")
-        return {"lists": [{"slug": x.slug, "title": x.title, "description": x.description,
-                           "kind": x.kind, "topics": x.topics, "open": len(x.open_items)}
-                          for x in lists]}
-
-    path, lst = _find_list(vault, slug, readable)
-    items = lst.items if show_all else lst.open_items
-    mine = (own.list.items if show_all else own.list.open_items) \
-        if own and own.list is not None and lst.kind == CALENDAR else []
-    if mine:
-        items = sorted([*items, *mine], key=lambda i: i.due or "9999-99-99")
-    private_ids = {id(i) for i in mine}
-    when = {}
-    if lst.kind == CALENDAR:
-        today = clock.today()
-        when = {id(i): _when(i.due, today, language) for i in items if i.due}
-        if days is not None:
-            items = [i for i in items if id(i) in when and 0 <= when[id(i)]["in_days"] < days]
-    done = len(lst.items) - len(lst.open_items)
-    print(f"{lst.title} ({path}): {len(lst.open_items)} open, {done} done")
-    if mine and own and own.list is not None:
-        print(f"{own.list.title} ({own.path}): {len(own.list.open_items)} open, "
-              "private: only you see them, marked (private)")
-    if own and own.hint:
-        print(own.hint)
-    section = ""
-    for item in items:
-        if item.section != section:
-            section = item.section
-            print(f"## {section}")
-        print(_describe(item, when.get(id(item))) + ("  (private)" if id(item) in private_ids else ""))
-    answer = {"slug": lst.slug, "path": path, "title": lst.title, "open": len(lst.open_items),
-              "items": [{**_as_dict(i), **when.get(id(i), {}),
-                         **({"private": True} if id(i) in private_ids else {})} for i in items]}
-    if own and (own.list is not None or own.hint):
-        answer["own"] = {"path": own.path, "hint": own.hint,
-                         "open": len(own.list.open_items) if own.list is not None else 0}
-    return answer
-
-
-# A calendar entry's day as the household says it: "Fr 25.12. (in 3 Tagen)".
-_DAY_WORDS = {
-    "de": {"weekdays": ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"), "date": "{d.day:02}.{d.month:02}.",
-           "today": "heute", "tomorrow": "morgen", "yesterday": "gestern",
-           "ahead": "in {n} Tagen", "ago": "vor {n} Tagen"},
-    "en": {"weekdays": ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"), "date": "{d.day} {month}",
-           "today": "today", "tomorrow": "tomorrow", "yesterday": "yesterday",
-           "ahead": "in {n} days", "ago": "{n} days ago"},
-}
-_MONTHS_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-
-def _when(due: str, today: date, language: str) -> dict:
-    """The weekday, the day as written, and the distance from `today` of `due`."""
-    words = _DAY_WORDS.get((language or "").strip().lower()[:2], _DAY_WORDS["en"])
-    day = date.fromisoformat(due)
-    n = (day - today).days
-    relative = {0: words["today"], 1: words["tomorrow"], -1: words["yesterday"]}.get(n) or \
-        (words["ahead"] if n > 0 else words["ago"]).format(n=abs(n))
-    written = words["date"].format(d=day, month=_MONTHS_EN[day.month - 1])
-    weekday = words["weekdays"][day.weekday()]
-    return {"weekday": weekday, "day": f"{weekday} {written} ({relative})", "in_days": n}
-
-
-def _describe(item: Item, when: dict | None = None) -> str:
-    """An item as a person reads it: the box, the text, who and when.
-
-    A calendar entry leads with its day (`when`), the way a calendar reads.
-    """
-    extra = [link.label for link in item.links if link.person]
-    if when:
-        tail = f"  ({', '.join(extra)})" if extra else ""
-        return f"- [{'x' if item.done else ' '}] {when['day']} {item.text}{tail}"
-    if item.due:
-        extra.append(f"due {item.due}")
-    if item.done_on:
-        extra.append(f"ticked {item.done_on}")
-    tail = f"  ({', '.join(extra)})" if extra else ""
-    return f"- [{'x' if item.done else ' '}] {item.text}{tail}"
-
-
-def _as_dict(item: Item) -> dict:
-    return {"text": item.text, "done": item.done, "section": item.section,
-            "people": list(item.people), "sources": list(item.sources),
-            "due": item.due, "done_on": item.done_on}
-
-
 def _all_lists(vault: Path, readable: Callable[[str], bool] = _every_list) -> list[FamilyList]:
     return [lst for _, lst in _all_lists_at(vault, readable)]
 
@@ -457,16 +396,15 @@ def _all_lists_at(vault: Path, readable: Callable[[str], bool] = _every_list,
     return found
 
 
-def _history(vault: Path, lists: list[tuple[str, FamilyList]]) -> list[tuple[str, FamilyList]]:
-    """These lists and every archived month of them, each paired with its list's slug."""
-    pairs = [(lst.slug, lst) for _, lst in lists]
-    for path, lst in lists:
+def _archives(vault: Path, lists: dict[str, FamilyList]) -> list[tuple[str, FamilyList]]:
+    """Every archived month of these lists, each paired with the path of its list."""
+    pairs = []
+    for path, lst in lists.items():
         bucket = path.split("/", 1)[0]
         folder = vault / bucket / LISTS_DIR / ARCHIVE_DIR / lst.slug
         for file in sorted(folder.glob("*.md")):
             try:
-                pairs.append((lst.slug, read_list(file.read_text(encoding="utf-8"),
-                                                  path=_rel(vault, file))))
+                pairs.append((path, read_list(file.read_text(encoding="utf-8"), path=_rel(vault, file))))
             except (ListError, OSError, UnicodeDecodeError):
                 continue
     return pairs
@@ -547,12 +485,9 @@ def create(vault: Path, config, ns, actor: str) -> dict:
 
 def add(vault: Path, config, ns, actor: str, *,
         readable: Callable[[str], bool] = _every_list) -> dict:
-    """Add items, each to its list: the one named, or where it was last bought.
+    """Add items with a day or a person, or to a calendar. Without a named list, each goes where it was last bought.
 
-    An item the household had before keeps its spelling and its section.
-    An item already open on the list stays where it is, unless `--section`
-    names another section: then it moves there, which is how a person or
-    the agent sorts a list. `calendar` names the family calendar, which is
+    The lists API makes every other add. `calendar` names the family calendar, which is
     started with the first entry when there is none. One commit per list.
     """
     lists = _all_lists_at(vault, readable)
@@ -561,50 +496,20 @@ def add(vault: Path, config, ns, actor: str, *,
     if slug == CALENDAR_NAME and not any(lst.slug == slug for _, lst in lists):
         path, calendar, start = _calendar(lists, config)
         lists, slug = [*lists, (path, calendar)], calendar.slug
-    if slug:
-        candidates = [(p, lst) for p, lst in lists if lst.slug == slug]
-    else:
-        candidates = [(p, lst) for p, lst in lists if not ns.topic or ns.topic in lst.topics]
-    known = known_items(_history(vault, candidates))
-    by_slug = {lst.slug: (p, lst) for p, lst in candidates}
-
-    plan: dict[str, list[_Entry]] = {}
-    for name in names:
-        seen = known.get(name.casefold())
-        target = slug or (seen.slug if seen else "")
-        if target not in by_slug:
-            raise Refusal(_which_list(name, candidates, ns.topic))
-        lst = by_slug[target][1]
-        here = seen if seen and seen.slug == target else None
-        asked = section_of(lst, ns.section) if ns.section else ""
-        section = asked or \
-            (here.section if here and (not lst.sections or here.section in lst.sections) else "")
-        plan.setdefault(target, []).append(_Entry(here.text if here else name, section, asked))
+    by_path = {path: lst for path, lst in lists
+               if (lst.slug == slug if slug else not ns.topic or ns.topic in lst.topics)}
+    plan = plan_add(names, by_path, _archives(vault, by_path), named=next(reversed(by_path)) if slug else "",
+                    section=ns.section, topic=ns.topic)
 
     due = ns.due
     if due and not _ISO_DAY.match(due):
         raise Refusal(f"--due {due!r} is not a date like 2026-10-14")
-    undated = [by_slug[t][1].title for t in plan if by_slug[t][1].kind == CALENDAR and not due]
+    undated = [by_path[path].title for path in plan if by_path[path].kind == CALENDAR and not due]
     if undated:
         raise Refusal(f"an entry on {undated[0]} needs its date: --due YYYY-MM-DD")
     people = _people(vault, config, ns.people)
-    return _combined([_add_to(config, *by_slug[target], entries, people, due, actor,
-                              start=start if target == slug else "")
-                      for target, entries in plan.items()])
-
-
-class _Entry(NamedTuple):
-    """One item an `add` puts on a list.
-
-    `section` is where a new item goes: the one asked for, else where the
-    household had it. `asked` is the section the caller named, "" for
-    none; only that one moves an item already on the list, so a section
-    remembered from the archive never moves anything.
-    """
-
-    name: str
-    section: str
-    asked: str
+    return combined([_add_to(config, path, entries, people, due, actor, start=start)
+                     for path, entries in plan.items()])
 
 
 def _name_the_calendar(ns, lists: list[tuple[str, FamilyList]], config) -> None:
@@ -622,8 +527,6 @@ def _name_the_calendar(ns, lists: list[tuple[str, FamilyList]], config) -> None:
         return
     if getattr(ns, "slug", None) == CALENDAR_NAME:
         ns.slug = found
-    if getattr(ns, "to", None) == CALENDAR_NAME:
-        ns.to = found
     items = getattr(ns, "items", None)
     if items and items[0].strip().casefold() == CALENDAR_NAME:
         ns.items = [found, *items[1:]]
@@ -651,11 +554,11 @@ def _calendar(lists: list[tuple[str, FamilyList]], config) -> tuple[str, FamilyL
 # ── A person's own calendar ──────────────────────────────────────────────
 
 def private(vault: Path, config, ns, actor: str, audience: frozenset[str] | None) -> dict:
-    """add, tick, untick or remove dates on `actor`'s own calendar (`_own_calendar`).
+    """add, tick, untick or remove dates on `actor`'s own calendar (`_list/own_calendar.py`).
 
     `stack memory list add calendar "09:00 Dentist" --due 2026-12-02 --as homer --private`
     writes `homer/lists/dates-homer.md`, and makes it with its first date.
-    Refuses another list than `calendar`; the module refuses an actor who
+    Refuses another list than `calendar`. The module refuses an actor who
     keeps no calendar here. The family's calendar is never touched.
     """
     every = getattr(ns, "all", False)
@@ -671,60 +574,45 @@ def private(vault: Path, config, ns, actor: str, audience: frozenset[str] | None
         return _change_list(config, own.path, own.list, ns.verb, names, actor, every=every)
     if not ns.due or not _ISO_DAY.match(ns.due):
         raise Refusal("a date needs its day: --due YYYY-MM-DD")
-    return _add_to(config, own.path, own.list, [_Entry(name, "", "") for name in names], [],
-                   ns.due, actor, start=own.start)
+    return _add_to(config, own.path, [Entry(name, name) for name in names], [], ns.due, actor, start=own.start)
 
 
-def _add_to(config, path: str, lst: FamilyList, entries: list[_Entry],
-            people: list, due: str, actor: str, *, start: str = "") -> dict:
+def _add_to(config, path: str, entries: list[Entry], people: list, due: str, actor: str, *,
+            start: str = "") -> dict:
+    """Add `entries` to the list at `path` in one commit. `start` is the text of a list that is not there yet."""
     bucket = path.split("/", 1)[0]
     links = tuple(person_link(p.id, p.first_name, bucket=bucket) for p in people)
     outcome: dict = {}
 
     def _apply(prior: str) -> str:
-        text = prior or start
-        new, outcome["said"] = _add(text, read_list(text, path=path), entries, links, due, path)
-        return new
+        added = with_added(prior or start, entries, path=path, links=links, due=due)
+        outcome["said"] = added.said
+        return added.text
     return _commit(config, path, _apply, actor, lambda: outcome.get("said", "added"))
-
-
-def _which_list(name: str, candidates: list[tuple[str, FamilyList]], topic: str) -> str:
-    """The refusal for an item no list has had: every list it could go on."""
-    if not candidates:
-        return f"no list names the topic {topic!r}. Start one with `stack memory list create`."
-    lists = "; ".join(f"{lst.slug} ({lst.description})" if lst.description else lst.slug
-                      for _, lst in candidates)
-    return (f"no list has had {name!r} before; name the list, or start one with "
-            f"`stack memory list create <name> --title \"<Title>\"`. Lists: {lists}")
 
 
 def change(vault: Path, config, ns, actor: str, *,
            readable: Callable[[str], bool] = _every_list) -> dict:
-    """tick, untick, remove or reset, with one commit for each list it touches.
-
-    Without a list, each item is looked up on every list. A person who
-    signed the permission slip need not know which list holds it.
-    A name can be unclear on one list while another list changed. The
-    answer is then a success that also names the unclear one.
-    """
+    """A reset, or what the lists API left to the command: a change of the calendar that `ns` names."""
     if ns.verb == "reset":
         return _change_list(config, *_find_list(vault, ns.slug, readable), "untick", [], actor, every=True)
-    lists = _all_lists_at(vault, readable)
-    slug, names = _list_and_items(lists, ns.items, every=ns.all)
-    if slug:
-        return _change_list(config, *_find_list(vault, slug, readable), ns.verb, names, actor,
-                            every=ns.all)
+    slug, names = _list_and_items(_all_lists_at(vault, readable), ns.items, every=ns.all)
+    return _change_list(config, *_find_list(vault, slug, readable), ns.verb, names, actor, every=ns.all)
+
+
+def _change_dates(vault: Path, config, ns, dates: list[str], actor: str, audience) -> list[dict]:
+    """Untick or remove `dates`, which the lists API found on a calendar: one answer for each calendar.
+
+    SAFETY: they are looked up on calendars alone, because the rule here also finds parts of names.
+    """
+    readable = _pulled_for(audience, config)
+    calendars = [(path, lst) for path, lst in _all_lists_at(vault, readable) if lst.kind == CALENDAR]
     plan: dict[str, tuple[FamilyList, list[str]]] = {}
-    for name in names:
-        path, lst = _locate(lists, name, ns.verb)
+    for name in dates:
+        path, lst = _locate(calendars, name, ns.verb)
         plan.setdefault(path, (lst, []))[1].append(name)
-    results = [_change_list(config, path, lst, ns.verb, found, actor, every=ns.all)
-               for path, (lst, found) in plan.items()]
-    if any("error" not in r for r in results):
-        for asked in (r for r in results if "error" in r and r.get("unclear")):
-            print(asked.pop("error"))
-    unclear = [message for r in results for message in r.get("unclear", [])]
-    return {**_combined(results), **({"unclear": unclear} if unclear else {})}
+    return [_change_list(config, path, lst, ns.verb, found, actor, every=ns.all)
+            for path, (lst, found) in plan.items()]
 
 
 def _change_list(config, path: str, lst: FamilyList, verb: str, names: list[str],
@@ -797,18 +685,6 @@ def _list_and_items(lists: list[tuple[str, FamilyList]], words: list[str], *,
     return slug, names
 
 
-def _combined(results: list[dict]) -> dict:
-    """One answer for changes to several lists: each list's, or every error.
-
-    Each error starts a line of its own, because the agent reads one
-    question from each line (`SeveralItems` in `stack.cards.list_pick`).
-    """
-    if len(results) == 1:
-        return results[0]
-    errors = [r["error"] for r in results if "error" in r]
-    return {"error": "\n".join(errors)} if errors else {"ok": True, "lists": results}
-
-
 def delete(vault: Path, config, slug: str, actor: str, *, even_open: bool,
            readable: Callable[[str], bool] = _every_list) -> dict:
     """Delete a list, so a list nobody needs is gone instead of left empty.
@@ -833,177 +709,6 @@ def delete(vault: Path, config, slug: str, actor: str, *, even_open: bool,
     return _commit(config, path, _delete, actor, f"deleted the list {lst.title}")
 
 
-def move(vault: Path, config, words: list[str], to: str, actor: str, *,
-         section: str = "", readable: Callable[[str], bool] = _every_list) -> dict:
-    """Move items to another list, or to `section` of the same list.
-
-    Without a list first in `words`, the list is the one holding the
-    items, found as `tick` finds it; items on different lists are refused,
-    because one move leaves one list.
-
-    To another list, an item is added there first and removed here after,
-    so a failure between the two commits leaves it on both, never on
-    neither. Within one list it is one commit (`_move_within`), because
-    there the second commit would take the only line. A `--to` that names
-    no list but a section of this one moves the items to that section.
-    """
-    lists = _all_lists_at(vault, readable)
-    slug, names = _list_and_items(lists, words)
-    if not slug and len(names) > 1 and not any(find(lst, names[0]) for _, lst in lists):
-        # Before the list was optional, a misspelt list was refused with the
-        # lists to choose from; a model told only "no item" looks for one.
-        raise Refusal(f"{names[0]!r} names no list and no item. Lists: {_slugs(vault, readable)}")
-    if not slug:
-        held_by = {_locate(lists, name, "move")[1].slug for name in names}
-        if len(held_by) > 1:
-            raise Refusal(f"the items are on several lists ({', '.join(sorted(held_by))}). "
-                          "Move them one list at a time.")
-        slug = held_by.pop()
-    path, lst = _find_list(vault, slug, readable)
-    # An exact slug, not a glob: on macOS a glob ignores case, and `to` is
-    # the caller's text, which may hold glob characters.
-    if to and to not in {x.slug for x in _all_lists(vault, readable)}:
-        to, section = "", _section_in_to(vault, lst, to, section, readable)
-    target_path, target = _find_list(vault, to, readable) if to else (path, lst)
-    if target_path == path:
-        return _move_within(config, path, lst, names, section, actor)
-    asked = section_of(target, section) if section.strip() else ""
-    items = [arriving(item_for(lst, name, "move"), target, asked) for name in names]
-
-    def _add_all(prior: str) -> str:
-        for item in items:
-            there = _same_on(read_list(prior, path=target_path), item)
-            if not there:
-                prior = insert_item(prior, item, path=target_path)
-            elif asked and not _under(there, asked):
-                prior = move_item(prior, there, asked, path=target_path)
-        return prior
-    said = f"moved {'; '.join(i.text for i in items)} from {lst.title} to {target.title}"
-    added = _commit(config, target_path, _add_all, actor, said, quiet=True)
-    if "error" in added:
-        return added
-
-    def _remove_all(prior: str) -> str:
-        for item in items:
-            if match := _same_on(read_list(prior, path=path), item):
-                prior = remove_item(prior, match)
-        return prior
-    return _commit(config, path, _remove_all, actor, said)
-
-
-def _section_in_to(vault: Path, lst: FamilyList, to: str, section: str,
-                   readable: Callable[[str], bool] = _every_list) -> str:
-    """The section of `lst` that a `--to` naming no list means, or a refusal.
-
-    Matched as `section_of` matches, but only against the sections the list
-    names: on a list without any, a mistyped list name would otherwise
-    become a new heading. A `--section` naming another section is refused,
-    so the move never picks one of the two.
-    """
-    named = section_named(lst, to)
-    if not named:
-        raise Refusal(f"--to {to!r} names no list and no section of {lst.title}. "
-                      f"Lists: {_slugs(vault, readable)}. Sections of {lst.title}: {'; '.join(lst.sections) or '(none)'}")
-    if section.strip() and section_of(lst, section) != named:
-        raise Refusal(f"--to {to!r} and --section {section!r} name two sections of {lst.title}; "
-                      "name one")
-    return named
-
-
-def _move_within(config, path: str, lst: FamilyList, names: list[str], section: str,
-                 actor: str) -> dict:
-    """Move items to `section` of the list they are on, in one commit.
-
-    Each item is named by its whole name, as `_same_on` matches it, because
-    a part of a name ("Eier" for "Bio-Eier") would move the wrong item; a
-    ticked item of the same name stays where it is.
-    """
-    section = section_of(lst, section)
-    if not section:
-        sections = f" Sections: {'; '.join(lst.sections)}" if lst.sections else ""
-        # The agent's `change_list` tool cuts the "To sort items" hint (`_with_fields` in
-        # `stacklets/agent/familiar/household/lists.py`): change both together.
-        raise Refusal(f"a move needs another list (--to <list>) or a section (--section <section>). "
-                      f"To sort items into a section of {lst.title}: stack memory list add "
-                      f"{lst.slug} {shlex.join(names)} --section \"<section>\".{sections}")
-    outcome: dict = {}
-
-    def _apply(prior: str) -> str:
-        current = read_list(prior, path=path)
-        moved, already = [], []
-        for name in names:
-            item = _same_on(current, Item(" ".join(name.split())))
-            if item is None:
-                open_items = "; ".join(i.text for i in current.open_items) or "(none)"
-                raise Refusal(f"no open item {name!r} on {current.title}; name it in full. "
-                              f"Open items: {open_items}")
-            if _under(item, section):
-                already.append(item.text)
-                continue
-            prior = move_item(prior, item, section, path=path)
-            current = read_list(prior, path=path)
-            moved.append(item.text)
-        outcome["said"] = _moved_said(current.title, section, moved, already)
-        return prior
-    return _commit(config, path, _apply, actor, lambda: outcome.get("said", "moved"))
-
-
-def _under(item: Item, section: str) -> bool:
-    """Whether `item` sits under the heading `section` already."""
-    return item.section.casefold() == section.casefold()
-
-
-def _moved_said(title: str, section: str, moved: list[str], already: list[str]) -> str:
-    """The answer for items moved to `section` of the list `title`, and those already there."""
-    said = [f"moved {'; '.join(moved)} to section {section} on {title}"] if moved else []
-    said += [f"{name!r} is already under {section} on {title}" for name in already]
-    return "; ".join(said)
-
-
-def _same_on(lst: FamilyList, item: Item) -> Item | None:
-    """The item on `lst` that is `item` again: the same name, open or ticked alike.
-
-    Exact and tick-aware, unlike `find`: "Eier" is not "Bio-Eier", and a
-    ticked "Eier" is not the open one a move or an add brings.
-    """
-    return next((i for i in lst.items
-                 if i.text.casefold() == item.text.casefold() and i.done == item.done), None)
-
-
-
-def _add(text: str, lst: FamilyList, entries: list[_Entry],
-         links: tuple, due: str, path: str) -> tuple[str, str]:
-    """Add each entry, or move it to the section asked for when it is already open here.
-
-    An item moved keeps its line as it is: its people and date stay, and
-    the `--for` and `--due` given with this add are for new items only.
-    """
-    added, moved, already, placed = [], [], [], []
-    for entry in entries:
-        there = _same_on(lst, Item(entry.name))
-        if there and entry.asked and not _under(there, entry.asked):
-            text = move_item(text, there, entry.asked, path=path)
-            moved.append(entry.name)
-        elif there:
-            (placed if entry.asked else already).append(entry.name)
-            continue
-        else:
-            text = insert_item(text, Item(entry.name, links=links, due=due, section=entry.section),
-                               path=path)
-            added.append(entry.name)
-        lst = read_list(text, path=path)
-    section = entries[0].asked if entries else ""
-    said = [f"added {'; '.join(added)} to {lst.title}"] if added else []
-    if moved or placed:
-        said.append(_moved_said(lst.title, section, moved, placed))
-    if (moved or placed) and (links or due):
-        # The agent relays the answer; it must not read as if the people
-        # and the date were written on an item that was already there.
-        said.append(KEPT_OWN)
-    said += [f"{name!r} is already on {lst.title}" for name in already]
-    return text, "; ".join(said)
-
-
 def _people(vault: Path, config, names: list[str]) -> list:
     if not names:
         return []
@@ -1019,12 +724,11 @@ def _people(vault: Path, config, names: list[str]) -> list:
 
 
 def _commit(config, path: str, transform, actor: str,
-            said: str | Callable[[], str], *, quiet: bool = False) -> dict:
+            said: str | Callable[[], str]) -> dict:
     """Commit `transform` of `path` as `actor` and print what happened.
 
     `said` may be a function, for an edit that only knows what it did once
-    the transform has met the current file. `quiet` commits without
-    printing, for the first of the two commits a move makes.
+    the transform has met the current file.
     """
     def _said() -> str:
         return said() if callable(said) else said
@@ -1036,19 +740,14 @@ def _commit(config, path: str, transform, actor: str,
         return written["after"]
     result = update_memory(config, path, _recorded, actor=actor, kind=KIND,
                            describe=lambda before, after: change_subject(actor, path, _said()))
-    if "error" in result or quiet:
+    if "error" in result:
         return result
     if not result.get("committed"):
         print(_said() or "no change")
         return {"ok": True, "committed": False, "path": path, "summary": _said()}
-    lag = still_to_follow(pending=bool(result.get("pending")))
-    home_url = (config or {}).get("home_url", "")
     # A transform answering None deleted the list: there is no page to link.
-    deleted = written.get("after", "") is None
-    url = "" if deleted else public(go_page(path), f"{home_url}/go" if home_url else "")
-    link = f"\n  {url}" if url else ""
-    print(f"{_said()} (by {actor}){link}{lag}")
-    return {"ok": True, "committed": True, "path": path, "by": actor, "summary": _said()}
+    page = "" if written.get("after", "") is None else go_page(path)
+    return told(config, path, _said(), actor, page=page, pending=bool(result.get("pending")))
 
 
 # ── Small things ─────────────────────────────────────────────────────────

@@ -69,6 +69,10 @@ AGENT_BOT_ID = "{agent_handle}"
 # creates the account with. Only the agent's own secrets reach the container,
 # because the stack's secret store holds every other password.
 AGENT_MATRIX_PASSWORD = "{agent__AGENT_BOT_PASSWORD}"
+# The memory's token for the agent: its reads of cards and its ticks go to the
+# memory's API directly. env.py leaves it empty when the agent may not run
+# `memory list`.
+MEMORY_AGENT_TOKEN = "{memory__MEMORY_AGENT_TOKEN}"
 # The memory's shared bucket, `[core] shared_bucket`: the lists and topics
 # every room's prompt may name are the ones in it.
 SHARED_BUCKET = "{shared_bucket}"

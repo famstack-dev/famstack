@@ -1,10 +1,11 @@
 """The card store over HTTP: a request's JSON in, the store's answer out.
 
-The curator's HTTP server (`cards_api.serve`) hands this the requests for
-its routes. Everything else here is translation, with no I/O of its own:
+The curator's HTTP server (`http_server.serve`) hands this the requests for
+its routes. The server checks the write token first, because none of these
+routes knows an audience. Everything here is translation, with no I/O of its own:
 
-    POST /commits              `CardStore.commit`, with the write token
-    POST /sync                 the curator's sync now (`sync`), with the write token;
+    POST /commits              `CardStore.commit`
+    POST /sync                 the curator's sync now (`sync`);
                                answers the commit the clone stands at after it
     GET  /files/<path>         `CardStore.read`: a file and the version to write it on
     GET  /tree/<dir>           `CardStore.files`: every file under a directory, likewise
@@ -42,7 +43,6 @@ person, and its `reason` is one word for code:
 
 from __future__ import annotations
 
-import hmac
 import json
 import re
 from collections.abc import Callable, Mapping
@@ -51,6 +51,7 @@ from urllib.parse import unquote
 
 from stack.memory import MEMORY_BOT
 
+from ..bearer import Who
 from ._store import (Change, CardChanged, CardInvalid, CardStore, CloneMissing, Put, Refused, Remove,
                      StoreError, Sync)
 
@@ -68,18 +69,16 @@ _FILED_FROM = re.compile(r"^/filed-from/([^/]+)/(.+)$")
 class StoreAPI:
     """Answers the store's routes for the curator's HTTP server.
 
-        api = StoreAPI(store, token=os.environ["CARDS_WRITE_TOKEN"])
+        api = StoreAPI(store)
         if api.serves(path):
-            status, headers, body = api.answer("POST", path, headers, body)
+            status, headers, body = api.answer("POST", path, who, headers, body)
 
     `sync` is what `POST /sync` runs: the store's, or the curator's, which
     also makes the clone and gives a new memory its seed.
     """
 
-    def __init__(self, store: CardStore, *, token: str,
-                 sync: Callable[[], Sync] | None = None):
+    def __init__(self, store: CardStore, *, sync: Callable[[], Sync] | None = None):
         self.store = store
-        self.token = token
         self.sync = sync or store.sync
 
     def serves(self, path: str) -> bool:
@@ -87,15 +86,14 @@ class StoreAPI:
             or path.startswith((_FILES, _TREE, _PATHS + "/")) or bool(_VERSIONS.match(path)) \
             or bool(_FILED_FROM.match(path))
 
-    def answer(self, method: str, path: str, headers: Mapping[str, str], body: bytes) -> Reply:
-        """(status, headers, body) for `method` on one of the routes above.
-        `headers` are looked up by lower-case name."""
+    def answer(self, method: str, path: str, who: Who, headers: Mapping[str, str], body: bytes,
+               query: str = "") -> Reply:
+        """(status, headers, body) for `method` on one of the routes above. The write names its own author.
+
+        No route of the store takes a `query`."""
         if path in (_COMMITS, _SYNC):
             if method != "POST":
                 return _problem(405, "method", f"{path} is a POST", {"Allow": "POST"})
-            if not self._authorised(headers.get("authorization", "")):
-                return _problem(401, "unauthorised", "a write to the memory needs the write token",
-                                {"WWW-Authenticate": "Bearer"})
             return self._commit(body) if path == _COMMITS else self._sync()
         if method != "GET":
             return _problem(405, "method", f"{path} is read with GET", {"Allow": "GET"})
@@ -112,6 +110,9 @@ class StoreAPI:
         found = _VERSIONS.match(path)
         return self._versions(unquote(found.group(1))) if found else \
             _problem(404, "not-found", f"no route {path}")
+
+    def unauthorised(self, detail: str) -> Reply:
+        return _problem(401, "unauthorised", detail, {"WWW-Authenticate": "Bearer"})
 
     # ── The routes ──
 
@@ -184,11 +185,6 @@ class StoreAPI:
             return _refusal(e)
         return _json(200, {"card_id": card.card_id, "path": card.path,
                            "versions": [v.to_json() for v in versions]})
-
-    def _authorised(self, header: str) -> bool:
-        scheme, _, given = header.partition(" ")
-        return bool(self.token) and scheme.lower() == "bearer" \
-            and hmac.compare_digest(given.strip().encode(), self.token.encode())
 
 
 # ── A write, read from its JSON ──────────────────────────────────────────

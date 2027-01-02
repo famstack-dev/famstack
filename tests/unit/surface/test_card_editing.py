@@ -23,10 +23,9 @@ from __future__ import annotations
 
 import json
 
-import httpx
 import pytest
 
-from tests.memory.unit.instance import running_memory
+from tests.memory.unit.instance import fetch, running_memory
 from tests.memory.unit.simpsons_cards import DIARY_ENTRIES, GRANDMA, VAULT
 
 from .conftest import tools_server
@@ -70,7 +69,7 @@ def this_mac(app) -> Browser:
 
 
 def etag_of(memory, card_id: str) -> str:
-    return httpx.get(f"{memory.curator}/card/{card_id}").json()["etag"]
+    return json.load(fetch(f"{memory.curator}/card/{card_id}"))["etag"]
 
 
 def saves(browser: Browser, card_id: str, fields: dict, etag: str):

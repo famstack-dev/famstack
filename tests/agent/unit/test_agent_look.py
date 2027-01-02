@@ -25,7 +25,7 @@ from stacklets.memory.cli.look import PICTURE_LINE
 
 from .matrix_bot import FAMILY
 from .paths import STACKY
-from .test_agent_contract import DM, Channel, Context, Runner, ScriptedModel, _from_ann, _turns
+from .test_agent_contract import DM, Channel, Context, NoLists, Runner, ScriptedModel, _from_ann, _turns
 from .test_agent_own_runtime import StackServer
 
 CARD_LINE = "note-3f9a0c1b2d  note  2026-10-02  The kitchen  @a1b2c3d  links 0"
@@ -55,7 +55,7 @@ def _sees(sees: bool):
 
 
 def _agent(tmp_path, model, runner, *, sees=True, channel=None, **settings):
-    ports = Ports(model=model, commands=runner, context=Context("Ann uses this server."),
+    ports = Ports(model=model, commands=runner, lists=NoLists(), context=Context("Ann uses this server."),
                   channel=channel or Channel(), sees_pictures=_sees(sees))
     return build_agent(Settings(records=tmp_path, profile=STACKY, name="Stacky", tool="stack",
                                 namespace="famstack", commands=(LOOK_LINE,), **settings), ports)

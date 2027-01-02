@@ -48,12 +48,12 @@ import_stacklets([Path(__file__).resolve().parents[2]])
 from loguru import logger  # noqa: E402
 from stack import clock  # noqa: E402
 from stack.memory import MEMORY_BOT  # noqa: E402
-from stack.migrations import Migrations, until_migrated  # noqa: E402
+from stack.migrations import Migrations, unmigrated, until_migrated  # noqa: E402
 from stack.vault import DEFAULT_SHARED_BUCKET  # noqa: E402
 from stacklets.memory.bot.call_costs import CALLS_LOG  # noqa: E402
 from stacklets.memory.bot.curator_boxes import Boxes  # noqa: E402
 from stacklets.memory.card_check import CardCheck  # noqa: E402
-from stacklets.memory.cards import CardStore, Put, StoreAPI, StoreError, Sync  # noqa: E402
+from stacklets.memory.cards import CardStore, Put, StoreError, Sync  # noqa: E402
 from stacklets.memory.lib import (  # noqa: E402
     SEED_TITLE,
     authenticated_remote,
@@ -63,6 +63,7 @@ from stacklets.memory.lib import (  # noqa: E402
     seed_files,
     vault_remote_url,
 )
+from stacklets.memory.serving import serve_memory  # noqa: E402
 
 POLL_SECS = int(os.environ.get("CURATOR_POLL_SECS", "30"))
 # How often a curator held for memory's migrations looks again.
@@ -430,27 +431,22 @@ def _version(store: CardStore, path: str) -> str:
 # ── Main loop ────────────────────────────────────────────────────────────
 
 def _serve_cards(vault: Vault, state_dir: Path) -> None:
-    """Start the cards API on the stack network (`memory/cards_api.py`).
+    """Start the memory's HTTP API on the stack network (`memory/serving.py`).
 
-    It serves the vault's cards and the media files they embed, and takes
-    the memory's writes (`memory.cards.StoreAPI`, `memory/card_edit.py`)
-    with the card write token. Without the token a write is refused.
-    Forgejo's notice of a push wakes the loop below. A failure to start is
-    logged and never fatal, because the loop still syncs the memory.
+    Without `CARDS_WRITE_TOKEN` a write is refused. The lists and the reads of
+    cards also take the agent's own token. Forgejo's notice of a push wakes the loop below. A
+    failure to start is logged and never fatal, because the loop still syncs
+    the memory.
     """
-    from stacklets.memory.card_edit import CardEditor
-    from stacklets.memory.cards_api import PORT, CardsAPI, serve
-    language = os.environ.get("LANGUAGE", "en")
-    token = os.environ.get("CARDS_WRITE_TOKEN", "")
-    media = Path(os.environ.get("MEDIA_ARCHIVE_DIR", "/data/memory/media"))
     try:
-        serve(CardsAPI(vault=vault.path, fonts=MEMORY_STACKLET / "fonts", media=media,
-                       shared_bucket=vault.shared_bucket, language=language),
-              on_push=lambda: request_push(state_dir),
-              editor=CardEditor(store=vault.store, token=token,
-                                shared_bucket=vault.shared_bucket, language=language),
-              store_api=StoreAPI(vault.store, token=token, sync=vault.sync_now))
-        logger.info("[curator] cards API on :{}", PORT)
+        server = serve_memory(
+            vault.store, write_token=os.environ.get("CARDS_WRITE_TOKEN", ""),
+            agent_token=os.environ.get("MEMORY_AGENT_TOKEN", ""),
+            shared_bucket=vault.shared_bucket, language=os.environ.get("LANGUAGE", "en"),
+            media=Path(os.environ.get("MEDIA_ARCHIVE_DIR", "/data/memory/media")),
+            fonts=MEMORY_STACKLET / "fonts", sync=vault.sync_now,
+            on_push=lambda: request_push(state_dir), unmigrated=lambda: unmigrated([_migrations()]))
+        logger.info("[curator] cards API on :{}", server.server_address[1])
     except OSError as e:
         logger.warning("[curator] cards API not started: {}", e)
 
@@ -459,17 +455,19 @@ async def hold_until_migrated() -> None:
     """Return once memory's data has had every migration this release ships.
 
     `stack up memory` starts this container before it runs memory's
-    migrations, and the curator writes the memory too (card ids, card
-    edits), so it touches nothing in between. Read from the files and the
+    migrations. The curator touches nothing in between, because it writes
+    the memory too (card ids, card edits). Read from the files and the
     record, without the code host.
     """
-    data = Path(os.environ.get("MEMORY_DATA", "/data/memory"))
-
     def say(keys: list[str]) -> None:
         logger.info("[curator] waiting for the migrations: {}", ", ".join(keys))
 
-    await until_migrated([Migrations("memory", MEMORY_STACKLET, data)], say,
-                         MIGRATIONS_POLL_SECS)
+    await until_migrated([_migrations()], say, MIGRATIONS_POLL_SECS)
+
+
+def _migrations() -> Migrations:
+    """Memory's migrations, as this release ships them and the data records them."""
+    return Migrations("memory", MEMORY_STACKLET, Path(os.environ.get("MEMORY_DATA", "/data/memory")))
 
 
 class Cycle:

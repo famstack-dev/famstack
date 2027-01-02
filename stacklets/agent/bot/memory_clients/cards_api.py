@@ -4,10 +4,11 @@
     CardsAPI.from_env().for_room(("homer", "marge"))     # `RoomCards`: what these two may read
     match_person("Marge", CardsAPI.from_env().family())  # everyone the name "Marge" fits
 
-Each read for a room says who will see the answer (`audience=homer,marge`).
-The API leaves out what they may not all read. Without an audience it answers as
-for the admin, who reads everything. Only the shared context asks so, and
-it keeps the family's own folder alone.
+Each read says who will see the answer (`audience=homer,marge`), and the API
+leaves out what they may not all read. The agent's token gets no answer
+without an audience. A read for the whole family names the shared folder
+(`Famstack-Audience: family`). The API then answers with that folder's cards alone.
+The people are the exception: every audience gets every person, wherever their card lies.
 
 Calibration fills the static part of the prompt with the shared context.
 These are stable facts the whole family shares: who is who, the family's lists, its topics. The model
@@ -17,14 +18,14 @@ by its name (`stack memory list show market`).
 
 They are read from famstack's memory through its cards API. The cards API
 is the read side of the card graph that memory's curator serves on the
-stack network (`stacklets/memory/cards_api.py` in famstack): `GET /people`,
-`GET /card/<id>` for a person's other names, `GET /find?type=` for the
+stack network (`stacklets/memory/cards_api.py` in famstack): `GET /people`
+for everyone with their other names, `GET /find?type=` for the
 lists and the topics. Memory can change how it keeps its cards, because
 familiar reads no file of memory's and imports none of its code.
 
-Only the family's own cards count, those in its shared folder. Nothing
-from one person's folder and no archived list goes in, because every room
-reads this prompt.
+Every person is named, because no person is private. Of the lists and topics,
+only those in the family's shared folder count. Nothing else from one person's
+folder and no archived list goes in, because every room reads this prompt.
 
     lines = shared_context(CardsAPI.from_env())
 
@@ -68,40 +69,34 @@ EVERY = 200
 class CardsAPI:
     """The reads familiar makes of famstack memory's cards API.
 
-        api = CardsAPI("http://stack-memory-curator:8090")
-        api.people()        # [{"id": "person-homer", "title": "Homer Simpson", ...}]
+        api = CardsAPI("http://stack-memory-curator:8090", token=token)
+        api.family()        # [{"id": "person-homer", "title": "Homer Simpson", "meta": {...}, ...}]
 
-    `shared` is the family's shared folder in the memory (`[core] shared_bucket`).
-    A request the API does not answer raises `OSError` (`urllib.error.URLError`).
+    `token` is the agent's token of the memory. `shared` is the family's shared
+    folder in the memory (`[core] shared_bucket`), and the audience of every
+    read that names no other. A request the API does not answer, or refuses,
+    raises `OSError` (`urllib.error.URLError`).
     """
 
-    def __init__(self, url: str, *, shared: str = vault.DEFAULT_SHARED_BUCKET, timeout: float = TIMEOUT):
+    def __init__(self, url: str, *, token: str, shared: str = vault.DEFAULT_SHARED_BUCKET, timeout: float = TIMEOUT):
         self.url, self.shared, self.timeout = url.rstrip("/"), shared, timeout
+        self._token = token
 
     @classmethod
     def from_env(cls, environ=os.environ) -> CardsAPI:
         """The API at `MEMORY_API_URL`, else at `CURATOR_URL` on the stack network.
 
-        `SHARED_BUCKET` names the shared folder."""
+        `MEMORY_AGENT_TOKEN` is the token, and `SHARED_BUCKET` names the shared folder."""
         return cls(environ.get("MEMORY_API_URL") or memory.CURATOR_URL,
+                   token=environ.get("MEMORY_AGENT_TOKEN", ""),
                    shared=environ.get("SHARED_BUCKET") or vault.DEFAULT_SHARED_BUCKET)
 
-    def people(self) -> list[dict]:
-        """`GET /people`: every person card, as `{"id", "title", "path", ...}`."""
-        return self.get("people")["people"]
+    def family(self, *, audience: str = "") -> list[dict]:
+        """`GET /people`: every person the memory has a card for, sorted by card id.
 
-    def family(self) -> list[dict]:
-        """Every person as `people()` gives them, with their card's `meta`, sorted by card id.
-
-        `meta` holds the `aliases` and the chat `account`. A person without an
-        account has none there. One request for each person, because
-        `GET /people` leaves `meta` out."""
-        return [{**card, "meta": self.card(card["id"]).get("meta") or {}}
-                for card in sorted(self.people(), key=lambda c: c["id"])]
-
-    def card(self, card_id: str) -> dict:
-        """`GET /card/<id>`: one card with its `meta`, such as its `aliases`."""
-        return self.get(f"card/{urllib.parse.quote(card_id)}")
+        `meta` holds the card's `aliases`, `account` and `description`.
+        It leaves out what the card does not have. The answer is the same for every `audience`."""
+        return sorted(self.get("people", audience=audience)["people"], key=lambda c: c["id"])
 
     def of_type(self, kind: str) -> list[dict]:
         """`GET /find?type=<kind>`: up to `EVERY` cards of a type, such as "list"."""
@@ -119,9 +114,12 @@ class CardsAPI:
 
     # ── Requests ──
 
-    def get(self, route: str, **query) -> dict:
-        url = f"{self.url}/{route}" + (f"?{urllib.parse.urlencode(query)}" if query else "")
-        with urllib.request.urlopen(url, timeout=self.timeout) as answer:
+    def get(self, route: str, *, audience: str = "", **query) -> dict:
+        """`GET /<route>` for `audience` (`homer,marge`), the shared folder's name when it is empty."""
+        request = urllib.request.Request(f"{self.url}/{route}?{urllib.parse.urlencode(query)}",
+                                         headers={"Authorization": f"Bearer {self._token}",
+                                                  "Famstack-Audience": audience or self.shared})
+        with urllib.request.urlopen(request, timeout=self.timeout) as answer:
             return json.loads(answer.read())
 
 
@@ -137,8 +135,7 @@ class RoomCards:
     """
 
     def __init__(self, api: CardsAPI, audience: str):
-        # SAFETY: without an audience the API answers as for the admin, with
-        # every person's own cards.
+        # SAFETY: a room that names nobody must not read as the whole family.
         if not audience:
             raise ValueError("a room's cards are read for the people in it, and nobody is named")
         self._api, self._audience = api, audience
@@ -168,10 +165,9 @@ class RoomCards:
         return folder if topic_id == folder or topic_id in former else ""
 
     def person(self, name: str) -> dict | None:
-        """The person card of the account `name`, or None. A card whose name
-        only starts like it is another person's."""
-        card = self._card(f"person/{name}")
-        return card if card and card.get("person_page") == name.lower() else None
+        """The person with the account `name` as `CardsAPI.family` gives them, or None."""
+        everyone = self._api.family(audience=self._audience)
+        return next((card for card in everyone if card["person_page"] == name.lower()), None)
 
     def _card(self, ref: str) -> dict | None:
         """The card `ref` opens for the room, or None for one it has not."""
@@ -194,10 +190,10 @@ def shared_context(api: CardsAPI) -> list[str]:
     prompt from its cache only while it stays the same, byte for byte.
 
     A name that two people share is on neither person's line (`_person`).
-    Only cards under `api.shared` count, and none under an `archive/` folder.
+    Only lists and topics under `api.shared` count, and none under an `archive/` folder.
     A request the API does not answer raises `OSError`.
 
-        shared_context(CardsAPI("http://stack-memory-curator:8090"))
+        shared_context(CardsAPI("http://stack-memory-curator:8090", token=token))
         # ["- person-bart: Bart Simpson",
         #  "- person-homer: Homer Simpson, also Homie, Dad", ...,
         #  "- list groceries: Groceries", "- topic-school: School"]

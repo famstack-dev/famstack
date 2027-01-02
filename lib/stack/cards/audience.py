@@ -8,17 +8,17 @@
     audience_of("")                                              # None: the admin's view
 
 An audience is the people who will see an answer, as person slugs. The
-first folder of a card's path is its bucket: the shared bucket (`family`)
-and the top level are read by everyone, a person's bucket (`homer/`) only
+first folder of a card's path is its bucket. Everyone reads the shared bucket
+(`family`) and the top level. A person's bucket (`homer/`) is read only
 when that person is the whole audience. No audience (None) is the admin's
-view, which reads every card; a caller decides that before it asks here.
+view, which reads every card. A caller decides that before it asks here.
 
-The memory applies the rule to every read (its graph, its cards API, its
-commands), and core's card pages apply it to what the memory's cards API
-cannot narrow for them: a removed card's history and a `/go` link's
-lookup on disk. One rule in one place, so a page and the memory never
-disagree about who may read a card. `audience_of` is the wire format of
-the cards API's `audience` parameter, parsed the same way on both sides.
+The memory applies the rule to every read: its graph, its cards API and its
+commands. Core's card pages apply it to what the cards API cannot narrow for
+them. That is a removed card's history and a `/go` link's lookup on disk. One
+rule in one place keeps a page and the memory in agreement about who may read a
+card. `audience_of` is the wire format of the `Famstack-Audience` header,
+parsed the same way on both sides.
 
 Pure and stdlib only: the host CLI, the curator and core's tools server
 all import it.
