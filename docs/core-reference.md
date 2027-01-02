@@ -472,7 +472,10 @@ Examples:
 | `--by` | Who created the entry | `admin` |
 | `--for` | Who the entry is for | None |
 
-`list` takes `--by` and `--for` too, alone or together.
+`list` takes `--by` and `--for` too, alone or together. It says when each entry runs next in the household's language
+(`[core] language`), for example `next tomorrow, Friday, 18:15, in the evening`. An entry a week or more ahead has its
+date too. German and English have their own words, and every other language gets the English ones. `--json` gives the
+time as an ISO time.
 
 **When.** These forms are allowed. All times are the household's wall clock, `[core] timezone`.
 

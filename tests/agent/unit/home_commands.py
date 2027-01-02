@@ -1,6 +1,6 @@
 """The agent's commands in a home: checked by the host API, run on the home's memory.
 
-    with commands_on(memory, bot, ["homer", "marge"]) as sent:
+    with commands_on(memory, bot, ["homer", "marge"], said=[]) as sent:
         await bot.types("Sag Marge, dass das Essen fertig ist")
     sent                    # [["marge", "Von Homer: Das Essen ist fertig"]]
 
@@ -9,6 +9,8 @@ The bot's client of the host API gets the address and the two secrets that
 
 A message to a person is kept in `sent` and does not run. `stack messages
 send` would talk to the Matrix server of this Mac, and a home has none.
+What a voice room hears is kept in `said` the same way, because `stack ai say`
+would sound in the room where the tests run.
 """
 
 from __future__ import annotations
@@ -35,15 +37,20 @@ __all__ = ["commands_on"]
 
 
 @contextlib.contextmanager
-def commands_on(memory: RunningMemory, bot: Bot, people: Sequence[str]) -> Iterator[list[list[str]]]:
+def commands_on(memory: RunningMemory, bot: Bot, people: Sequence[str],
+                said: list[str]) -> Iterator[list[list[str]]]:
     """The bot's commands pass the host API's checks and run on `memory`.
 
     Yields the messages it sent to a person so far, as `[person, text]`.
     Each of `people` has a private chat with the bot, and nobody else has one.
+    `said` gets the words of each `ai say`, its options included.
     """
     sent: list[list[str]] = []
 
     def run(on: RunningMemory, args: list[str]) -> tuple[int, str]:
+        if args[:2] == ["ai", "say"]:
+            said.append(" ".join(args[2:]))
+            return 0, "Said it"
         if args[:2] != ["messages", "send"]:
             return run_command(on, args)
         request, error = parse_request(args[2:])

@@ -28,6 +28,7 @@ units = [
     "config_file",
     "configure",
     "core_refresh",
+    "day_words",
     "devices",
     "docker",
     "doctor",

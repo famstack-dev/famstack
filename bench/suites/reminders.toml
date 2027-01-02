@@ -61,6 +61,13 @@ cell = "reminder-read"
 reminders = [["homer", "at {tomorrow} 11:00", "Grill anheizen"], ["homer", "at {in7} 08:00", "Reisepass abholen"]]
 turn = [{ as = "homer", say = "Woran erinnerst du mich demnächst?", answer = ["(?i)grill", "(?i)reisepass"] }]
 
+# The list names the next time only, and the answer must still say that it repeats.
+[[case]]
+id = "read-every-day"
+cell = "reminder-read"
+reminders = [["homer", "daily 18:15", "Tabletten nehmen"]]
+turn = [{ as = "homer", say = "Welche Erinnerungen hab ich gerade?", answer = ["(?i)18:15|abend", "(?i)täglich|jeden"] }]
+
 [[case]]
 id = "read-none"
 cell = "reminder-read"

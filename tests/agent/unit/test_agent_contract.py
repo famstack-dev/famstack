@@ -824,11 +824,11 @@ async def test_a_reminder_for_someone_else_mentions_them(tmp_path):
 # What `core schedule list --for ann` prints: two reminders with their spoken
 # entries, and an entry the admin made for Ann.
 ANNS_SCHEDULE = """The scheduler last checked 12 s ago.
-dates-ann          Dates                              admin for ann        daily 07:00        next Wed 04 Nov 07:00 last ok
-remind-ann-3f9a1c  Put the bin out                    ann for ann          at 2026-11-04 07:30 next Wed 04 Nov 07:30 last -
-remind-ann-3f9a1c-say Reminder: Put the bin out          ann for ann          at 2026-11-04 07:30 next Wed 04 Nov 07:30 last -
-remind-ann-a41c07  Pills                              ann for ann          daily 18:15        next Tue 03 Nov 18:15 last ok
-remind-ann-a41c07-say Reminder: Pills                    ann for ann          daily 18:15        next Tue 03 Nov 18:15 last ok
+dates-ann          Dates                              admin for ann        daily 07:00        last ok       next tomorrow, Wednesday, 07:00, in the morning
+remind-ann-3f9a1c  Put the bin out                    ann for ann          at 2026-11-04 07:30 last -        next tomorrow, Wednesday, 07:30, in the morning
+remind-ann-3f9a1c-say Reminder: Put the bin out          ann for ann          at 2026-11-04 07:30 last -        next tomorrow, Wednesday, 07:30, in the morning
+remind-ann-a41c07  Pills                              ann for ann          daily 18:15        last ok       next today, Tuesday, 18:15, in the evening
+remind-ann-a41c07-say Reminder: Pills                    ann for ann          daily 18:15        last ok       next today, Tuesday, 18:15, in the evening
 """
 
 
@@ -857,7 +857,7 @@ async def test_a_reminder_set_for_someone_else_is_found_by_who_set_it(tmp_path, 
 
     The model leaves the person out or names Ann, who asks.
     She can cancel it, and "all my reminders" can leave it alone."""
-    for_bob = "remind-bob-77b0de  Trash    ann for bob   at 2026-11-04 17:00 next Wed 04 Nov 17:00 last -"
+    for_bob = "remind-bob-77b0de  Trash    ann for bob   at 2026-11-04 17:00 last -        next tomorrow, Wednesday, 17:00, in the afternoon"
     runner = Runner(**{"core_schedule_list_--for": (ANNS_SCHEDULE, 0),
                        "core_schedule_list_--by": (f"{ANNS_SCHEDULE}{for_bob}\n", 0)})
     model = ScriptedModel(("remind", {"action": "list", **asked_for}), "")
