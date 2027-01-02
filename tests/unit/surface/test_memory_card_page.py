@@ -101,6 +101,7 @@ def opens(app, path: str, language: str = "en") -> Page:
 
 # ── A card's page ─────────────────────────────────────────────────────────
 
+@pytest.mark.usefixtures("a_day_in_2026")  # its card is dated in 2026
 def test_a_document_shows_what_it_is_its_facts_and_where_it_lives_outside(tools):
     """Given a document card, when a phone opens its page, then the page
     says it is a document, gives its facts line, and links Paperless."""
@@ -168,6 +169,7 @@ def test_the_creation_date_says_the_day_and_the_time_on_hover(tools):
     assert page.attribute("time", "aria-label") == "Created 2 October 2026, 09:14"
 
 
+@pytest.mark.usefixtures("a_day_in_2026")  # its card is dated in 2026
 def test_a_bookmark_opens_its_page(tools):
     page = opens(tools, f"/card/{MENU}")
 
