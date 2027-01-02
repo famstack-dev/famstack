@@ -42,6 +42,16 @@ de = "Lösche die Erinnerung"
 done = {en = "The reminder is removed.", de = "Die Erinnerung ist gelöscht."}
 failed = {en = "I could not remove the reminder.", de = "Die Erinnerung konnte ich nicht löschen."}
 
+["remind move"]
+takes = "rest"
+# Known by its name and its time, as a new reminder is by its text and time.
+identity = "all"
+exact_with = "--when"
+en = "Moving the reminder"
+de = "Verschiebe die Erinnerung"
+done = {en = "The reminder is moved.", de = "Die Erinnerung ist verschoben."}
+failed = {en = "I could not move the reminder.", de = "Die Erinnerung konnte ich nicht verschieben."}
+
 ["remind"]
 takes = "rest"
 # A reminder is known by all its words: its text, its time and whom it is for,

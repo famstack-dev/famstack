@@ -3,6 +3,7 @@
     stack core schedule add dates "daily 07:00" -- memory list show dates
     stack core schedule add tea "in 10m" -- ai say "The tea is ready"
     stack core schedule list
+    stack core schedule move dates "18:30"
     stack core schedule run dates
     stack core schedule remove dates
     stack core schedule log [dates]
@@ -11,6 +12,9 @@
 `in <duration>` (`10m`, `2h`), in household time (`[core] timezone`). The
 command is a stacklet command, as typed after `stack`. Framework commands
 (`up`, `down`, `destroy`) are refused. Adding a name that exists replaces it.
+
+`move` changes only the time. It also takes `HH:MM` alone, which keeps the day.
+A daily or weekly entry goes on repeating (`stack.schedule.moved_when`).
 
 `add` takes these options before the command:
 
@@ -30,7 +34,7 @@ The scheduler service core runs (`stacklets/core/scheduler.py`) checks every
 once within its grace. Later it is logged as missed.
 """
 
-HELP = "Run a stack command at a time: add, list, run, remove, log"
+HELP = "Run a stack command at a time: add, list, move, run, remove, log"
 
 import re
 import shlex
@@ -40,7 +44,7 @@ from zoneinfo import ZoneInfo
 
 from stack import clock
 from stack.plugins import stacklet_commands
-from stack.schedule import (GRACE, TIMEOUT, Entry, Schedule, as_text, parse_duration,
+from stack.schedule import (GRACE, TIMEOUT, Entry, Schedule, When, as_text, parse_duration,
                             parse_when, refusal, split_command)
 from stack.stack import Stack
 
@@ -49,7 +53,8 @@ from ._schedule_rows import print_rows
 
 USAGE = ('stack core schedule add <name> "<when>" [--grace 15m] [--timeout 5m] '
          '[--title "..."] [--by <person>] [--for <person>] -- <command ...> | '
-         'list [--by <person>] [--for <person>] | run <name> | remove <name> | log [<name>]')
+         'list [--by <person>] [--for <person>] | move <name> "<when>" | '
+         'run <name> | remove <name> | log [<name>]')
 _NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 
@@ -57,7 +62,7 @@ def run(args, stacklet, config):
     args = list(args)
     action, rest = (args[0], args[1:]) if args else ("list", [])
     context = _Context(config)
-    actions = {"add": _add, "list": _list, "run": _run, "remove": _remove, "log": _log}
+    actions = {"add": _add, "list": _list, "move": _move, "run": _run, "remove": _remove, "log": _log}
     if action not in actions:
         return {"error": f"Unknown action '{action}'. Usage: {USAGE}"}
     return actions[action](context, rest)
@@ -97,8 +102,8 @@ def _add(ctx: _Context, args: list[str]) -> dict:
         timeout = parse_duration(options["--timeout"]) if "--timeout" in options else TIMEOUT
     except ValueError as e:
         return {"error": str(e)}
-    if when.once and when.moment and when.moment <= ctx.now:
-        return {"error": f"{when.moment:%Y-%m-%d %H:%M} has passed already."}
+    if passed := _passed(ctx, when):
+        return passed
     if not command:
         return {"error": f"add needs the command to run. Usage: {USAGE}"}
     if why := refusal(command, ctx.commands()):
@@ -111,11 +116,27 @@ def _add(ctx: _Context, args: list[str]) -> dict:
     replaced = name in entries
     ctx.schedule.save({**entries, name: entry})
     _forget(ctx, name)
-    due = when.next_after(ctx.now, ctx.tz)
-    print(f"{'Replaced' if replaced else 'Added'} {name}: {entry.what}, {entry.when}"
-          + (f", next {due:%a %Y-%m-%d %H:%M}" if due else ""))
-    return {"ok": True, "name": name, "when": entry.when, "run": entry.run,
-            "next": due.isoformat() if due else None, "replaced": replaced}
+    return {**_told(ctx, "Replaced" if replaced else "Added", entry, when), "replaced": replaced}
+
+
+def _move(ctx: _Context, args: list[str]) -> dict:
+    """Change an entry's time and nothing else: it keeps its command, title and people."""
+    if len(args) != 2:
+        return {"error": f"move needs a name and a time. Usage: {USAGE}"}
+    entries = ctx.schedule.entries()
+    entry = entries.get(args[0])
+    if entry is None:
+        return {"error": f"No entry '{args[0]}'. See: stack core schedule list"}
+    try:
+        entry = entry.moved(args[1], ctx.tz, ctx.now)
+    except ValueError as e:
+        return {"error": str(e)}
+    when = entry.parsed(ctx.tz)
+    if passed := _passed(ctx, when):
+        return passed
+    ctx.schedule.save({**entries, entry.name: entry})
+    _forget(ctx, entry.name)
+    return _told(ctx, "Moved", entry, when)
 
 
 def _list(ctx: _Context, args: list[str]) -> dict:
@@ -189,8 +210,23 @@ def _log(ctx: _Context, args: list[str]) -> dict:
 
 # ── Helpers ──────────────────────────────────────────────────────────────
 
+def _passed(ctx: _Context, when: When) -> dict | None:
+    """The refusal of a one-time entry whose time is over, else None."""
+    if when.moment and when.moment <= ctx.now:
+        return {"error": f"{when.moment:%Y-%m-%d %H:%M} has passed already."}
+    return None
+
+
+def _told(ctx: _Context, done: str, entry: Entry, when: When) -> dict:
+    """Print what was done to an entry and when it runs next. Returns the same as a result."""
+    due = when.next_after(ctx.now, ctx.tz)
+    print(f"{done} {entry.name}: {entry.what}, {entry.when}" + (f", next {due:%a %Y-%m-%d %H:%M}" if due else ""))
+    return {"ok": True, "name": entry.name, "when": entry.when, "run": entry.run,
+            "next": due.isoformat() if due else None}
+
+
 def _forget(ctx: _Context, name: str) -> None:
-    """A new or removed entry starts from scratch: no due time carried over."""
+    """A new, moved or removed entry starts from scratch: no due time carried over."""
     last = ctx.schedule.last_due()
     if last.pop(name, None) is not None:
         ctx.schedule.save_last_due(last)

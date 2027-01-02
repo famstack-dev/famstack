@@ -331,6 +331,16 @@ def test_the_agent_sets_a_reminder_that_messages_the_person(instance, api):
     assert "remind-marge-cake" in listed
 
 
+def test_the_agent_moves_its_reminder(instance, api):
+    ask(api, REMINDER)
+
+    text, code = ask(api, 'core schedule move remind-marge-cake "at 2035-01-01 16:00"')
+
+    assert code == 0, text
+    listed, _ = ask(api, "core schedule list --for marge")
+    assert "at 2035-01-01 16:00" in listed
+
+
 @pytest.mark.parametrize("line, why", [
     ('core schedule add remind-x "in 10m" -- messages send chat "hi" --as homer',
      "never as a person"),
@@ -340,6 +350,7 @@ def test_the_agent_sets_a_reminder_that_messages_the_person(instance, api):
     ('core schedule add remind-x "in 10m" -- up kettle', "not allowed"),
     ('core schedule add dates "daily 07:00" -- memory list show dates', "remind-"),
     ("core schedule remove dates", "remind-"),
+    ('core schedule move dates "daily 08:00"', "remind-"),
     ("core schedule run remind-x", "not allowed"),
 ])
 def test_a_reminder_reaches_no_further_than_the_agent(instance, api, line, why):

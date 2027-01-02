@@ -297,6 +297,38 @@ class TestTheCommandLine:
         assert removed.returncode == 1
         assert "No entry 'ghost'" in removed.stdout + removed.stderr
 
+    def test_a_moved_entry_keeps_all_but_its_time(self, instance):
+        """The old time had passed unseen. It does not run after the move."""
+        _add(instance, "daily 07:00", "notes write tea", name="tea", title="Tea", by="homer", person="lisa", grace=60)
+        _check(instance, _scheduler(instance), "2026-10-19T07:00:10")
+
+        moved = _stack(instance, "core", "schedule", "move", "tea", "18:30", "--json")
+
+        assert moved.returncode == 0, moved.stdout + moved.stderr
+        assert json.loads(moved.stdout)["when"] == "daily 18:30"
+        [entry] = _schedule(instance).entries().values()
+        assert (entry.when, entry.run, entry.title, entry.by, entry.person, entry.grace) == (
+            "daily 18:30", "notes write tea", "Tea", "homer", "lisa", 60)
+        assert _schedule(instance).last_due() == {}
+
+    @pytest.mark.parametrize("args, says", [
+        (["ghost", "18:30"], "No entry 'ghost'"),
+        (["tea"], "move needs a name and a time"),
+        (["tea", "hourly"], "daily 07:00"),
+        (["tea", "in 10m"], "repeats"),
+        (["once", "at 2020-01-01 07:00"], "has passed"),
+    ])
+    def test_a_move_that_is_refused_changes_nothing(self, instance, args, says):
+        _add(instance, "daily 07:00", "notes write tea", name="tea")
+        _add(instance, "at 2035-10-19 07:00", "notes write once", name="once")
+        before = _schedule(instance).entries()
+
+        result = _stack(instance, "core", "schedule", "move", *args)
+
+        assert result.returncode == 1
+        assert says in result.stdout + result.stderr
+        assert _schedule(instance).entries() == before
+
     def test_in_becomes_the_moment_it_means(self, instance):
         _stack(instance, "core", "schedule", "add", "tea", "in 10m", "notes", "write", "tea")
 

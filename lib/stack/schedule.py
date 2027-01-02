@@ -31,7 +31,7 @@ from __future__ import annotations
 import json
 import re
 import tomllib
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -108,6 +108,30 @@ def parse_when(text: str, tz: ZoneInfo, now: datetime) -> When:
                      "'weekly fri 17:00', 'at 2026-10-19 07:00' or 'in 10m'.")
 
 
+def moved_when(old: When, text: str, tz: ZoneInfo, now: datetime) -> When:
+    """`old` at the new time `text`, a `when` or a clock time alone.
+
+        moved_when(daily_at_seven, "18:30", tz, now)                  # daily 18:30
+        moved_when(sundays_at_three, "at 2027-01-04 17:00", tz, now)  # weekly mon 17:00
+
+    A clock time alone keeps the day. What repeats goes on repeating: it takes
+    the clock of an `at`, and its weekday. Only `daily` or `weekly` changes the
+    repeat. Raises ValueError for a text that is no time. It also raises it for
+    `in` on what repeats, because a wait is no time of day.
+    """
+    if m := re.fullmatch(_CLOCK, text.strip()):
+        clock = time(int(m[1]), int(m[2]))
+        if old.moment:
+            return replace(old, moment=datetime.combine(old.moment.astimezone(tz), clock, tzinfo=tz))
+        return replace(old, clock=clock)
+    new = parse_when(text, tz, now)
+    if old.once or not new.moment:
+        return new
+    if text.split()[0].lower() == _IN:
+        raise ValueError("It repeats, and a wait would end that. Name its new time of day, such as '18:30'.")
+    return replace(old, clock=new.moment.time(), weekday=new.moment.weekday())
+
+
 def parse_duration(text: str) -> int:
     """`90s`, `15m`, `2h`, `1d` or `0` as seconds."""
     if text.strip() == "0":
@@ -159,6 +183,15 @@ class Entry:
 
     def parsed(self, tz: ZoneInfo) -> When:
         return parse_when(self.when, tz, datetime.fromisoformat(self.added))
+
+    def moved(self, text: str, tz: ZoneInfo, now: datetime) -> Entry:
+        """The entry at the new time `text` (`moved_when`), with all else as it is.
+
+        It counts from `now`, as a new entry. A due time before the move would
+        run otherwise. Raises ValueError as `moved_when` does.
+        """
+        when = moved_when(self.parsed(tz), text, tz, now)
+        return replace(self, when=as_text(when), added=now.isoformat())
 
 
 @dataclass

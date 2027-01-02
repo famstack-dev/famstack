@@ -16,9 +16,12 @@ The model sets one with the `remind` tool (`remind_tool`), as fields:
     {"action": "add", "text": "Pills", "at": "08:00", "repeat": "daily"}
     {"action": "list"}
     {"action": "remove", "name": "remind-homer-3f9a1c"}
+    {"action": "move", "name": "remind-homer-3f9a1c", "at": "2026-11-01T18:00"}
+
+`reminder_calls.py` reads what a call asks for, and `moves.py` holds the move.
 
 The tool also lists a person's reminders, so that the model finds the name to
-remove. The list leaves out the spoken entries, because a removal takes them
+move or remove. The list leaves out the spoken entries, because a removal takes them
 along. A model that sees them removes them with a second call. That call
 fails, and the person reads that the reminder was not removed.
 
@@ -85,14 +88,13 @@ the agent or run a command that the agent may run
 from __future__ import annotations
 
 import re
-import shlex
 import uuid
-from dataclasses import dataclass
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 from ..kernel import LANGUAGES
 from ..toolbox import Local, Result, TypedTool
+from .moves import Move
+from .reminder_calls import LIST, named_call, read_call
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -116,11 +118,12 @@ SCHEMA = {
         "name": "remind",
         "description": HELP + " list shows the reminders a person has; remove needs the name that "
                               "list shows. add is for a request to be reminded: what they only "
-                              "tell, such as a rehearsal on Friday at 5, is an appointment.",
+                              "tell, such as a rehearsal on Friday at 5, is an appointment. "
+                              "move gives one that is set, by its name, another time.",
         "parameters": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["add", "list", "remove"]},
+                "action": {"type": "string", "enum": ["add", "list", "remove", "move"]},
                 "text": {"type": "string", "description": "what to remind of, in their words"},
                 "at": {"type": "string",
                        "description": "local time, YYYY-MM-DDTHH:MM, e.g. 2026-11-03T08:00"},
@@ -132,7 +135,7 @@ SCHEMA = {
                 "for": {"type": "string",
                         "description": "the person the reminder is for, when not the one asking"},
                 "name": {"type": "string",
-                         "description": "remove: the reminder's name, e.g. remind-homer-3f9a1c"},
+                         "description": "remove, move: the reminder's name, e.g. remind-homer-3f9a1c"},
             },
             "required": ["action"],
         },
@@ -152,23 +155,17 @@ _BELOW = ("A new one without a time in their words: set nothing, ask when.\n"
           "One to remove or move that fits several here: change nothing, ask which. "
           "All of them: each one.")
 
-# The scheduler's weekdays, Monday first (`lib/stack/schedule.py`).
-_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-
 # How many words each kind of time takes in the text command, its keyword
 # included. A local command gets its arguments as plain words. Because of
 # that, the grammar reads the time. The rest is the text.
 _WHEN_WORDS = {"in": 2, "daily": 2, "at": 3, "weekly": 3}
 
-# A local time as the tool asks for it.
-# A clock time, which a daily reminder may give alone.
-_AT = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?")
-_CLOCK = re.compile(r"([01]?\d|2[0-3]):([0-5]\d)")
-
 
 def remind_tool(api: CommandRunner, *, speak: bool = True) -> TypedTool:
-    """The `remind` tool: a call's fields add a reminder and, with `speak`, its
-    spoken entry, list a person's reminders, or remove both entries of one.
+    """The `remind` tool: a call's fields add, list, move or remove reminders.
+
+    With `speak`, a new reminder gets its spoken entry too. A move and a
+    removal act on both entries.
 
     The call's result is the scheduler's output, or "Error: ..." when the
     fields cannot be read or the core API refuses the message.
@@ -179,15 +176,17 @@ def remind_tool(api: CommandRunner, *, speak: bool = True) -> TypedTool:
     """
     async def run(fields: dict, turn: Turn) -> Result:
         try:
-            asked = _Asked.read(fields)
+            asked = read_call(fields)
         except ValueError as e:
             failed = Result(f"Error: {e}", error=True)
-            return Result(failed.text, True, ((_named(fields), failed),))
-        if asked.listing:
+            return Result(failed.text, True, ((named_call(fields), failed),))
+        if isinstance(asked, Move):
+            lines = asked.schedule_lines(SPOKEN)
+        elif asked.listing:
             text = await _listed(api, asked.person, turn.person)
             read = Result(text, error=text.startswith("Error:"))
             return Result(text, read.error, ((asked.line, read),))
-        if asked.remove:
+        elif asked.remove:
             lines = removal_lines(asked.remove)
         else:
             message = _message(asked.when, asked.text, asked.person or turn.person, turn)
@@ -243,7 +242,7 @@ def remind_line(fields: dict) -> str | None:
         True
     """
     try:
-        return _Asked.read(fields).line
+        return read_call(fields).line
     except ValueError:
         return None
 
@@ -360,7 +359,7 @@ async def _schedule(api: CommandRunner, lines: list[list[str]]) -> str:
 
     The message's output, or "Error: ... (exit N)" when the core API
     refuses it. A spoken entry that cannot be added is noted after the
-    output; one already gone at a removal is not."""
+    output. One that is not there to move or remove is not."""
     message, *spoken = lines
     text, code = await api.run(message)
     text = text.strip() or "(no output)"
@@ -373,8 +372,6 @@ async def _schedule(api: CommandRunner, lines: list[list[str]]) -> str:
 
 # ── Listing ─────────────────────────────────────────────────────────────────
 
-# The command that lists what is scheduled, `--for` or `--by` a person.
-_LIST = ("core", "schedule", "list")
 # Over the reminders the model reads. The scheduler writes the words after `next`
 # (`lib/stack/day_words`). A model that puts a bare 18:15 into words itself can
 # leave out whether it is morning or evening. The heading also asks for the
@@ -389,14 +386,14 @@ async def _listed(api: CommandRunner, person: str, asker: str) -> str:
     asker set for other people follow. "Error: ... (exit N)" when the
     scheduler does not answer."""
     person = person or asker
-    text, code = await api.run([*_LIST, "--for", person])
+    text, code = await api.run([*LIST, "--for", person])
     if code != 0:
         return f"Error: {text.strip()} (exit {code})"
     own = _reminders_in(text)
     listed = [_HEADING.format(person=person), *own] if own else [f"No reminders for {person}."]
     if person != asker:
         return "\n".join(listed)
-    text, code = await api.run([*_LIST, "--by", asker])
+    text, code = await api.run([*LIST, "--by", asker])
     if code != 0:
         return f"Error: {text.strip()} (exit {code})"
     others = [line for line in _reminders_in(text) if line not in own]
@@ -410,121 +407,3 @@ def _reminders_in(schedule: str) -> list[str]:
     entries and without other scheduled commands."""
     return [line for line in schedule.splitlines()
             if line.startswith("remind-") and not line.split()[0].endswith(SPOKEN)]
-
-
-# ── Reading a call's fields ─────────────────────────────────────────────────
-
-@dataclass(frozen=True)
-class _Asked:
-    """What a `remind` call asks for, read from its fields."""
-
-    text: str = ""
-    # The scheduler's time: `in 4m`, `at 2026-11-03 08:00`, `daily 08:00`, `weekly tue 08:00`.
-    when: str = ""
-    # The person to remind, or "" for the one asking.
-    person: str = ""
-    # The name of the reminder to remove, or "" for an add.
-    remove: str = ""
-    # Whether the call asks for the person's reminders.
-    listing: bool = False
-
-    @classmethod
-    def read(cls, fields: dict) -> _Asked:
-        """Raises ValueError with one line that names the field to fix and gives an example."""
-        action = _field(fields, "action").lower() or "add"
-        if action == "remove":
-            name = _field(fields, "name")
-            if not name:
-                raise ValueError('`name` is missing: the reminder\'s name, e.g. '
-                                 '"name": "remind-homer-3f9a1c".')
-            return cls(remove=name)
-        if action not in ("add", "list"):
-            raise ValueError(f'`action` must be "add", "list" or "remove", e.g. "action": "add", '
-                             f"not {action!r}.")
-        text = _field(fields, "text")
-        if action == "add" and not text:
-            raise ValueError('`text` is missing: what to remind of, e.g. "text": "Müll rausbringen".')
-        person = _field(fields, "for").lower()
-        if len(person.split()) > 1:
-            raise ValueError(f'`for` takes one person, by their name in the family, e.g. '
-                             f'"for": "homer", not {person!r}.')
-        if action == "list":
-            return cls(person=person, listing=True)
-        return cls(text=text, when=_when(fields), person=person)
-
-    @property
-    def line(self) -> str:
-        """The line the call stands for: the reminder named by its text, its time an option."""
-        if self.listing:
-            return shlex.join([*_LIST, *(["--for", self.person] if self.person else [])])
-        if self.remove:
-            return f"remind remove {shlex.quote(self.remove)}"
-        words = ["remind", shlex.quote(" ".join(self.text.split())), "--when", shlex.quote(self.when)]
-        return " ".join(words + (["--for", shlex.quote(self.person)] if self.person else []))
-
-
-def _named(fields: dict) -> str:
-    """The line for a call whose fields cannot be read, named by what can be read:
-    its text, or the name to remove. A later call that works names the same, so
-    it repairs this one (`familiar.toolbox.changes`). A list is named as the
-    read it is, because a failed read is no failed change."""
-    def readable(name: str) -> str:
-        try:
-            return " ".join(_field(fields, name).split())
-        except ValueError:
-            return ""
-    if readable("action").lower() == "list":
-        return shlex.join(_LIST)
-    if readable("action").lower() == "remove":
-        name = readable("name")
-        return f"remind remove {shlex.quote(name)}" if name else "remind remove"
-    text = readable("text")
-    return f"remind {shlex.quote(text)}" if text else "remind"
-
-
-def _when(fields: dict) -> str:
-    """The scheduler's time for the time fields; raises ValueError naming the field."""
-    at, minutes = _field(fields, "at"), _field(fields, "in_minutes")
-    repeat = _field(fields, "repeat").lower()
-    if minutes:
-        if at or repeat:
-            raise ValueError('give `at` or `in_minutes`, not both: e.g. "in_minutes": 10.')
-        if not minutes.isdigit() or int(minutes) < 1:
-            raise ValueError(f'`in_minutes` must be a whole number of minutes, e.g. '
-                             f'"in_minutes": 10, not {minutes!r}.')
-        return f"in {int(minutes)}m"
-    if repeat not in ("", "daily", "weekly"):
-        raise ValueError(f'`repeat` must be "daily" or "weekly", e.g. "repeat": "daily", '
-                         f"not {repeat!r}.")
-    if not at:
-        raise ValueError('no time: give `at` as local time, e.g. "at": "2026-11-03T08:00", '
-                         'or `in_minutes`, e.g. "in_minutes": 10.')
-    if repeat == "daily" and (clock := _CLOCK.fullmatch(at)):
-        return f"daily {int(clock[1]):02d}:{clock[2]}"
-    try:
-        when = datetime.fromisoformat(at) if _AT.fullmatch(at) else None
-    except ValueError:
-        when = None
-    if when is None:
-        raise ValueError(f'`at` must be local time as YYYY-MM-DDTHH:MM, e.g. '
-                         f'"at": "2026-11-03T08:00", not {at!r}.')
-    clock = when.strftime("%H:%M")
-    if repeat == "daily":
-        return f"daily {clock}"
-    if repeat == "weekly":
-        return f"weekly {_DAYS[when.weekday()]} {clock}"
-    return f"at {when.strftime('%Y-%m-%d')} {clock}"
-
-
-def _field(fields: dict, name: str) -> str:
-    """A field's value as text, "" when it is missing or empty.
-
-    Raises ValueError, naming the field, for a value that is no text or whole number."""
-    value = fields.get(name)
-    if value is None:
-        return ""
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    if isinstance(value, bool) or not isinstance(value, (str, int)):
-        raise ValueError(f"`{name}` must be text or a whole number, not {value!r}.")  # noqa: TRY004, the tool reports a ValueError
-    return str(value).strip()

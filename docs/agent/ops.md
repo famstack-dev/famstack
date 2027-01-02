@@ -51,7 +51,7 @@ Goal: run famstack on a Mac safely. Install, start, stop, troubleshoot and back 
 | `./stack ai recommended show` | yes | no | Shows the settings the memory profile recommends for this Mac (profile, speech, models) and the server `[ai]` names. Asks no server. |
 | `./stack ai prepare` / `ai check` | yes | no | Installs and downloads what the AI needs / asks the AI server one tiny question. |
 | `./stack ai key show` / `./stack ai key new` | yes / no | no | Shows or replaces the key of the oMLX the stack manages. |
-| `./stack core schedule add <name> "<when>" -- <cmd>` | yes | no | Runs a stacklet command at a time. Also `list`, `run`, `remove` and `log`. |
+| `./stack core schedule add <name> "<when>" -- <cmd>` | yes | no | Runs a stacklet command at a time. Also `list`, `move`, `run`, `remove` and `log`. `move <name> "<when>"` changes only the time. |
 | `./stack core web fetch <url>` | yes | no | Reads one web page as core's bot runner reads a link. A page it cannot read is a verdict, not an error. |
 | `./stack core firewall` | yes | no | Reads macOS's firewall without admin rights. Says whether it keeps phones away from the chat, and gives the fix. Changes nothing. |
 | `./stack infra dns-token` | yes | no | Stores or replaces the DNS provider API token (HTTPS in domain mode). `./stack up infra` applies it. |

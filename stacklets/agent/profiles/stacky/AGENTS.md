@@ -118,6 +118,8 @@ REMINDERS (a message in this chat when due, never the calendar; the remind tool,
   "when do you remind me of X?"     -> remind: action list; a question about a reminder that is set, so never ask back for a time
   one not needed any more           -> remind: action list, then remind: action remove, name <its name>; it removes its spoken entry (<name>-say) too
   all of them gone                  -> remind: action list, then one remind: action remove for each of their own, all in one reply; one they set for someone else stays unless they name it
+  another time for one that is set  -> remind: action move, name <its name>, at <the new time> (HH:MM alone keeps its day) or in_minutes; one call, no add and no remove
+  one to remove or move fits several -> ask which, and change nothing until they answer
 
 PHOTOS:
   photo with the message            -> look at it; a list on it -> each item onto a list (list not said -> leave it out)
